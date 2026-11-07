@@ -17,6 +17,24 @@ class UNF_BuildItemDefinitionDataAsset;
 class UNF_BuildInitialSettings;
 class UNF_BuildMatchSubsystem;
 
+// 현재 상점 방문에서 편집 중인 로컬 선택.
+USTRUCT()
+struct FNF_BuildDraft
+{
+	GENERATED_BODY()
+
+	UPROPERTY(Transient)
+	TArray<FNF_BuildSelection> Selections;
+
+	TSet<FName> PickedItemIds;
+	FName PendingActiveSkill = NAME_None;
+
+	void Reset();
+	void Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace);
+	bool Remove(FName ItemId);
+	bool Revert(FName ItemId);
+};
+
 USTRUCT()
 struct FNF_BuildGrantHandles
 {
@@ -93,14 +111,14 @@ public:
 	void ApplyDraftBuild();
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	TArray<FNF_BuildSelection> GetDraftBuild() const { return DraftBuild; }
+	TArray<FNF_BuildSelection> GetDraftBuild() const { return Draft.Selections; }
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	FName GetPendingActiveSkill() const { return PendingActiveSkill; }
+	FName GetPendingActiveSkill() const { return Draft.PendingActiveSkill; }
 
 	/** 이번 상점 방문에서 고른 항목. 장착 중인 항목도 다시 고르면 코스트를 낸다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	TArray<FName> GetPickedItemIds() const { return PickedItemIds.Array(); }
+	TArray<FName> GetPickedItemIds() const { return Draft.PickedItemIds.Array(); }
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
 	bool IsAwaitingBuildResult() const { return bAwaitingBuildResult; }
@@ -212,11 +230,8 @@ private:
 	TObjectPtr<ANF_BuildShopZone> CurrentShop;
 
 	UPROPERTY(Transient)
-	TArray<FNF_BuildSelection> DraftBuild;
+	FNF_BuildDraft Draft;
 
-	FName PendingActiveSkill;
-	// 상점을 열고 닫을 때 비운다. 장착 중이면서 여기 없는 항목만 코스트 없이 유지된다.
-	TSet<FName> PickedItemIds;
 	bool bAwaitingBuildResult = false;
 	TWeakObjectPtr<APlayerController> SessionController;
 	UFUNCTION(Server, Reliable)

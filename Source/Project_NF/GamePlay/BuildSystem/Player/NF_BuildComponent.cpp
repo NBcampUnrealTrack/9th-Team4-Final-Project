@@ -19,6 +19,42 @@
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
 
+void FNF_BuildDraft::Reset()
+{
+	Selections.Reset();
+	PickedItemIds.Reset();
+	PendingActiveSkill = NAME_None;
+}
+
+void FNF_BuildDraft::Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace)
+{
+	Selections.RemoveAll(ShouldReplace);
+	FNF_BuildSelection& Selection = Selections.AddDefaulted_GetRef();
+	Selection.ItemId = ItemId;
+	Selection.SlotIndex = SlotIndex;
+	PickedItemIds.Add(ItemId);
+}
+
+bool FNF_BuildDraft::Remove(FName ItemId)
+{
+	if (Selections.RemoveAll([ItemId](const FNF_BuildSelection& Item) { return Item.ItemId == ItemId; }) == 0)
+	{
+		return false;
+	}
+	PickedItemIds.Remove(ItemId);
+	return true;
+}
+
+bool FNF_BuildDraft::Revert(FName ItemId)
+{
+	if (PendingActiveSkill == ItemId)
+	{
+		PendingActiveSkill = NAME_None;
+		return true;
+	}
+	return Remove(ItemId);
+}
+
 UNF_BuildComponent::UNF_BuildComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -134,7 +170,7 @@ UNF_BuildMatchSubsystem* UNF_BuildComponent::GetBuildService() const
 
 FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
 {
-	return {GetRules(), CostLimit, bEntitlementsInitialized, CurrentBuild, DraftBuild, PickedItemIds, EquippedItems};
+	return {GetRules(), CostLimit, bEntitlementsInitialized, CurrentBuild, Draft.Selections, Draft.PickedItemIds, EquippedItems};
 }
 
 UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::FindItemDefinition(FName ItemId) const
@@ -161,7 +197,7 @@ TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildComponent::GetCatalogItems(
 UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::GetSlotItem(
 	ENF_ItemType ItemType, int32 SlotIndex, bool bUseDraft) const
 {
-	const TArray<FNF_BuildSelection>& Selections = bUseDraft ? DraftBuild : CurrentBuild;
+	const TArray<FNF_BuildSelection>& Selections = bUseDraft ? Draft.Selections : CurrentBuild;
 	for (const FNF_BuildSelection& Selection : Selections)
 	{
 		UNF_BuildItemDefinitionDataAsset* Definition = FindItemDefinition(Selection.ItemId);
@@ -189,8 +225,8 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 	{
 		return false;
 	}
-	PendingActiveSkill = Data.ItemType == ENF_ItemType::ActiveSkill ? ItemId : NAME_None;
-	if (PendingActiveSkill.IsNone())
+	Draft.PendingActiveSkill = Data.ItemType == ENF_ItemType::ActiveSkill ? ItemId : NAME_None;
+	if (Draft.PendingActiveSkill.IsNone())
 	{
 		const int32 TargetSlotIndex = FNF_BuildItemSlots::GetDefaultSlotIndex(Data);
 		if (!FNF_BuildItemSlots::CanUseSlot(Data, TargetSlotIndex) || TargetSlotIndex >= Rules->GetSlotCount(
@@ -198,17 +234,12 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 		{
 			return false;
 		}
-		DraftBuild.RemoveAll([this, Data, TargetSlotIndex](const FNF_BuildSelection& Selection)
+		Draft.Place(ItemId, TargetSlotIndex, [this, Data, TargetSlotIndex](const FNF_BuildSelection& Selection)
 		{
 			FNF_BuildItemData Existing;
 			return ResolveItemData(Selection.ItemId, Existing) && Existing.ItemType == Data.ItemType && Selection.
 				SlotIndex == TargetSlotIndex;
 		});
-		FNF_BuildSelection Selection;
-		Selection.ItemId = ItemId;
-		Selection.SlotIndex = TargetSlotIndex;
-		DraftBuild.Add(Selection);
-		PickedItemIds.Add(ItemId);
 	}
 	OnDraftChanged.Broadcast();
 	return true;
@@ -218,80 +249,51 @@ bool UNF_BuildComponent::AssignSelectedActiveSkill(int32 SlotIndex)
 {
 	const UNF_BuildRules* Rules = GetRules();
 	FNF_BuildItemData Data;
-	if (!CanEditDraft() || !IsValid(Rules) || !ResolveItemData(PendingActiveSkill, Data) || Data.ItemType !=
+	if (!CanEditDraft() || !IsValid(Rules) || !ResolveItemData(Draft.PendingActiveSkill, Data) || Data.ItemType !=
 		ENF_ItemType::ActiveSkill ||
 		SlotIndex < 0 || SlotIndex > 1 || SlotIndex >= Rules->ActiveSkillSlots)
 	{
 		return false;
 	}
-	DraftBuild.RemoveAll([this, SlotIndex](const FNF_BuildSelection& Selection)
+	Draft.Place(Draft.PendingActiveSkill, SlotIndex, [this, SlotIndex](const FNF_BuildSelection& Selection)
 	{
 		FNF_BuildItemData Existing;
 		const bool bResolved = ResolveItemData(Selection.ItemId, Existing);
-		return Selection.ItemId == PendingActiveSkill ||
+		return Selection.ItemId == Draft.PendingActiveSkill ||
 			(bResolved && Existing.ItemType == ENF_ItemType::ActiveSkill && Selection.SlotIndex == SlotIndex);
 	});
-	FNF_BuildSelection Selection;
-	Selection.ItemId = PendingActiveSkill;
-	Selection.SlotIndex = SlotIndex;
-	DraftBuild.Add(Selection);
-	PickedItemIds.Add(PendingActiveSkill);
-	PendingActiveSkill = NAME_None;
+	Draft.PendingActiveSkill = NAME_None;
 	OnDraftChanged.Broadcast();
 	return true;
 }
 
 bool UNF_BuildComponent::RemoveDraftItem(FName ItemId)
 {
-	if (!CanEditDraft())
+	if (!CanEditDraft() || !Draft.Remove(ItemId))
 	{
 		return false;
 	}
-	const bool bRemoved = DraftBuild.RemoveAll([ItemId](const FNF_BuildSelection& Selection)
-	{
-		return Selection.ItemId == ItemId;
-	}) > 0;
-	if (bRemoved)
-	{
-		PickedItemIds.Remove(ItemId);
-		OnDraftChanged.Broadcast();
-	}
-	return bRemoved;
+	OnDraftChanged.Broadcast();
+	return true;
 }
 
 bool UNF_BuildComponent::RevertDraftItem(FName ItemId)
 {
-	if (!CanEditDraft())
+	if (!CanEditDraft() || !Draft.Revert(ItemId))
 	{
 		return false;
 	}
-	// 칸 선택을 기다리는 액티브 스킬은 대기만 취소한다.
-	if (PendingActiveSkill == ItemId)
-	{
-		PendingActiveSkill = NAME_None;
-		OnDraftChanged.Broadcast();
-		return true;
-	}
-	const bool bRemoved = DraftBuild.RemoveAll([ItemId](const FNF_BuildSelection& Selection)
-	{
-		return Selection.ItemId == ItemId;
-	}) > 0;
-	if (!bRemoved)
-	{
-		return false;
-	}
-	PickedItemIds.Remove(ItemId);
 	OnDraftChanged.Broadcast();
 	return true;
 }
 
 void UNF_BuildComponent::ApplyDraftBuild()
 {
-	if (CanEditDraft() && PendingActiveSkill.IsNone() && PreviewBuild(DraftBuild).Result == ENF_BuildResult::Success)
+	if (CanEditDraft() && Draft.PendingActiveSkill.IsNone() && PreviewBuild(Draft.Selections).Result == ENF_BuildResult::Success)
 	{
 		bAwaitingBuildResult = true;
 		OnDraftChanged.Broadcast();
-		SendApplyBuild(DraftBuild, CurrentShop, PickedItemIds.Array());
+		SendApplyBuild(Draft.Selections, CurrentShop, Draft.PickedItemIds.Array());
 	}
 }
 
@@ -303,9 +305,7 @@ void UNF_BuildComponent::OnRep_CurrentShop()
 	{
 		// 상점을 열 때마다 빈 빌드에서 시작한다. 적용하면 이번에 고른 항목만 남고 이전 빌드는 모두 빠진다.
 		// 적용하지 않고 닫으면 CurrentBuild는 그대로다.
-		DraftBuild.Reset();
-		PendingActiveSkill = NAME_None;
-		PickedItemIds.Reset();
+		Draft.Reset();
 
 		OnDraftChanged.Broadcast();
 	}
@@ -374,7 +374,7 @@ FNF_BuildShopPreview UNF_BuildComponent::GetShopPreview() const
 		return Service->GetShopPreview(MakeQueryContext());
 	}
 	FNF_BuildShopPreview Preview;
-	Preview.Validation = PreviewBuild(DraftBuild);
+	Preview.Validation = PreviewBuild(Draft.Selections);
 	return Preview;
 }
 
@@ -865,7 +865,7 @@ void UNF_BuildComponent::OnRep_CurrentBuild()
 	// 적용 결과를 기다릴 때만 확정된 빌드로 맞춘다. 상점을 연 동안 이전 빌드가 다시 채워지면 안 된다.
 	if (CurrentShop && bAwaitingBuildResult)
 	{
-		DraftBuild = CurrentBuild;
+		Draft.Selections = CurrentBuild;
 		OnDraftChanged.Broadcast();
 	}
 	OnBuildChanged.Broadcast();
