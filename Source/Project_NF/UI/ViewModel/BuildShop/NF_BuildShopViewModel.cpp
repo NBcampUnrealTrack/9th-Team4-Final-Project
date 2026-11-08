@@ -24,10 +24,9 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(CatalogItems);
 
 	UE_MVVM_SET_PROPERTY_VALUE(CurrentCost, NewData.DraftValidation.TotalCost);
-
 	UE_MVVM_SET_PROPERTY_VALUE(MaxCost, NewData.DraftValidation.CostLimit);
-
 	UE_MVVM_SET_PROPERTY_VALUE(ValidationMessage, NewData.DraftValidation.Message);
+	UE_MVVM_SET_PROPERTY_VALUE(CurrentCost, NewData.DisplayCost);
 
 	bool bNewCanApplyBuild = false;
 
@@ -45,11 +44,11 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
 {
 	if (Build.Get() == InBuild && !Build.IsStale()) return;
-	
+
 	UnbindBuild();
 	ClearApplyResult();
 	Build = InBuild;
-	
+
 	if (UNF_BuildComponent* Source = Build.Get())
 	{
 		Source->OnDraftChanged.AddUniqueDynamic(this, &ThisClass::RefreshFromModel);
@@ -57,7 +56,7 @@ void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
 		Source->OnBuildShopStateChanged.AddUniqueDynamic(this, &ThisClass::HandleShopStateChanged);
 		Source->OnBuildRequestCompleted.AddUniqueDynamic(this, &ThisClass::HandleBuildResult);
 	}
-	
+
 	RefreshFromModel();
 	OnBuildSourceChanged.Broadcast(InBuild);
 }
@@ -108,7 +107,6 @@ void UNF_BuildShopViewModel::BindContextPawn()
 	}
 
 	SetBuildSource(BuildComponent);
-
 }
 
 void UNF_BuildShopViewModel::HandleShopStateChanged(ENF_BuildShopUIState State)
@@ -200,60 +198,49 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	Data.bIsShopOpen = IsValid(Source->GetCurrentShop());
 	Data.bIsAwaitingBuildResult = Source->IsAwaitingBuildResult();
 	Data.bIsChoosingActiveSkillSlot = !Source->GetPendingActiveSkill().IsNone();
-	const TArray<FNF_BuildSelection> Draft = Source->GetDraftBuild();
-	Data.DraftValidation = Source->PreviewBuild(Draft);
-	const bool bCanEdit = Data.bIsShopOpen && !Data.bIsAwaitingBuildResult;
 
-	// 이번 상점 방문에서 고른 항목. 선택 표시와 코스트 계산에 쓴다.
+	const bool bCanEdit = Data.bIsShopOpen && !Data.bIsAwaitingBuildResult;
+	const FNF_BuildShopPreview Preview = Source->GetShopPreview();
+
+	Data.DisplayCost = Preview.DisplayCost;
+	Data.DraftValidation = Preview.Validation;
+
+
+	// 이번 상점 방문에서 고른 항목.
 	const TSet<FName> PickedItemIds(Source->GetPickedItemIds());
 	TSet<FName> EquippedItemIds;
 
-	// 장착 중이고 이번 방문에서 다시 고르지 않은 항목은 코스트에 넣지 않는다. 상점을 열 때마다 0부터 시작한다.
-	TSet<FName> FreeItemIds;
 	for (const FNF_BuildSelection& Selection : Source->GetCurrentBuild())
 	{
 		EquippedItemIds.Add(Selection.ItemId);
-		if (!PickedItemIds.Contains(Selection.ItemId))
-		{
-			FreeItemIds.Add(Selection.ItemId);
-		}
 	}
-	// 검증이 중간에 실패해도 전체 선택 코스트를 표시한다.
-	int64 DisplayCost = 0;
-	for (const FNF_BuildSelection& Selection : Draft)
-	{
-		const UNF_BuildItemDefinitionDataAsset* Item = Source->FindItemDefinition(Selection.ItemId);
-		FNF_BuildItemData ItemSource;
-		if (IsValid(Item) && !FreeItemIds.Contains(Item->ItemId) &&
-			Source->ResolveItemData(Item->ItemId, ItemSource))
-		{
-			DisplayCost += FMath::Max(0, ItemSource.Cost);
-		}
-	}
-	Data.DraftValidation.TotalCost = static_cast<int32>(FMath::Min<int64>(DisplayCost, MAX_int32));
 
-	auto AddSlot = [Source, &Data, bCanEdit](TArray<FNF_BuildShopSlotViewData>& Container,
-	                                         ENF_ItemType ItemType, int32 SlotIndex, const TCHAR* SlotName)
+	auto AddSlot = [&Preview, &Data, bCanEdit](TArray<FNF_BuildShopSlotViewData>& Container,
+	                                           ENF_ItemType ItemType, int32 SlotIndex, const TCHAR* SlotName)
 	{
 		FNF_BuildShopSlotViewData SlotData;
 		SlotData.ItemType = ItemType;
 		SlotData.SlotIndex = SlotIndex;
 		SlotData.SlotName = FText::FromString(SlotName);
-		SlotData.bCanChooseSlot = 
-			bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
-		
-		const UNF_BuildItemDefinitionDataAsset* Item = Source->GetSlotItem(ItemType, SlotIndex, true);
-		FNF_BuildItemData ItemSource;
-		
-		if (IsValid(Item) && Source->ResolveItemData(Item->ItemId, ItemSource))
+		SlotData.bCanChooseSlot = bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
+
+		const FNF_BuildPreviewItem* SlotRow =
+			Preview.Draft.FindByPredicate([ItemType, SlotIndex](const FNF_BuildPreviewItem& Row)
+			{
+				return IsValid(Row.Definition)
+					&& Row.Data.ItemType == ItemType
+					&& Row.SlotIndex == SlotIndex
+					&& FNF_BuildItemSlots::CanUseSlot(Row.Data, SlotIndex);
+			});
+		if (SlotRow)
 		{
-			SlotData.ItemId = Item->ItemId;
-			SlotData.ItemName = Item->DisplayName;
+			SlotData.ItemId = SlotRow->Definition->ItemId;
+			SlotData.ItemName = SlotRow->Definition->DisplayName;
 			if (SlotData.ItemName.IsEmpty())
 			{
-				SlotData.ItemName = FText::FromName(Item->ItemId);
+				SlotData.ItemName = FText::FromName(SlotRow->Definition->ItemId);
 			}
-			SlotData.ItemCost = ItemSource.Cost;
+			SlotData.ItemCost = SlotRow->Data.Cost;
 		}
 		Container.Add(SlotData);
 	};
@@ -267,9 +254,12 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	AddSlot(Data.SkillSlots, ENF_ItemType::PassiveSkill, 0, TEXT("패시브"));
 
 	TSet<FName> DraftItemIds;
-	for (const FNF_BuildSelection& Selection : Draft)
+	for (const FNF_BuildPreviewItem& Row : Preview.Draft)
 	{
-		DraftItemIds.Add(Selection.ItemId);
+		if (IsValid(Row.Definition))
+		{
+			DraftItemIds.Add(Row.Definition->ItemId);
+		}
 	}
 
 	const ENF_ItemType Categories[] = {
@@ -277,66 +267,36 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	};
 	for (ENF_ItemType Category : Categories)
 	{
-		for (const UNF_BuildItemDefinitionDataAsset* Item :
-		     Source->GetCatalogItems(Category, ENF_ArmorSlot::None))
+		for (const FNF_BuildPreviewItem& Row : Preview.Catalog)
 		{
-			if (!IsValid(Item)) continue;
-			
-			FNF_BuildItemData ItemSource;
-			if (!Source->ResolveItemData(Item->ItemId, ItemSource)) continue;
+			if (!IsValid(Row.Definition) || Row.Data.ItemType != Category) continue;
 			
 			FNF_BuildShopItemViewData ItemData;
-			ItemData.ItemId = Item->ItemId;
-			ItemData.ItemType = ItemSource.ItemType;
-			ItemData.ItemCost = ItemSource.Cost;
+			ItemData.ItemId = Row.Definition->ItemId;
+			ItemData.ItemType = Row.Data.ItemType;
+			ItemData.ItemCost = Row.Data.Cost;
 
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
-			if (const UNF_BuildRules* Rules = Source->GetRules())
+			if (const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(Row.Source))
 			{
-				if (const TObjectPtr<UDataAsset>* IconSource = Rules->ItemSources.Find(Item->ItemId))
-				{
-					if (const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(IconSource->Get()))
-					{
-						ItemData.Icon = SkillData->GetSkillIcon();
-					}
-				}
+				ItemData.Icon = SkillData->GetSkillIcon();
 			}
 
-			ItemData.DisplayName = Item->DisplayName;
+			ItemData.DisplayName = Row.Definition->DisplayName;
 			if (ItemData.DisplayName.IsEmpty())
 			{
-				ItemData.DisplayName = FText::FromName(Item->ItemId);
+				ItemData.DisplayName = FText::FromName(Row.Definition->ItemId);
 			}
-			ItemData.bIsEquipped = EquippedItemIds.Contains(Item->ItemId);
-			ItemData.bIsSelected = DraftItemIds.Contains(Item->ItemId) && PickedItemIds.Contains(Item->ItemId);
+			ItemData.bIsEquipped = EquippedItemIds.Contains(ItemData.ItemId);
+			ItemData.bIsSelected = DraftItemIds.Contains(ItemData.ItemId) && PickedItemIds.Contains(ItemData.ItemId);
 			ItemData.bCanSelect = bCanEdit;
 			if (!bCanEdit)
 			{
 				ItemData.CannotSelectReason = FText::FromString(TEXT("현재 빌드를 편집할 수 없습니다."));
 			}
-			ItemData.CostAfterSelection = INDEX_NONE;
-			if (ItemSource.ItemType != ENF_ItemType::ActiveSkill)
-			{
-				ItemData.TargetSlotIndex = FNF_BuildItemSlots::GetDefaultSlotIndex(ItemSource);
-
-				int64 CandidateCost = ItemSource.Cost;
-				for (const FNF_BuildSelection& Selection : Draft)
-				{
-					const UNF_BuildItemDefinitionDataAsset* Existing = Source->FindItemDefinition(Selection.ItemId);
-					FNF_BuildItemData ExistingSource;
-					if (!IsValid(Existing) || !Source->ResolveItemData(Existing->ItemId, ExistingSource))
-					{
-						continue;
-					}
-					const bool bReplaced = ExistingSource.ItemType == ItemSource.ItemType &&
-						Selection.SlotIndex == ItemData.TargetSlotIndex;
-					if (!bReplaced && Selection.ItemId != Item->ItemId && !FreeItemIds.Contains(Selection.ItemId))
-					{
-						CandidateCost += ExistingSource.Cost;
-					}
-				}
-				ItemData.CostAfterSelection = static_cast<int32>(FMath::Min<int64>(CandidateCost, MAX_int32));
-			}
+			
+			ItemData.TargetSlotIndex = Row.SlotIndex;
+			ItemData.CostAfterSelection = Row.CostAfterSelection;
 			Data.CatalogItems.Add(ItemData);
 		}
 	}
