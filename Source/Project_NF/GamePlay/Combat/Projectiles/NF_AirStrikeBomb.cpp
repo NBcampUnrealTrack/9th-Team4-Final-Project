@@ -39,15 +39,22 @@ ANF_AirStrikeBomb::ANF_AirStrikeBomb()
 	ProjectileMovement->bInitialVelocityInLocalSpace = false;
 	ProjectileMovement->bShouldBounce = false;
 	ProjectileMovement->bForceSubStepping = true;
-	ProjectileMovement->ProjectileGravityScale = 1.0f;
+	ProjectileMovement->ProjectileGravityScale = 0.0f;
+	ProjectileMovement->bRotationFollowsVelocity = true;
 	AreaDamage = CreateDefaultSubobject<UNF_AreaDamageComponent>(TEXT("AreaDamage"));
 }
 
-void ANF_AirStrikeBomb::InitializeBomb(FVector InitialVelocity, const FGameplayEffectSpecHandle& InDamageSpec)
+void ANF_AirStrikeBomb::InitializeBomb(FVector InitialVelocity, const FGameplayEffectSpecHandle& InDamageSpec, float InFallDuration)
 {
 	if (HasAuthority())
 	{
 		ProjectileMovement->Velocity = InitialVelocity;
+		// BP에 남아 있는 기존 중력/속도 설정도 덮어써 낙하 시간을 보장한다.
+		ProjectileMovement->InitialSpeed = 0.0f;
+		ProjectileMovement->MaxSpeed = 0.0f;
+		ProjectileMovement->ProjectileGravityScale = 0.0f;
+		ProjectileMovement->bRotationFollowsVelocity = true;
+		RequiredLifetime = FMath::Max(InFallDuration, 0.1f) + 1.0f;
 		DamageSpec = InDamageSpec;
 	}
 }
@@ -57,11 +64,6 @@ void ANF_AirStrikeBomb::IgnoreOtherBomb(AActor* OtherBomb)
 	Collision->IgnoreActorWhenMoving(OtherBomb, true);
 }
 
-float ANF_AirStrikeBomb::GetGravityScale() const
-{
-	return ProjectileMovement->ProjectileGravityScale;
-}
-
 void ANF_AirStrikeBomb::BeginPlay()
 {
 	Super::BeginPlay();
@@ -69,7 +71,7 @@ void ANF_AirStrikeBomb::BeginPlay()
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
 	if (HasAuthority())
 	{
-		SetLifeSpan(FMath::Max(MaxLifetime, 1.0f));
+		SetLifeSpan(FMath::Max(FMath::Max(MaxLifetime, 1.0f), RequiredLifetime));
 	}
 	else
 	{

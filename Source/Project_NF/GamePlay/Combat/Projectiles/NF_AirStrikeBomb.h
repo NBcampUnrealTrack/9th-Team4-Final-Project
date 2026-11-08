@@ -20,9 +20,8 @@ class PROJECT_NF_API ANF_AirStrikeBomb : public AActor
 	GENERATED_BODY()
 public:
 	ANF_AirStrikeBomb();
-	void InitializeBomb(FVector InitialVelocity, const FGameplayEffectSpecHandle& InDamageSpec);
+	void InitializeBomb(FVector InitialVelocity, const FGameplayEffectSpecHandle& InDamageSpec, float InFallDuration);
 	void IgnoreOtherBomb(AActor* OtherBomb);
-	float GetGravityScale() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -62,4 +61,5 @@ private:
 	UPROPERTY(Transient)
 	FGameplayEffectSpecHandle DamageSpec;
 	bool bExploded = false;
+	float RequiredLifetime = 0.0f;
 };
