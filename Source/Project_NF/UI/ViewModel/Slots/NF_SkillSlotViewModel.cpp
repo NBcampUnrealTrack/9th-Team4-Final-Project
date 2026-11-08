@@ -21,9 +21,10 @@ namespace
     {
         if (!IsValid(Build) || ItemId.IsNone()){return nullptr;}
 
-        const UNF_BuildRules* Rules = Build->GetRules();
         const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(Build->GetItemSource(ItemId));
 
+        if (!IsValid(SkillData)) {return nullptr;}
+        
         return SkillData->GetSkillIcon();
     }
 }

@@ -119,19 +119,20 @@ struct FNF_BuildShopViewData
 
     UPROPERTY(BlueprintReadOnly)
     bool bIsChoosingActiveSkillSlot = false;
+    
+    UPROPERTY(BlueprintReadOnly)
+    int32 DisplayCost;
 };
 
 UCLASS(BlueprintType)
-class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase//, public INF_BuildShopViewModelBridge
+class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase
 {
     GENERATED_BODY()
 
 public:
-    //virtual 
-    void SetBuildSource(UNF_BuildComponent* InBuild); //override;
-    //virtual
+    void SetBuildSource(UNF_BuildComponent* InBuild); 
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
-    void RequestClose(); //override;
+    void RequestClose(); 
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void SelectCatalogItem(FName ItemId);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
