@@ -21,6 +21,7 @@ void UNF_BuildUISubSystem::Initialize(FSubsystemCollectionBase& Collection)
 	Collection.InitializeDependency<UNF_UIManagerSubsystem>();
 	Collection.InitializeDependency<UNF_ViewModelSubsystem>();
 	ShopViewModel = NewObject<UNF_BuildShopViewModel>(this);
+	ShopViewModel->OnBuildSourceChanged.AddUObject(this, &ThisClass::SetObservedBuild);
 	GetLocalPlayer()->GetSubsystem<UNF_ViewModelSubsystem>()->RegisterViewModel(ShopViewModel);
 	WorldCleanupHandle = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::HandleWorldCleanup);
 }
@@ -33,71 +34,6 @@ void UNF_BuildUISubSystem::ConfigureScreen(TSubclassOf<UNF_BuildShopScreen> InSc
 		ScreenClass = InScreenClass;
 	}
 
-	ULocalPlayer* LocalPlayer = GetLocalPlayer();
-	APlayerController* Controller = LocalPlayer ? LocalPlayer->GetPlayerController(LocalPlayer->GetWorld()) : nullptr;
-
-	BindController(Controller);
-}
-
-void UNF_BuildUISubSystem::RefreshPawnBinding()
-{
-	ULocalPlayer* LocalPlayer = GetLocalPlayer();
-	if (!IsValid(LocalPlayer))
-	{
-		return;
-	}
-
-	BindController(LocalPlayer->GetPlayerController(LocalPlayer->GetWorld()));
-}
-
-void UNF_BuildUISubSystem::PlayerControllerChanged(APlayerController* NewPlayerController)
-{
-	Super::PlayerControllerChanged(NewPlayerController);
-	BindController(NewPlayerController);
-}
-
-void UNF_BuildUISubSystem::BindController(APlayerController* Controller)
-{
-	if (BoundController.Get() == Controller)
-	{
-		HandlePawnChanged(Controller ? Controller->GetPawn() : nullptr);
-		return;
-	}
-
-	UnbindController();
-	CloseScreen();
-
-	BoundController = Controller;
-	BoundWorld = IsValid(Controller) ? Controller->GetWorld() : nullptr;
-
-	if (IsValid(Controller))
-	{
-		PawnChangedHandle =
-			Controller-> GetOnNewPawnNotifier().AddUObject(
-				this,
-				&ThisClass::HandlePawnChanged);
-	}
-
-	// 이미 소유한 Pawn도 즉시 연결한다.
-	HandlePawnChanged(IsValid(Controller) ? Controller->GetPawn() : nullptr);
-
-}
-
-void UNF_BuildUISubSystem::UnbindController()
-{
-	if (APlayerController* Controller = BoundController.Get())
-	{
-		Controller-> GetOnNewPawnNotifier().Remove(PawnChangedHandle);
-	}
-
-	PawnChangedHandle.Reset();
-	BoundController.Reset();
-}
-
-void UNF_BuildUISubSystem::HandlePawnChanged(APawn* NewPawn)
-{
-	UNF_BuildComponent* NewBuild = IsValid(NewPawn) ? NewPawn->FindComponentByClass<UNF_BuildComponent>() : nullptr;
-	SetObservedBuild(NewBuild);
 	RefreshScreen();
 }
 
@@ -115,14 +51,12 @@ void UNF_BuildUISubSystem::SetObservedBuild(UNF_BuildComponent* NewBuild)
 	}
 
 	ObservedBuild = NewBuild;
-	if (IsValid(ShopViewModel.Get()))
-	{
-		ShopViewModel->SetBuildSource(NewBuild);
-	}
+	BoundWorld = NewBuild ? NewBuild->GetWorld() : nullptr;
 	if (NewBuild)
 	{
 		NewBuild->OnBuildShopStateChanged.AddUniqueDynamic(this, &ThisClass::HandleShopStateChanged);
 	}
+	RefreshScreen();
 }
 
 void UNF_BuildUISubSystem::HandleShopStateChanged(ENF_BuildShopUIState State)
@@ -193,8 +127,8 @@ void UNF_BuildUISubSystem::HandleWorldCleanup(UWorld* World, bool bSessionEnded,
 {
 	if (World != BoundWorld.Get()) return;
 	CloseScreen();
+	ShopViewModel->SetBuildSource(nullptr);
 	SetObservedBuild(nullptr);
-	UnbindController();
 	BoundWorld.Reset();
 }
 
@@ -203,7 +137,7 @@ void UNF_BuildUISubSystem::Deinitialize()
 	FWorldDelegates::OnWorldCleanup.Remove(WorldCleanupHandle);
 	WorldCleanupHandle.Reset();
 	CloseScreen();
-	UnbindController();
+	ShopViewModel->OnBuildSourceChanged.RemoveAll(this);
 	SetObservedBuild(nullptr);
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{
