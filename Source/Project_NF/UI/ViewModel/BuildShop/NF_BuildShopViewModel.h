@@ -11,6 +11,9 @@
 
 class UNF_BuildComponent;
 class UTexture2D;
+class UNF_BuildComponent;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnShopBuildSourceChanged, UNF_BuildComponent*);
 
 USTRUCT(BlueprintType)
 struct FNF_BuildShopSlotViewData
@@ -137,14 +140,21 @@ public:
     void RemoveItem(FName ItemId);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void ApplyBuild();
-
+    
+    FNF_OnShopBuildSourceChanged OnBuildSourceChanged;
+    
 protected:
     virtual void OnDeinitializeViewModel() override;
-
+    virtual void OnInitializeViewModel() override;
+    virtual void OnViewModelContextChanged() override;
+    
 private:
     TWeakObjectPtr<UNF_BuildComponent> Build;
+    
     void UnbindBuild();
     void ClearApplyResult();
+    void BindContextPawn();
+    
     UFUNCTION()
     void RefreshFromModel();
     UFUNCTION()
