@@ -10,6 +10,7 @@
 
 class UNFGA_SkillBase;
 class UGameplayEffect;
+class UPrimitiveComponent;
 
 USTRUCT()
 struct FNF_SkillExecutionFrame
@@ -23,11 +24,17 @@ struct FNF_SkillExecutionFrame
 	FVector Start = FVector::ZeroVector;
 	UPROPERTY()
 	FVector End = FVector::ZeroVector;
-	// 고정된 표면에 대한 빔 충돌. 위치는 End를 사용한다.
+	// 데칼 표시용 충돌 정보. 위치는 End를 사용한다.
 	UPROPERTY()
 	bool bBeamSurfaceHit = false;
 	UPROPERTY()
 	FVector BeamImpactNormal = FVector::ZeroVector;
+	UPROPERTY()
+	TObjectPtr<AActor> BeamHitActor;
+	UPROPERTY()
+	TObjectPtr<UPrimitiveComponent> BeamHitComponent;
+	UPROPERTY()
+	FName BeamImpactBone;
 	UPROPERTY()
 	float DisplayRadius = 0.0f;
 	UPROPERTY()
