@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypes.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "Data/Enum/NF_ItemTypes.h"
 //#include "GamePlay/BuildSystem/UI/NF_BuildShopViewModelBridge.h"
