@@ -55,18 +55,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
 	void ConfigureScreen(TSubclassOf<UNF_BuildShopScreen> InScreenClass);
 
-	// @Owner: 황준현 | 2026-10-31. 빙의 확인 후 현재 로컬 Pawn의 구독과 화면을 갱신한다.
-	void RefreshPawnBinding();
-
-	virtual void PlayerControllerChanged(APlayerController* NewPlayerController) override;
 	virtual void Deinitialize() override;
 
 private:
 
-	void BindController(APlayerController* Controller);
-	void UnbindController();
-
-	void HandlePawnChanged(APawn* NewPawn);
 	void SetObservedBuild(UNF_BuildComponent* NewBuild);
 
 	UFUNCTION()
@@ -81,8 +73,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_BuildShopViewModel> ShopViewModel;
 
-	TWeakObjectPtr<APlayerController> BoundController;
-	FDelegateHandle PawnChangedHandle;
 
 	TWeakObjectPtr<UNF_BuildComponent> ObservedBuild;
 
