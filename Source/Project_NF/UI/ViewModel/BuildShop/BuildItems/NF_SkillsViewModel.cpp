@@ -4,8 +4,8 @@
 #include "NF_SkillsViewModel.h"
 
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildItemDefinitionDataAsset.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
 #include "GamePlay/Combat/Skill/NFGA_SkillBase.h"
 
 void UNF_SkillsViewModel::Configure(

@@ -5,7 +5,7 @@
 #include "MVVMViewModelBase.h"
 #include "View/MVVMView.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypes.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Minimap/NF_MinimapWidget.h"
 #include "UI/Widget/NF_PlayerStatusWidget.h"
