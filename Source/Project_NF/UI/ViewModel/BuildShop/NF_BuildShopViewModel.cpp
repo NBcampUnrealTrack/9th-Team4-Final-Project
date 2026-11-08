@@ -44,14 +44,12 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 
 void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
 {
-	if (IsValid(InBuild) && Build.Get() == InBuild)
-	{
-		RefreshFromModel();
-		return;
-	}
+	if (Build.Get() == InBuild && !Build.IsStale()) return;
+	
 	UnbindBuild();
 	ClearApplyResult();
 	Build = InBuild;
+	
 	if (UNF_BuildComponent* Source = Build.Get())
 	{
 		Source->OnDraftChanged.AddUniqueDynamic(this, &ThisClass::RefreshFromModel);
@@ -59,7 +57,9 @@ void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
 		Source->OnBuildShopStateChanged.AddUniqueDynamic(this, &ThisClass::HandleShopStateChanged);
 		Source->OnBuildRequestCompleted.AddUniqueDynamic(this, &ThisClass::HandleBuildResult);
 	}
+	
 	RefreshFromModel();
+	OnBuildSourceChanged.Broadcast(InBuild);
 }
 
 void UNF_BuildShopViewModel::UnbindBuild()
@@ -80,9 +80,35 @@ void UNF_BuildShopViewModel::OnDeinitializeViewModel()
 	Super::OnDeinitializeViewModel();
 }
 
+void UNF_BuildShopViewModel::OnInitializeViewModel()
+{
+	Super::OnInitializeViewModel();
+	BindContextPawn();
+}
+
+void UNF_BuildShopViewModel::OnViewModelContextChanged()
+{
+	Super::OnViewModelContextChanged();
+	BindContextPawn();
+}
+
 void UNF_BuildShopViewModel::ClearApplyResult()
 {
 	UE_MVVM_SET_PROPERTY_VALUE(ApplyResultMessage, FText::GetEmpty());
+}
+
+void UNF_BuildShopViewModel::BindContextPawn()
+{
+	APawn* Pawn = GetViewModelContext().Pawn.Get();
+	UNF_BuildComponent* BuildComponent = nullptr;
+
+	if (Pawn)
+	{
+		BuildComponent = Pawn->FindComponentByClass<UNF_BuildComponent>();
+	}
+
+	SetBuildSource(BuildComponent);
+
 }
 
 void UNF_BuildShopViewModel::HandleShopStateChanged(ENF_BuildShopUIState State)
@@ -213,10 +239,12 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		SlotData.ItemType = ItemType;
 		SlotData.SlotIndex = SlotIndex;
 		SlotData.SlotName = FText::FromString(SlotName);
-		SlotData.bCanChooseSlot = bCanEdit && Data.bIsChoosingActiveSkillSlot &&
-			ItemType == ENF_ItemType::ActiveSkill;
+		SlotData.bCanChooseSlot = 
+			bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
+		
 		const UNF_BuildItemDefinitionDataAsset* Item = Source->GetSlotItem(ItemType, SlotIndex, true);
 		FNF_BuildItemData ItemSource;
+		
 		if (IsValid(Item) && Source->ResolveItemData(Item->ItemId, ItemSource))
 		{
 			SlotData.ItemId = Item->ItemId;
@@ -252,15 +280,11 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		for (const UNF_BuildItemDefinitionDataAsset* Item :
 		     Source->GetCatalogItems(Category, ENF_ArmorSlot::None))
 		{
-			if (!IsValid(Item))
-			{
-				continue;
-			}
+			if (!IsValid(Item)) continue;
+			
 			FNF_BuildItemData ItemSource;
-			if (!Source->ResolveItemData(Item->ItemId, ItemSource))
-			{
-				continue;
-			}
+			if (!Source->ResolveItemData(Item->ItemId, ItemSource)) continue;
+			
 			FNF_BuildShopItemViewData ItemData;
 			ItemData.ItemId = Item->ItemId;
 			ItemData.ItemType = ItemSource.ItemType;
