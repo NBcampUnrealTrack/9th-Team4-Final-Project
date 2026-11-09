@@ -103,8 +103,6 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		}
 	}
 	
-	
-
 	SetInComingDamage(0.0f);
 	
 	IsOutOfHealth(Data);
@@ -220,8 +218,10 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxHealth, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Health, COND_None, REPNOTIFY_Always);
-	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, DownedHealth, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxDownedHealth, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, DownedHealth, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ReviveDuration, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ReviveProgress, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, InComingDamage, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Defence, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence, COND_None, REPNOTIFY_Always);
@@ -257,6 +257,17 @@ void UNF_PlayerStatusAttribute::OnRep_DownedHealth(const FGameplayAttributeData&
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, DownedHealth, OldDownedHealth);
 	
+}
+
+void UNF_PlayerStatusAttribute::OnRep_ReviveDuration(const FGameplayAttributeData& OldReviveDuration)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, ReviveDuration, OldReviveDuration);
+	
+}
+
+void UNF_PlayerStatusAttribute::OnRep_ReviveProgress(const FGameplayAttributeData& OldReviveProgress)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, ReviveProgress, OldReviveProgress);
 }
 
 void UNF_PlayerStatusAttribute::OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage)
