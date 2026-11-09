@@ -26,6 +26,7 @@
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Component/NF_AvatarCustomizedComponent.h"
+#include "Player/Component/NF_DownedStatusComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
@@ -91,6 +92,9 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
+	NF_DownedStatusComponent = CreateDefaultSubobject<UNF_DownedStatusComponent>(TEXT("NF_DownedStatusComponent"));
+	NF_DownedStatusComponent->SetupAttachment(GetRootComponent());
+	
 	
 	//Consumable
 	NF_ConsumableComponent = CreateDefaultSubobject<UNF_ConsumableComponent>(TEXT("NF_ConsumableComponent"));
