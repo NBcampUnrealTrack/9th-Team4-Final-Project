@@ -20,6 +20,8 @@ public:
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, MaxHealth);
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, Health);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, MaxDownedHealth);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, DownedHealth);
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, InComingDamage)
 	
@@ -53,6 +55,12 @@ protected:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Health, Category = "Player|Attribute")
 	FGameplayAttributeData Health;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_MaxDownedHealth, Category = "Player|Attribute")
+	FGameplayAttributeData MaxDownedHealth = 100.0f;	
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_DownedHealth, Category = "Player|Attribute")
+	FGameplayAttributeData DownedHealth;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_InComingDamage, Category = "Player|Attribute")
 	FGameplayAttributeData InComingDamage = 0.0f;
@@ -88,6 +96,12 @@ protected:
 	void OnRep_Health(const FGameplayAttributeData& OldHealth);
 	
 	UFUNCTION()
+	void OnRep_MaxDownedHealth(const FGameplayAttributeData& OldMaxDownedHealth);
+	
+	UFUNCTION()
+	void OnRep_DownedHealth(const FGameplayAttributeData& OldDownedHealth);
+	
+	UFUNCTION()
 	void OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage);
 	
 	UFUNCTION()
@@ -114,6 +128,7 @@ protected:
 private:
 	UPROPERTY(Replicated)
 	bool bIsOutOfHealth = false;
+	UPROPERTY(Replicated)
 	bool bIsOutOfShield = false;
 	
 	//킬러를 의미
