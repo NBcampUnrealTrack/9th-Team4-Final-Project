@@ -23,6 +23,9 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, MaxDownedHealth);
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, DownedHealth);
 	
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveDuration);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveProgress);
+	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, InComingDamage)
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, Defence);
@@ -60,7 +63,13 @@ protected:
 	FGameplayAttributeData MaxDownedHealth = 100.0f;	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_DownedHealth, Category = "Player|Attribute")
-	FGameplayAttributeData DownedHealth;
+	FGameplayAttributeData DownedHealth;	
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_ReviveDuration, Category = "Player|Attribute")
+	FGameplayAttributeData ReviveDuration;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_ReviveProgress, Category = "Player|Attribute")
+	FGameplayAttributeData ReviveProgress;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_InComingDamage, Category = "Player|Attribute")
 	FGameplayAttributeData InComingDamage = 0.0f;
@@ -100,6 +109,12 @@ protected:
 	
 	UFUNCTION()
 	void OnRep_DownedHealth(const FGameplayAttributeData& OldDownedHealth);
+	
+	UFUNCTION()
+	void OnRep_ReviveDuration(const FGameplayAttributeData& OldReviveDuration);
+	
+	UFUNCTION()
+	void OnRep_ReviveProgress(const FGameplayAttributeData& OldReviveProgress);
 	
 	UFUNCTION()
 	void OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage);
