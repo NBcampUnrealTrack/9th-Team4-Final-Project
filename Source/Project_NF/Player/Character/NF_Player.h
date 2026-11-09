@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_DownedStatusComponent;
 class UNF_PlayerCameraCosmeticComponent;
 class UNF_PlayerVisualMeshCustomizedComponent;
 enum class ENF_CustomVisualMeshType : uint8;
@@ -64,11 +65,14 @@ public:
 	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Equipment")
 	TObjectPtr<UNF_ArmorComponent> NF_ArmorComponent;
 	
+	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Item")
+	TObjectPtr<UNF_ConsumableComponent> NF_ConsumableComponent;
+	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_PlayerLifeComponent> NF_PlayerLifeComponent;
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Life")
-	TObjectPtr<UNF_ConsumableComponent> NF_ConsumableComponent;
+	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
 	//상점에서 총기류 구매가 가능해지면 초기값 None으로 바꾸기
