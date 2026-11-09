@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "GamePlay/Combat/Skill/NF_SkillTypes.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillPreviewData.h"
 #include "GameplayAbilitySpec.h"
