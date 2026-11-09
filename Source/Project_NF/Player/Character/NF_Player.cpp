@@ -59,7 +59,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->SetupAttachment(GetRootComponent());
 	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
 	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
-	SpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 65.0f);
+	SpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 75.0f);
 	SpringArmComponent->TargetArmLength = 200.0f;
 	SpringArmComponent->bUsePawnControlRotation = true;
 	SpringArmComponent->bEnableCameraLag = true;
@@ -85,7 +85,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_ArmorComponent = CreateDefaultSubobject<UNF_ArmorComponent>(TEXT("NF_ArmorComponent"));
 	
 	MeleeAttackMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeAttackMeshComponent"));
-	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, WeaponKeepSocket);
+	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, GunKeepSocket);
 	MeleeAttackMeshComponent->SetHiddenInGame(true);
 	MeleeAttackMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	
@@ -151,10 +151,11 @@ void ANF_Player::ConfigData()
 	checkf(IsValid(MeleeAttackMeshComponent) == true, TEXT("[Player]의 [MeleeAttackMeshComponent]가 비어있습니다."));
 		
 	InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
+	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
-	WeaponKeepSocket = NF_PlayerDataAsset->WeaponKeepSocket;
 	
-	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponKeepSocket);
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeKeepSocket);
 }
 
 

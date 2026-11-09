@@ -116,8 +116,9 @@ private:
 	
 	int32 TestCustomizedIndex = 0;
 	
+	FName MeleeKeepSocket = "MeleeKeepSocket";
+	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
-	FName WeaponKeepSocket = "WeaponKeepSocket";
 	
 	float InteractionRange = 0.0f;
 

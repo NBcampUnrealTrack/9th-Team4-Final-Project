@@ -32,7 +32,10 @@ public:
 	float MeleeTraceRadius = 20.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
-	FName WeaponKeepSocket = "WeaponKeepSocket";
+	FName GunKeepSocket = "GunKeepSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName MeleeKeepSocket = "MeleeKeepSocket";
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName MeleeAttackSocket = "MeleeAttackSocket";

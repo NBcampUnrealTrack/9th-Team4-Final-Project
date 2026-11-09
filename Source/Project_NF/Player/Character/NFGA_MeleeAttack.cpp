@@ -48,7 +48,7 @@ void UNFGA_MeleeAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	{
 		EquippedWeaponType = NF_WeaponComponent->GetEquippedWeaponType();
 		EquippedWeaponSocketName = NF_WeaponComponent->GetEquippedWeaponSocketName();
-		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), NF_PlayerDataAsset->WeaponKeepSocket);
+		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), NF_PlayerDataAsset->GunKeepSocket);
 	}
 	else return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 	
@@ -85,12 +85,12 @@ void UNFGA_MeleeAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, cons
 	if (IsValid(NF_WeaponComponent) == true && IsValid(NF_WeaponComponent->GetEquippedWeapon()) == true)
 	{
 		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), EquippedWeaponSocketName);
-		AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent);
+		AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent, NF_PlayerDataAsset->MeleeKeepSocket);
 		NF_Player->SetNF_WeaponType(EquippedWeaponType);
 		return Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 	}
 	
-	AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent);
+	AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent, NF_PlayerDataAsset->MeleeKeepSocket);
 	
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
