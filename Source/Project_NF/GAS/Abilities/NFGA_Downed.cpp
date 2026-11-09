@@ -57,8 +57,6 @@ void UNFGA_Downed::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	const auto& NF_DownedHPDecrease_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_DownedHPDecrease_GEClass);
 	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(GetAbilitySystemComponentFromActorInfo(), NF_DownedHPDecrease_GEClass,
 		NF_PlayerDataAsset->DownedHPDecreaseAmount,NFTag_Player::Data_Damage);
-	
-	//EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }
 
 void UNFGA_Downed::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
