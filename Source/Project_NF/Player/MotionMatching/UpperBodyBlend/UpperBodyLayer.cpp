@@ -919,5 +919,9 @@ void UUpperBodyLayerHandIKAnimInstance::NativeUpdateAnimation(float DeltaSeconds
 	const FTransform RightHandTransform = OwnerMeshComponent->GetSocketTransform(UpperBodyLayerHandIK::RightHandBoneName, RTS_World);
 	const FVector SocketLocation = CurrentWeaponMesh->GetSocketLocation(UpperBodyInstance->GetLeftHandSocketName());
 	LeftHandIKOffset = RightHandTransform.InverseTransformPosition(SocketLocation);
+
+	// 소켓 회전을 그대로 왼손 회전 목표로 사용
+	LeftHandIKRotation = CurrentWeaponMesh->GetSocketRotation(UpperBodyInstance->GetLeftHandSocketName());
+
 	LeftHandIKAlpha = UpperBodyInstance->GetLeftHandIKTargetAlpha();
 }

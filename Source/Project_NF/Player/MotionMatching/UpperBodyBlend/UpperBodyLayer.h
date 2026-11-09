@@ -321,6 +321,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "UpperBody|Runtime")
 	FVector LeftHandIKOffset = FVector::ZeroVector;
 
+	// 왼손 소켓의 월드 회전 (Transform (Modify) Bone의 hand_l 회전에 연결)
+	UPROPERTY(BlueprintReadOnly, Category = "UpperBody|Runtime")
+	FRotator LeftHandIKRotation = FRotator::ZeroRotator;
+
 	UPROPERTY(BlueprintReadOnly, Category = "UpperBody|Runtime")
 	float LeftHandIKAlpha = 0.0f;
 };
