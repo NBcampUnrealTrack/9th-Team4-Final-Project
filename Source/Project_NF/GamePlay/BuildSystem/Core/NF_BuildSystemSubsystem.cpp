@@ -1,7 +1,7 @@
-#include "GamePlay/BuildSystem/Core/NF_BuildMatchSubsystem.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "Core/NF_GameMode.h"
 #include "Engine/World.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "Core/NF_GameState.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "GameFramework/Pawn.h"
@@ -15,14 +15,14 @@
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
 
-bool UNF_BuildMatchSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+bool UNF_BuildSystemSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* World = Cast<UWorld>(Outer);
 	return Super::ShouldCreateSubsystem(Outer) && World &&
 		(World->WorldType == EWorldType::Game || World->WorldType == EWorldType::PIE);
 }
 
-void UNF_BuildMatchSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+void UNF_BuildSystemSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	if (InWorld.GetNetMode() == NM_Client || RegisteredGameMode.IsValid())
@@ -43,7 +43,7 @@ void UNF_BuildMatchSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	RegisteredGameMode = GameMode;
 }
 
-bool UNF_BuildMatchSubsystem::HandleApplyFallbackBuild(ANF_PlayerState* PlayerState)
+bool UNF_BuildSystemSubsystem::HandleApplyFallbackBuild(ANF_PlayerState* PlayerState)
 {
 	if (!RegisteredGameMode.IsValid() || !RegisteredGameMode->HasAuthority() ||
 		!IsValid(PlayerState) || !PlayerState->HasAuthority() || PlayerState->GetWorld() != GetWorld())
@@ -82,7 +82,7 @@ bool UNF_BuildMatchSubsystem::HandleApplyFallbackBuild(ANF_PlayerState* PlayerSt
 	return bSucceeded;
 }
 
-void UNF_BuildMatchSubsystem::Deinitialize()
+void UNF_BuildSystemSubsystem::Deinitialize()
 {
 	if (RegisteredGameMode.IsValid())
 	{
@@ -93,10 +93,10 @@ void UNF_BuildMatchSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-UNF_BuildItemDefinitionDataAsset* UNF_BuildMatchSubsystem::FindItemDefinition(
+UNF_BuildItemDefinitionDataAsset* UNF_BuildSystemSubsystem::FindItemDefinition(
 	const FNF_BuildQueryContext& Context, FName ItemId) const
 {
-	const UNF_BuildRules* Rules = Context.Rules;
+	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	if (IsValid(Rules))
 	{
 		if (UNF_BuildItemDefinitionDataAsset* Definition = Rules->FindItemDefinition(ItemId)) { return Definition; }
@@ -108,10 +108,10 @@ UNF_BuildItemDefinitionDataAsset* UNF_BuildMatchSubsystem::FindItemDefinition(
 	return nullptr;
 }
 
-bool UNF_BuildMatchSubsystem::ResolveItemData(
+bool UNF_BuildSystemSubsystem::ResolveItemData(
 	const FNF_BuildQueryContext& Context, FName ItemId, FNF_BuildItemData& OutData) const
 {
-	const UNF_BuildRules* Rules = Context.Rules;
+	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	OutData = FNF_BuildItemData();
 	if (IsValid(Rules) && Rules->FindItemDefinition(ItemId))
 	{
@@ -128,11 +128,11 @@ bool UNF_BuildMatchSubsystem::ResolveItemData(
 	return false;
 }
 
-TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildMatchSubsystem::GetCatalogItems(
+TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildSystemSubsystem::GetCatalogItems(
 	const FNF_BuildQueryContext& Context, ENF_ItemType ItemType,
 	ENF_ArmorSlot ArmorPart) const
 {
-	const UNF_BuildRules* Rules = Context.Rules;
+	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	TArray<UNF_BuildItemDefinitionDataAsset*> Result;
 
 	if (!IsValid(Rules) || !Context.bInitialized)
@@ -153,7 +153,7 @@ TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildMatchSubsystem::GetCatalogIte
 	return Result;
 }
 
-FNF_BuildValidation UNF_BuildMatchSubsystem::PreviewBuild(
+FNF_BuildValidation UNF_BuildSystemSubsystem::PreviewBuild(
 	const FNF_BuildQueryContext& Context, const TArray<FNF_BuildSelection>& Selections) const
 {
 	if (!Context.bInitialized)
@@ -168,14 +168,14 @@ FNF_BuildValidation UNF_BuildMatchSubsystem::PreviewBuild(
 	return ValidateBuild(Context.Rules, Context.CostLimit, Selections, Context.CurrentBuild, Context.PickedItemIds.Array());
 }
 
-FNF_BuildShopPreview UNF_BuildMatchSubsystem::GetShopPreview(const FNF_BuildQueryContext& Context) const
+FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQueryContext& Context) const
 {
 	FNF_BuildShopPreview Preview;
-	const UNF_BuildRules* Rules = Context.Rules;
+	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	const TArray<FNF_BuildCatalogItem> Items = IsValid(Rules) ? Rules->ReadCatalog() : TArray<FNF_BuildCatalogItem>{};
 	const TArray<FNF_BuildSelection> FreeSelections = GetFreeSelections(Context.CurrentBuild, Context.PickedItemIds.Array());
 	Preview.Validation = Context.bInitialized
-		? UNF_BuildMatchSubsystem::ValidateCatalog(Rules, Items, Context.CostLimit, Context.DraftBuild, nullptr, &FreeSelections)
+		? UNF_BuildSystemSubsystem::ValidateCatalog(Rules, Items, Context.CostLimit, Context.DraftBuild, nullptr, &FreeSelections)
 		: PreviewBuild(Context, Context.DraftBuild);
 
 	TMap<FName, const FNF_BuildCatalogItem*> ById;
@@ -238,9 +238,9 @@ FNF_BuildShopPreview UNF_BuildMatchSubsystem::GetShopPreview(const FNF_BuildQuer
 	return Preview;
 }
 
-UDataAsset* UNF_BuildMatchSubsystem::GetItemSource(const FNF_BuildQueryContext& Context, FName ItemId) const
+UDataAsset* UNF_BuildSystemSubsystem::GetItemSource(const FNF_BuildQueryContext& Context, FName ItemId) const
 {
-	if (const UNF_BuildRules* Rules = Context.Rules)
+	if (const UNF_BuildRulesDataAsset* Rules = Context.Rules)
 	{
 		if (Rules->FindItemDefinition(ItemId)) { return Rules->ItemSources.FindRef(ItemId); }
 	}
@@ -251,7 +251,7 @@ UDataAsset* UNF_BuildMatchSubsystem::GetItemSource(const FNF_BuildQueryContext& 
 	return nullptr;
 }
 
-TArray<FNF_BuildSelection> UNF_BuildMatchSubsystem::GetFreeSelections(
+TArray<FNF_BuildSelection> UNF_BuildSystemSubsystem::GetFreeSelections(
 	const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds) const
 {
 	TArray<FNF_BuildSelection> FreeSelections;
@@ -265,14 +265,14 @@ TArray<FNF_BuildSelection> UNF_BuildMatchSubsystem::GetFreeSelections(
 	return FreeSelections;
 }
 
-void UNF_BuildMatchSubsystem::RegisterShop(ANF_BuildShopZone* Shop)
+void UNF_BuildSystemSubsystem::RegisterShop(ANF_BuildShopZone* Shop)
 {
 	if (!IsValid(Shop) || Shop->GetWorld() != GetWorld()) return;
 	Shops.RemoveAll([](const TWeakObjectPtr<ANF_BuildShopZone>& Entry) { return !Entry.IsValid(); });
 	Shops.AddUnique(Shop);
 }
 
-void UNF_BuildMatchSubsystem::UnregisterShop(ANF_BuildShopZone* Shop)
+void UNF_BuildSystemSubsystem::UnregisterShop(ANF_BuildShopZone* Shop)
 {
 	Shops.RemoveAll([Shop](const TWeakObjectPtr<ANF_BuildShopZone>& Entry)
 	{
@@ -280,16 +280,16 @@ void UNF_BuildMatchSubsystem::UnregisterShop(ANF_BuildShopZone* Shop)
 	});
 }
 
-FNF_BuildValidation UNF_BuildMatchSubsystem::ValidateBuild(
-	const UNF_BuildRules* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
+FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateBuild(
+	const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 	const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
 	TMap<FName, FNF_BuildItemData>* OutSelectedData) const
 {
 	const TArray<FNF_BuildSelection> FreeSelections = GetFreeSelections(CurrentBuild, PaidItemIds);
-	return UNF_BuildMatchSubsystem::ValidateSelections(Rules, CostLimit, Selections, OutSelectedData, &FreeSelections);
+	return UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, Selections, OutSelectedData, &FreeSelections);
 }
 
-bool UNF_BuildMatchSubsystem::CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AActor* Player) const
+bool UNF_BuildSystemSubsystem::CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AActor* Player) const
 {
 	const ANF_GameState* GameState = GetWorld()->GetGameState<ANF_GameState>();
 	return GetWorld()->GetNetMode() != NM_Client &&
@@ -299,17 +299,17 @@ bool UNF_BuildMatchSubsystem::CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AAc
 		Shop->CanProvideFallbackBuild(Player);
 }
 
-ENF_BuildFallbackAction UNF_BuildMatchSubsystem::PrepareFallbackBuild(
+ENF_BuildFallbackAction UNF_BuildSystemSubsystem::PrepareFallbackBuild(
 	ANF_BuildShopZone* Shop, AActor* Player, int32 CostLimit,
 	const TArray<FNF_BuildSelection>& CurrentBuild, bool bReady,
 	TArray<FNF_BuildSelection>& OutSelections) const
 {
 	OutSelections.Reset();
 	if (!CanApplyFallbackBuild(Shop, Player)) return ENF_BuildFallbackAction::Reject;
-	const UNF_BuildRules* Rules = Shop->GetRules();
+	const UNF_BuildRulesDataAsset* Rules = Shop->GetRules();
 	// 매치 시작 정책은 기존 장착품을 포함한 전체 비용으로 준비 여부를 판단한다.
 	if (bReady && !CurrentBuild.IsEmpty() &&
-		UNF_BuildMatchSubsystem::ValidateSelections(Rules, CostLimit, CurrentBuild).Result == ENF_BuildResult::Success)
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, CurrentBuild).Result == ENF_BuildResult::Success)
 	{
 		return ENF_BuildFallbackAction::KeepCurrent;
 	}
@@ -317,7 +317,7 @@ ENF_BuildFallbackAction UNF_BuildMatchSubsystem::PrepareFallbackBuild(
 	return ENF_BuildFallbackAction::Apply;
 }
 
-FNF_BuildValidation UNF_BuildMatchSubsystem::ValidateSelections(const UNF_BuildRules* Rules, int32 CostLimit,
+FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateSelections(const UNF_BuildRulesDataAsset* Rules, int32 CostLimit,
                                                  const TArray<FNF_BuildSelection>& Selections,
                                                  TMap<FName, FNF_BuildItemData>* OutSelectedData,
                                                  const TArray<FNF_BuildSelection>* OwnedSelections)
@@ -326,8 +326,8 @@ FNF_BuildValidation UNF_BuildMatchSubsystem::ValidateSelections(const UNF_BuildR
 	                       CostLimit, Selections, OutSelectedData, OwnedSelections);
 }
 
-FNF_BuildValidation UNF_BuildMatchSubsystem::ValidateCatalog(
-	const UNF_BuildRules* Rules, const TArray<FNF_BuildCatalogItem>& Items, int32 CostLimit,
+FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
+	const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildCatalogItem>& Items, int32 CostLimit,
 	const TArray<FNF_BuildSelection>& Selections, TMap<FName, FNF_BuildItemData>* OutSelectedData,
 	const TArray<FNF_BuildSelection>* OwnedSelections)
 {
@@ -453,7 +453,7 @@ FNF_BuildValidation UNF_BuildMatchSubsystem::ValidateCatalog(
 			}
 		}
 
-		if (Data.ArmorClass && !UNF_BuildMatchSubsystem::IsArmorDefinitionCompatible(Data))
+		if (Data.ArmorClass && !UNF_BuildSystemSubsystem::IsArmorDefinitionCompatible(Data))
 		{
 			return Fail(ENF_BuildResult::InvalidGrant, TEXT("방어구 원본의 종류·부위와 생성 클래스를 확인하세요."));
 		}
@@ -508,7 +508,7 @@ FNF_BuildValidation UNF_BuildMatchSubsystem::ValidateCatalog(
 	return Validation;
 }
 
-bool UNF_BuildMatchSubsystem::IsArmorDefinitionCompatible(const FNF_BuildItemData& Data)
+bool UNF_BuildSystemSubsystem::IsArmorDefinitionCompatible(const FNF_BuildItemData& Data)
 {
 	if (Data.ItemType != ENF_ItemType::Armor || !Data.ArmorClass ||
 		Data.ArmorClass->HasAnyClassFlags(CLASS_Abstract))

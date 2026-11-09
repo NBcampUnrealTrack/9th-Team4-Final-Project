@@ -3,7 +3,7 @@
 #include "Data/Enum/NF_ItemTypes.h"
 
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 	
 void UNF_ArmorsViewModel::Configure(
 	const UNF_BuildItemDefinitionDataAsset* Item, const FNF_BuildItemData& ItemData,

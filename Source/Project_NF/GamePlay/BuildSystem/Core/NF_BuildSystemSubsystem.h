@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "NF_BuildMatchSubsystem.generated.h"
+#include "NF_BuildSystemSubsystem.generated.h"
 
 class ANF_GameMode;
 class ANF_PlayerState;
@@ -11,18 +11,18 @@ class ANF_BuildShopZone;
 
 /** 월드별 빌드 공통 조회·검증과 상점 등록을 담당한다. Core 기본 빌드 연동은 서버에서만 실행한다. */
 UCLASS()
-class PROJECT_NF_API UNF_BuildMatchSubsystem : public UWorldSubsystem
+class PROJECT_NF_API UNF_BuildSystemSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
 	// 월드 없이 실행할 수 있어 Rules 에디터 검증과 런타임 검증이 같은 규칙을 사용한다.
 	static FNF_BuildValidation ValidateSelections(
-		const UNF_BuildRules* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
+		const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 		TMap<FName, FNF_BuildItemData>* OutSelectedData = nullptr,
 		const TArray<FNF_BuildSelection>* OwnedSelections = nullptr);
 	static FNF_BuildValidation ValidateCatalog(
-		const UNF_BuildRules* Rules, const TArray<FNF_BuildCatalogItem>& Items, int32 CostLimit,
+		const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildCatalogItem>& Items, int32 CostLimit,
 		const TArray<FNF_BuildSelection>& Selections, TMap<FName, FNF_BuildItemData>* OutSelectedData,
 		const TArray<FNF_BuildSelection>* OwnedSelections);
 	static bool IsArmorDefinitionCompatible(const FNF_BuildItemData& Data);
@@ -43,7 +43,7 @@ public:
 		const FNF_BuildQueryContext& Context, const TArray<FNF_BuildSelection>& Selections) const;
 	FNF_BuildShopPreview GetShopPreview(const FNF_BuildQueryContext& Context) const;
 	FNF_BuildValidation ValidateBuild(
-		const UNF_BuildRules* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
+		const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 		const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
 		TMap<FName, FNF_BuildItemData>* OutSelectedData = nullptr) const;
 

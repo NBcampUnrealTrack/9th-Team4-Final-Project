@@ -7,7 +7,7 @@
 #include "UObject/Interface.h"
 #include "NF_BuildTypesInterface.generated.h"
 
-class UNF_BuildRules;
+class UNF_BuildRulesDataAsset;
 class UNF_BuildItemDefinitionDataAsset;
 
 UENUM(BlueprintType)
@@ -207,7 +207,7 @@ struct PROJECT_NF_API FNF_BuildEquippedItem
 // 호출 중에만 사용하는 플레이어 상태 참조. 서브시스템에 저장하지 않는다.
 struct FNF_BuildQueryContext
 {
-	const UNF_BuildRules* Rules;
+	const UNF_BuildRulesDataAsset* Rules;
 	int32 CostLimit;
 	bool bInitialized;
 	const TArray<FNF_BuildSelection>& CurrentBuild;

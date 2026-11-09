@@ -2,7 +2,7 @@
 
 #include "Data/Enum/NF_ItemTypes.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 
 void UNF_WeaponsViewModel::Configure(

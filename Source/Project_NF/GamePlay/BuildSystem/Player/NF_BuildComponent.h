@@ -4,7 +4,7 @@
 #include "ActiveGameplayEffectHandle.h"
 #include "Components/ActorComponent.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GameplayAbilitySpecHandle.h"
 #include "NF_BuildComponent.generated.h"
 
@@ -15,7 +15,7 @@ class UAbilitySystemComponent;
 class UDataAsset;
 class UNF_BuildItemDefinitionDataAsset;
 class UNF_BuildInitialSettings;
-class UNF_BuildMatchSubsystem;
+class UNF_BuildSystemSubsystem;
 
 // 현재 상점 방문에서 편집 중인 로컬 선택.
 USTRUCT()
@@ -175,7 +175,7 @@ public:
 	}
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
-	UNF_BuildRules* GetRules() const;
+	UNF_BuildRulesDataAsset* GetRules() const;
 
 	/** 현재 상점 또는 확정된 장착 항목의 원본. 전체 규칙 DA를 플레이어에 저장하지 않는다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
@@ -207,7 +207,7 @@ protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-	UNF_BuildMatchSubsystem* GetBuildService() const;
+	UNF_BuildSystemSubsystem* GetBuildService() const;
 	FNF_BuildQueryContext MakeQueryContext() const;
 	friend class FNF_BuildEquipmentTransactionTest;
 	void InitializeDefaultBuildEntitlements();
@@ -254,7 +254,7 @@ private:
 
 	// @Owner: 황준현 | 2026-10-19
 	// 접근 승인을 마친 요청의 코스트·슬롯 검증과 실제 적용을 담당한다.
-	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRules* Rules,
+	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRulesDataAsset* Rules,
 	                                        const TArray<FName>& PaidItemIds);
 
 	bool GrantItem(UNF_BuildItemDefinitionDataAsset* Definition, UObject* ItemSource, 

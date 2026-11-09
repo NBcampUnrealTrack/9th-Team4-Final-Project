@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "Engine/DataAsset.h"
-#include "NF_BuildRules.generated.h"
+#include "NF_BuildRulesDataAsset.generated.h"
 
 /** @Owner: 황준현 | 2026-10-26. 상점 식별자와 표시 이름만 소유한다. */
 UCLASS(BlueprintType)
@@ -31,7 +31,7 @@ public:
 };
 
 UCLASS(BlueprintType)
-class PROJECT_NF_API UNF_BuildRules : public UDataAsset
+class PROJECT_NF_API UNF_BuildRulesDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 

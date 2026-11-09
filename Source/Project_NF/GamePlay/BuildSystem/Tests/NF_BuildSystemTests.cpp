@@ -10,8 +10,8 @@
 #include "Abilities/GameplayAbility.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildInputComponent.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildMatchSubsystem.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GAS/Tags/NFTag_Build.h"
@@ -32,7 +32,7 @@
 
 namespace
 {
-	UNF_BuildItemDefinitionDataAsset* MakeItem(UNF_BuildRules* Rules, FName Id, ENF_ItemType Type, int32 Cost)
+	UNF_BuildItemDefinitionDataAsset* MakeItem(UNF_BuildRulesDataAsset* Rules, FName Id, ENF_ItemType Type, int32 Cost)
 	{
 		UNF_BuildItemDefinitionDataAsset* Item = NewObject<UNF_BuildItemDefinitionDataAsset>(Rules);
 		Item->ItemId = Id;
@@ -71,7 +71,7 @@ namespace
 		return CastChecked<UNF_BuildTestItemSource>(Source)->Data;
 	}
 
-	FNF_BuildItemData& SourceData(UNF_BuildRules* Rules, const UNF_BuildItemDefinitionDataAsset* Item)
+	FNF_BuildItemData& SourceData(UNF_BuildRulesDataAsset* Rules, const UNF_BuildItemDefinitionDataAsset* Item)
 	{
 		return SourceDataOf(Rules->ItemSources.FindChecked(Item->ItemId).Get());
 	}
@@ -91,9 +91,9 @@ namespace
 		return Selection;
 	}
 
-	UNF_BuildRules* MakeRules()
+	UNF_BuildRulesDataAsset* MakeRules()
 	{
-		UNF_BuildRules* Rules = NewObject<UNF_BuildRules>();
+		UNF_BuildRulesDataAsset* Rules = NewObject<UNF_BuildRulesDataAsset>();
 		Rules->CostLimitsByLevel = {8, 12};
 		MakeItem(Rules, TEXT("Rifle"), ENF_ItemType::Weapon, 2);
 		MakeItem(Rules, TEXT("Grenade"), ENF_ItemType::ActiveSkill, 2);
@@ -108,20 +108,20 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildWeaponDefinitionTest, "NF.Build.Weapon
 
 bool FNF_BuildWeaponDefinitionTest::RunTest(const FString& Parameters)
 {
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	UNF_WeaponDataAsset* WeaponSource = NewObject<UNF_WeaponDataAsset>(Rules);
 	WeaponSource->WeaponClass = ANF_WeaponBase::StaticClass();
 	WeaponSource->Cost = 2;
 	Rules->ItemSources.Add(TEXT("Rifle"), WeaponSource);
 	TestEqual(TEXT("Linked weapon in first slot accepted"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("Rifle"))}).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("Rifle"))}).Result,
 	          ENF_BuildResult::Success);
 	TestEqual(TEXT("Shared weapon component has no second equipment slot"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("Rifle"), 1)}).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("Rifle"), 1)}).Result,
 	          ENF_BuildResult::InvalidSlot);
 	SourceData(Rules, Rules->Catalog[1]).WeaponClass = ANF_WeaponBase::StaticClass();
 	TestEqual(TEXT("Skill cannot spawn a weapon"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Grenade"))}).Result,
 	          ENF_BuildResult::InvalidGrant);
 	return true;
@@ -132,7 +132,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildArmorSlotsTest, "NF.Build.ArmorSlots",
 
 bool FNF_BuildArmorSlotsTest::RunTest(const FString& Parameters)
 {
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	UNF_BuildItemDefinitionDataAsset* Head = MakeItem(Rules, TEXT("Helmet"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, Head).ArmorSlot = ENF_ArmorSlot::HeadArmor;
 	UNF_BuildItemDefinitionDataAsset* Upper = MakeItem(Rules, TEXT("Vest"), ENF_ItemType::Armor, 1);
@@ -144,20 +144,20 @@ bool FNF_BuildArmorSlotsTest::RunTest(const FString& Parameters)
 		Select(TEXT("Grenade"), 0), Select(TEXT("Dash"), 1), Select(TEXT("HealthUp"))
 	};
 	TestEqual(TEXT("일곱 슬롯을 올바른 분류로 채울 수 있다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12, FullBuild).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, FullBuild).Result,
 	          ENF_BuildResult::Success);
 	TestEqual(TEXT("상의는 머리 슬롯에 넣을 수 없다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Vest"), 0)}).Result,
 	          ENF_BuildResult::InvalidSlot);
 	TestEqual(TEXT("패시브는 두 번째 슬롯을 사용할 수 없다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("HealthUp"), 1)}).Result,
 	          ENF_BuildResult::InvalidSlot);
 	UNF_BuildItemDefinitionDataAsset* OtherHead = MakeItem(Rules, TEXT("OtherHelmet"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, OtherHead).ArmorSlot = ENF_ArmorSlot::HeadArmor;
 	TestEqual(TEXT("같은 부위 두 개의 동시 장착을 거부한다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {
 		                                       Select(TEXT("Rifle")), Select(TEXT("Helmet")),
 		                                       Select(TEXT("OtherHelmet"))
@@ -165,10 +165,10 @@ bool FNF_BuildArmorSlotsTest::RunTest(const FString& Parameters)
 	          ENF_BuildResult::InvalidSlot);
 	SourceData(Rules, Head).ArmorSlot = ENF_ArmorSlot::None;
 	TestEqual(TEXT("부위 미지정 방어구가 있어도 다른 항목의 빌드는 막지 않는다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12, {Select(TEXT("Rifle"))}).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, {Select(TEXT("Rifle"))}).Result,
 	          ENF_BuildResult::Success);
 	TestEqual(TEXT("부위 미지정 방어구를 선택하면 거부한다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Helmet"), 0)}).Result,
 	          ENF_BuildResult::InvalidRules);
 	return true;
@@ -179,44 +179,44 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildCostTest, "NF.Build.CostAndEntitlement
 
 bool FNF_BuildCostTest::RunTest(const FString& Parameters)
 {
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	const TArray<FNF_BuildSelection> ExactLimit = {
 		Select(TEXT("Rifle")), Select(TEXT("Grenade")), Select(TEXT("Dash"), 1)
 	};
-	FNF_BuildValidation Result = UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, ExactLimit);
+	FNF_BuildValidation Result = UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, ExactLimit);
 	TestEqual(TEXT("Exact cost limit accepted"), Result.Result, ENF_BuildResult::Success);
 	TestEqual(TEXT("Unified cost includes weapon and skills"), Result.TotalCost, 8);
 	TArray<FNF_BuildSelection> OverLimit = ExactLimit;
 	OverLimit.Add(Select(TEXT("HealthUp")));
 	TestEqual(
 		TEXT("Over limit rejected"),
-		UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, OverLimit).Result,
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, OverLimit).Result,
 		ENF_BuildResult::CostLimitExceeded);
 	TestEqual(
 		TEXT("서버 상한이 증가하면 더 큰 빌드 허용"),
-		UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12, OverLimit).Result,
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, OverLimit).Result,
 		ENF_BuildResult::Success);
-	TestEqual(TEXT("음수 상한 거절"), UNF_BuildMatchSubsystem::ValidateSelections(Rules, -1, ExactLimit).Result,
+	TestEqual(TEXT("음수 상한 거절"), UNF_BuildSystemSubsystem::ValidateSelections(Rules, -1, ExactLimit).Result,
 	          ENF_BuildResult::InvalidRules);
 	TestEqual(
-		TEXT("상한 0에서는 유료 빌드 거절"), UNF_BuildMatchSubsystem::ValidateSelections(Rules, 0, ExactLimit).Result,
+		TEXT("상한 0에서는 유료 빌드 거절"), UNF_BuildSystemSubsystem::ValidateSelections(Rules, 0, ExactLimit).Result,
 		ENF_BuildResult::CostLimitExceeded);
 	TestEqual(TEXT("개인 목록 없이도 전체 카탈로그 선택 허용"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, ExactLimit).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, ExactLimit).Result,
 	          ENF_BuildResult::Success);
 	TestEqual(TEXT("전체 공개여도 카탈로그 외 항목 거절"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("UnknownCatalogItem"))}).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("UnknownCatalogItem"))}).Result,
 	          ENF_BuildResult::UnknownItem);
 	const FNF_BuildValidation OwnedResult =
-		UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, OverLimit, nullptr, &ExactLimit);
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, OverLimit, nullptr, &ExactLimit);
 	TestEqual(TEXT("이미 장착한 항목은 코스트에서 제외"), OwnedResult.Result, ENF_BuildResult::Success);
 	TestEqual(TEXT("새로 고른 항목만 코스트에 포함"), OwnedResult.TotalCost,
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 12, OverLimit).TotalCost - 8);
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, OverLimit).TotalCost - 8);
 
 	SourceData(Rules, Rules->Catalog[0]).Cost = MAX_int32;
 	SourceData(Rules, Rules->Catalog[1]).Cost = MAX_int32;
 	TestEqual(TEXT("Cost sum cannot wrap to a cheap build"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, MAX_int32,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, MAX_int32,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Grenade"))}).Result,
 	          ENF_BuildResult::CostLimitExceeded);
 	return true;
@@ -227,10 +227,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildSlotTest, "NF.Build.SlotsAndCatalog",
 
 bool FNF_BuildSlotTest::RunTest(const FString& Parameters)
 {
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	auto Check = [this, Rules](const TCHAR* Name, TArray<FNF_BuildSelection> Build, ENF_BuildResult Expected)
 	{
-		TestEqual(Name, UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, Build).Result, Expected);
+		TestEqual(Name, UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, Expected);
 	};
 	Check(TEXT("Weapon required"), {Select(TEXT("Grenade"))}, ENF_BuildResult::RequiredWeaponMissing);
 	Check(TEXT("Unknown client ID rejected"), {Select(TEXT("FakeItem"))}, ENF_BuildResult::UnknownItem);
@@ -301,7 +301,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	UNF_BuildComponent* Build = NewObject<UNF_BuildComponent>(Player);
 	Player->AddInstanceComponent(Build);
 	Build->RegisterComponent();
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	// 실제 스킬 DA처럼 조회값의 GA를 원본 DA의 GA와 맞춘다.
 	SourceData(Rules, Rules->Catalog[1]).AbilityClass = UNFGA_ActiveSkillBase::StaticClass();
 	SourceData(Rules, Rules->Catalog[2]).AbilityClass = UNFGA_ActiveSkillBase::StaticClass();
@@ -443,7 +443,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	ANF_BuildShopZone* OtherShop = World->SpawnActor<ANF_BuildShopZone>();
 	ShopTypeProperty->GetUnderlyingProperty()->SetIntPropertyValue(
 		ShopTypeProperty->ContainerPtrToValuePtr<void>(OtherShop), static_cast<int64>(ENF_BuildShopType::Field));
-	UNF_BuildRules* OtherRules = MakeRules();
+	UNF_BuildRulesDataAsset* OtherRules = MakeRules();
 	TestTrue(TEXT("다른 상점은 자신의 Rules를 설정한다"), OtherShop->ConfigureRules(OtherRules));
 	TestTrue(TEXT("다른 상점 연결"), Build->BeginBuildSession(OtherShop));
 	TestTrue(TEXT("플레이어는 현재 상점의 Rules를 조회한다"), Build->GetRules() == OtherRules);
@@ -504,7 +504,7 @@ bool FNF_BuildFallbackTest::RunTest(const FString& Parameters)
 	UNF_BuildComponent* Build = NewObject<UNF_BuildComponent>(Player);
 	Player->AddInstanceComponent(Build);
 	Build->RegisterComponent();
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	ANF_BuildShopZone* Shop = World->SpawnActor<ANF_BuildShopZone>();
 	ANF_PlayerState* PlayerState = World->SpawnActor<ANF_PlayerState>();
 	PlayerState->NF_TeamID = 1;
@@ -589,17 +589,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildSourceContractTest, "NF.Build.SourceCo
 
 bool FNF_BuildSourceContractTest::RunTest(const FString& Parameters)
 {
-	UNF_BuildRules* Rules = MakeRules();
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	const TArray<FNF_BuildSelection> Build = {Select(TEXT("Rifle")), Select(TEXT("Grenade"))};
 	TMap<FName, FNF_BuildItemData> Snapshot;
 	TestEqual(TEXT("원본 비용으로 서버 검증"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, Build, &Snapshot).TotalCost, 4);
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build, &Snapshot).TotalCost, 4);
 	const FNF_BuildItemData* GrenadeData = Snapshot.Find(TEXT("Grenade"));
 	if (!TestNotNull(TEXT("검증한 선택 항목의 장착용 스냅샷"), GrenadeData)) return false;
 	TestEqual(TEXT("장착용 스냅샷도 같은 원본 비용"), GrenadeData->Cost, 2);
 	SourceData(Rules, Rules->Catalog[1]).Cost = 7;
 	TestEqual(TEXT("원본만 수정하면 기존 ID의 비용 검증에 반영"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, Build, &Snapshot).Result,
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build, &Snapshot).Result,
 	          ENF_BuildResult::CostLimitExceeded);
 	TestTrue(TEXT("실패 시 장착용 스냅샷을 남기지 않는다"), Snapshot.IsEmpty());
 
@@ -610,7 +610,7 @@ bool FNF_BuildSourceContractTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("원본 누락을 거절"), Rules->ResolveItemData(TEXT("Grenade"), Readback));
 	TestEqual(TEXT("실패 시 이전 조회값을 재사용하지 않는다"), Readback.Cost, -1);
 	TestEqual(TEXT("미연결 항목을 무료로 통과시키지 않는다"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::InvalidRules);
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::InvalidRules);
 	Rules->ItemSources.Add(TEXT("Grenade"), NewObject<UNF_BuildItemDefinitionDataAsset>(Rules));
 	TestFalse(TEXT("인터페이스 미구현 원본 거절"), Rules->ResolveItemData(TEXT("Grenade"), Readback));
 	Rules->ItemSources.Add(TEXT("Grenade"), Original);
@@ -619,10 +619,10 @@ bool FNF_BuildSourceContractTest::RunTest(const FString& Parameters)
 	SetSourceAvailable(Original, true);
 	SourceData(Rules, Rules->Catalog[1]).Cost = 0;
 	TestEqual(TEXT("원본에서 명시한 무료 항목은 허용"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::Success);
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::Success);
 	SourceData(Rules, Rules->Catalog[1]).ItemType = static_cast<ENF_ItemType>(255);
 	TestEqual(TEXT("원본의 잘못된 분류 거절"),
-	          UNF_BuildMatchSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::InvalidRules);
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::InvalidRules);
 	return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildServiceTest, "NF.Build.Service.IsolatedQueriesAndShopLifetime",
@@ -640,11 +640,11 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	};
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
-	UNF_BuildMatchSubsystem* Service = World->GetSubsystem<UNF_BuildMatchSubsystem>();
+	UNF_BuildSystemSubsystem* Service = World->GetSubsystem<UNF_BuildSystemSubsystem>();
 	if (!TestNotNull(TEXT("월드에 빌드 서비스 생성"), Service)) return false;
 
-	UNF_BuildRules* FirstRules = MakeRules();
-	UNF_BuildRules* SecondRules = MakeRules();
+	UNF_BuildRulesDataAsset* FirstRules = MakeRules();
+	UNF_BuildRulesDataAsset* SecondRules = MakeRules();
 	SourceData(SecondRules, SecondRules->Catalog[0]).Cost = 7;
 	const TArray<FNF_BuildSelection> Current = {Select(TEXT("Rifle"))};
 	const TArray<FNF_BuildSelection> Draft = {Select(TEXT("Rifle")), Select(TEXT("HealthUp"))};
@@ -706,7 +706,7 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 	Player->AddInstanceComponent(Build);
 	Build->RegisterComponent();
 
-	UNF_BuildRules* Rules = NewObject<UNF_BuildRules>();
+	UNF_BuildRulesDataAsset* Rules = NewObject<UNF_BuildRulesDataAsset>();
 	auto MakeArmor = [&](FName Id, ENF_ArmorSlot Slot, float Defence)
 	{
 		UNF_ArmorDataAsset* Source = NewObject<UNF_ArmorDataAsset>(Rules);
@@ -728,10 +728,10 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Rules carries exact selected DA"), Data.FindChecked(TEXT("Head.T2")).ArmorData == T2);
 	TestTrue(TEXT("CDO without default DA is valid with selected source"),
-	         UNF_BuildMatchSubsystem::IsArmorDefinitionCompatible(Data.FindChecked(TEXT("Head.T2"))));
+	         UNF_BuildSystemSubsystem::IsArmorDefinitionCompatible(Data.FindChecked(TEXT("Head.T2"))));
 	FNF_BuildItemData WrongSlot = Data.FindChecked(TEXT("Head.T2"));
 	WrongSlot.ArmorSlot = ENF_ArmorSlot::BodyArmor;
-	TestFalse(TEXT("Source/slot mismatch rejected"), UNF_BuildMatchSubsystem::IsArmorDefinitionCompatible(WrongSlot));
+	TestFalse(TEXT("Source/slot mismatch rejected"), UNF_BuildSystemSubsystem::IsArmorDefinitionCompatible(WrongSlot));
 	auto Selection = [](FName Id, int32 Slot = 0)
 	{
 		FNF_BuildSelection Result;

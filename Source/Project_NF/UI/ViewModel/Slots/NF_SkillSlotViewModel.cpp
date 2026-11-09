@@ -10,7 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameplayAbilitySpec.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildInputComponent.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"

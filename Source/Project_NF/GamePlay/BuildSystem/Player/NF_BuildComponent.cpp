@@ -1,8 +1,8 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildMatchSubsystem.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GAS/Tags/NFTag_Build.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
@@ -163,9 +163,9 @@ void UNF_BuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	}
 }
 
-UNF_BuildMatchSubsystem* UNF_BuildComponent::GetBuildService() const
+UNF_BuildSystemSubsystem* UNF_BuildComponent::GetBuildService() const
 {
-	return GetWorld() ? GetWorld()->GetSubsystem<UNF_BuildMatchSubsystem>() : nullptr;
+	return GetWorld() ? GetWorld()->GetSubsystem<UNF_BuildSystemSubsystem>() : nullptr;
 }
 
 FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
@@ -175,21 +175,21 @@ FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
 
 UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::FindItemDefinition(FName ItemId) const
 {
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service ? Service->FindItemDefinition(MakeQueryContext(), ItemId) : nullptr;
 }
 
 bool UNF_BuildComponent::ResolveItemData(FName ItemId, FNF_BuildItemData& OutData) const
 {
 	OutData = FNF_BuildItemData();
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service && Service->ResolveItemData(MakeQueryContext(), ItemId, OutData);
 }
 
 TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildComponent::GetCatalogItems(
 	ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const
 {
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service ? Service->GetCatalogItems(MakeQueryContext(), ItemType, ArmorPart)
 		: TArray<UNF_BuildItemDefinitionDataAsset*>{};
 }
@@ -219,7 +219,7 @@ bool UNF_BuildComponent::CanEditDraft() const
 
 bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 {
-	const UNF_BuildRules* Rules = GetRules();
+	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	FNF_BuildItemData Data;
 	if (!CanEditDraft() || !IsValid(Rules) || !ResolveItemData(ItemId, Data) || Rules->GetSlotCount(Data.ItemType) < 1)
 	{
@@ -247,7 +247,7 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 
 bool UNF_BuildComponent::AssignSelectedActiveSkill(int32 SlotIndex)
 {
-	const UNF_BuildRules* Rules = GetRules();
+	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	FNF_BuildItemData Data;
 	if (!CanEditDraft() || !IsValid(Rules) || !ResolveItemData(Draft.PendingActiveSkill, Data) || Data.ItemType !=
 		ENF_ItemType::ActiveSkill ||
@@ -357,7 +357,7 @@ bool UNF_BuildComponent::SetPlayerLevel(int32 NewLevel)
 
 FNF_BuildValidation UNF_BuildComponent::PreviewBuild(const TArray<FNF_BuildSelection>& Selections) const
 {
-	if (const UNF_BuildMatchSubsystem* Service = GetBuildService())
+	if (const UNF_BuildSystemSubsystem* Service = GetBuildService())
 	{
 		return Service->PreviewBuild(MakeQueryContext(), Selections);
 	}
@@ -369,7 +369,7 @@ FNF_BuildValidation UNF_BuildComponent::PreviewBuild(const TArray<FNF_BuildSelec
 
 FNF_BuildShopPreview UNF_BuildComponent::GetShopPreview() const
 {
-	if (const UNF_BuildMatchSubsystem* Service = GetBuildService())
+	if (const UNF_BuildSystemSubsystem* Service = GetBuildService())
 	{
 		return Service->GetShopPreview(MakeQueryContext());
 	}
@@ -458,13 +458,13 @@ FNF_BuildValidation UNF_BuildComponent::ApplyBuildOnServer(
 
 bool UNF_BuildComponent::ApplyFallbackBuildForMatchStart(ANF_BuildShopZone* Shop)
 {
-	UNF_BuildMatchSubsystem* Service = GetBuildService();
+	UNF_BuildSystemSubsystem* Service = GetBuildService();
 	if (!Service || !IsValid(GetOwner()) || !GetOwner()->HasAuthority() || bApplyingBuild ||
 		!Service->CanApplyFallbackBuild(Shop, GetOwner()))
 	{
 		return false;
 	}
-	const UNF_BuildRules* Rules = Shop->GetRules();
+	const UNF_BuildRulesDataAsset* Rules = Shop->GetRules();
 	if (!InitializeAbilitySystem(ResolveAbilitySystem()))
 	{
 		return false;
@@ -525,7 +525,7 @@ void UNF_BuildComponent::MarkBuildReady()
 }
 
 FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(
-	const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRules* Rules, const TArray<FName>& PaidItemIds)
+	const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRulesDataAsset* Rules, const TArray<FName>& PaidItemIds)
 {
 	FNF_BuildValidation Validation;
 	auto Fail = [&Validation](ENF_BuildResult Result, const TCHAR* Message)
@@ -570,7 +570,7 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(
 	{
 		return PreviewBuild(Selections);
 	}
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	if (!Service) return Fail(ENF_BuildResult::InvalidRules, TEXT("빌드 서브시스템이 준비되지 않았습니다."));
 	Validation = Service->ValidateBuild(Rules, CostLimit, Selections, CurrentBuild, PaidItemIds, &SelectedData);
 	if (Validation.Result != ENF_BuildResult::Success)
@@ -931,14 +931,14 @@ void UNF_BuildComponent::OnRep_BuildEntitlements()
 	OnDraftChanged.Broadcast();
 }
 
-UNF_BuildRules* UNF_BuildComponent::GetRules() const
+UNF_BuildRulesDataAsset* UNF_BuildComponent::GetRules() const
 {
 	return IsValid(CurrentShop) ? CurrentShop->GetRules() : nullptr;
 }
 
 UDataAsset* UNF_BuildComponent::GetItemSource(FName ItemId) const
 {
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service ? Service->GetItemSource(MakeQueryContext(), ItemId) : nullptr;
 }
 
@@ -972,7 +972,7 @@ bool UNF_BuildComponent::ApplyEquipmentSelection(const TArray<FNF_BuildSelection
 	{
 		const FNF_BuildItemData& Data = SelectedData.FindChecked(Selection.ItemId);
 		if (Data.ItemType != ENF_ItemType::Armor || !Data.ArmorClass) continue;
-		if (!IsValid(Armors) || !UNF_BuildMatchSubsystem::IsArmorDefinitionCompatible(Data) ||
+		if (!IsValid(Armors) || !UNF_BuildSystemSubsystem::IsArmorDefinitionCompatible(Data) ||
 			SelectedSlots.Contains(Data.ArmorSlot))
 		{
 			DiscardSpawned();
