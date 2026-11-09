@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "TimerManager.h"
 #include "Data/Interface/NF_InteractionInterface.h"
+#include "GameplayEffectTypes.h"
 #include "NF_PlayerLifeComponent.generated.h"
 
 class UAbilitySystemComponent;
@@ -74,6 +75,10 @@ public:
 	// 소생 GA에서 호출할 구조자 조건 검증 함수
 	bool CanReviveFrom(APawn* ReviverPawn) const;
 	
+	bool PauseDownedHealthDrain(APawn* ReviverPawn);
+
+	void ResumeDownedHealthDrain(APawn* ReviverPawn);
+	
 	// ASC가 준비된 후 현재 생존 상태에 맞게 태그
 	UFUNCTION(BlueprintCallable, Category = "Life")
 	bool SyncLifeStateTags();
@@ -132,14 +137,12 @@ protected:
 	void OnRep_LifeState();
 	
 private:
-	// 기절 제한 시간 관리용
-	FTimerHandle DownedTimerHandle;
-	
-	// 기절 제한 시간이 끝나면 실행
-	void OnDownedTimerExpired();
-	
 	// 서버에서만 생존 상태를 변경하는 내부 함수
 	bool ChangeLifeState(ENFPlayerLifeState NewState);
+	
+	FActiveGameplayEffectHandle PausedDownedDrainHandle;
+	
+	TWeakObjectPtr<APawn> DownedDrainReviver;
 	
 	// 팀 ID 배정 완료를 알림 받았는지 저장
 	bool bTeamAssignmentConfirmed = false;
@@ -153,8 +156,16 @@ private:
 	// Health 변경을 감지하도록 등록한 연결 정보
 	FDelegateHandle HealthChangedHandle;
 	
+	FDelegateHandle DownedHealthChangedHandle;
+	
 	// Health 값 변경될 때 호출
 	void OnHealthChanged(const FOnAttributeChangeData& Data);
+	
+	void OnDownedHealthChanged(const FOnAttributeChangeData& Data);
+	
+	void CheckDownedHealthDepletion();
+	
+	bool bDownedDeathCheckQueued = false;
 	
 	// 이전 Health 감지 연결 해제
 	void StopHealthZeroDetection();

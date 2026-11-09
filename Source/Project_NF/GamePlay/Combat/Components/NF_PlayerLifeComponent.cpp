@@ -21,6 +21,7 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Data/NF_SurvivalGEDataAsset.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "GAS/Data/NF_PlayerGEDataAsset.h"
 
 UNF_PlayerLifeComponent::UNF_PlayerLifeComponent()
 {
@@ -55,15 +56,29 @@ void UNF_PlayerLifeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			
 			bLifeBuildLockApplied = false;
 		}
+		
+		UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	
+		if (IsValid(ASC) && ASC->GetAvatarActor() == GetOwner())
+		{
+			const auto DownedDecreaseGE = UNF_GEManagerSubsystem::FindEffect(
+				this, &UNF_PlayerGEDataAsset::NF_DownedHPDecrease_GEClass);
+		
+			if (DownedDecreaseGE)
+			{
+				FGameplayEffectQuery Query;
+				Query.EffectDefinition = DownedDecreaseGE;
+			
+				ASC->RemoveActiveEffects(Query, -1);
+			}
+		}
 	}
+	
+	PausedDownedDrainHandle = FActiveGameplayEffectHandle();
+	DownedDrainReviver.Reset();
 	
 	// 캐릭이 사라지면 Health감지 해제
 	StopHealthZeroDetection();
-	
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(DownedTimerHandle);
-	}
 	
 	Super::EndPlay(EndPlayReason);
 }
@@ -148,6 +163,14 @@ bool UNF_PlayerLifeComponent::Revive()
 		return false;
 	}
 	
+	const float DownedHealth = ASC->GetNumericAttribute(
+		UNF_PlayerStatusAttribute::GetDownedHealthAttribute());
+
+	if (!FMath::IsFinite(DownedHealth) || DownedHealth <= 0.0f)
+	{
+		return false;
+	}
+	
 	// 회복 GE 실행 준비
 	FGameplayEffectSpecHandle HealSpec =
 		ASC->MakeOutgoingSpec(
@@ -181,7 +204,7 @@ bool UNF_PlayerLifeComponent::Revive()
 	const float CurrentHealth = ASC->GetNumericAttribute(
 		UNF_PlayerStatusAttribute::GetHealthAttribute());
 	
-	// 체력 회복이 제대로 되지 않았다면 소생x / 기절 타이머도 그래도 흘러감
+	// 체력 회복이 제대로 되지 않았다면 소생x
 	if (!FMath::IsFinite(CurrentHealth) || CurrentHealth <= 0.0f)
 	{
 		return false;
@@ -295,6 +318,22 @@ bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 		return false;
 	}
 	
+	UAbilitySystemComponent* TargetASC =
+	UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+
+	if (!IsValid(TargetASC) || TargetASC->GetAvatarActor() != GetOwner())
+	{
+		return false;
+	}
+
+	const float DownedHealth = TargetASC->GetNumericAttribute(
+		UNF_PlayerStatusAttribute::GetDownedHealthAttribute());
+
+	if (!FMath::IsFinite(DownedHealth) || DownedHealth <= 0.0f)
+	{
+		return false;
+	}
+	
 	const ANF_PlayerState* TargetPlayerState =
 		TargetPawn->GetPlayerState<ANF_PlayerState>();
 	
@@ -354,16 +393,102 @@ bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 	return true;
 }
 
-// 기절 제한 시간이 끝나면 자동으로 사망
-void UNF_PlayerLifeComponent::OnDownedTimerExpired()
+bool UNF_PlayerLifeComponent::PauseDownedHealthDrain(APawn* ReviverPawn)
 {
-	// 이미 소생됐거나 사망했으면 추가 처리x
-	if (LifeState != ENFPlayerLifeState::Downed)
+	if (!CanReviveFrom(ReviverPawn))
+	{
+		return false;
+	}
+
+	UAbilitySystemComponent* ASC =
+		UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+
+	if (!IsValid(ASC) || ASC->GetAvatarActor() != GetOwner())
+	{
+		return false;
+	}
+
+	const float DownedHealth = ASC->GetNumericAttribute(
+		UNF_PlayerStatusAttribute::GetDownedHealthAttribute());
+
+	if (!FMath::IsFinite(DownedHealth) || DownedHealth <= 0.0f)
+	{
+		return false;
+	}
+
+	// 다른 플레이어가 이미 소생 중이면 중복 시작 차단
+	if (DownedDrainReviver.IsValid())
+	{
+		return false;
+	}
+
+	const auto DownedDecreaseGE =
+		UNF_GEManagerSubsystem::FindEffect(
+			this, &UNF_PlayerGEDataAsset::NF_DownedHPDecrease_GEClass);
+
+	if (!DownedDecreaseGE)
+	{
+		return false;
+	}
+
+	FGameplayEffectQuery Query;
+	Query.EffectDefinition = DownedDecreaseGE;
+
+	const TArray<FActiveGameplayEffectHandle> Handles =
+		ASC->GetActiveEffects(Query);
+
+	if (Handles.Num() != 1)
+	{
+		return false;
+	}
+
+	FActiveGameplayEffectHandle Handle = Handles[0];
+
+	FActiveGameplayEffectHandle ResultHandle =
+		ASC->SetActiveGameplayEffectInhibit(
+			MoveTemp(Handle), true, false);
+
+	if (!ResultHandle.IsValid())
+	{
+		return false;
+	}
+
+	PausedDownedDrainHandle = ResultHandle;
+	DownedDrainReviver = ReviverPawn;
+
+	return true;
+}
+
+void UNF_PlayerLifeComponent::ResumeDownedHealthDrain(APawn* ReviverPawn)
+{
+	if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority())
 	{
 		return;
 	}
-	
-	EnterDead();
+
+	if (!DownedDrainReviver.IsValid() ||
+		DownedDrainReviver.Get() != ReviverPawn)
+	{
+		return;
+	}
+
+	UAbilitySystemComponent* ASC =
+		UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+
+	if (LifeState == ENFPlayerLifeState::Downed &&
+		IsValid(ASC) &&
+		ASC->GetAvatarActor() == GetOwner() &&
+		PausedDownedDrainHandle.IsValid() &&
+		ASC->GetActiveGameplayEffect(PausedDownedDrainHandle) != nullptr)
+	{
+		FActiveGameplayEffectHandle Handle = PausedDownedDrainHandle;
+
+		ASC->SetActiveGameplayEffectInhibit(
+			MoveTemp(Handle), false, false);
+	}
+
+	PausedDownedDrainHandle = FActiveGameplayEffectHandle();
+	DownedDrainReviver.Reset();
 }
 
 bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
@@ -380,38 +505,45 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 		return false;
 	}
 	
-	// 타이머 관리할 월드 가져오기
-	UWorld* World = GetWorld();
-	
-	if (!World)
+	if (LifeState == ENFPlayerLifeState::Downed && NewState != ENFPlayerLifeState::Downed)
 	{
-		return false;
+		UAbilitySystemComponent* DownedASC = 
+			UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+		
+		if (IsValid(DownedASC) && DownedASC->GetAvatarActor() == GetOwner())
+		{
+			const auto DownedDecreaseGE = UNF_GEManagerSubsystem::FindEffect(
+				this, &UNF_PlayerGEDataAsset::NF_DownedHPDecrease_GEClass);
+			
+			if (DownedDecreaseGE)
+			{
+				FGameplayEffectQuery Query;
+				Query.EffectDefinition = DownedDecreaseGE;
+				
+				DownedASC->RemoveActiveEffects(Query, -1);
+			}
+		}
+		
+		PausedDownedDrainHandle = FActiveGameplayEffectHandle();
+		DownedDrainReviver.Reset();
 	}
-	
-	// 이전에 실행 중이던 기절 타이머 취소
-	World->GetTimerManager().ClearTimer(DownedTimerHandle);
 	
 	LifeState = NewState;
 	
 	// 체력 0 판정 대기 취소
 	bPendingHealthZeroCheck = false;
 	
-	// 기절하면 제한 시간 시작
-	if (LifeState == ENFPlayerLifeState::Downed)
-	{
-		const float Duration = FMath::Max(IsValid(LifeDataAsset) ? LifeDataAsset->DownedDurationSeconds : 30.0f, 0.1f);
-		
-		World->GetTimerManager().SetTimer(
-			DownedTimerHandle,
-			this,
-			&UNF_PlayerLifeComponent::OnDownedTimerExpired,
-			Duration,
-			false
-			);
-	}
-	
 	// 변경된 생존 상태에 맞춰 태그 갱신
 	SyncLifeStateTags();
+	
+	if (LifeState == ENFPlayerLifeState::Downed)
+	{
+		if (!StartHealthZeroDetection())
+		{
+			UE_LOG(LogTemp, Error, TEXT("[Life] DownedHealth 변경 감지 등록 실패: %s"),
+				*GetNameSafe(GetOwner()));
+		}
+	}
 	
 	UAbilitySystemComponent* ASC =
 		UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
@@ -909,8 +1041,8 @@ bool UNF_PlayerLifeComponent::StartHealthZeroDetection()
 		return false;
 	}
 	
-	// 같은 ASC에 이미 연결됐으면 중복 등록x
-	if (ObserverASC.Get() == ASC && HealthChangedHandle.IsValid())
+	// Health와 DownedHealth가 등록 됐는지
+	if (ObserverASC.Get() == ASC && HealthChangedHandle.IsValid() && DownedHealthChangedHandle.IsValid())
 	{
 		return true;
 	}
@@ -922,6 +1054,10 @@ bool UNF_PlayerLifeComponent::StartHealthZeroDetection()
 	HealthChangedHandle =
 		ASC->GetGameplayAttributeValueChangeDelegate(
 			UNF_PlayerStatusAttribute::GetHealthAttribute()).AddUObject(this, &UNF_PlayerLifeComponent::OnHealthChanged);
+	
+	DownedHealthChangedHandle = 
+		ASC->GetGameplayAttributeValueChangeDelegate(
+			UNF_PlayerStatusAttribute::GetDownedHealthAttribute()).AddUObject(this, &UNF_PlayerLifeComponent::OnDownedHealthChanged);
 	
 	ObserverASC = ASC;
 	
@@ -951,6 +1087,83 @@ void UNF_PlayerLifeComponent::OnHealthChanged(const FOnAttributeChangeData& Data
 	}
 }
 
+void UNF_PlayerLifeComponent::OnDownedHealthChanged(const FOnAttributeChangeData& Data)
+{
+	if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	
+	if (LifeState != ENFPlayerLifeState::Downed)
+	{
+		return;
+	}
+	
+	UAbilitySystemComponent* ASC = ObserverASC.Get();
+	
+	if (!IsValid(ASC) || ASC->GetAvatarActor() != GetOwner())
+	{
+		return;
+	}
+	
+	if (!FMath::IsFinite(Data.NewValue) || Data.NewValue > 0.0f)
+	{
+		return;
+	}
+	
+	if (bDownedDeathCheckQueued)
+	{
+		return;
+	}
+	
+	UWorld* World = GetWorld();
+	
+	if (!IsValid(World))
+	{
+		return;
+	}
+	
+	bDownedDeathCheckQueued = true;
+	
+	World->GetTimerManager().SetTimerForNextTick(
+		this, &UNF_PlayerLifeComponent::CheckDownedHealthDepletion);
+}
+
+void UNF_PlayerLifeComponent::CheckDownedHealthDepletion()
+{
+	bDownedDeathCheckQueued = false;
+	
+	if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	
+	if (LifeState != ENFPlayerLifeState::Downed)
+	{
+		return;
+	}
+	
+	UAbilitySystemComponent* ASC = ObserverASC.Get();
+	
+	if (!IsValid(ASC) || ASC->GetAvatarActor() != GetOwner())
+	{
+		return;
+	}
+	
+	const float CurrentDownedHealth = ASC->GetNumericAttribute(
+		UNF_PlayerStatusAttribute::GetDownedHealthAttribute());
+	
+	if (!FMath::IsFinite(CurrentDownedHealth))
+	{
+		return;
+	}
+	
+	if (CurrentDownedHealth <= 0.0f)
+	{
+		EnterDead();
+	}
+}
+
 void UNF_PlayerLifeComponent::StopHealthZeroDetection()
 {
 	if (UAbilitySystemComponent* ASC = ObserverASC.Get())
@@ -960,9 +1173,17 @@ void UNF_PlayerLifeComponent::StopHealthZeroDetection()
 			ASC->GetGameplayAttributeValueChangeDelegate(
 				UNF_PlayerStatusAttribute::GetHealthAttribute()).Remove(HealthChangedHandle);
 		}
+		
+		if (DownedHealthChangedHandle.IsValid())
+		{
+			ASC->GetGameplayAttributeValueChangeDelegate(
+				UNF_PlayerStatusAttribute::GetDownedHealthAttribute()).Remove(DownedHealthChangedHandle);
+		}
 	}
 	
 	HealthChangedHandle.Reset();
+	DownedHealthChangedHandle.Reset();
+	bDownedDeathCheckQueued = false;
 	ObserverASC.Reset();
 	
 	// 감지 기능이 종료되면 보류 중인 판정 취소
