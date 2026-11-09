@@ -27,7 +27,7 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 	UE_MVVM_SET_PROPERTY_VALUE(MaxCost, NewData.DraftValidation.CostLimit);
 	UE_MVVM_SET_PROPERTY_VALUE(ValidationMessage, NewData.DraftValidation.Message);
 	UE_MVVM_SET_PROPERTY_VALUE(CurrentCost, NewData.DisplayCost);
-
+	
 	bool bNewCanApplyBuild = false;
 
 	if (NewData.bIsShopOpen &&
@@ -39,6 +39,8 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 	}
 
 	UE_MVVM_SET_PROPERTY_VALUE(bCanApplyBuild, bNewCanApplyBuild);
+	
+	UE_MVVM_SET_PROPERTY_VALUE(bIsShopOpen, NewData.bIsShopOpen);
 }
 
 void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
