@@ -88,6 +88,12 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 	
+	if (!TargetLifeComponent->PauseDownedHealthDrain(ReviverPawn))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+	
 	ActiveReviveTarget = TargetPawn;
 	
 	UWorld* World = GetWorld();
@@ -201,6 +207,20 @@ void UNFGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	{
 		World->GetTimerManager().ClearTimer(ReviveTimerHandle);
 		World->GetTimerManager().ClearTimer(ReviveValidationTimerHandle);
+	}
+	
+	APawn* TargetPawn = ActiveReviveTarget.Get();
+	APawn* ReviverPawn = ActorInfo ? Cast<APawn>(ActorInfo->AvatarActor.Get()) : nullptr;
+	
+	if (IsValid(TargetPawn))
+	{
+		UNF_PlayerLifeComponent* TargetLifeComponent = 
+			TargetPawn->FindComponentByClass<UNF_PlayerLifeComponent>();
+		
+		if (IsValid(TargetLifeComponent))
+		{
+			TargetLifeComponent->ResumeDownedHealthDrain(ReviverPawn);
+		}
 	}
 	
 	PendingReviveTarget.Reset();
