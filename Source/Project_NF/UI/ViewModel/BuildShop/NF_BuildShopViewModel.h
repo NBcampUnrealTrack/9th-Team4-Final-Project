@@ -130,7 +130,7 @@ class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase
     GENERATED_BODY()
 
 public:
-    void SetBuildSource(UNF_BuildComponent* InBuild); 
+    
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void RequestClose(); 
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
@@ -141,6 +141,9 @@ public:
     void RemoveItem(FName ItemId);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void ApplyBuild();
+    
+    void SetBuildSource(UNF_BuildComponent* InBuild); 
+    bool IsShopOpen() const { return bIsShopOpen; }
     
     FNF_OnShopBuildSourceChanged OnBuildSourceChanged;
     
@@ -199,4 +202,7 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
     FText ValidationMessage;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
+    bool bIsShopOpen = false;
 };
