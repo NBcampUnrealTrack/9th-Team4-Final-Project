@@ -75,20 +75,36 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 	
 	
 	if (GetIsDamagedByTeam(Data) == true) return;
-	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
-	{
-		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
-	}
 	
-	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::Ability_Life_Downed) == true)
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
 		SetDownedHealth(GetDownedHealth()-GetInComingDamage());
 		SetInComingDamage(0.0f);
 		return;
 	}
 	
+	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	{
+		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
+		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
+		
+		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
+	}
+	
+	float DamageToHP = GetInComingDamage() - GetShield();
 	SetShield(GetShield()-GetInComingDamage());
-	SetHealth(GetHealth()-(GetInComingDamage()-GetDefence()));
+	
+	if (DamageToHP > 0.0f)
+	{
+		float DamageToHPAfterDefence = DamageToHP-GetDefence();
+		if (DamageToHPAfterDefence > 0.0f)
+		{
+			SetHealth(GetHealth()-DamageToHPAfterDefence);
+		}
+	}
+	
+	
+
 	SetInComingDamage(0.0f);
 	
 	IsOutOfHealth(Data);
@@ -103,6 +119,8 @@ bool UNF_PlayerStatusAttribute::GetIsDamagedByTeam(const FGameplayEffectModCallb
 	auto* AttackerPlayerState = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 	auto* VictimPlayerState = Cast<ANF_PlayerState>(GetOwningActor());
 	if (AttackerPlayerState == nullptr || VictimPlayerState == nullptr) return false;
+	
+	if (AttackerPlayerState == VictimPlayerState) return false;
 	
 	if (AttackerPlayerState->GetNFTeamID() == VictimPlayerState->GetNFTeamID())
 	{
@@ -155,7 +173,7 @@ void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackDa
 		{
 			bIsOutOfHealth = true;
 			
-			GetOwningAbilitySystemComponent()->AddLooseGameplayTag(NFTag_Player::Player_State_Death);
+			//GetOwningAbilitySystemComponent()->AddLooseGameplayTag(NFTag_Player::Player_State_Death);
 			LethalDamageInstigatorPlayerState = Cast<APlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 			OnOutOfHealth.Broadcast();
 		}
@@ -163,7 +181,7 @@ void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackDa
 		if (GetHealth() > 0.0f && bIsOutOfHealth == true)
 		{
 			bIsOutOfHealth = false;
-			GetOwningAbilitySystemComponent()->RemoveLooseGameplayTag(NFTag_Player::Player_State_Death);
+			//GetOwningAbilitySystemComponent()->RemoveLooseGameplayTag(NFTag_Player::Player_State_Death);
 			//TODO 체력이 바뀜에 대한 브로드캐스트?
 		}
 	}

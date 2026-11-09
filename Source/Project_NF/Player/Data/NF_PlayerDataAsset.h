@@ -73,7 +73,7 @@ public:
 	float ShieldRecoveryBlockedDuration = 5.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "DownedHealthDecreaseAmount(양수)")
-	float DownedHPDecreaseAmount = 0.05f;
+	float DownedHPDecreaseAmount = 0.03f;
 	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")
