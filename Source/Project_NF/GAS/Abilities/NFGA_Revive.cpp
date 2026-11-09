@@ -4,6 +4,9 @@
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
+#include "Player/Character/NF_PlayerStatusAttribute.h"
 
 UNFGA_Revive::UNFGA_Revive()
 {
@@ -88,6 +91,23 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 	
+	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetPawn);
+	
+	if (!IsValid(TargetASC))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+	
+	float Duration = TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetReviveDurationAttribute());
+	
+	if (Duration <= 0.0f)
+	{
+		Duration = FMath::Max(ReviveDurationSeconds, 0.1f);
+		
+		TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveDurationAttribute(), Duration);
+	}
+	
 	if (!TargetLifeComponent->PauseDownedHealthDrain(ReviverPawn))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -104,7 +124,7 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 	
-	const float Duration = FMath::Max(ReviveDurationSeconds, 0.1f);
+	TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), 0.0f);
 	
 	World->GetTimerManager().SetTimer(
 		ReviveTimerHandle, this, &UNFGA_Revive::CompleteRevive, Duration, false);
@@ -146,12 +166,24 @@ void UNFGA_Revive::CompleteRevive()
 		return;
 	}
 	
+	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetPawn);
+	
+	if (!IsValid(TargetASC))
+	{
+		EndAbility(GetCurrentAbilitySpecHandle(), ActorInfo, GetCurrentActivationInfo(), true, true);
+		return;
+	}
+	
+	const float Duration = TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetReviveDurationAttribute());
+	
 	const bool bReviveSucceeded = TargetLifeComponent->Revive();
 	
-	// 소생 성공 시 완료 메시지
+	// 성공한 경우에만 진행률 완료 처리
 	if (bReviveSucceeded)
 	{
-		TargetLifeComponent->MulticastDebugReviveProgress(5, true);
+		TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), Duration);
+		
+		TargetLifeComponent->MulticastDebugReviveProgress(FMath::CeilToInt(Duration), true);
 	}
 	
 	EndAbility(GetCurrentAbilitySpecHandle(), ActorInfo, GetCurrentActivationInfo(), true, !bReviveSucceeded);
@@ -181,6 +213,14 @@ void UNFGA_Revive::CheckReviveProgress()
 		return;
 	}
 	
+	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetPawn);
+	
+	if (!IsValid(TargetASC))
+	{
+		EndAbility(GetCurrentAbilitySpecHandle(), ActorInfo, GetCurrentActivationInfo(), true, true);
+		return;
+	}
+	
 	// 소생 진행 시간 확인
 	if (UWorld* World = GetWorld())
 	{
@@ -188,6 +228,13 @@ void UNFGA_Revive::CheckReviveProgress()
 		
 		if (TimerManager.IsTimerActive(ReviveTimerHandle))
 		{
+			const float ElapsedTime = TimerManager.GetTimerElapsed(ReviveTimerHandle);
+			const float Duration = TargetASC->GetNumericAttribute(
+				UNF_PlayerStatusAttribute::GetReviveDurationAttribute());
+			
+			TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(),
+				FMath::Clamp(ElapsedTime, 0.0f, Duration));
+			
 			const int32 ElapsedSecond = FMath::FloorToInt(TimerManager.GetTimerElapsed(ReviveTimerHandle));
 			
 			// 1~4초마다 한 번만 출력
@@ -214,6 +261,13 @@ void UNFGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	
 	if (IsValid(TargetPawn))
 	{
+		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetPawn);
+		
+		if (IsValid(TargetASC))
+		{
+			TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), 0.0f);
+		}
+		
 		UNF_PlayerLifeComponent* TargetLifeComponent = 
 			TargetPawn->FindComponentByClass<UNF_PlayerLifeComponent>();
 		
