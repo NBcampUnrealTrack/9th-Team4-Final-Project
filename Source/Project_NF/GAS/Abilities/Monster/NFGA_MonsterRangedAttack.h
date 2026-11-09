@@ -22,6 +22,17 @@ public:
 		const FGameplayEventData* TriggerEventData) override;
 
 protected:
+	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Monster|RangedAttack")
+	void OnRangedAttackStarted(AActor* MonsterActor);
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
+		meta = (ClampMin = "1"))
+	int32 BurstShotCount = 1;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
+		meta = (ClampMin = "0.01", Units = "s"))
+	float BurstShotInterval = 0.17f;
+
 	UFUNCTION()
 	void HandleAttackDelayFinished();
 
@@ -41,4 +52,14 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack")
 	FVector ProjectileSpawnOffset = FVector(0.0f, 0.0f, 80.0f);
+
+private:
+	bool FireProjectile();
+	void QueueNextAttackStep();
+	void FinishRangedAttack(bool bWasCancelled);
+
+	UFUNCTION()
+	void HandleBurstShotDelayFinished();
+
+	int32 RemainingBurstShots = 0;
 };
