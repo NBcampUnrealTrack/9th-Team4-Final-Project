@@ -10,6 +10,7 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 
 UNFGA_Downed::UNFGA_Downed()
@@ -35,6 +36,9 @@ void UNFGA_Downed::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		bIsServer ? TEXT("SERVER") : TEXT("CLIENT")), true, true,
 		bIsServer ? FColor::Green : FColor::Magenta, 5.0f);
 	
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (IsValid(ASC) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+	
 	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
 	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 	
@@ -46,6 +50,9 @@ void UNFGA_Downed::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	MontageTask->ReadyForActivation();
 	
 	OnPlayerDisableMovement();
+	
+	const float MaxDownedHealth = ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetMaxDownedHealthAttribute());
+	ASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetDownedHealthAttribute(), MaxDownedHealth);
 	
 	const auto& NF_DownedHPDecrease_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_DownedHPDecrease_GEClass);
 	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(GetAbilitySystemComponentFromActorInfo(), NF_DownedHPDecrease_GEClass,
