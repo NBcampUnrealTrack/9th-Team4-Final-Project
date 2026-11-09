@@ -115,6 +115,10 @@ public:
 	// 무기 메시에서 왼손을 붙일 소켓 이름. 추천: LeftHandIK (무기 메시에 이 이름의 소켓을 만들기)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3. Left Hand IK (두 손 무기)", meta = (DisplayName = "Left Hand Socket", EditCondition = "bIsTwoHanded"))
 	FName LeftHandSocketName = TEXT("LeftHandIK");
+
+	// 보이는 메시 ABP별 왼손 오프셋 (무기 왼손 소켓 기준 위치·회전). 키 = 보이는 메시 ABP, 표에 없는 ABP는 보정 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3. Left Hand IK (두 손 무기)", meta = (DisplayName = "Left Hand Offset By Visual Anim Class", EditCondition = "bIsTwoHanded"))
+	TMap<TSubclassOf<UAnimInstance>, FTransform> LeftHandOffsetByVisualAnimClass;
 };
 
 
@@ -141,6 +145,7 @@ public:
 	UMeshComponent* GetWeaponMesh() const { return WeaponMesh.Get(); }
 	FName GetLeftHandSocketName() const { return LeftHandSocketName; }
 	float GetLeftHandIKTargetAlpha() const { return LeftHandIKTargetAlpha; }
+	const UUpperBodyLayer* GetLeftHandDataAsset() const { return LeftHandDataAsset.Get(); }
 
 protected:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
@@ -299,6 +304,9 @@ private:
 	TWeakObjectPtr<const UUpperBodyLayer> AimStartDataAsset;
 
 	FName LeftHandSocketName = NAME_None;
+
+	// 왼손 소켓을 정한 무기 DA. 보이는 메시 HandIK가 ABP별 왼손 오프셋을 찾을 때 읽음
+	TWeakObjectPtr<const UUpperBodyLayer> LeftHandDataAsset;
 	float LeftHandIKTargetAlpha = 0.0f;
 
 	// 전신 동작(파쿠르 등) 전후로 왼손 IK를 서서히 끄고 켜는 배율 (0 = 해제, 1 = 적용)
