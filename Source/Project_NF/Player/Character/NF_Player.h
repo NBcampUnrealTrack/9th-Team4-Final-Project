@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_PlayerCameraCosmeticComponent;
 class UNF_PlayerVisualMeshCustomizedComponent;
 enum class ENF_CustomVisualMeshType : uint8;
 class UNF_ConsumableComponent;
@@ -49,34 +50,10 @@ public:
 	TObjectPtr<USkeletalMeshComponent> VisualMesh;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
-	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<UStaticMeshComponent> MeleeAttackMeshComponent;
 	
-	//상점에서 총기류 구매가 가능해지면 초기값 None으로 바꾸기
-	UPROPERTY(EditAnywhere, Replicated)
-	ENF_WeaponType NF_WeaponType = ENF_WeaponType::None;
-	
-protected:
-	virtual void PostInitializeComponents() override;
-	
-	virtual void BeginPlay() override;
-	virtual void Tick( float DeltaTime ) override;
-	
-	virtual void PossessedBy(AController* NewController) override;
-	
-	virtual void OnRep_PlayerState() override;
-	
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	TObjectPtr<USpringArmComponent> SpringArmComponent;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	TObjectPtr<UCameraComponent> CameraComponent;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
-	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
+	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Build")
 	TObjectPtr<UNF_BuildComponent> NF_BuildComponent;
@@ -94,15 +71,41 @@ protected:
 	TObjectPtr<UNF_ConsumableComponent> NF_ConsumableComponent;
 	
 	
+	//상점에서 총기류 구매가 가능해지면 초기값 None으로 바꾸기
+	UPROPERTY(EditAnywhere, Replicated)
+	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
+	
+	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
+	void SetNF_WeaponType(ENF_WeaponType NewWeaponType) { NF_WeaponType = NewWeaponType; }
+	
+protected:
+	virtual void PostInitializeComponents() override;
+	
+	virtual void BeginPlay() override;
+	
+	virtual void PossessedBy(AController* NewController) override;
+	
+	virtual void OnRep_PlayerState() override;
+	
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
+	TObjectPtr<USpringArmComponent> SpringArmComponent;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
+	TObjectPtr<UCameraComponent> CameraComponent;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
+	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "NF_Player|Cosmetic")
+	TObjectPtr<UNF_PlayerCameraCosmeticComponent> NF_PlayerCameraCosmeticComponent;
+
 	
 private:
-	int32 TestCustomizedIndex = 0;
-	
 	void TryChangeVisualMesh(int32 Index);
 	
 	void ConfigBindDelegate();
 	void ConfigData();
-	void ConfigCameraData();
 	
 	void ConfigStatusAttribute();
 	void ConfigLevelAttribute();
@@ -111,27 +114,14 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
+	int32 TestCustomizedIndex = 0;
+	
 	FName MeleeAttackSocket = "MeleeAttackSocket";
+	FName WeaponKeepSocket = "WeaponKeepSocket";
+	
 	float InteractionRange = 0.0f;
-	
-#pragma region CameraCollision
-public: 
-	//막힘이 없을 때 SpringArm 기본 길이
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	float DefaultCameraArmLength = 200.0f;
-	
-	//벽에 막혀 당겨질 때 보간 속도
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	float CameraArmPullInSpeed = 30.0f;
-	
-	//막힘이 풀려 돌아갈 때 보간 속도
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	float CameraArmReturnSpeed = 5.0f;
-	
-private:
-	//벽(WorldStatic/WorldDynamic)만 검사해서 SpringArm 길이를 보간
-	void UpdateCameraArmLength(float DeltaSeconds);
-#pragma endregion 
+
+
 	
 #pragma region TryAction
 private:

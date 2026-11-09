@@ -23,11 +23,10 @@
 #include "Engine/LocalPlayer.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
-#include "GAS/Abilities/NFGA_PlayerDeath.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Component/NF_AvatarCustomizedComponent.h"
-#include "Player/Data/NF_CustomVisualMeshDataAsset.h"
+#include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
@@ -58,8 +57,10 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//CameraSet
 	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
 	SpringArmComponent->SetupAttachment(GetRootComponent());
-	SpringArmComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 20.0f));
-	SpringArmComponent->TargetArmLength = DefaultCameraArmLength;
+	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
+	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
+	SpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 65.0f);
+	SpringArmComponent->TargetArmLength = 200.0f;
 	SpringArmComponent->bUsePawnControlRotation = true;
 	SpringArmComponent->bEnableCameraLag = true;
 	SpringArmComponent->CameraLagSpeed = 10.0f;
@@ -84,7 +85,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_ArmorComponent = CreateDefaultSubobject<UNF_ArmorComponent>(TEXT("NF_ArmorComponent"));
 	
 	MeleeAttackMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeAttackMeshComponent"));
-	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, MeleeAttackSocket);
+	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, WeaponKeepSocket);
 	MeleeAttackMeshComponent->SetHiddenInGame(true);
 	MeleeAttackMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	
@@ -94,23 +95,17 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//Consumable
 	NF_ConsumableComponent = CreateDefaultSubobject<UNF_ConsumableComponent>(TEXT("NF_ConsumableComponent"));
 	
-	//Customized
+	//Cosmetic
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
+	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
 }
 
 
 void ANF_Player::BeginPlay()
 {
 	Super::BeginPlay();
-	ConfigCameraData();
-	ConfigBindDelegate();
-}
-
-void ANF_Player::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
 	
-	UpdateCameraArmLength(DeltaTime);
+	ConfigBindDelegate();
 }
 
 
@@ -135,9 +130,6 @@ void ANF_Player::OnRep_PlayerState()
 }
 
 
-
-
-
 void ANF_Player::ConfigBindDelegate()
 {
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerAction, OnTryAction);
@@ -160,16 +152,9 @@ void ANF_Player::ConfigData()
 		
 	InteractionRange = NF_PlayerDataAsset->InteractionRange;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
+	WeaponKeepSocket = NF_PlayerDataAsset->WeaponKeepSocket;
 	
-	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::KeepRelativeTransform, MeleeAttackSocket);
-}
-
-void ANF_Player::ConfigCameraData()
-{
-	if (IsValid(SpringArmComponent) == true)
-	{
-		DefaultCameraArmLength = SpringArmComponent->TargetArmLength;
-	}
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponKeepSocket);
 }
 
 
@@ -180,6 +165,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
+		
 		TryMeleeAttack();
 		return;
 	}
@@ -273,16 +259,22 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
+		if (NF_WeaponType == ENF_WeaponType::Dagger || NF_WeaponType == ENF_WeaponType::None) return;
+	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
 			NF_WeaponComponent->StartZoom();
 			UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, true);
+			
+			MotionMatchingComponent->SetForceWalk(true);
 		}
 	
 		if (ActionType == ENF_PlayerActionType::ZoomOut)
 		{
 			NF_WeaponComponent->StopZoom();
 			UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, false);
+			
+			MotionMatchingComponent->SetForceWalk(false);
 		}	
 	}
 
@@ -303,10 +295,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		FHitResult TraceResult = GetActorFromLineTrace();
 		
-		//해당 수정 사항 제대로 검증 되는지 테스트하기
-		
 		ServerRPC_TryInteraction(SendController, TraceResult.GetActor());
-	
 	}
 
 	void ANF_Player::TryUseItem()
@@ -387,8 +376,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 #pragma endregion 
 
 
-
-void ANF_Player::UpdateCameraArmLength(float DeltaSeconds)
+/*void ANF_Player::UpdateCameraArmLength(float DeltaSeconds)
 {
 	if (IsLocallyControlled() == true)
 	{
@@ -422,7 +410,7 @@ void ANF_Player::UpdateCameraArmLength(float DeltaSeconds)
 		SpringArmComponent->TargetArmLength = 
 			FMath::FInterpTo(SpringArmComponent->TargetArmLength, TargetCameraArmLength, DeltaSeconds, CameraArmInterpSpeed);
 	}
-}
+}*/
 
 
 void ANF_Player::OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType)
@@ -440,6 +428,7 @@ void ANF_Player::OnSkillBind(APlayerController* SendController, ENF_PlayerAction
 		NF_BuildComponent->AssignSelectedActiveSkill(SkillButtonB_InputID);
 		return;
 	}
+	return;
 }
 
 

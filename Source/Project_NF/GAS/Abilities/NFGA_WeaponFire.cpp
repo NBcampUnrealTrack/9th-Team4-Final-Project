@@ -10,6 +10,10 @@
 
 UNFGA_WeaponFire::UNFGA_WeaponFire()
 {
+	FGameplayTagContainer AssetTagContainer;
+	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Fire);
+	SetAssetTags(AssetTagContainer);
+	
 	CancelAbilitiesWithTag.AddTag(NFTag_Player::Player_State_Death);
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Death);
 	
@@ -71,7 +75,7 @@ void UNFGA_WeaponFire::TryFire()
 		WaitForNextShot(0.02f);
 		return;
 	}
-
+	
 	
 	if (Weapon->FireProjectile() == false)
 	{
