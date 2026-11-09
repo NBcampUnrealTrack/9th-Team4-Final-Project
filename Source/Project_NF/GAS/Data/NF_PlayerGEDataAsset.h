@@ -23,4 +23,8 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "GameplayEffects|Player")
 	TSubclassOf<UGameplayEffect> NF_ShieldRecoveryBlocked_GEClass;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "GameplayEffects|Player")
+	TSubclassOf<UGameplayEffect> NF_DownedHPDecrease_GEClass;
+
 };

@@ -41,9 +41,11 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 	{
 		const float MaxHealth = PlayerStatusAttribute->GetMaxHealth();
 		const float MaxShield = PlayerStatusAttribute->GetMaxShield();
+		const float MaxDownedHealth = PlayerStatusAttribute->GetMaxDownedHealth();
 		
 		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetHealthAttribute(), MaxHealth);
 		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetShieldAttribute(), MaxShield);
+		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetDownedHealthAttribute(), MaxDownedHealth);
 	}
 	
 	PlayerShieldRecovery();

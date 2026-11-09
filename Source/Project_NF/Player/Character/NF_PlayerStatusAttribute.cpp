@@ -1,15 +1,12 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
-
-
-#include "NF_PlayerStatusAttribute.h"
+﻿#include "NF_PlayerStatusAttribute.h"
 
 #include "GameplayEffectExtension.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/PlayerState.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
-#include "Kismet/KismetSystemLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
@@ -18,6 +15,7 @@
 UNF_PlayerStatusAttribute::UNF_PlayerStatusAttribute()
 {
 	InitHealth(GetMaxHealth());
+	InitDownedHealth(GetMaxDownedHealth());
 	InitShield(GetMaxShield());
 }
 
@@ -26,6 +24,10 @@ void UNF_PlayerStatusAttribute::PreAttributeChange(const FGameplayAttribute& Att
 {
 	Super::PreAttributeChange(Attribute, NewValue);
 	
+	if (Attribute == GetAdditionalDefenceAttribute())
+	{
+		SetDefence(GetDefence()+NewValue);
+	}
 	
 	
 	if (Attribute == GetMaxHealthAttribute())
@@ -76,6 +78,13 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
 	{
 		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
+	}
+	
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::Ability_Life_Downed) == true)
+	{
+		SetDownedHealth(GetDownedHealth()-GetInComingDamage());
+		SetInComingDamage(0.0f);
+		return;
 	}
 	
 	SetShield(GetShield()-GetInComingDamage());
@@ -193,6 +202,8 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxHealth, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Health, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, DownedHealth, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxDownedHealth, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, InComingDamage, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Defence, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence, COND_None, REPNOTIFY_Always);
@@ -203,6 +214,7 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Shield, COND_None, REPNOTIFY_Always);
 	
 	DOREPLIFETIME(ThisClass, bIsOutOfHealth);
+	DOREPLIFETIME(ThisClass, bIsOutOfShield);
 }
 
 
@@ -215,6 +227,18 @@ void UNF_PlayerStatusAttribute::OnRep_MaxHealth(const FGameplayAttributeData& Ol
 void UNF_PlayerStatusAttribute::OnRep_Health(const FGameplayAttributeData& OldHealth)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, Health, OldHealth);
+}
+
+void UNF_PlayerStatusAttribute::OnRep_MaxDownedHealth(const FGameplayAttributeData& OldMaxDownedHealth)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, MaxDownedHealth, OldMaxDownedHealth);
+	
+}
+
+void UNF_PlayerStatusAttribute::OnRep_DownedHealth(const FGameplayAttributeData& OldDownedHealth)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, DownedHealth, OldDownedHealth);
+	
 }
 
 void UNF_PlayerStatusAttribute::OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage)
