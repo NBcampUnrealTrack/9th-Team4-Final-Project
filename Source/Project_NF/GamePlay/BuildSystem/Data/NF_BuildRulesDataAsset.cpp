@@ -1,7 +1,5 @@
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildItemDefinitionDataAsset.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildInitialSettings.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildValidator.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #if WITH_EDITOR
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -10,7 +8,7 @@
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 
-TArray<FNF_BuildCatalogItem> UNF_BuildRules::ReadCatalog() const
+TArray<FNF_BuildCatalogItem> UNF_BuildRulesDataAsset::ReadCatalog() const
 {
 	TArray<FNF_BuildCatalogItem> Items;
 	Items.Reserve(Catalog.Num());
@@ -27,7 +25,7 @@ TArray<FNF_BuildCatalogItem> UNF_BuildRules::ReadCatalog() const
 	return Items;
 }
 
-bool UNF_BuildRules::ResolveItemData(FName ItemId, FNF_BuildItemData& OutData) const
+bool UNF_BuildRulesDataAsset::ResolveItemData(FName ItemId, FNF_BuildItemData& OutData) const
 {
 	OutData = FNF_BuildItemData();
 	const TObjectPtr<UDataAsset>* Source = ItemSources.Find(ItemId);
@@ -49,13 +47,13 @@ bool UNF_BuildRules::ResolveItemData(FName ItemId, FNF_BuildItemData& OutData) c
 	return true;
 }
 
-bool UNF_BuildRules::HasFixedSlotCounts() const
+bool UNF_BuildRulesDataAsset::HasFixedSlotCounts() const
 {
 	return WeaponSlots == FixedWeaponSlots && ArmorSlots == FixedArmorSlots &&
 		ActiveSkillSlots == FixedActiveSkillSlots && PassiveSkillSlots == FixedPassiveSkillSlots;
 }
 
-void UNF_BuildRules::PostLoad()
+void UNF_BuildRulesDataAsset::PostLoad()
 {
 	Super::PostLoad();
 	// 편집 가능하던 시기에 다른 값으로 저장된 에셋도 고정 슬롯 구성으로 읽는다.
@@ -72,7 +70,7 @@ void UNF_BuildRules::PostLoad()
 }
 
 #if WITH_EDITOR
-EDataValidationResult UNF_BuildRules::IsDataValid(FDataValidationContext& Context) const
+EDataValidationResult UNF_BuildRulesDataAsset::IsDataValid(FDataValidationContext& Context) const
 {
 	EDataValidationResult Result = Super::IsDataValid(Context);
 	auto AddError = [&Context, &Result](const FString& Message)
@@ -143,7 +141,7 @@ EDataValidationResult UNF_BuildRules::IsDataValid(FDataValidationContext& Contex
 	}
 
 	// 기본 빌드: 런타임과 같은 검증기로 구성·슬롯을 검사한다. 코스트는 아래에서 초기 설정과 비교한다.
-	const FNF_BuildValidation FallbackValidation = FNF_BuildValidator::Validate(this, MAX_int32, FallbackBuild);
+	const FNF_BuildValidation FallbackValidation = UNF_BuildSystemSubsystem::ValidateSelections(this, MAX_int32, FallbackBuild);
 	if (FallbackValidation.Result != ENF_BuildResult::Success)
 	{
 		AddError(FString::Printf(TEXT("FallbackBuild가 유효하지 않습니다: %s"), *FallbackValidation.Message.ToString()));
@@ -169,7 +167,7 @@ EDataValidationResult UNF_BuildRules::IsDataValid(FDataValidationContext& Contex
 }
 #endif
 
-int32 UNF_BuildRules::GetSlotCount(ENF_ItemType ItemType) const
+int32 UNF_BuildRulesDataAsset::GetSlotCount(ENF_ItemType ItemType) const
 {
 	switch (ItemType)
 	{
@@ -186,7 +184,7 @@ int32 UNF_BuildRules::GetSlotCount(ENF_ItemType ItemType) const
 	}
 }
 
-bool UNF_BuildRules::TryGetCostLimit(int32 PlayerLevel, int32& OutCostLimit) const
+bool UNF_BuildRulesDataAsset::TryGetCostLimit(int32 PlayerLevel, int32& OutCostLimit) const
 {
 	OutCostLimit = 0;
 	if (PlayerLevel < 1 || !CostLimitsByLevel.IsValidIndex(PlayerLevel - 1))
@@ -198,7 +196,7 @@ bool UNF_BuildRules::TryGetCostLimit(int32 PlayerLevel, int32& OutCostLimit) con
 	return OutCostLimit >= 0;
 }
 
-UNF_BuildItemDefinitionDataAsset* UNF_BuildRules::FindItemDefinition(FName ItemId) const
+UNF_BuildItemDefinitionDataAsset* UNF_BuildRulesDataAsset::FindItemDefinition(FName ItemId) const
 {
 	for (UNF_BuildItemDefinitionDataAsset* Item : Catalog)
 	{

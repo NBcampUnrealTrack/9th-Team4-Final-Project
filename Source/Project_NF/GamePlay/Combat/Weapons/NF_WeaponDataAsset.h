@@ -4,7 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "NF_WeaponTypes.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "NF_WeaponDataAsset.generated.h"
 
 UENUM(BlueprintType)

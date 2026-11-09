@@ -7,7 +7,7 @@
 #include "NF_BuildShopZone.generated.h"
 
 class UBoxComponent;
-class UNF_BuildRules;
+class UNF_BuildRulesDataAsset;
 
 /** Place at spawn/base or field shops. Area eligibility is checked again on the server. */
 UCLASS()
@@ -19,13 +19,13 @@ public:
 	ANF_BuildShopZone();
 
 	UFUNCTION(BlueprintPure, Category = "NF|BuildShop")
-	UNF_BuildRules* GetRules() const { return Rules; }
+	UNF_BuildRulesDataAsset* GetRules() const { return Rules; }
 
 	/** 최초 빌드 기본 적용: 거리와 세션 없이 팀·페이즈 접근 정책을 확인한다. */
 	bool CanProvideFallbackBuild(AActor* PlayerActor) const;
 
 	/** 서버 초기 설정용. 이미 지정된 규칙 교체는 허용하지 않는다. */
-	bool ConfigureRules(UNF_BuildRules* InRules);
+	bool ConfigureRules(UNF_BuildRulesDataAsset* InRules);
 	virtual void NF_Interaction(const APlayerController* InteractedController) override;
 
 	UFUNCTION(BlueprintPure, Category = "NF|BuildShop")
@@ -44,8 +44,12 @@ public:
 	void SetShopEnabled(bool bEnabled);
 
 protected:
+	virtual void PostInitializeComponents() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Rules, Category = "NF|BuildShop")
-	TObjectPtr<UNF_BuildRules> Rules;
+	TObjectPtr<UNF_BuildRulesDataAsset> Rules;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 

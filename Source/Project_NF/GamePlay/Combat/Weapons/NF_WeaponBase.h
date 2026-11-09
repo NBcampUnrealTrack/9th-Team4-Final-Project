@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildWeaponDataReceiver.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "NF_WeaponBase.generated.h"
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnCurrentAmmoChanged, int32 /* CurrentAmmo */);

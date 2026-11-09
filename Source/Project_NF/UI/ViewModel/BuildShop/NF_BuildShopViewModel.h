@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypes.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "Data/Enum/NF_ItemTypes.h"
 //#include "GamePlay/BuildSystem/UI/NF_BuildShopViewModelBridge.h"
@@ -11,6 +11,9 @@
 
 class UNF_BuildComponent;
 class UTexture2D;
+class UNF_BuildComponent;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnShopBuildSourceChanged, UNF_BuildComponent*);
 
 USTRUCT(BlueprintType)
 struct FNF_BuildShopSlotViewData
@@ -116,19 +119,20 @@ struct FNF_BuildShopViewData
 
     UPROPERTY(BlueprintReadOnly)
     bool bIsChoosingActiveSkillSlot = false;
+    
+    UPROPERTY(BlueprintReadOnly)
+    int32 DisplayCost;
 };
 
 UCLASS(BlueprintType)
-class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase//, public INF_BuildShopViewModelBridge
+class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase
 {
     GENERATED_BODY()
 
 public:
-    //virtual 
-    void SetBuildSource(UNF_BuildComponent* InBuild); //override;
-    //virtual
+    void SetBuildSource(UNF_BuildComponent* InBuild); 
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
-    void RequestClose(); //override;
+    void RequestClose(); 
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void SelectCatalogItem(FName ItemId);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
@@ -137,14 +141,21 @@ public:
     void RemoveItem(FName ItemId);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void ApplyBuild();
-
+    
+    FNF_OnShopBuildSourceChanged OnBuildSourceChanged;
+    
 protected:
     virtual void OnDeinitializeViewModel() override;
-
+    virtual void OnInitializeViewModel() override;
+    virtual void OnViewModelContextChanged() override;
+    
 private:
     TWeakObjectPtr<UNF_BuildComponent> Build;
+    
     void UnbindBuild();
     void ClearApplyResult();
+    void BindContextPawn();
+    
     UFUNCTION()
     void RefreshFromModel();
     UFUNCTION()

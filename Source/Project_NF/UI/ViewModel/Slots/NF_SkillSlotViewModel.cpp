@@ -9,8 +9,8 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameplayAbilitySpec.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildItemDefinitionDataAsset.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildInputComponent.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
@@ -21,9 +21,10 @@ namespace
     {
         if (!IsValid(Build) || ItemId.IsNone()){return nullptr;}
 
-        const UNF_BuildRules* Rules = Build->GetRules();
         const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(Build->GetItemSource(ItemId));
 
+        if (!IsValid(SkillData)) {return nullptr;}
+        
         return SkillData->GetSkillIcon();
     }
 }
