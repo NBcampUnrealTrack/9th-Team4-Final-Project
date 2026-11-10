@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "Data/Interface/NF_MeleeAttackInterface.h"
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
@@ -33,7 +34,10 @@ class USpringArmComponent;
 class UCameraComponent;
 
 UCLASS()
-class PROJECT_NF_API ANF_Player : public ACharacter, public IAbilitySystemInterface, public INF_MeleeAttackInterface
+class PROJECT_NF_API ANF_Player : public ACharacter, 
+	public IAbilitySystemInterface, 
+	public INF_MeleeAttackInterface, 
+	public INF_InteractionUIPopUpInterface
 {
 	GENERATED_BODY()
 
