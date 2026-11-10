@@ -6,6 +6,7 @@
 #include "NFGA_Revive.generated.h"
 
 class APawn;
+class UAbilitySystemComponent;
 
 UCLASS()
 class PROJECT_NF_API UNFGA_Revive : public UGameplayAbility
@@ -36,6 +37,7 @@ protected:
 private:
 	TWeakObjectPtr<APawn> PendingReviveTarget;
 	TWeakObjectPtr<APawn> ActiveReviveTarget;
+	TWeakObjectPtr<UAbilitySystemComponent> ReviveTagASC;
 	
 	FTimerHandle ReviveTimerHandle;
 	FTimerHandle ReviveValidationTimerHandle;
