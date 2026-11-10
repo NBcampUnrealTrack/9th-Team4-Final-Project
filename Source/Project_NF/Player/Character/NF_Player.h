@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
 class UNF_PlayerCameraCosmeticComponent;
@@ -57,22 +58,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Build")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
+	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Build")
 	TObjectPtr<UNF_BuildComponent> NF_BuildComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Equipment")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Equipment")
 	TObjectPtr<UNF_WeaponComponent> NF_WeaponComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Equipment")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Equipment")
 	TObjectPtr<UNF_ArmorComponent> NF_ArmorComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Item")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Item")
 	TObjectPtr<UNF_ConsumableComponent> NF_ConsumableComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Life")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_PlayerLifeComponent> NF_PlayerLifeComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Life")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
@@ -124,7 +128,7 @@ private:
 	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
-	float InteractionRange = 0.0f;
+	
 
 
 	
@@ -139,13 +143,9 @@ private:
 	void TryInteraction(APlayerController* SendController);
 	void TryUseItem();
 	
-	UFUNCTION(Server, Reliable)
-	void ServerRPC_TryInteraction(APlayerController* SendController, AActor* TargetActor);
-	
-	FHitResult GetActorFromLineTrace();
+
 	
 	static constexpr int32 SkillButtonA_InputID = 0;
-	
 	static constexpr int32 SkillButtonB_InputID = 1;
 #pragma endregion
 	

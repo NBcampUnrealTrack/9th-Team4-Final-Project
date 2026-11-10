@@ -28,6 +28,7 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Component/NF_AvatarCustomizedComponent.h"
 #include "Player/Component/NF_DownedStatusComponent.h"
+#include "Player/Component/NF_InteractionComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
@@ -78,6 +79,9 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	MotionMatchingComponent = CreateDefaultSubobject<UMotionMatchingComponent>(TEXT("MotionMatchingComponent"));
 	CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarping"));
 	MotionMatchingComponent->AddTraversalOwnedTag(NFTag_Player::Player_State_Traversal);
+	
+	//Interaction
+	NF_InteractionComponent = CreateDefaultSubobject<UNF_InteractionComponent>("NF_InteractionComponent");
 	
 	//Build
 	NF_BuildComponent = CreateDefaultSubobject<UNF_BuildComponent>(TEXT("NF_BuildComponent"));
@@ -155,10 +159,10 @@ void ANF_Player::ConfigData()
 	
 	checkf(IsValid(MeleeAttackMeshComponent) == true, TEXT("[Player]의 [MeleeAttackMeshComponent]가 비어있습니다."));
 		
-	InteractionRange = NF_PlayerDataAsset->InteractionRange;
 	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
+	NF_InteractionComponent->SetInteractionRange(NF_PlayerDataAsset->InteractionRange);
 	
 	// 기절 중 기어가기 속도를 이동 컴포넌트에 전달 (서버: PossessedBy, 클라: OnRep_PlayerState 둘 다 여기를 지나감)
 	auto* NF_CharacterMovementComponent = Cast<UNF_CharacterMovementComponent>(GetCharacterMovement());
@@ -311,9 +315,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryInteraction(APlayerController* SendController)
 	{
-		FHitResult TraceResult = GetActorFromLineTrace();
-		
-		ServerRPC_TryInteraction(SendController, TraceResult.GetActor());
+		NF_InteractionComponent->TryInteraction(SendController);
 	}
 
 	void ANF_Player::TryUseItem()
@@ -323,74 +325,12 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		INF_UseItemInterface::Execute_NF_UseItem(NF_ConsumableComponent, 0);
 	}
 
-	void ANF_Player::ServerRPC_TryInteraction_Implementation(APlayerController* SendController, AActor* TargetActor)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("ServerRPC_상호작용"));
-	
-		if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
-		if (IsValid(TargetActor) == false) return;
-	
-		auto* NF_InteractionInterface = Cast<INF_InteractionInterface>(TargetActor);
-		if (NF_InteractionInterface != nullptr)
-		{
-			NF_InteractionInterface->NF_Interaction(SendController);
-		}
-	
-		TArray<UActorComponent*> TargetActorComponent = TargetActor->GetComponentsByInterface(UNF_InteractionInterface::StaticClass());
-		for (UActorComponent* InteractionComponent : TargetActorComponent)
-		{
-			auto* InteractionInterfaceComponent = Cast<INF_InteractionInterface>(InteractionComponent);
-			if (InteractionInterfaceComponent == nullptr) continue;
-
-			InteractionInterfaceComponent->NF_Interaction(SendController);
-		}
-	}
-
-	FHitResult ANF_Player::GetActorFromLineTrace()
-	{
-		FHitResult TraceResult;
-				
-		const FVector ViewLocation = CameraComponent->GetComponentLocation(); 
-		const FVector ViewDirection = CameraComponent->GetForwardVector();
-				
-		//카메라가 캐릭터 뒤에 있으니 그만큼 사거리 보정
-		const float CameraToPawnDistance = FVector::Dist(ViewLocation, this->GetActorLocation());   
-				
-		const FVector Start = ViewLocation;
-		const FVector End = (Start + (ViewDirection * (InteractionRange + CameraToPawnDistance))); 
-				
-		TArray<AActor*> ActorsToIgnore;   //자기 자신은 검출 제외
-		ActorsToIgnore.Add(this);
-				
-		const bool bHit = UKismetSystemLibrary::LineTraceSingle( 
-		this,
-		Start,
-		End,
-		ETraceTypeQuery::TraceTypeQuery1,
-		false,
-		ActorsToIgnore, 
-		EDrawDebugTrace::ForDuration,
-		TraceResult,
-		true,
-		FColor::Red,
-		FColor::Green,
-		5.0f
-		);
-				
-		if (bHit == false) return TraceResult;
-	
-		return TraceResult;
-	}
 
 	void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);
 	}
-
-	
-
-
-#pragma endregion 
+	#pragma endregion 
 #pragma endregion 
 
 
