@@ -327,8 +327,11 @@ bool ANF_WeaponBase::FireProjectile()
 	const float ShotSpreadFraction = FiringSpread.GetFraction(ShotServerTime, WeaponData->SpreadRecoverySpeed);
 	const float PostShotSpreadFraction = FiringSpread.GetShotFraction(ShotServerTime,
 		WeaponData->SpreadRecoverySpeed, WeaponData->SpreadPerShot);
-	const float SpreadRadians = ShotSpreadFraction <= 0.f ? 0.f : FMath::DegreesToRadians(FMath::Clamp(
-		FMath::Max(0.f, WeaponData->SpreadAngleDegrees)
+	// 산탄총에만 첫 발에 탄 퍼짐 적용, 이외 총들은 첫 발에 탄 퍼짐 비적용
+	const float BaseSpreadDegrees = WeaponData->WeaponType == ENF_WeaponType::SG || ShotSpreadFraction > 0.f
+		? FMath::Max(0.f, WeaponData->SpreadAngleDegrees) : 0.f;
+	const float SpreadRadians = FMath::DegreesToRadians(FMath::Clamp(
+		BaseSpreadDegrees
 		+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
 	TArray<ANF_WeaponProjectile*, TInlineAllocator<64>> SpawnedProjectiles;
 

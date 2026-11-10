@@ -142,11 +142,11 @@ public:
 	UPROPERTY(EditDefaultsOnly,	BlueprintReadOnly, Category="Projectile")
 	float ProjectileSpeed = 20000.f;
 
-	// 발사 한 번에 나가는 투사체 수
+	// 발사 한 번에 나가는 투사체 수 (샷건 전용)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile")
 	int32 ProjectilesPerShot = 1;
 
-	// 카메라 조준점으로 향하는 발사 방향 기준 퍼짐 반각
+	// 카메라 조준점으로 향하는 발사 방향 기준 퍼짐 반각 (샷건 전용)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",
 		meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
 	float SpreadAngleDegrees = 0.f;
