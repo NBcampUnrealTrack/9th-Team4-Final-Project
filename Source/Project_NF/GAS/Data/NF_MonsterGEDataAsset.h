@@ -12,8 +12,22 @@ class PROJECT_NF_API UNF_MonsterGEDataAsset : public UDataAsset
 	GENERATED_BODY()
 	
 public:
-	/* 아래 형식으로 GE 클래스 참조해 주시면 됩니다
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
-	TSubclassOf<UGameplayEffect> @@@EffectClass;
-	 */
+	TSubclassOf<UGameplayEffect> DefaultAttributesEffectClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
+	TSubclassOf<UGameplayEffect> WheelDroneDefaultAttributesEffectClass;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
+	TSubclassOf<UGameplayEffect> GuardDefaultAttributesEffectClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
+	TSubclassOf<UGameplayEffect> RangeDefaultAttributesEffectClass;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
+	TSubclassOf<UGameplayEffect> BeastDefaultAttributesEffectClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
+	TSubclassOf<UGameplayEffect> LobsterDefaultAttributesEffectClass;
+
 };
