@@ -140,7 +140,7 @@ public:
 	TSubclassOf<class ANF_WeaponProjectile> ProjectileClass;
 
 	UPROPERTY(EditDefaultsOnly,	BlueprintReadOnly, Category="Projectile")
-	float ProjectileSpeed = 5000.f;
+	float ProjectileSpeed = 20000.f;
 
 	// 발사 한 번에 나가는 투사체 수
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile")
