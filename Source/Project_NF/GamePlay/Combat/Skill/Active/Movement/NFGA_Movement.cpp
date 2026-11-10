@@ -75,6 +75,7 @@ void UNFGA_Movement::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return;
 	}
 	MovingCharacter = Character;
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(MovementCastTimer, this, &ThisClass::StartMovement, GetCastTime(), false); }
 	else { StartMovement(); }
 }

@@ -39,7 +39,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|EMP|Visual")
 	bool bShowRadius = true;
 private:
-	bool HasValidSettings() const;
+	// 명시적 BP 재정의가 없으면 Skill GE Manager를 사용한다.
+	TSubclassOf<UGameplayEffect> ResolveEMPEffect(const UObject* WorldContext = nullptr) const;
+	bool HasValidSettings(const UObject* WorldContext = nullptr) const;
 	void EmitPulse();
 	FTimerHandle CastTimer;
 	TWeakObjectPtr<AActor> OriginalAvatar;

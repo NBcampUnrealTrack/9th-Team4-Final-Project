@@ -9,6 +9,8 @@
 #include "Net/UnrealNetwork.h"
 #include "Project_NF.h"
 #include "TimerManager.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 
 ANF_SkillCastVisual::ANF_SkillCastVisual()
 {
@@ -55,7 +57,79 @@ ANF_SkillCastVisual* ANF_SkillCastVisual::SpawnForCast(AActor* Avatar, FName InM
 void ANF_SkillCastVisual::BeginPlay()
 {
 	Super::BeginPlay();
-	TryPlay();
+	if (bChargeVisual) { TryPlayCharge(); }
+	else { TryPlay(); }
+}
+
+ANF_SkillCastVisual* ANF_SkillCastVisual::SpawnForCharge(AActor* Avatar,
+	const FNF_SkillChargeVisualSettings& Settings, float Duration)
+{
+	if (!IsValid(Avatar) || !Avatar->HasAuthority() || !Avatar->GetWorld() || !IsValid(Settings.NiagaraSystem)
+		|| !FMath::IsFinite(Duration) || Duration <= 0.f || Settings.LocationOffset.ContainsNaN()
+		|| Settings.RotationOffset.ContainsNaN() || Settings.Scale.ContainsNaN() || Settings.Scale.GetMin() <= 0.f) { return nullptr; }
+	const FTransform Transform = Avatar->GetActorTransform();
+	auto* Visual = Avatar->GetWorld()->SpawnActorDeferred<ANF_SkillCastVisual>(StaticClass(), Transform,
+		Avatar, Cast<APawn>(Avatar), ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Visual) { return nullptr; }
+	Visual->bChargeVisual = true;
+	Visual->ChargeSettings = Settings;
+	Visual->ChargeDuration = Duration;
+	const auto* GameState = Avatar->GetWorld()->GetGameState();
+	Visual->bHasSynchronizedTime = IsValid(GameState);
+	Visual->ServerStartTime = GameState ? GameState->GetServerWorldTimeSeconds() : Avatar->GetWorld()->GetTimeSeconds();
+	// GA에서도 완료/취소 시 제거한다. GA 종료 경로가 누락돼도 무한 유지하지 않는다.
+	Visual->SetLifeSpan(Duration + 0.5f);
+	Visual->FinishSpawning(Transform);
+	return Visual;
+}
+
+void ANF_SkillCastVisual::TryPlayCharge()
+{
+	if (bPlayed || GetNetMode() == NM_DedicatedServer || !GetWorld()) { return; }
+	const auto* GameState = GetWorld()->GetGameState();
+	const double Elapsed = bHasSynchronizedTime && GameState
+		? FMath::Max(0.0, GameState->GetServerWorldTimeSeconds() - ServerStartTime) : 0.0;
+	const float Remaining = ChargeDuration - static_cast<float>(Elapsed);
+	if (Remaining <= 0.f) { bPlayed = true; return; }
+	AActor* Avatar = GetOwner();
+	USceneComponent* Parent = IsValid(Avatar) ? Avatar->GetRootComponent() : nullptr;
+	if (IsValid(Avatar) && !ChargeSettings.MeshName.IsNone())
+	{
+		Parent = nullptr;
+		TInlineComponentArray<USkeletalMeshComponent*> Meshes(Avatar);
+		for (auto* Candidate : Meshes)
+		{
+			if (IsValid(Candidate) && Candidate->GetFName() == ChargeSettings.MeshName) { Parent = Candidate; break; }
+		}
+	}
+	if (!Parent || !IsValid(ChargeSettings.NiagaraSystem))
+	{
+		if (++RetryCount <= 10) { GetWorld()->GetTimerManager().SetTimer(RetryTimer, this, &ThisClass::TryPlayCharge, 0.05f, false); }
+		else { UE_LOG(LogProject_NF, Warning, TEXT("[SkillCharge] 차징 연출 부착 실패: 캐릭터=%s 메시=%s"), *GetNameSafe(Avatar), *ChargeSettings.MeshName.ToString()); }
+		return;
+	}
+	bPlayed = true;
+	if (!ChargeSettings.SocketName.IsNone() && !Parent->DoesSocketExist(ChargeSettings.SocketName))
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[SkillCharge] 소켓 없음: 메시=%s 소켓=%s"), *GetNameSafe(Parent), *ChargeSettings.SocketName.ToString());
+		return;
+	}
+	// Niagara 컴포넌트는 각 클라이언트에서 로컬 생성한다. 서버는 연출 설정과 수명만 복제한다.
+	ChargeComponent = NewObject<UNiagaraComponent>(this);
+	ChargeComponent->SetAutoActivate(false);
+	ChargeComponent->SetAutoDestroy(false);
+	ChargeComponent->SetAsset(ChargeSettings.NiagaraSystem);
+	ChargeComponent->SetupAttachment(Parent, ChargeSettings.SocketName);
+	ChargeComponent->SetRelativeTransform(FTransform(ChargeSettings.RotationOffset, ChargeSettings.LocationOffset, ChargeSettings.Scale));
+	ChargeComponent->RegisterComponent();
+	ChargeComponent->Activate(true);
+	GetWorld()->GetTimerManager().SetTimer(ChargeEndTimer, this, &ThisClass::StopCharge, Remaining, false);
+}
+
+void ANF_SkillCastVisual::StopCharge()
+{
+	if (IsValid(ChargeComponent)) { ChargeComponent->DestroyComponent(); }
+	ChargeComponent = nullptr;
 }
 
 void ANF_SkillCastVisual::TryPlay()
@@ -105,7 +179,12 @@ void ANF_SkillCastVisual::TryPlay()
 
 void ANF_SkillCastVisual::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(RetryTimer); }
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(RetryTimer);
+		GetWorld()->GetTimerManager().ClearTimer(ChargeEndTimer);
+	}
+	StopCharge();
 	// This relay never stops montages: a newer cast/weapon montage may already own the slot.
 	Super::EndPlay(EndPlayReason);
 }
@@ -113,6 +192,9 @@ void ANF_SkillCastVisual::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ANF_SkillCastVisual::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bChargeVisual, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ChargeSettings, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ChargeDuration, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, Montage, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, MeshName, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, AnimInstanceTag, COND_InitialOnly);

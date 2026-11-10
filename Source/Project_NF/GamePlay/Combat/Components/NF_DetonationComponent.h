@@ -37,11 +37,19 @@ protected:
 	// 충돌하지 않는 Impact 투사체도 무한히 남지 않게 시간 만료 시 폭발한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation", meta = (ClampMin = "0.01", Units = "s"))
 	float MaxLifetime = 10.0f;
+	// Fuse 모드 전용. 첫 유효 충돌에서 이동을 멈추고 맞은 컴포넌트에 부착한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "Mode == ENF_DetonationMode::Fuse"))
+	bool bStickOnImpact = false;
+	// 켜면 부착 시점부터 FuseTime을 다시 센다. 끄면 발사 시 시작한 타이머를 유지한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && Mode == ENF_DetonationMode::Fuse"))
+	bool bRestartFuseOnStick = true;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	TObjectPtr<UParticleSystem> ExplosionEffect;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	bool bDrawDebugRadius = true;
 private:
+	friend class FNF_DetonationStickyTest;
+	bool TryStick(UPrimitiveComponent* OtherComponent, const FHitResult& Hit);
 	UFUNCTION()
 	void HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
 		FVector NormalImpulse, const FHitResult& Hit);
@@ -49,4 +57,5 @@ private:
 	FTimerHandle DetonationTimer;
 	bool bArmed = false;
 	bool bDetonated = false;
+	bool bStuck = false;
 };

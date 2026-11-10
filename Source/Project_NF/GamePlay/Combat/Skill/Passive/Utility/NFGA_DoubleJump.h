@@ -21,6 +21,7 @@ public:
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override { return false; }
 protected:
+	virtual TArray<TSubclassOf<UGameplayEffect>> GetPassiveEffectClasses() const override;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Double Jump", meta = (ClampMin = "2", ClampMax = "32"))
 	int32 MaxJumpCount = 2;
 private:

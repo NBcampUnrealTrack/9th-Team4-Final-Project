@@ -19,6 +19,8 @@ public:
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override { return false; }
 protected:
 	virtual float GetStatMagnitude() const { return 0.0f; }
+	virtual TSubclassOf<UGameplayEffect> ResolveStatEffect() const { return StatEffectClass; }
+	// 기존 BP에 저장된 명시적 GE는 호환을 위해 유지한다. 비어 있으면 자식이 Manager에서 조회한다.
 	UPROPERTY()
 	TSubclassOf<UGameplayEffect> StatEffectClass;
 	FGameplayTag MagnitudeTag;

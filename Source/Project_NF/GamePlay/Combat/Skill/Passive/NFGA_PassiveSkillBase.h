@@ -29,6 +29,7 @@ public:
 protected:
 	const UNF_PassiveSkillDataAsset& GetPassiveSettings() const;
 	UNF_PassiveSkillDataAsset& GetMutablePassiveDefaults();
+	virtual TArray<TSubclassOf<UGameplayEffect>> GetPassiveEffectClasses() const;
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill|Passive")
 	void PassiveEquipped();
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill|Passive")

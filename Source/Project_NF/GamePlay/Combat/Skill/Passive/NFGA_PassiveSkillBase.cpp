@@ -24,6 +24,11 @@ namespace
 	}
 }
 
+TArray<TSubclassOf<UGameplayEffect>> UNFGA_PassiveSkillBase::GetPassiveEffectClasses() const
+{
+	return GetPassiveSettings().PassiveEffects;
+}
+
 void UNFGA_PassiveSkillBase::InitializePassive()
 {
 	const FGameplayAbilityActorInfo* Info = GetCurrentActorInfo();
@@ -42,7 +47,8 @@ void UNFGA_PassiveSkillBase::InitializePassive()
 		PassiveEventDelegate = ASC->AddGameplayEventTagContainerDelegate(RegisteredPassiveEventTags,
 			FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &UNFGA_PassiveSkillBase::HandlePassiveGameplayEvent));
 	}
-	for (const TSubclassOf<UGameplayEffect>& Effect : GetPassiveSettings().PassiveEffects)
+	const auto Effects = GetPassiveEffectClasses();
+	for (const TSubclassOf<UGameplayEffect>& Effect : Effects)
 	{
 		if (!bPassiveInitialized) { break; }
 		if (!Effect) { continue; }

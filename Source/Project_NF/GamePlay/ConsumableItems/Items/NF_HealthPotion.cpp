@@ -4,7 +4,8 @@
 #include "AbilitySystemGlobals.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
-#include "GAS/Effects/NFGE_HealthPotion.h"
+#include "GAS/Data/NF_ConsumableGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Consumable.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
@@ -31,9 +32,15 @@ bool ANF_HealthPotion::TryUse_Implementation(AActor* User)
 	if (!FMath::IsFinite(Before) || !FMath::IsFinite(Maximum) || Before <= 0.f || Before >= Maximum) { return false; }
 
 	const float Requested = FMath::Min(HealAmount, Maximum - Before);
+	const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(User, &UNF_ConsumableGEDataAsset::HealthPotionEffectClass);
+	if (!EffectClass)
+	{
+		UE_LOG(LogProject_NF, Error, TEXT("[HealthPotion] DA_NF_ConsumableGE.HealthPotionEffectClass 조회 실패"));
+		return false;
+	}
 	FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
 	Context.AddSourceObject(this);
-	const FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(UNFGE_HealthPotion::StaticClass(), 1.f, Context);
+	const FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(EffectClass, 1.f, Context);
 	if (!Spec.IsValid()) { return false; }
 	Spec.Data->SetSetByCallerMagnitude(NFTag_Consumable::Data_Consumable_HealthRestore, Requested);
 	const FActiveGameplayEffectHandle Applied = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());

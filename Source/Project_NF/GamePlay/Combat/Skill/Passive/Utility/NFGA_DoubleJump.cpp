@@ -1,6 +1,7 @@
 #include "GamePlay/Combat/Skill/Passive/Utility/NFGA_DoubleJump.h"
 #include "GamePlay/Combat/Skill/Execution/NF_JumpCountEffect.h"
-#include "GAS/Effects/NFGE_DoubleJump.h"
+#include "GAS/Data/NF_SkillGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "GameFramework/Character.h"
 #include "Project_NF.h"
@@ -15,7 +16,20 @@ UNFGA_DoubleJump::UNFGA_DoubleJump()
 	GetMutablePassiveDefaults().bActivatePassiveOnGrant = false;
 	// Actual jump success must call NotifyPassiveTriggered; granting the skill is not a jump.
 	GetMutablePassiveDefaults().ActivationCueTag = NFTag_Skill::GameplayCue_Skill_DoubleJump_Activate;
-	GetMutablePassiveDefaults().PassiveEffects.Add(UNFGE_DoubleJump::StaticClass());
+}
+
+TArray<TSubclassOf<UGameplayEffect>> UNFGA_DoubleJump::GetPassiveEffectClasses() const
+{
+	auto Effects = Super::GetPassiveEffectClasses();
+	// 기존 BP/DA가 이단 점프 태그 GE를 명시했다면 중복 적용하지 않는다.
+	for (const auto& Effect : Effects)
+	{
+		if (Effect && Effect->GetDefaultObject<UGameplayEffect>()->GetGrantedTags().HasTag(NFTag_Skill::State_DoubleJumpEnabled)) { return Effects; }
+	}
+	const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::DoubleJumpEffectClass);
+	if (EffectClass) { Effects.AddUnique(EffectClass); }
+	else { UE_LOG(LogProject_NF, Error, TEXT("[DoubleJump] DA_NF_SkillGE.DoubleJumpEffectClass 조회 실패")); }
+	return Effects;
 }
 
 void UNFGA_DoubleJump::OnGiveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)

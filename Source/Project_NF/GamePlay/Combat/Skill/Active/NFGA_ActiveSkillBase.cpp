@@ -46,10 +46,31 @@ bool UNFGA_ActiveSkillBase::BeginLocalPreview()
 void UNFGA_ActiveSkillBase::CommitExecute(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo)
 {
+	StopChargeVisual();
 	Super::CommitExecute(Handle, ActorInfo, ActivationInfo);
 	// All native active skills commit at effect execution, after targeting/cast delay checks.
 	// Do not wait for the animation or bind animation completion to EndAbility.
 	if (IsActive() && GetSkillType() == ENF_SkillType::Active) { PlayCastMontage(ActorInfo); }
+}
+
+void UNFGA_ActiveSkillBase::StartChargeVisual()
+{
+	const auto* Info = GetCurrentActorInfo();
+	const auto& Settings = GetActiveSettings();
+	if (!IsActive() || !Info || !Info->IsNetAuthority() || !Settings.ChargeVisual.NiagaraSystem
+		|| !FMath::IsFinite(GetCastTime()) || GetCastTime() <= 0.f || IsValid(ActiveChargeVisual)) { return; }
+	FNF_SkillChargeVisualSettings VisualSettings = Settings.ChargeVisual;
+	if (VisualSettings.MeshName.IsNone() && Info->SkeletalMeshComponent.IsValid())
+	{
+		VisualSettings.MeshName = Info->SkeletalMeshComponent->GetFName();
+	}
+	ActiveChargeVisual = ANF_SkillCastVisual::SpawnForCharge(GetAvatarActorFromActorInfo(), VisualSettings, GetCastTime());
+}
+
+void UNFGA_ActiveSkillBase::StopChargeVisual()
+{
+	if (IsValid(ActiveChargeVisual)) { ActiveChargeVisual->Destroy(); }
+	ActiveChargeVisual = nullptr;
 }
 
 void UNFGA_ActiveSkillBase::PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo)
@@ -99,7 +120,7 @@ void UNFGA_ActiveSkillBase::ActivateAbility(const FGameplayAbilitySpecHandle Han
 	if (GetActiveSettings().ExecutionActorClass)
 	{
 		if (!ActorInfo || !ActorInfo->IsNetAuthority()) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return; }
-		if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(AutomaticCastTimer, this, &UNFGA_ActiveSkillBase::StartAutomaticExecution, GetCastTime(), false); }
+		if (GetCastTime() > 0.0f) { StartChargeVisual(); GetWorld()->GetTimerManager().SetTimer(AutomaticCastTimer, this, &UNFGA_ActiveSkillBase::StartAutomaticExecution, GetCastTime(), false); }
 		else { StartAutomaticExecution(); }
 		return;
 	}
@@ -117,6 +138,7 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 		return;
 	}
 	bCastMontageRequested = false;
+	StopChargeVisual();
 	RuntimeExecutionDuration = -1.f;
 	CancelLocalInput();
 	ClearConfirmedTargetData();
@@ -284,6 +306,7 @@ void UNFGA_ActiveSkillBase::ReleaseSkillInput()
 void UNFGA_ActiveSkillBase::StartAutomaticExecution()
 {
 	if (!IsActive()) { return; }
+	StopChargeVisual();
 	const FGameplayAbilityActorInfo* Info = GetCurrentActorInfo();
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (!Info || !Info->IsNetAuthority() || !IsValid(Avatar) || !GetActiveSettings().ExecutionActorClass || !CanContinueSkillExecution()
@@ -416,6 +439,7 @@ bool UNFGA_ActiveSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle
 }
 void UNFGA_ActiveSkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	StopChargeVisual();
 	CancelLocalInput(); ClearConfirmedTargetData();
 	Super::OnRemoveAbility(ActorInfo, Spec);
 }

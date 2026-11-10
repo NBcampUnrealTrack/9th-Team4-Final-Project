@@ -69,6 +69,7 @@ void UNFGA_Portal::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return;
 	}
 	PlacementAvatar = GetAvatarActorFromActorInfo();
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(PlacementTimer, this, &ThisClass::CreatePortalPair, GetCastTime(), false); }
 	else { CreatePortalPair(); }
 }
