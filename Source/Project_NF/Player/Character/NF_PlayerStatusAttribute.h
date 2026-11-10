@@ -93,7 +93,7 @@ protected:
 	
 	
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxShield, Category = "Player|Attribute")
-	FGameplayAttributeData MaxShield = 100.0f;	
+	FGameplayAttributeData MaxShield = 0.0f;	
 	
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Shield, Category = "Player|Attribute")
 	FGameplayAttributeData Shield;
@@ -149,6 +149,10 @@ private:
 	//킬러를 의미
 	TWeakObjectPtr<APlayerState> LethalDamageInstigatorPlayerState;
 	
+	void ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data);
+	
+	float GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data);
+	
 	bool GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
 	
 	void BlockShieldRecovery(const FGameplayEffectModCallbackData& Data);
@@ -156,3 +160,6 @@ private:
 	void IsOutOfHealth(const FGameplayEffectModCallbackData& Data);
 	void IsOutOfShield(const FGameplayEffectModCallbackData& Data);
 };
+
+
+
