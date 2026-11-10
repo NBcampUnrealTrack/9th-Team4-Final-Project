@@ -3,10 +3,10 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "Player/Data/NF_CustomVisualMeshType.h"
-#include "NF_AvatarCustomizedComponent.generated.h"
+#include "NF_PlayerVisualMeshCustomizedComponent.generated.h"
 
 
+enum class ENF_CustomVisualMeshType : uint8;
 class UNF_CustomVisualMeshDataAsset;
 class UNF_PlayerCosmeticDataAsset;
 enum class ENF_PlayerDataType : uint8;

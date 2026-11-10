@@ -1,9 +1,10 @@
-﻿#include "NF_AvatarCustomizedComponent.h"
+﻿#include "NF_PlayerVisualMeshCustomizedComponent.h"
 
 #include "Net/UnrealNetwork.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/Data/NF_PlayerDataType.h"
 #include "Player/Data/NF_CustomVisualMeshDataAsset.h"
+#include "Player/Data/NF_CustomVisualMeshType.h"
 #include "Player/Data/NF_PlayerCosmeticDataAsset.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
