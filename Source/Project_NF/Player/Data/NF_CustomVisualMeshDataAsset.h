@@ -17,5 +17,9 @@ public:
 	TSubclassOf<UAnimInstance> VisualAnimClass;
 	
 	UPROPERTY(EditDefaultsOnly)
+	TObjectPtr<UPhysicsAsset> VisualPhysicsAsset;
+	
+	
+	UPROPERTY(EditDefaultsOnly)
 	FVector VisualMeshScale = FVector(1.0f, 1.0f, 1.0f);
 };
