@@ -93,7 +93,7 @@ protected:
 	
 	
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxShield, Category = "Player|Attribute")
-	FGameplayAttributeData MaxShield = 0.0f;	
+	FGameplayAttributeData MaxShield = 100.0f;	
 	
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Shield, Category = "Player|Attribute")
 	FGameplayAttributeData Shield;

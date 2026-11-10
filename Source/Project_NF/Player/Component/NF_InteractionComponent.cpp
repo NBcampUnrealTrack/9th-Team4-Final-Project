@@ -1,6 +1,7 @@
 ﻿#include "NF_InteractionComponent.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/SphereComponent.h"
 #include "Data/Interface/NF_InteractionInterface.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Data/NF_PlayerActionDelegateSubsystem.h"
@@ -9,6 +10,7 @@
 UNF_InteractionComponent::UNF_InteractionComponent()
 {
 	SetIsReplicatedByDefault(true);
+	
 }
 
 void UNF_InteractionComponent::TryInteraction(APlayerController* SendController)
@@ -20,7 +22,7 @@ void UNF_InteractionComponent::TryInteraction(APlayerController* SendController)
 
 
 void UNF_InteractionComponent::ServerRPC_TryInteraction_Implementation(APlayerController* SendController,
-																	   AActor* TargetActor)
+                                                                       AActor* TargetActor)
 {
 	UE_LOG(LogTemp, Warning, TEXT("ServerRPC_상호작용"));
 	
@@ -53,11 +55,14 @@ FHitResult UNF_InteractionComponent::GetActorFromLineTrace()
 	const FVector ViewLocation = CameraComponent->GetComponentLocation(); 
 	const FVector ViewDirection = CameraComponent->GetForwardVector();
 				
-	//카메라가 캐릭터 뒤에 있으니 그만큼 사거리 보정
-	const float CameraToPawnDistance = FVector::Dist(ViewLocation, GetOwner()->GetActorLocation());   
+	float PawnDepthOnView = FVector::DotProduct(GetOwner()->GetActorLocation() - ViewLocation, ViewDirection);
+	if (PawnDepthOnView < 0.0f)
+	{
+		PawnDepthOnView = 0.0f;
+	}
 				
-	const FVector Start = ViewLocation;
-	const FVector End = (Start + (ViewDirection * (InteractionRange + CameraToPawnDistance))); 
+	const FVector Start = ViewLocation + (ViewDirection * PawnDepthOnView);
+	const FVector End = Start + (ViewDirection * InteractionRange); 
 				
 	TArray<AActor*> ActorsToIgnore;   //자기 자신은 검출 제외
 	ActorsToIgnore.Add(GetOwner());
@@ -81,8 +86,5 @@ FHitResult UNF_InteractionComponent::GetActorFromLineTrace()
 	
 	return TraceResult;
 }
-
-
-
 
 

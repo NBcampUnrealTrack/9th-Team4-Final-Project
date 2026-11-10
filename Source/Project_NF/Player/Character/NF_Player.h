@@ -2,13 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "Data/Interface/NF_MeleeAttackInterface.h"
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
-#include "Player/Data/NF_CustomVisualMeshType.h"
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class USphereComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
@@ -32,7 +33,10 @@ class USpringArmComponent;
 class UCameraComponent;
 
 UCLASS()
-class PROJECT_NF_API ANF_Player : public ACharacter, public IAbilitySystemInterface, public INF_MeleeAttackInterface
+class PROJECT_NF_API ANF_Player : public ACharacter, 
+	public IAbilitySystemInterface, 
+	public INF_MeleeAttackInterface, 
+	public INF_InteractionUIPopUpInterface
 {
 	GENERATED_BODY()
 
@@ -60,6 +64,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
 	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|UI")
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Build")
 	TObjectPtr<UNF_BuildComponent> NF_BuildComponent;
@@ -102,6 +109,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
+	UPROPERTY(EditAnywhere, Category = "NF_Player|UI")
+	TObjectPtr<USphereComponent> PopUpUIOverlapComponent;
+	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
 	
@@ -110,6 +120,14 @@ protected:
 
 	
 private:
+	UFUNCTION()
+	void OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	
+	UFUNCTION()
+	void OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp,
+	AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	
 	void TryChangeVisualMesh(int32 Index);
 	
 	void ConfigBindDelegate();
@@ -122,14 +140,17 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
+	bool IsTeamPlayerWithDowned(AActor* OtherActor);
+	void ShowInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
+	
+	
 	int32 TestCustomizedIndex = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
-	
-
+	float InteractionRange = 300.0f;
 
 	
 #pragma region TryAction

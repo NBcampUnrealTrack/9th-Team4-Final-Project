@@ -14,6 +14,26 @@ class UAbilitySystemComponent;
 class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
 class UGameplayEffect;
+class UNiagaraSystem;
+
+USTRUCT(BlueprintType)
+struct PROJECT_NF_API FNF_SkillChargeVisualSettings
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TObjectPtr<UNiagaraSystem> NiagaraSystem = nullptr;
+	// 비우면 ASC의 애니메이션 메시, 없으면 액터 루트에 부착한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FName MeshName = NAME_None;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FName SocketName = NAME_None;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FVector LocationOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FRotator RotationOffset = FRotator::ZeroRotator;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FVector Scale = FVector::OneVector;
+};
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-26
 // 공통 설정의 유일한 원본. GA는 이 정의를 직접 조회한다.
@@ -44,6 +64,18 @@ public:
 	int32 BuildCost = 0;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|State Restrictions")
 	TArray<FNF_SkillStateRule> StateRules;
+	// 기존 DA는 꺼진 상태를 유지해 구형 GA의 CooldownGameplayEffectClass와 호환한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Cooldown")
+	bool bUseSharedCooldown = false;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Cooldown", meta = (ClampMin = "0.0", Units = "s", EditCondition = "bUseSharedCooldown"))
+	float CooldownDuration = 0.f;
+	// Cooldown.Skill 자체가 아닌, 스킬을 구분하는 하위 태그를 지정한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Cooldown", meta = (Categories = "Cooldown.Skill", EditCondition = "bUseSharedCooldown"))
+	FGameplayTag CooldownTag;
+	bool HasValidCooldownSettings() const;
+	// 기존 GA의 고정 시간/단일 스킬 태그를 복사하고 공용 방식을 켠다. 에셋 저장은 별도다.
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "NF|Skill|Cooldown")
+	void ImportLegacyCooldown();
 
 	UFUNCTION(BlueprintPure, Category = "NF|Skill|Definition")
 	bool HasValidSettings() const;
@@ -84,6 +116,9 @@ public:
 	float CastMontagePlayRate = 1.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active")
 	FName CastMontageStartSection = NAME_None;
+	// Cast Time 동안만 재생한다. None이면 추가 연출을 생성하지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge")
+	FNF_SkillChargeVisualSettings ChargeVisual;
 };
 
 UCLASS(BlueprintType)

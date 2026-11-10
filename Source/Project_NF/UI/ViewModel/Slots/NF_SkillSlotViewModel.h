@@ -10,7 +10,6 @@
 #include "NF_SkillSlotViewModel.generated.h"
 
 class UNF_BuildComponent;
-class UNF_BuildInputComponent;
 class UTexture2D;
 class UWorld;
 
@@ -96,7 +95,6 @@ private:
     float CooldownDurationSeconds = 0.0f;
 
     TWeakObjectPtr<UNF_BuildComponent> BuildComponent;
-    TWeakObjectPtr<UNF_BuildInputComponent> BuildInputComponent;
     TWeakObjectPtr<UWorld> TimerWorld;
     FTimerHandle RefreshTimerHandle;
 };

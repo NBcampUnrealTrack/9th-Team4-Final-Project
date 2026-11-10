@@ -275,7 +275,6 @@ AND 소모품 사용 금지 Tag 없음
 `UNF_SkillSlotViewModel`은 다음 데이터를 함께 사용한다.
 
 - `UNF_BuildComponent`: 현재 장착된 스킬
-- `UNF_BuildInputComponent`: 슬롯 단축키
 - ASC의 `FGameplayAbilitySpec`: 쿨다운과 활성화 가능 여부
 
 스킬 시스템에서는 다음 사항을 보장해야 한다.
@@ -318,7 +317,6 @@ Gameplay Tag는 프로젝트 태그 규칙에 따라 도메인별 h/cpp에서 �
 - `OnBuildChanged`
 - `OnBuildShopChanged`
 - `OnBuildRequestCompleted`
-- `OnSlotKeysChanged`
 
 ViewModel이 전체 상태를 다시 구성할 수 있도록 다음 Getter를 유지해야 한다.
 
@@ -340,7 +338,6 @@ Delegate 발생 기준은 다음과 같이 통일한다.
 - 실제 적용 빌드가 변경되면 `OnBuildChanged`
 - 상점에 입장하거나 퇴장하면 `OnBuildShopChanged`
 - 서버 요청이 성공하거나 실패하면 `OnBuildRequestCompleted`
-- 슬롯 키가 변경되면 `OnSlotKeysChanged`
 - 복제된 빌드가 클라이언트에 도착한 OnRep에서도 해당 Delegate 발생
 
 빌드 적용의 권장 흐름은 다음과 같다.
