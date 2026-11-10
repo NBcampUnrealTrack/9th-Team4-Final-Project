@@ -124,6 +124,19 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 	
+	UAbilitySystemComponent* ReviverASC = ActorInfo->AbilitySystemComponent.Get();
+	
+	if (!IsValid(ReviverASC))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+	
+	const FGameplayTag ReviveStateTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.Life.Revive")));
+	
+	ReviveTagASC = ReviverASC;
+	ReviverASC->SetLooseGameplayTagCount(ReviveStateTag,1, EGameplayTagReplicationState::TagAndCountToAll);
+	
 	TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), 0.0f);
 	
 	World->GetTimerManager().SetTimer(
@@ -276,6 +289,15 @@ void UNFGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 			TargetLifeComponent->ResumeDownedHealthDrain(ReviverPawn);
 		}
 	}
+	
+	if (UAbilitySystemComponent* ReviverASC = ReviveTagASC.Get())
+	{
+		const FGameplayTag ReviveStateTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.Life.Revive")));
+		
+		ReviverASC->SetLooseGameplayTagCount(ReviveStateTag, 0, EGameplayTagReplicationState::TagAndCountToAll);
+	}
+	
+	ReviveTagASC.Reset();
 	
 	PendingReviveTarget.Reset();
 	ActiveReviveTarget.Reset();
