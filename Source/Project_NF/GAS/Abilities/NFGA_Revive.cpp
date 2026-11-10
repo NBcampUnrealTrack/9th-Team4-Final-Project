@@ -144,11 +144,6 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	
 	World->GetTimerManager().SetTimer(
 		ReviveValidationTimerHandle, this, &UNFGA_Revive::CheckReviveProgress, 0.1f, true);
-	
-	// 소생 시작 시 0초 출력
-	LastPrintedReviveSecond = 0;
-	
-	TargetLifeComponent->MulticastDebugReviveProgress(0, false);
 }
 
 void UNFGA_Revive::CompleteRevive()
@@ -195,8 +190,6 @@ void UNFGA_Revive::CompleteRevive()
 	if (bReviveSucceeded)
 	{
 		TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), Duration);
-		
-		TargetLifeComponent->MulticastDebugReviveProgress(FMath::CeilToInt(Duration), true);
 	}
 	
 	EndAbility(GetCurrentAbilitySpecHandle(), ActorInfo, GetCurrentActivationInfo(), true, !bReviveSucceeded);
@@ -234,7 +227,7 @@ void UNFGA_Revive::CheckReviveProgress()
 		return;
 	}
 	
-	// 소생 진행 시간 확인
+	// 소생 진행률 어트리뷰트 갱신
 	if (UWorld* World = GetWorld())
 	{
 		FTimerManager& TimerManager = World->GetTimerManager();
@@ -246,17 +239,7 @@ void UNFGA_Revive::CheckReviveProgress()
 				UNF_PlayerStatusAttribute::GetReviveDurationAttribute());
 			
 			TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(),
-				FMath::Clamp(ElapsedTime, 0.0f, Duration));
-			
-			const int32 ElapsedSecond = FMath::FloorToInt(TimerManager.GetTimerElapsed(ReviveTimerHandle));
-			
-			// 1~4초마다 한 번만 출력
-			if (ElapsedSecond >= 1 && ElapsedSecond <= 4 && ElapsedSecond > LastPrintedReviveSecond)
-			{
-				LastPrintedReviveSecond = ElapsedSecond;
-				
-				TargetLifeComponent->MulticastDebugReviveProgress(ElapsedSecond, false);
-			}
+		   FMath::Clamp(ElapsedTime, 0.0f, Duration));
 		}
 	}
 }
