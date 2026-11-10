@@ -55,6 +55,16 @@ public:
 	TSubclassOf<UGameplayEffect> SharedCooldownEffectClass;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
 	TSubclassOf<UGameplayEffect> EMPEffectClass;
+	// 액티브 스킬의 피해 효과. 쿨다운 GE와 별도로 등록한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
+	TSubclassOf<UGameplayEffect> SkillDamageEffectClass;
+	// 그랩 등에서 대상에게 적용할 기절 효과.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Status")
+	TSubclassOf<UGameplayEffect> SkillStunnedEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UGameplayEffect> MaxHealthUpEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UGameplayEffect> MaxDefenseUpEffectClass;
 	// 공격력 증가와 광전사가 같은 SetByCaller 기반 GE를 공유한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
 	TSubclassOf<UGameplayEffect> AttackDamageBonusEffectClass;
