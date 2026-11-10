@@ -6,7 +6,6 @@
 #include "Data/Interface/NF_MeleeAttackInterface.h"
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
-#include "Player/Data/NF_CustomVisualMeshType.h"
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
@@ -66,6 +65,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
 	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|UI")
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Build")
 	TObjectPtr<UNF_BuildComponent> NF_BuildComponent;
 	
@@ -108,7 +110,7 @@ protected:
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
 	UPROPERTY(EditAnywhere, Category = "NF_Player|UI")
-	TObjectPtr<USphereComponent> PopUpUIButtonComponent;
+	TObjectPtr<USphereComponent> PopUpUIOverlapComponent;
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
@@ -137,6 +139,9 @@ private:
 	void GainExpToKiller();
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
+	
+	bool IsTeamPlayerWithDowned(AActor* OtherActor);
+	void ShowInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
 	
 	
 	int32 TestCustomizedIndex = 0;
