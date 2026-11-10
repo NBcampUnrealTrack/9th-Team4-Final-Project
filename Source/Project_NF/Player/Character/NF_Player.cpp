@@ -222,16 +222,6 @@ void ANF_Player::ShowInteractionPopUp(AActor* OtherActor, bool bShowPopUp)
 		if (PopUpUIButtonActor == nullptr) return;
 		
 		PopUpUIButtonActor->ShowInteractionPopUp(NF_PlayerController, bShowPopUp);
-		
-		if (bShowPopUp == true)
-		{
-			UKismetSystemLibrary::PrintString(this, TEXT("팝업 띄움"));
-		}
-		else
-		{
-			UKismetSystemLibrary::PrintString(this, TEXT("팝업 닫음"));
-			
-		}
 	}
 }
 
