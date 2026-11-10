@@ -9,8 +9,7 @@ class UNF_DownedStatusDataAsset;
 class UNF_DownedStatusViewModel;
 class UNF_DownedStatusWidget;
 
-UCLASS(ClassGroup = (UI), HideCategories = (UserInterface, Rendering, Transform),
-    meta = (BlueprintSpawnableComponent))
+UCLASS(ClassGroup = (UI), HideCategories = (Rendering),meta = (BlueprintSpawnableComponent))
 class PROJECT_NF_API UNF_DownedStatusComponent : public UWidgetComponent
 {
     GENERATED_BODY()
@@ -34,8 +33,7 @@ private:
         const ANF_PlayerState* TargetPlayerState) const;
 
     // 위젯과 표시 설정은 이 DA에서 일괄 적용한다.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI|Downed",
-        meta = (AllowPrivateAccess = "true"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI|Downed",meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UNF_DownedStatusDataAsset> DownedStatusDataAsset;
 
     // DA의 정책으로 초기화한 뒤 런타임 Setter로 변경할 수 있다.

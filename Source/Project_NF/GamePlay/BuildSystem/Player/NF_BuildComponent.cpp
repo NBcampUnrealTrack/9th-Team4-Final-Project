@@ -8,7 +8,7 @@
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
-#include "GameplayEffect.h"
+#include "GAS/Manager/NF_BuildGEComponent.h"
 #include "Engine/World.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
@@ -548,6 +548,12 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(
 	}
 	TGuardValue<bool> ApplyGuard(bApplyingBuild, true);
 
+	RetryEffectRemovals();
+	if (!PendingEffectRemovals.IsEmpty())
+	{
+		return Fail(ENF_BuildResult::BuildBlocked, TEXT("Previous build effects could not be removed."));
+	}
+
 	if (!IsValid(AbilitySystem) ||
 		AbilitySystem->GetAvatarActor() != GetOwner())
 	{
@@ -816,47 +822,53 @@ bool UNF_BuildComponent::GrantItem(
 	}
 	
 
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : Data.EquippedEffects)
+	if (Data.EquippedEffects.IsEmpty())
 	{
-		for (const FGameplayModifierInfo& Modifier : EffectClass->GetDefaultObject<UGameplayEffect>()->Modifiers)
-		{
-			if (!Modifier.Attribute.IsValid() || !AbilitySystem->HasAttributeSetForAttribute(Modifier.Attribute))
-			{
-				return false;
-			}
-		}
-		FGameplayEffectContextHandle Context = AbilitySystem->MakeEffectContext();
-		Context.AddSourceObject(Definition);
-		const FGameplayEffectSpecHandle Spec =
-			AbilitySystem->MakeOutgoingSpec(EffectClass, Data.AbilityLevel, Context);
-		if (!Spec.IsValid())
-		{
-			return false;
-		}
-		const FActiveGameplayEffectHandle EffectHandle = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
-		if (!EffectHandle.IsValid())
-		{
-			return false;
-		}
-		OutHandles.EffectHandles.Add(EffectHandle);
+		return true;
+	}
+
+	UNF_BuildGEComponent* Effects = GetOwner()->FindComponentByClass<UNF_BuildGEComponent>();
+	if (!IsValid(Effects))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Missing BuildGEComponent for item %s"), *Definition->ItemId.ToString());
+		return false;
+	}
+
+	OutHandles.EffectOwner = Effects;
+	FString Error;
+	if (!Effects->ApplyEquippedEffects(AbilitySystem, Data.EquippedEffects, Data.AbilityLevel,
+		Definition, OutHandles.EffectApplyId, Error))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Build GE grant failed for %s: %s"), *Definition->ItemId.ToString(), *Error);
+		return false;
 	}
 	return true;
 }
 
 void UNF_BuildComponent::RevokeItem(const FNF_BuildGrantHandles& Handles)
 {
-	if (!IsValid(AbilitySystem))
-	{
-		return;
-	}
-	if (Handles.AbilityHandle.IsValid())
+	if (IsValid(AbilitySystem) && Handles.AbilityHandle.IsValid())
 	{
 		AbilitySystem->CancelAbilityHandle(Handles.AbilityHandle);
 		AbilitySystem->ClearAbility(Handles.AbilityHandle);
 	}
-	for (const FActiveGameplayEffectHandle& EffectHandle : Handles.EffectHandles)
+	if (Handles.EffectApplyId.IsValid() && Handles.EffectOwner.IsValid() &&
+		!Handles.EffectOwner->RemoveEquippedEffects(Handles.EffectApplyId))
 	{
-		AbilitySystem->RemoveActiveGameplayEffect(EffectHandle);
+		PendingEffectRemovals.Add(Handles.EffectApplyId, Handles.EffectOwner);
+		UE_LOG(LogTemp, Error, TEXT("Build GE removal pending: %s"), *Handles.EffectApplyId.ToString());
+	}
+}
+
+void UNF_BuildComponent::RetryEffectRemovals()
+{
+	for (auto It = PendingEffectRemovals.CreateIterator(); It; ++It)
+	{
+		// A destroyed GE component performs its final cleanup in EndPlay.
+		if (!It.Value().IsValid() || It.Value()->RemoveEquippedEffects(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
 	}
 }
 
@@ -890,6 +902,7 @@ void UNF_BuildComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			RevokeItem(Item.Value);
 		}
 		AppliedItems.Empty();
+		RetryEffectRemovals();
 	}
 	Super::EndPlay(EndPlayReason);
 }

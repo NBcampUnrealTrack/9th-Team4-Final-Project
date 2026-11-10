@@ -21,6 +21,9 @@ ANF_EscapeKey::ANF_EscapeKey()
 	VisualMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualMesh"));
 	VisualMesh->SetupAttachment(Scene);
 	VisualMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
+	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
+	NF_InteractionPopUpComponent->SetupAttachment(Scene);
 }
 
 void ANF_EscapeKey::InitializePickup(UNF_EscapeKeyComponent* InKeyComponent)

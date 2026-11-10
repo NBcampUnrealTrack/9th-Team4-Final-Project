@@ -4,12 +4,8 @@
 #include "Subsystems/SubsystemCollection.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
-#include "GameFramework/PlayerController.h"
-#include "GameFramework/Pawn.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
-#include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
-#include "GamePlay/BuildSystem/UI/NF_BuildUISubsystem.h"
 #include "INotifyFieldValueChanged.h"
 #include "InputCoreTypes.h"
 #include "MVVMSubsystem.h"
@@ -21,7 +17,15 @@ void UNF_BuildUISubSystem::Initialize(FSubsystemCollectionBase& Collection)
 	Collection.InitializeDependency<UNF_UIManagerSubsystem>();
 	Collection.InitializeDependency<UNF_ViewModelSubsystem>();
 	ShopViewModel = NewObject<UNF_BuildShopViewModel>(this);
-	ShopViewModel->OnBuildSourceChanged.AddUObject(this, &ThisClass::SetObservedBuild);
+	ShopViewModel->OnBuildSourceChanged.AddUObject(this, &ThisClass::HandleBuildSourceChanged);
+	const auto OpenField = ShopViewModel->GetFieldNotificationDescriptor().GetField(
+		ShopViewModel->GetClass(), TEXT("bIsShopOpen"));
+	if (ensure(OpenField.IsValid()))
+	{
+		ShopViewModel->AddFieldValueChangedDelegate(OpenField,
+			INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
+				[this](UObject*, UE::FieldNotification::FFieldId) { RefreshScreen(); }));
+	}
 	GetLocalPlayer()->GetSubsystem<UNF_ViewModelSubsystem>()->RegisterViewModel(ShopViewModel);
 	WorldCleanupHandle = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::HandleWorldCleanup);
 }
@@ -37,61 +41,37 @@ void UNF_BuildUISubSystem::ConfigureScreen(TSubclassOf<UNF_BuildShopScreen> InSc
 	RefreshScreen();
 }
 
-void UNF_BuildUISubSystem::SetObservedBuild(UNF_BuildComponent* NewBuild)
+void UNF_BuildUISubSystem::HandleBuildSourceChanged(UNF_BuildComponent* NewBuild)
 {
-	if (ObservedBuild.Get() == NewBuild && !ObservedBuild.IsStale())
-	{
-		return;
-	}
-
-	CloseScreen();
-	if (UNF_BuildComponent* PreviousBuild = ObservedBuild.Get())
-	{
-		PreviousBuild->OnBuildShopStateChanged.RemoveDynamic(this, &ThisClass::HandleShopStateChanged);
-	}
-
-	ObservedBuild = NewBuild;
-	BoundWorld = NewBuild ? NewBuild->GetWorld() : nullptr;
-	if (NewBuild)
-	{
-		NewBuild->OnBuildShopStateChanged.AddUniqueDynamic(this, &ThisClass::HandleShopStateChanged);
-	}
-	RefreshScreen();
-}
-
-void UNF_BuildUISubSystem::HandleShopStateChanged(ENF_BuildShopUIState State)
-{
-	if (State == ENF_BuildShopUIState::BuildClosed)
+	UWorld* NewWorld = NewBuild ? NewBuild->GetWorld() : nullptr;
+	if (BoundWorld.Get() != NewWorld)
 	{
 		CloseScreen();
-		return;
 	}
-
+	BoundWorld = NewWorld;
 	RefreshScreen();
 }
 
 void UNF_BuildUISubSystem::RefreshScreen()
 {
-	UNF_BuildComponent* Build = ObservedBuild.Get();
-
-	if (!IsValid(Build) || !IsValid(Build->GetCurrentShop()))
+	if (!BoundWorld.IsValid() || !IsValid(ShopViewModel) || !ShopViewModel->IsShopOpen())
 	{
 		CloseScreen();
 		return;
 	}
 
-	if (!ScreenClass || !IsValid(ShopViewModel.Get()))
+	if (!ScreenClass)
 	{
 		return;
 	}
 
-	if (IsValid(Screen) && Screen-> GetParent() != nullptr)
+	if (IsValid(Screen) && Screen->GetParent() != nullptr)
 	{
 		return;
 	}
 
 	ULocalPlayer* LocalPlayer = GetLocalPlayer();
-	UNF_UIManagerSubsystem* UIManager = LocalPlayer ? LocalPlayer-> GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	UNF_UIManagerSubsystem* UIManager = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
 
 	if (IsValid(UIManager))
 	{
@@ -128,7 +108,6 @@ void UNF_BuildUISubSystem::HandleWorldCleanup(UWorld* World, bool bSessionEnded,
 	if (World != BoundWorld.Get()) return;
 	CloseScreen();
 	ShopViewModel->SetBuildSource(nullptr);
-	SetObservedBuild(nullptr);
 	BoundWorld.Reset();
 }
 
@@ -138,7 +117,7 @@ void UNF_BuildUISubSystem::Deinitialize()
 	WorldCleanupHandle.Reset();
 	CloseScreen();
 	ShopViewModel->OnBuildSourceChanged.RemoveAll(this);
-	SetObservedBuild(nullptr);
+	ShopViewModel->RemoveAllFieldValueChangedDelegates(this);
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{
 		if (UNF_ViewModelSubsystem* Models = LocalPlayer->GetSubsystem<UNF_ViewModelSubsystem>())

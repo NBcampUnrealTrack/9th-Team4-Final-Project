@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Data/Interface/NF_InteractionInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "Data/Struct/NF_EscapeState.h"
 #include "NF_EscapeZone.generated.h"
 
@@ -11,7 +12,7 @@ class USphereComponent;
 class UPrimitiveComponent;
 
 UCLASS()
-class PROJECT_NF_API ANF_EscapeZone : public AActor, public INF_InteractionInterface
+class PROJECT_NF_API ANF_EscapeZone : public AActor, public INF_InteractionInterface, public INF_InteractionUIPopUpInterface
 {
 	GENERATED_BODY()
 
@@ -38,6 +39,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Escape")
 	TObjectPtr<USphereComponent> EscapeRange;
 
+	UPROPERTY(VisibleAnywhere, Category = "NF|Escape")
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
+	
 	UPROPERTY(EditAnywhere, Category = "NF|Escape", meta = (ClampMin = "0.1"))
 	float TeamEscapeDuration = 10.0f;
 
