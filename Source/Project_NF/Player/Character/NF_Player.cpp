@@ -162,12 +162,11 @@ void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActo
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (IsValid(OtherActor) == false) return;
+	if (OtherActor == this) return;
 	
-	if (OtherActor != this)
+	auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
+	if (IsValid(OtherPlayer) == true)
 	{
-		auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
-		if (IsValid(OtherPlayer) == false) return;
-		
 		auto* OtherPlayerState = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
 		if (IsValid(OtherPlayerState) == false) return;
 		
@@ -184,27 +183,27 @@ void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActo
 	
 	if (IsLocallyControlled() == true)
 	{
+		auto* NF_PlayerController = Cast<ANF_PlayerController>(this->GetController());
+		if (IsValid(NF_PlayerController) == false) return;
+		
 		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
 		if (PopUpUIButtonActor == nullptr) return;
 		
-		//인터페이스 함수 호출
+		PopUpUIButtonActor->ShowInteractionPopUp(NF_PlayerController, true);
+		
+		UKismetSystemLibrary::PrintString(this, TEXT("오버랩 됨"));
 	}
-	
-		UKismetSystemLibrary::PrintString(this,TEXT("오버랩 됨"));
-	
 }
 
 void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
 	if (IsValid(OtherActor) == false) return;
+	if (OtherActor == this) return;
 	
-	if (OtherActor != this)
+	auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
+	if (IsValid(OtherPlayer) == true)
 	{
-		
-		auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
-		if (IsValid(OtherPlayer) == false) return;
-		
 		auto* OtherPlayerState = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
 		if (IsValid(OtherPlayerState) == false) return;
 		
@@ -217,19 +216,20 @@ void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor*
 		if (OtherASC->HasMatchingGameplayTag(NFTag_LifeState::Ability_Life_Downed) == false) return;
 		if (OtherPlayerState->GetNFPlayerID() == NF_PlayerState->GetNFPlayerID()) return;
 		if (OtherPlayerState->GetNFTeamID() != NF_PlayerState->GetNFTeamID()) return;
-		
-		
 	}
 	
 	if (IsLocallyControlled() == true)
 	{
+		auto* NF_PlayerController = Cast<ANF_PlayerController>(this->GetController());
+		if (IsValid(NF_PlayerController) == false) return;
+		
 		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
 		if (PopUpUIButtonActor == nullptr) return;
 		
-		//인터페이스 함수 호출
+		PopUpUIButtonActor->ShowInteractionPopUp(NF_PlayerController, false);
+		
+		UKismetSystemLibrary::PrintString(this, TEXT("오버랩 나감"));
 	}
-	
-	UKismetSystemLibrary::PrintString(this,TEXT("오버랩 나감"));
 }
 
 
