@@ -36,17 +36,18 @@ void UNF_DownedStatusComponent::ApplyDataAssetSettings()
 
     bOnlyShowDownedHealthToTeam = DownedStatusDataAsset->bOnlyShowDownedHealthToTeam;
     
-    SetWidgetSpace(DownedStatusDataAsset->Space);
+    //플레이어 담당자가 직접 디자인하도록 제거 ㅇㅅㅇ
+    //SetWidgetSpace(DownedStatusDataAsset->Space);
     
-    SetDrawSize(FVector2D(
-        FMath::Max(1.0, DownedStatusDataAsset->DrawSize.X),
-        FMath::Max(1.0, DownedStatusDataAsset->DrawSize.Y)));
-    
-    SetPivot(FVector2D(
-        FMath::Clamp(DownedStatusDataAsset->Pivot.X, 0.0, 1.0),
-        FMath::Clamp(DownedStatusDataAsset->Pivot.Y, 0.0, 1.0)));
-    
-    SetRelativeTransform(DownedStatusDataAsset->RelativeTransform);
+    // SetDrawSize(FVector2D(
+    //     FMath::Max(1.0, DownedStatusDataAsset->DrawSize.X),
+    //     FMath::Max(1.0, DownedStatusDataAsset->DrawSize.Y)));
+    //
+    // SetPivot(FVector2D(
+    //     FMath::Clamp(DownedStatusDataAsset->Pivot.X, 0.0, 1.0),
+    //     FMath::Clamp(DownedStatusDataAsset->Pivot.Y, 0.0, 1.0)));
+    //
+    // SetRelativeTransform(DownedStatusDataAsset->RelativeTransform);
 
     SetDrawAtDesiredSize(false);
     SetOnlyOwnerSee(false);

@@ -20,19 +20,4 @@ public:
     // true: 기절한 본인과 팀원만 표시. false: 모든 플레이어에게 표시.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Visibility")
     bool bOnlyShowDownedHealthToTeam = true;
-
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Layout")
-    EWidgetSpace Space = EWidgetSpace::Screen;
-
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Layout",
-        meta = (ClampMin = "1.0", UIMin = "1.0"))
-    FVector2D DrawSize = FVector2D(160.0f, 24.0f);
-
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Layout",
-        meta = (ClampMin = "0.0", ClampMax = "1.0"))
-    FVector2D Pivot = FVector2D(0.5f, 0.5f);
-
-    // 컴포넌트가 붙은 부모 기준 위치, 회전, 크기.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Layout")
-    FTransform RelativeTransform = FTransform::Identity;
 };

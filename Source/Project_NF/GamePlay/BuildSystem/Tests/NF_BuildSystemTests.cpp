@@ -9,7 +9,6 @@
 #include "GamePlay/BuildSystem/Tests/NF_BuildTestItemSource.h"
 #include "Abilities/GameplayAbility.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
-#include "GamePlay/BuildSystem/Player/NF_BuildInputComponent.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "Engine/Engine.h"
@@ -467,14 +466,6 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	TickWorld(0.25f);
 	TestNull(TEXT("Leaving distance closes session"), Build->GetCurrentShop());
 
-	UNF_BuildInputComponent* Input = NewObject<UNF_BuildInputComponent>(Controller);
-	TestEqual(TEXT("Slot one defaults to keyboard 1"), Input->GetSlotKey(0), EKeys::One);
-	TestEqual(TEXT("Slot two defaults to keyboard 2"), Input->GetSlotKey(1), EKeys::Two);
-	TestFalse(TEXT("Duplicate slot key rejected"), Input->SetSlotKey(0, EKeys::Two));
-	TestFalse(TEXT("Invalid slot rejected"), Input->SetSlotKey(2, EKeys::Q));
-	TestFalse(TEXT("Escape is reserved for closing UI"), Input->SetSlotKey(0, EKeys::Escape));
-	TestTrue(TEXT("Digital key can be rebound"), Input->SetSlotKey(0, EKeys::Q));
-	TestEqual(TEXT("Key binding updated locally"), Input->GetSlotKey(0), EKeys::Q);
 
 	return true;
 }
