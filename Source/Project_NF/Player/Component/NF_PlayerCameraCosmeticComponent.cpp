@@ -186,56 +186,10 @@ void UNF_PlayerCameraCosmeticComponent::UpdateCrouchCameraArmOffset(float DeltaT
 
 void UNF_PlayerCameraCosmeticComponent::UpdateCameraArmLength(float DeltaTime)
 {
-	auto* OwnerPawn = Cast<APawn>(GetOwner());
-	if (IsValid(OwnerPawn) == false) return;
 	if (IsValid(SpringArmComponent) == false) return;
 	
-	//질주로 벌어질 수 있는 최대 길이(커브의 마지막 X 값)까지 벽 검사
-	float SprintCameraArmMaxOffset = 0.0f;
-	if (IsValid(SprintCameraArmCurve) == true)
-	{
-		float SprintCameraCurveMinX = 0.0f;
-		float SprintCameraCurveMaxX = 0.0f;
-		SprintCameraArmCurve->GetTimeRange(SprintCameraCurveMinX, SprintCameraCurveMaxX);
-		SprintCameraArmMaxOffset = SprintCameraArmCurve->GetFloatValue(SprintCameraCurveMaxX);
-	}
-	const float MaxCameraArmLength = DefaultCameraArmLength + SprintCameraArmMaxOffset;
-	
-	//TargetOffset(높이, 월드 기준)은 그대로, SocketOffset(어깨 위치)은 컨트롤 회전 기준으로 돌려서 검사 시작점에 더함
-	const FVector ArmOrigin = SpringArmComponent->GetComponentLocation() + SpringArmComponent->TargetOffset + OwnerPawn->GetControlRotation().RotateVector(SpringArmComponent->SocketOffset);
-	const FVector DesiredCameraLocation = ArmOrigin - (OwnerPawn->GetControlRotation().Vector() * MaxCameraArmLength);
-	
-	FCollisionObjectQueryParams ObjectQueryParams;
-	ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldStatic);
-	ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldDynamic);
-	
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(NF_PlayerCameraArm), false, OwnerPawn);
-	
-	FHitResult HitResult;
-	bool bIsCameraArmBlocked = GetWorld()->SweepSingleByObjectType(HitResult, ArmOrigin, DesiredCameraLocation,
-		FQuat::Identity, ObjectQueryParams, FCollisionShape::MakeSphere(12.0f), QueryParams);
-	
-	//벽 제한 거리: 벽이 없으면 최대 길이까지 허용, 있으면 벽까지
-	float TargetCollisionArmLength = MaxCameraArmLength;
-	if (bIsCameraArmBlocked == true)
-	{
-		TargetCollisionArmLength = HitResult.Distance;
-	}
-	
-	//벽 제한 거리만 Near/Far 빠르기로 보간
-	float CameraCollisionInterpSpeed = CameraCollisionFarSpeed;
-	if (TargetCollisionArmLength < CameraCollisionArmLength)
-	{
-		CameraCollisionInterpSpeed = CameraCollisionNearSpeed;
-	}
-	CameraCollisionArmLength = FMath::FInterpTo(CameraCollisionArmLength, TargetCollisionArmLength, DeltaTime, CameraCollisionInterpSpeed);
-	
-	//질주(+)·앉기(-) 거리는 커브 그대로, 벽 제한 거리보다 길면 자름
-	float FinalCameraArmLength = DefaultCameraArmLength + SprintCameraArmOffset - CrouchCameraArmOffset;
-	if (FinalCameraArmLength > CameraCollisionArmLength)
-	{
-		FinalCameraArmLength = CameraCollisionArmLength;
-	}
+	//장애물은 검사하지 않음 (BP SpringArm의 Do Collision Test = false). 질주(+)·앉기(-) 거리만 적용
+	const float FinalCameraArmLength = DefaultCameraArmLength + SprintCameraArmOffset - CrouchCameraArmOffset;
 	
 	SpringArmComponent->TargetArmLength = FinalCameraArmLength;
 }
