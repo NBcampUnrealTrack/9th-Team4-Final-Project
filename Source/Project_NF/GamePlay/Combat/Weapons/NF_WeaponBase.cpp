@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -96,6 +97,7 @@ bool ANF_WeaponBase::ApplyBuildWeaponData(UNF_WeaponDataAsset* NewData)
 	CancelReload();
 	WeaponData = NewData;
 	LastFireTime = -1.e30;
+	FiringSpread = FNF_WeaponSpreadState();
 	SetCurrentAmmo(FMath::Max(0, NewData->MagazineSize));
 	OnRep_WeaponData();
 	ForceNetUpdate();
@@ -168,6 +170,20 @@ float ANF_WeaponBase::GetRemainingFireDelay() const
 	}
 	
 	return RemainingFireDelay;
+}
+
+double ANF_WeaponBase::GetSpreadServerTime() const
+{
+	const UWorld* World = GetWorld();
+	if (!World) return 0.0;
+	const AGameStateBase* GameState = World->GetGameState();
+	return GameState ? GameState->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
+}
+
+float ANF_WeaponBase::GetCurrentSpreadFraction() const
+{
+	return IsValid(WeaponData)
+		? FiringSpread.GetFraction(GetSpreadServerTime(), WeaponData->SpreadRecoverySpeed) : 0.f;
 }
 
 FName ANF_WeaponBase::GetMuzzleSocketName() const
@@ -303,10 +319,17 @@ bool ANF_WeaponBase::FireProjectile()
 	const int32 PelletCount = WeaponData->ProjectilesPerShot;
 	AActor* Shooter = IsValid(GetInstigator()) ? GetInstigator() : GetOwner();
 	const bool bLastRound = CurrentAmmo == 1;
-	// Snapshot before consuming ammo; all pellets from this shot use the same bonuses.
+	
 	const float ShotDamage = UNF_WeaponDamageLibrary::CalculateShotDamage(
 		Shooter, WeaponData->Damage, bLastRound);
-	const float SpreadRadians = FMath::DegreesToRadians(WeaponData->SpreadAngleDegrees);
+	const double ShotServerTime = GetSpreadServerTime();
+	
+	const float ShotSpreadFraction = FiringSpread.GetFraction(ShotServerTime, WeaponData->SpreadRecoverySpeed);
+	const float PostShotSpreadFraction = FiringSpread.GetShotFraction(ShotServerTime,
+		WeaponData->SpreadRecoverySpeed, WeaponData->SpreadPerShot);
+	const float SpreadRadians = ShotSpreadFraction <= 0.f ? 0.f : FMath::DegreesToRadians(FMath::Clamp(
+		FMath::Max(0.f, WeaponData->SpreadAngleDegrees)
+		+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
 	TArray<ANF_WeaponProjectile*, TInlineAllocator<64>> SpawnedProjectiles;
 
 	for (int32 Index = 0; Index < PelletCount; ++Index)
@@ -342,6 +365,10 @@ bool ANF_WeaponBase::FireProjectile()
 		return false;
 
 	LastFireTime = GetWorld()->GetTimeSeconds();
+
+	FiringSpread.Fraction = PostShotSpreadFraction;
+	FiringSpread.ServerTime = ShotServerTime;
+	ForceNetUpdate();
 	SetCurrentAmmo(CurrentAmmo - 1);
 	if (IsValid(Shooter))
 	{
@@ -452,4 +479,5 @@ void ANF_WeaponBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ANF_WeaponBase, CurrentAmmo);
 	DOREPLIFETIME(ANF_WeaponBase, WeaponData);
 	DOREPLIFETIME(ANF_WeaponBase, bIsReloading);
+	DOREPLIFETIME_CONDITION(ANF_WeaponBase, FiringSpread, COND_OwnerOnly);
 }

@@ -21,7 +21,8 @@ void UNF_CrosshairWidget::UpdateRadius(float InValue)
 
 void UNF_CrosshairWidget::NotifyShotFired()
 {
-	UpdateRadius(Radius + FMath::Clamp(SpreadPerShot, 0.f, 1.f));
+	// The cue may arrive before property replication; NativeTick picks up the snapshot.
+	RefreshWeaponSpread();
 }
 
 void UNF_CrosshairWidget::NativePreConstruct()
@@ -34,6 +35,7 @@ void UNF_CrosshairWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::HitTestInvisible);
+	RefreshWeaponSpread();
 	UpdateCrosshairLayout();
 	UpdateCrosshairVisibility();
 }
@@ -41,12 +43,17 @@ void UNF_CrosshairWidget::NativeConstruct()
 void UNF_CrosshairWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
-	if (!IsDesignTime() && Radius > 0.f)
-	{
-		UpdateRadius(FMath::FInterpConstantTo(Radius, 0.f, InDeltaTime,
-			FMath::Max(0.01f, SpreadRecoverySpeed)));
-	}
+	RefreshWeaponSpread();
 	UpdateCrosshairVisibility();
+}
+
+void UNF_CrosshairWidget::RefreshWeaponSpread()
+{
+	if (IsDesignTime()) return;
+	const APawn* Pawn = GetOwningPlayerPawn();
+	const UNF_WeaponComponent* Weapons = Pawn ? Pawn->FindComponentByClass<UNF_WeaponComponent>() : nullptr;
+	const ANF_WeaponBase* Weapon = Weapons ? Weapons->GetEquippedWeapon() : nullptr;
+	UpdateRadius(IsValid(Weapon) ? Weapon->GetCurrentSpreadFraction() : 0.f);
 }
 
 void UNF_CrosshairWidget::UpdateCrosshairLayout()
