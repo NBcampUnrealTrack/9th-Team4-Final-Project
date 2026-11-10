@@ -1,4 +1,4 @@
-#include "NFGA_Downed.h"
+﻿#include "NFGA_Downed.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
@@ -39,6 +39,9 @@ void UNFGA_Downed::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 	if (IsValid(ASC) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 	
+	// 기절 순간 사격·근접공격·스킬 등 실행 중인 GA를 이 GA만 빼고 모두 취소
+	ASC->CancelAllAbilities(this);
+	
 	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
 	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 	
@@ -49,7 +52,7 @@ void UNFGA_Downed::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnTaskEnd);
 	MontageTask->ReadyForActivation();
 	
-	OnPlayerDisableMovement();
+	// OnPlayerDisableMovement();
 	
 	const float MaxDownedHealth = ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetMaxDownedHealthAttribute());
 	ASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetDownedHealthAttribute(), MaxDownedHealth);
