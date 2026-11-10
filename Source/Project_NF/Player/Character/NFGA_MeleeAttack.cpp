@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
@@ -27,6 +28,7 @@ UNFGA_MeleeAttack::UNFGA_MeleeAttack()
 	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Death));
 	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Attack));
 	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Traversal));
+	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_LifeState::State_Life_Downed));
 	// BPToCPP Auto-Generated Tag Setup End
 }
 

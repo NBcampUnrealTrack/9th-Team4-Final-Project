@@ -83,6 +83,10 @@ void UUpperBodyLayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	if (IsValid(Character) == false) return;
 
 	const UUpperBodyLayer* DataAsset = FindCurrentDataAsset(Character);
+
+	// 보이는 메시가 읽을 현재 무기 DA 저장 (없으면 None)
+	CurrentDataAsset = DataAsset;
+
 	const int32 StateIndex = GetCurrentStateIndex(Character);
 	const bool bIsLocalCombat = UpdateCombatState(Character, DataAsset, StateIndex, DeltaSeconds);
 
@@ -892,6 +896,10 @@ void UUpperBodyLayerHandIKAnimInstance::NativeUpdateAnimation(float DeltaSeconds
 
 	LeftHandIKAlpha = 0.0f;
 
+	// 매 프레임 팔꿈치 보정 초기화 (조건이 안 맞으면 보정 없음)
+	RightElbowIKAlpha = 0.0f;
+	RightElbowJointOffset = FVector::ZeroVector;
+
 	USkeletalMeshComponent* OwnerMeshComponent = GetSkelMeshComponent();
 	if (IsValid(OwnerMeshComponent) == false) return;
 
@@ -909,6 +917,19 @@ void UUpperBodyLayerHandIKAnimInstance::NativeUpdateAnimation(float DeltaSeconds
 	});
 
 	if (IsValid(UpperBodyInstance) == false) return;
+
+	// 조준 섞임만큼 현재 무기 DA의 이 ABP용 팔꿈치 오프셋 적용. 왼손 IK 조기 리턴보다 앞이라 한 손 무기(권총)도 동작
+	const UUpperBodyLayer* CurrentDataAsset = UpperBodyInstance->GetCurrentDataAsset();
+	if (IsValid(CurrentDataAsset) == true)
+	{
+		const FVector* ElbowOffset = CurrentDataAsset->AimRightElbowOffsetByVisualAnimClass.Find(GetClass());
+		if (ElbowOffset != nullptr)
+		{
+			RightElbowJointOffset = *ElbowOffset;
+			RightElbowIKAlpha = UpperBodyInstance->GetAimAlpha();
+		}
+	}
+
 	if (UpperBodyInstance->GetLeftHandIKTargetAlpha() <= 0.0f) return;
 
 	const UMeshComponent* CurrentWeaponMesh = UpperBodyInstance->GetWeaponMesh();

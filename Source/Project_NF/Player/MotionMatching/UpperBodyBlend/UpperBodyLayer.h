@@ -119,6 +119,10 @@ public:
 	// 보이는 메시 ABP별 왼손 오프셋 (무기 왼손 소켓 기준 위치·회전). 키 = 보이는 메시 ABP, 표에 없는 ABP는 보정 없음
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3. Left Hand IK (두 손 무기)", meta = (DisplayName = "Left Hand Offset By Visual Anim Class", EditCondition = "bIsTwoHanded"))
 	TMap<TSubclassOf<UAnimInstance>, FTransform> LeftHandOffsetByVisualAnimClass;
+
+	// 조준 자세일 때만 보이는 메시 ABP별 오른 팔꿈치를 밀어낼 양(cm, lowerarm_r 뼈 기준). 키 = 보이는 메시 ABP, 표에 없는 ABP는 보정 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "4. Visual Mesh Elbow (보이는 메시 팔꿈치)", meta = (DisplayName = "Aim Right Elbow Offset By Visual Anim Class"))
+	TMap<TSubclassOf<UAnimInstance>, FVector> AimRightElbowOffsetByVisualAnimClass;
 };
 
 
@@ -146,6 +150,10 @@ public:
 	FName GetLeftHandSocketName() const { return LeftHandSocketName; }
 	float GetLeftHandIKTargetAlpha() const { return LeftHandIKTargetAlpha; }
 	const UUpperBodyLayer* GetLeftHandDataAsset() const { return LeftHandDataAsset.Get(); }
+
+	// 보이는 메시 팔꿈치 IK가 읽는 값 (현재 무기 DA, 조준 섞임 0~1)
+	const UUpperBodyLayer* GetCurrentDataAsset() const { return CurrentDataAsset.Get(); }
+	float GetAimAlpha() const { return AimAlpha; }
 
 protected:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
@@ -309,6 +317,9 @@ private:
 	TWeakObjectPtr<const UUpperBodyLayer> LeftHandDataAsset;
 	float LeftHandIKTargetAlpha = 0.0f;
 
+	// 이번 프레임의 무기 DA. 두 손 무기가 아니어도(권총) 채워짐
+	TWeakObjectPtr<const UUpperBodyLayer> CurrentDataAsset;
+
 	// 전신 동작(파쿠르 등) 전후로 왼손 IK를 서서히 끄고 켜는 배율 (0 = 해제, 1 = 적용)
 	float FullBodyActionIKScale = 1.0f;
 };
@@ -335,6 +346,14 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "UpperBody|Runtime")
 	float LeftHandIKAlpha = 0.0f;
+
+	// 오른팔 Two Bone IK의 Joint Target 위치 (Bone Space / lowerarm_r 기준)
+	UPROPERTY(BlueprintReadOnly, Category = "UpperBody|Runtime")
+	FVector RightElbowJointOffset = FVector::ZeroVector;
+
+	// 오른팔 Two Bone IK 세기 (= 조준 섞임 AimAlpha, DA 표에 이 ABP가 없으면 0)
+	UPROPERTY(BlueprintReadOnly, Category = "UpperBody|Runtime")
+	float RightElbowIKAlpha = 0.0f;
 };
 
 

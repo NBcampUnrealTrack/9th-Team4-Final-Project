@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+struct FGameplayTag;
 class UNF_DownedStatusComponent;
 class UNF_PlayerCameraCosmeticComponent;
 class UNF_PlayerVisualMeshCustomizedComponent;
@@ -75,7 +76,6 @@ public:
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
-	//상점에서 총기류 구매가 가능해지면 초기값 None으로 바꾸기
 	UPROPERTY(EditAnywhere, Replicated)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
@@ -159,6 +159,9 @@ private:
 	
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
+	
+	// 기절 태그(State_Life_Downed)가 붙거나 떨어질 때 서버에서 호출. 점프·벽넘기·앉기·질주를 끄고 켬
+	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion
