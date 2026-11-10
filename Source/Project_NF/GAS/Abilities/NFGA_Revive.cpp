@@ -134,8 +134,8 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	
 	const FGameplayTag ReviveStateTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.Life.Revive")));
 	
-	ReviveTagASC = ReviverASC;
-	ReviverASC->SetLooseGameplayTagCount(ReviveStateTag,1, EGameplayTagReplicationState::TagAndCountToAll);
+	ReviveTagASC = TargetASC;
+	TargetASC->SetLooseGameplayTagCount(ReviveStateTag,1, EGameplayTagReplicationState::TagAndCountToAll);
 	
 	TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), 0.0f);
 	
