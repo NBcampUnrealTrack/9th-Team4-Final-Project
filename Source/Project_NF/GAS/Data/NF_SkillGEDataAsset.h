@@ -6,14 +6,62 @@
 
 class UGameplayEffect;
 
+// 기존 Active 폴더의 스킬 이름에 대응하는 쿨타임 GE 등록 칸.
+// 사용하려는 항목에만 실제 쿨타임 GE를 지정한다. 피해/버프 GE와 구분한다.
+// 조회: FindData<UNF_SkillGEDataAsset>(WorldContext)->CooldownEffects.GrenadeCooldownEffectClass
+USTRUCT(BlueprintType)
+struct PROJECT_NF_API FNF_SkillCooldownGEClasses
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> AccelerationCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> AirStrikeCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> BarrierCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> ClairvoyanceCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> EMPCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> GrabCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> GrenadeCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> JumpCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> LaserCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> PortalCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> RollingBombCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> RushCooldownEffectClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cooldown")
+	TSubclassOf<UGameplayEffect> SonarCooldownEffectClass;
+};
+
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_SkillGEDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
 	
 public:
-	/* 아래 형식으로 GE 클래스 참조해 주시면 됩니다
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill")
-	TSubclassOf<UGameplayEffect> @@@EffectClass;
-	 */
+	UNF_SkillGEDataAsset();
+	// 구형 등록 정보는 직렬화 호환용으로만 보존하고 에디터에서는 숨긴다.
+	UPROPERTY(meta = (DeprecatedProperty, DeprecationMessage = "공용 SharedCooldownEffectClass와 각 스킬 DA의 시간/태그를 사용하세요."))
+	FNF_SkillCooldownGEClasses CooldownEffects;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Cooldown")
+	TSubclassOf<UGameplayEffect> SharedCooldownEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
+	TSubclassOf<UGameplayEffect> EMPEffectClass;
+	// 공격력 증가와 광전사가 같은 SetByCaller 기반 GE를 공유한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UGameplayEffect> AttackDamageBonusEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UGameplayEffect> MagicBulletEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UGameplayEffect> ThornsDamageEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UGameplayEffect> DoubleJumpEffectClass;
 };

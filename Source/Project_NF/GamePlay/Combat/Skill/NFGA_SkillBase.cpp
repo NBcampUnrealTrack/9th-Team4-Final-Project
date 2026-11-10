@@ -1,6 +1,12 @@
 #include "GamePlay/Combat/Skill/NFGA_SkillBase.h"
 
 #include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "GameplayEffect.h"
+#include "GAS/Data/NF_SkillGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_Cooldown.h"
+#include "Project_NF.h"
 #include "GameFramework/Actor.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GamePlay/Combat/Skill/NF_SkillRedirects.h"
@@ -11,6 +17,117 @@ UNFGA_SkillBase::UNFGA_SkillBase()
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Death);
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
+}
+
+TSubclassOf<UGameplayEffect> UNFGA_SkillBase::ResolveSharedCooldownEffect(const UObject* WorldContext) const
+{
+	const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(WorldContext, &UNF_SkillGEDataAsset::SharedCooldownEffectClass);
+	if (!EffectClass) { return nullptr; }
+	const auto* Effect = EffectClass->GetDefaultObject<UGameplayEffect>();
+	// 고정 태그나 클래스 공유 중첩으로 다른 스킬까지 잠기지 않도록 제한한다.
+	PRAGMA_DISABLE_DEPRECATION_WARNINGS
+	const bool bNoStacking = Effect->StackingType == EGameplayEffectStackingType::None;
+	PRAGMA_ENABLE_DEPRECATION_WARNINGS
+	return Effect->DurationPolicy == EGameplayEffectDurationType::HasDuration && bNoStacking
+		&& Effect->DurationMagnitude.GetMagnitudeCalculationType() == EGameplayEffectMagnitudeCalculation::SetByCaller
+		&& Effect->DurationMagnitude.GetSetByCallerFloat().DataTag == NFTag_Cooldown::Data_Cooldown_Duration
+		&& Effect->GetGrantedTags().IsEmpty() && Effect->Period.GetValueAtLevel(1.f) == 0.f
+		&& Effect->Modifiers.IsEmpty() && Effect->Executions.IsEmpty() ? EffectClass : nullptr;
+}
+
+UGameplayEffect* UNFGA_SkillBase::GetCooldownGameplayEffect() const
+{
+	const auto* Data = GetSkillData();
+	if (!Data || !Data->bUseSharedCooldown) { return Super::GetCooldownGameplayEffect(); }
+	if (HasAnyFlags(RF_ClassDefaultObject) || !GetCurrentActorInfo()) { return nullptr; }
+	if (Data->CooldownDuration <= 0.f) { return nullptr; }
+	const auto EffectClass = ResolveSharedCooldownEffect(GetAvatarActorFromActorInfo());
+	return EffectClass ? EffectClass->GetDefaultObject<UGameplayEffect>() : nullptr;
+}
+
+const FGameplayTagContainer* UNFGA_SkillBase::GetCooldownTags() const
+{
+	const auto* Data = GetSkillData();
+	if (!Data || !Data->bUseSharedCooldown) { return Super::GetCooldownTags(); }
+	CachedCooldownTags.Reset();
+	if (Data->CooldownTag.IsValid()) { CachedCooldownTags.AddTag(Data->CooldownTag); }
+	return &CachedCooldownTags;
+}
+
+bool UNFGA_SkillBase::CheckCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	FGameplayTagContainer* OptionalRelevantTags) const
+{
+	const auto* Data = ResolveSkillData(Handle, ActorInfo);
+	if (!Data || !Data->bUseSharedCooldown) { return Super::CheckCooldown(Handle, ActorInfo, OptionalRelevantTags); }
+	auto* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+	const bool bSettingsValid = Data->HasValidCooldownSettings();
+	const bool bCoolingDown = ASC && Data->CooldownTag.IsValid() && ASC->HasMatchingGameplayTag(Data->CooldownTag);
+	const bool bEffectValid = Data->CooldownDuration == 0.f || ResolveSharedCooldownEffect(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr) != nullptr;
+	if (!ASC || !bSettingsValid || !bEffectValid || bCoolingDown)
+	{
+		if (OptionalRelevantTags)
+		{
+			const auto FailureTag = UAbilitySystemGlobals::Get().ActivateFailCooldownTag;
+			if (FailureTag.IsValid()) { OptionalRelevantTags->AddTag(FailureTag); }
+			if (bCoolingDown) { OptionalRelevantTags->AddTag(Data->CooldownTag); }
+		}
+		if (!bSettingsValid || !bEffectValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillCooldown] 스킬 DA 시간/하위 태그 또는 Manager 공용 GE 설정 오류: %s"), *GetNameSafe(Data)); }
+		return false;
+	}
+	return true;
+}
+
+void UNFGA_SkillBase::ApplyCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	FGameplayAbilityActivationInfo ActivationInfo) const
+{
+	const auto* Data = ResolveSkillData(Handle, ActorInfo);
+	if (!Data || !Data->bUseSharedCooldown) { Super::ApplyCooldown(Handle, ActorInfo, ActivationInfo); return; }
+	if (!ActorInfo || !ActorInfo->IsNetAuthority() || !Data->HasValidCooldownSettings() || Data->CooldownDuration <= 0.f) { return; }
+	auto* ASC = ActorInfo->AbilitySystemComponent.Get();
+	const auto EffectClass = ResolveSharedCooldownEffect(ActorInfo->AvatarActor.Get());
+	if (!ASC || !EffectClass) { return; }
+	const auto Spec = ASC->MakeOutgoingSpec(EffectClass, GetAbilityLevel(Handle, ActorInfo), MakeEffectContext(Handle, ActorInfo));
+	if (!Spec.IsValid()) { return; }
+	Spec.Data->SetSetByCallerMagnitude(NFTag_Cooldown::Data_Cooldown_Duration, Data->CooldownDuration);
+	Spec.Data->DynamicGrantedTags.AddTag(Data->CooldownTag);
+	ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
+}
+
+void UNFGA_SkillBase::GetCooldownTimeRemainingAndDuration(FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo, float& TimeRemaining, float& CooldownDuration) const
+{
+	const auto* Data = ResolveSkillData(Handle, ActorInfo);
+	if (!Data || !Data->bUseSharedCooldown)
+	{
+		Super::GetCooldownTimeRemainingAndDuration(Handle, ActorInfo, TimeRemaining, CooldownDuration); return;
+	}
+	TimeRemaining = CooldownDuration = 0.f;
+	const auto* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+	if (!ASC || !Data->CooldownTag.IsValid()) { return; }
+	FGameplayTagContainer Tags; Tags.AddTag(Data->CooldownTag);
+	const auto Query = FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(Tags);
+	for (const auto& Time : ASC->GetActiveEffectsTimeRemainingAndDuration(Query))
+	{
+		if (Time.Key > TimeRemaining) { TimeRemaining = Time.Key; CooldownDuration = Time.Value; }
+	}
+}
+
+bool UNFGA_SkillBase::ReadLegacyCooldown(float Level, float& Duration, FGameplayTag& Tag) const
+{
+	Duration = 0.f; Tag = FGameplayTag();
+	const auto* Effect = Super::GetCooldownGameplayEffect();
+	if (!Effect || Effect->DurationPolicy != EGameplayEffectDurationType::HasDuration
+		|| !Effect->Modifiers.IsEmpty() || !Effect->Executions.IsEmpty()
+		|| Effect->Period.GetValueAtLevel(Level) != 0.f
+		|| !Effect->DurationMagnitude.GetStaticMagnitudeIfPossible(Level, Duration)
+		|| !FMath::IsFinite(Duration) || Duration <= 0.f) { return false; }
+	for (const auto& Granted : Effect->GetGrantedTags())
+	{
+		if (!Granted.MatchesTag(NFTag_Cooldown::Cooldown_Skill) || Granted == NFTag_Cooldown::Cooldown_Skill) { return false; }
+		if (Tag.IsValid()) { return false; }
+		Tag = Granted;
+	}
+	return Tag.IsValid();
 }
 
 const UNF_SkillDataAsset* UNFGA_SkillBase::GetSkillData() const
