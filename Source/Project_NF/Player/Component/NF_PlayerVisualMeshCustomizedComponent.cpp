@@ -108,6 +108,7 @@ void UNF_PlayerVisualMeshCustomizedComponent::ApplyCustomVisualMesh()
 		
 	VisualMesh->SetSkeletalMeshAsset(CurrentCustomVisualMeshDataAsset->VisualSkeletalMesh);
 	VisualMesh->SetAnimInstanceClass(CurrentCustomVisualMeshDataAsset->VisualAnimClass);
+	VisualMesh->SetPhysicsAsset(CurrentCustomVisualMeshDataAsset->VisualPhysicsAsset);
 	VisualMesh->SetRelativeScale3D(CurrentCustomVisualMeshDataAsset->VisualMeshScale);
 }
 
