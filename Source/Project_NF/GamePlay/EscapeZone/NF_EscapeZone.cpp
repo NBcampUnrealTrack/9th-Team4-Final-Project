@@ -13,9 +13,12 @@ ANF_EscapeZone::ANF_EscapeZone()
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
 	bAlwaysRelevant = true;
-
+	
+	TObjectPtr<USceneComponent> Scene = CreateDefaultSubobject<USceneComponent>(TEXT("RootScene"));
+	SetRootComponent(Scene);
+	
 	EscapeRange = CreateDefaultSubobject<USphereComponent>(TEXT("EscapeRange"));
-	SetRootComponent(EscapeRange);
+	EscapeRange->SetupAttachment(Scene);
 	EscapeRange->InitSphereRadius(300.0f);
 	EscapeRange->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	EscapeRange->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -23,6 +26,9 @@ ANF_EscapeZone::ANF_EscapeZone()
 	EscapeRange->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	EscapeRange->SetGenerateOverlapEvents(true);
 	EscapeRange->OnComponentEndOverlap.AddDynamic(this, &ThisClass::HandleRangeEndOverlap);
+	
+	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
+	NF_InteractionPopUpComponent->SetupAttachment(Scene);
 }
 
 void ANF_EscapeZone::NF_Interaction(const APlayerController* InteractedController)
