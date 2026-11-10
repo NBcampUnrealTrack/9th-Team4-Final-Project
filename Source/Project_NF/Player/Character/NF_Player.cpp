@@ -8,8 +8,10 @@
 #include "NFGA_MeleeAttack.h"
 #include "NF_PlayerLevelAttribute.h"
 #include "NF_PlayerStatusAttribute.h"
+#include "Components/SphereComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "Data/Interface/NF_InteractionInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
@@ -81,7 +83,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	MotionMatchingComponent->AddTraversalOwnedTag(NFTag_Player::Player_State_Traversal);
 	
 	//Interaction
-	NF_InteractionComponent = CreateDefaultSubobject<UNF_InteractionComponent>("NF_InteractionComponent");
+	NF_InteractionComponent = CreateDefaultSubobject<UNF_InteractionComponent>(TEXT("NF_InteractionComponent"));
 	
 	//Build
 	NF_BuildComponent = CreateDefaultSubobject<UNF_BuildComponent>(TEXT("NF_BuildComponent"));
@@ -107,6 +109,10 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//Cosmetic
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
 	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
+	
+	PopUpUIButtonComponent = CreateDefaultSubobject<USphereComponent>(TEXT("PopUpUIButtonComponent"));
+	PopUpUIButtonComponent->SetupAttachment(GetRootComponent());
+	PopUpUIButtonComponent->SetSphereRadius(InteractionRange);
 }
 
 
@@ -141,11 +147,89 @@ void ANF_Player::OnRep_PlayerState()
 
 void ANF_Player::ConfigBindDelegate()
 {
+	PopUpUIButtonComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_Player::OnBeginPopUpUIButton);
+	PopUpUIButtonComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_Player::OnEndPopUpUIButton);
+	
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerAction, OnTryAction);
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerBindingSkill, OnSkillBind);
 	
 	NF_WeaponComponent->OnEquippedWeaponChanged.AddUObject(this, &ThisClass::OnEquippedWeaponChanged);
 	OnEquippedWeaponChanged(NF_WeaponComponent->GetEquippedWeapon());
+}
+
+
+void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	if (IsValid(OtherActor) == false) return;
+	
+	if (OtherActor != this)
+	{
+		auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
+		if (IsValid(OtherPlayer) == false) return;
+		
+		auto* OtherPlayerState = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
+		if (IsValid(OtherPlayerState) == false) return;
+		
+		auto* NF_PlayerState = Cast<ANF_PlayerState>(GetPlayerState());
+		if (IsValid(NF_PlayerState) == false) return;
+		
+		auto* OtherASC = OtherPlayer->GetAbilitySystemComponent();
+		if (IsValid(OtherASC) == false) return;
+		
+		if (OtherASC->HasMatchingGameplayTag(NFTag_LifeState::Ability_Life_Downed) == false) return;
+		if (OtherPlayerState->GetNFPlayerID() == NF_PlayerState->GetNFPlayerID()) return;
+		if (OtherPlayerState->GetNFTeamID() != NF_PlayerState->GetNFTeamID()) return;
+	}
+	
+	if (IsLocallyControlled() == true)
+	{
+		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
+		if (PopUpUIButtonActor == nullptr) return;
+		
+		//인터페이스 함수 호출
+	}
+	
+		UKismetSystemLibrary::PrintString(this,TEXT("오버랩 됨"));
+	
+}
+
+void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+{
+	if (IsValid(OtherActor) == false) return;
+	
+	if (OtherActor != this)
+	{
+		
+		auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
+		if (IsValid(OtherPlayer) == false) return;
+		
+		auto* OtherPlayerState = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
+		if (IsValid(OtherPlayerState) == false) return;
+		
+		auto* NF_PlayerState = Cast<ANF_PlayerState>(GetPlayerState());
+		if (IsValid(NF_PlayerState) == false) return;
+		
+		auto* OtherASC = OtherPlayer->GetAbilitySystemComponent();
+		if (IsValid(OtherASC) == false) return;
+		
+		if (OtherASC->HasMatchingGameplayTag(NFTag_LifeState::Ability_Life_Downed) == false) return;
+		if (OtherPlayerState->GetNFPlayerID() == NF_PlayerState->GetNFPlayerID()) return;
+		if (OtherPlayerState->GetNFTeamID() != NF_PlayerState->GetNFTeamID()) return;
+		
+		
+	}
+	
+	if (IsLocallyControlled() == true)
+	{
+		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
+		if (PopUpUIButtonActor == nullptr) return;
+		
+		//인터페이스 함수 호출
+	}
+	
+	UKismetSystemLibrary::PrintString(this,TEXT("오버랩 나감"));
 }
 
 
@@ -162,7 +246,12 @@ void ANF_Player::ConfigData()
 	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
-	NF_InteractionComponent->SetInteractionRange(NF_PlayerDataAsset->InteractionRange);
+	
+	InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	
+	NF_InteractionComponent->SetInteractionRange(InteractionRange);
+	PopUpUIButtonComponent->SetSphereRadius(InteractionRange);
+	
 	
 	// 기절 중 기어가기 속도를 이동 컴포넌트에 전달 (서버: PossessedBy, 클라: OnRep_PlayerState 둘 다 여기를 지나감)
 	auto* NF_CharacterMovementComponent = Cast<UNF_CharacterMovementComponent>(GetCharacterMovement());

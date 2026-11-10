@@ -18,7 +18,6 @@ public:
 	void SetInteractionRange(float NewValue) {InteractionRange = NewValue;}
 
 protected:
-	
 	UFUNCTION(Server, Reliable)
 	void ServerRPC_TryInteraction(APlayerController* SendController, AActor* TargetActor);
 	
@@ -27,4 +26,5 @@ protected:
 
 private:
 	float InteractionRange = 0.0f;
+	
 };

@@ -1,6 +1,7 @@
 ﻿#include "NF_InteractionComponent.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/SphereComponent.h"
 #include "Data/Interface/NF_InteractionInterface.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Data/NF_PlayerActionDelegateSubsystem.h"
@@ -9,6 +10,7 @@
 UNF_InteractionComponent::UNF_InteractionComponent()
 {
 	SetIsReplicatedByDefault(true);
+	
 }
 
 void UNF_InteractionComponent::TryInteraction(APlayerController* SendController)
@@ -20,7 +22,7 @@ void UNF_InteractionComponent::TryInteraction(APlayerController* SendController)
 
 
 void UNF_InteractionComponent::ServerRPC_TryInteraction_Implementation(APlayerController* SendController,
-																	   AActor* TargetActor)
+                                                                       AActor* TargetActor)
 {
 	UE_LOG(LogTemp, Warning, TEXT("ServerRPC_상호작용"));
 	
@@ -81,8 +83,5 @@ FHitResult UNF_InteractionComponent::GetActorFromLineTrace()
 	
 	return TraceResult;
 }
-
-
-
 
 

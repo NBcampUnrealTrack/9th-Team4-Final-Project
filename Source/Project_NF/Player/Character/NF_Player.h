@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class USphereComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
@@ -102,6 +103,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
+	UPROPERTY(EditAnywhere, Category = "NF_Player|UI")
+	TObjectPtr<USphereComponent> PopUpUIButtonComponent;
+	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
 	
@@ -110,6 +114,14 @@ protected:
 
 	
 private:
+	UFUNCTION()
+	void OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	
+	UFUNCTION()
+	void OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp,
+	AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	
 	void TryChangeVisualMesh(int32 Index);
 	
 	void ConfigBindDelegate();
@@ -122,14 +134,14 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
+	
 	int32 TestCustomizedIndex = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
-	
-
+	float InteractionRange = 300.0f;
 
 	
 #pragma region TryAction
