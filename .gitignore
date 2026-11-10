@@ -682,6 +682,8 @@ Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
 
 Content/ProjectNF/Dev/Resource/*
 
+!Content/ProjectNF/Dev/Resource/UI/
+
 !Content/ProjectNF/Dev/Resource/Mesh/
 Content/ProjectNF/Dev/Resource/Mesh/*
 !Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/
