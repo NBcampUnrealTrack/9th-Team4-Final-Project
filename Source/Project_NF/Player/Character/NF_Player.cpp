@@ -14,6 +14,7 @@
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Component/NF_CharacterMovementComponent.h"
@@ -159,6 +160,13 @@ void ANF_Player::ConfigData()
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
+	// 기절 중 기어가기 속도를 이동 컴포넌트에 전달 (서버: PossessedBy, 클라: OnRep_PlayerState 둘 다 여기를 지나감)
+	auto* NF_CharacterMovementComponent = Cast<UNF_CharacterMovementComponent>(GetCharacterMovement());
+	if (IsValid(NF_CharacterMovementComponent) == true)
+	{
+		NF_CharacterMovementComponent->DownedCrawlSpeed = NF_PlayerDataAsset->DownedCrawlSpeed;
+	}
+	
 	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeKeepSocket);
 }
 
@@ -167,10 +175,15 @@ void ANF_Player::ConfigData()
 void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerActionType ActionType)
 {
 	if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
+	
+	auto* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return;
+	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
+	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
-		
 		TryMeleeAttack();
 		return;
 	}
@@ -381,43 +394,6 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 #pragma endregion 
 
 
-/*void ANF_Player::UpdateCameraArmLength(float DeltaSeconds)
-{
-	if (IsLocallyControlled() == true)
-	{
-		if (IsValid(SpringArmComponent) == false) return;
-	
-		const FVector ArmOrigin = SpringArmComponent->GetComponentLocation();
-		const FVector DesiredCameraLocation = ArmOrigin - (GetControlRotation().Vector() * DefaultCameraArmLength);
-	
-		FCollisionObjectQueryParams ObjectQueryParams;
-		ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldStatic);
-		ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldDynamic);
-	
-		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(NF_PlayerCameraArm), false, this);
-	
-		FHitResult HitResult;
-		float TargetCameraArmLength = DefaultCameraArmLength;
-		bool bIsCameraArmBlocked = GetWorld()->SweepSingleByObjectType(HitResult, ArmOrigin, DesiredCameraLocation,
-			FQuat::Identity, ObjectQueryParams, FCollisionShape::MakeSphere(12.0f), QueryParams);
-		
-		if (bIsCameraArmBlocked == true)
-		{
-			TargetCameraArmLength = HitResult.Distance;
-		}
-	
-		float CameraArmInterpSpeed = CameraArmReturnSpeed;
-		if (TargetCameraArmLength < SpringArmComponent->TargetArmLength)
-		{
-			CameraArmInterpSpeed = CameraArmPullInSpeed;
-		}
-	
-		SpringArmComponent->TargetArmLength = 
-			FMath::FInterpTo(SpringArmComponent->TargetArmLength, TargetCameraArmLength, DeltaSeconds, CameraArmInterpSpeed);
-	}
-}*/
-
-
 void ANF_Player::OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType)
 {
 	if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
@@ -467,6 +443,15 @@ void ANF_Player::InitAbilitySystem()
 
 	NF_PlayerState->InitAbilitySystem(this);
 	
+	auto* AbilitySystemComponent = GetAbilitySystemComponent();
+	if (IsValid(AbilitySystemComponent) == true)
+	{
+		FOnGameplayEffectTagCountChanged& DownedTagEvent = AbilitySystemComponent->RegisterGameplayTagEvent(
+			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
+		DownedTagEvent.RemoveAll(this);
+		DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
+	}
+	
 	if (HasAuthority() == true)
 	{
 		NF_ArmorComponent->ClearArmorDefence();
@@ -485,6 +470,40 @@ void ANF_Player::InitAbilitySystem()
 		if (IsValid(ViewModelSubsystem) == false) return;
 
 		ViewModelSubsystem->RefreshViewModelContext();
+	}
+}
+
+
+void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (IsValid(MotionMatchingComponent) == false) return;
+	
+	bool bIsFeatureEnabled = false;
+	if (NewCount == 0)
+	{
+		bIsFeatureEnabled = true;
+	}
+	
+	if (HasAuthority() == true)
+	{
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Jump, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Traversal, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Crouch, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Sprint, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Aim, bIsFeatureEnabled);
+	}
+	
+	if (IsLocallyControlled() == true)
+	{
+		const bool bIsStrafing = MotionMatchingComponent->GetCharacterInputState().bIsWantsToStrafe;
+		if (bIsFeatureEnabled == false && bIsStrafing == true)
+		{
+			MotionMatchingComponent->ToggleWantsToStrafe();
+		}
+		if (bIsFeatureEnabled == true && bIsStrafing == false)
+		{
+			MotionMatchingComponent->ToggleWantsToStrafe();
+		}
 	}
 }
 
@@ -591,6 +610,9 @@ void ANF_Player::OnLevelUpCpp(int32 NewLevel)
 		FString::Printf(TEXT("레벨업! 현재 레벨 : %d"), NewLevel),
 		true, true, FColor::Cyan, 5.0f);
 }
+
+
+
 
 
 
