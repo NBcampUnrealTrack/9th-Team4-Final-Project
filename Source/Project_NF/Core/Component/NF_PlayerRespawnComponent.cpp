@@ -125,6 +125,16 @@ void UNF_PlayerRespawnComponent::Shutdown()
 	}
 
 	BoundLifeComponents.Empty();
+	if (HasServerAuthority())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>())
+			{
+				NFGameState->AuthorityClearPlayerRespawnStates();
+			}
+		}
+	}
 	PlayerPawnStates.Empty();
 	AssignedPlayerStarts.Empty();
 	EvaluateRespawnPermission.Unbind();
@@ -176,15 +186,20 @@ ANF_GameMode* UNF_PlayerRespawnComponent::GetNFGameMode() const
 	return Cast<ANF_GameMode>(GetOwner());
 }
 
-bool UNF_PlayerRespawnComponent::SetPlayerPawnState(
-	ANF_PlayerState* PlayerState,
-	const ENF_PlayerPawnState NewState)
+bool UNF_PlayerRespawnComponent::SetPlayerPawnState(ANF_PlayerState* PlayerState,const ENF_PlayerPawnState NewState,const double RespawnEndServerTime)
 {
 	if (!HasServerAuthority() || !IsValid(PlayerState))return false;
 	if (PlayerState->GetWorld() != GetWorld())return false;
 
 	const TWeakObjectPtr<ANF_PlayerState> PlayerStateKey(PlayerState);
 	PlayerPawnStates.FindOrAdd(PlayerStateKey) = NewState;
+	if (UWorld* World = GetWorld())
+	{
+		if (ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>())
+		{
+			NFGameState->AuthoritySetPlayerRespawnState(PlayerState, NewState, RespawnEndServerTime);
+		}
+	}
 	return true;
 }
 
@@ -197,6 +212,13 @@ void UNF_PlayerRespawnComponent::RemovePlayerPawnState(
 		const_cast<ANF_PlayerState*>(PlayerState));
 
 	PlayerPawnStates.Remove(PlayerStateKey);
+	if (UWorld* World = GetWorld())
+	{
+		if (ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>())
+		{
+			NFGameState->AuthorityRemovePlayerRespawnState(PlayerState);
+		}
+	}
 }
 
 void UNF_PlayerRespawnComponent::BindPlayerLifeComponent(
@@ -316,7 +338,16 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(
 		return;
 	}
 
-	SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::RespawnPending);
+	UWorld* World = GetWorld();
+	if (!IsValid(World))return;
+
+	ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>();
+	if (!IsValid(NFGameState))return;
+
+	const float ActualDelaySeconds = FMath::Max(0.1f, RespawnDelaySeconds);
+	const double RespawnEndServerTime =NFGameState->GetServerWorldTimeSeconds() + ActualDelaySeconds;
+
+	SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::RespawnPending, RespawnEndServerTime);
 
 	FTimerDelegate RespawnDelegate;
 	RespawnDelegate.BindUObject(
@@ -327,10 +358,10 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(
 	FTimerHandle& TimerHandle =
 		RespawnTimerHandles.FindOrAdd(PlayerStateKey);
 
-	GetWorld()->GetTimerManager().SetTimer(
+	World->GetTimerManager().SetTimer(
 		TimerHandle,
 		RespawnDelegate,
-		RespawnDelaySeconds,
+		ActualDelaySeconds,
 		false);
 
 	UE_LOG(
@@ -338,7 +369,7 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(
 		Log,
 		TEXT("[PlayerRespawn] 리스폰 예약. PlayerId=%d, Delay=%.1f"),
 		PlayerState->GetPlayerId(),
-		RespawnDelaySeconds);
+		ActualDelaySeconds);
 }
 
 void UNF_PlayerRespawnComponent::ExecutePlayerRespawn(

@@ -16,6 +16,7 @@ void ANF_GameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(ANF_GameState, NF_MatchState);
 	DOREPLIFETIME(ANF_GameState, KeyPublicState);
 	DOREPLIFETIME(ANF_GameState, EscapeProgress);
+	DOREPLIFETIME(ANF_GameState, PlayerRespawnStates);
 }
 
 void ANF_GameState::AddPlayerState(APlayerState* PlayerState)
@@ -41,8 +42,84 @@ void ANF_GameState::RemovePlayerState(APlayerState* PlayerState)
 		NFPlayerState->OnTeamIDChanged.RemoveAll(this);
 	}
 
+	AuthorityRemovePlayerRespawnState(PlayerState);
 	Super::RemovePlayerState(PlayerState);
 	OnTeamRosterChanged.Broadcast();
+}
+
+bool ANF_GameState::GetPlayerRespawnState(const APlayerState* PlayerState,FNF_PlayerRespawnState& OutState) const
+{
+	OutState = FNF_PlayerRespawnState();
+	if (!IsValid(PlayerState))return false;
+
+	const FNF_PlayerRespawnState* FoundState = 
+		PlayerRespawnStates.FindByPredicate([PlayerState](const FNF_PlayerRespawnState& Entry)
+		{
+			return Entry.PlayerState.Get() == PlayerState;
+		});
+
+	if (FoundState == nullptr)return false;
+	OutState = *FoundState;
+	return true;
+}
+
+bool ANF_GameState::AuthoritySetPlayerRespawnState(APlayerState* PlayerState,ENF_PlayerPawnState NewState,double RespawnEndServerTime)
+{
+	if (!HasAuthority() || !IsValid(PlayerState))return false;
+	if (PlayerState->GetWorld() != GetWorld())return false;
+	if (!FMath::IsFinite(RespawnEndServerTime))return false;
+
+	double NewEndServerTime = 0.0;
+	if (NewState == ENF_PlayerPawnState::RespawnPending)
+	{
+		NewEndServerTime = RespawnEndServerTime;
+	}
+
+	FNF_PlayerRespawnState* Entry = 
+		PlayerRespawnStates.FindByPredicate([PlayerState](const FNF_PlayerRespawnState& State)
+		{
+			return State.PlayerState.Get() == PlayerState;
+		});
+
+	if (Entry == nullptr)
+	{
+		const int32 NewIndex = PlayerRespawnStates.AddDefaulted();
+		Entry = &PlayerRespawnStates[NewIndex];
+		Entry->PlayerState = PlayerState;
+	}
+	else if (Entry->PawnState == NewState &&Entry->RespawnEndServerTime == NewEndServerTime)
+	{
+		return true;
+	}
+
+	Entry->PawnState = NewState;
+	Entry->RespawnEndServerTime = NewEndServerTime;
+	ForceNetUpdate();
+	return true;
+}
+
+void ANF_GameState::AuthorityRemovePlayerRespawnState(const APlayerState* PlayerState)
+{
+	if (!HasAuthority() || PlayerState == nullptr)return;
+
+	const int32 RemovedCount = 
+		PlayerRespawnStates.RemoveAll([PlayerState](const FNF_PlayerRespawnState& Entry)
+		{
+			return Entry.PlayerState.Get() == PlayerState;
+		});
+
+	if (RemovedCount > 0)
+	{
+		ForceNetUpdate();
+	}
+}
+
+void ANF_GameState::AuthorityClearPlayerRespawnStates()
+{
+	if (!HasAuthority() || PlayerRespawnStates.IsEmpty())return;
+
+	PlayerRespawnStates.Reset();
+	ForceNetUpdate();
 }
 
 void ANF_GameState::HandlePlayerTeamChanged()

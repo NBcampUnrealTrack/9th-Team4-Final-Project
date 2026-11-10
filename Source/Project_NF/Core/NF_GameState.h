@@ -7,6 +7,7 @@
 #include "Data/Enum/NF_BuildShopType.h"
 #include "Data/Struct/NF_EscapeState.h"
 #include "Data/Struct/NF_KeyPublicState.h"
+#include "Data/Struct/NF_PlayerRespawnState.h"
 
 #include "NF_GameState.generated.h"
 
@@ -27,10 +28,18 @@ public:
 	virtual void AddPlayerState(APlayerState* PlayerState) override;
 	virtual void RemovePlayerState(APlayerState* PlayerState) override;
 
-	// 서버와 클라이언트에서 현재 명단 또는 팀 ID가 변경된 후 알린다.
+	// 서버와 클라이언트에서 현재 명단 또는 팀 ID 변경 알림
 	FNF_OnTeamRosterChanged OnTeamRosterChanged;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	bool GetPlayerRespawnState(const APlayerState* PlayerState,FNF_PlayerRespawnState& OutState) const;
+
+	// 서버의 RespawnComponent에서 호출
+	bool AuthoritySetPlayerRespawnState(APlayerState* PlayerState,ENF_PlayerPawnState NewState,double RespawnEndServerTime = 0.0);
+
+	void AuthorityRemovePlayerRespawnState(const APlayerState* PlayerState);
+	void AuthorityClearPlayerRespawnStates();
 
 	UFUNCTION(BlueprintPure, Category = "NF|Match")
 	FNF_MatchState GetMatchState() const;
@@ -82,6 +91,9 @@ protected:
 
 private:
 	void HandlePlayerTeamChanged();
+
+	UPROPERTY(Replicated)
+	TArray<FNF_PlayerRespawnState> PlayerRespawnStates;
 
 	UPROPERTY(ReplicatedUsing = OnRep_NFMatchState)
 	FNF_MatchState NF_MatchState;
