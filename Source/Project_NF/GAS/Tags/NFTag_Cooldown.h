@@ -6,6 +6,7 @@
 
 namespace NFTag_Cooldown
 {
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Cooldown_Duration);
 	// @Owner: 지우 | 2026-10-23
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Skill);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Skill_Acceleration);
