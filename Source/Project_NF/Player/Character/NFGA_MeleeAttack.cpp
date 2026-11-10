@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
@@ -27,6 +28,7 @@ UNFGA_MeleeAttack::UNFGA_MeleeAttack()
 	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Death));
 	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Attack));
 	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Traversal));
+	ActivationBlockedTags.AddTag(FGameplayTag(NFTag_LifeState::State_Life_Downed));
 	// BPToCPP Auto-Generated Tag Setup End
 }
 
@@ -48,7 +50,7 @@ void UNFGA_MeleeAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	{
 		EquippedWeaponType = NF_WeaponComponent->GetEquippedWeaponType();
 		EquippedWeaponSocketName = NF_WeaponComponent->GetEquippedWeaponSocketName();
-		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), NF_PlayerDataAsset->WeaponKeepSocket);
+		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), NF_PlayerDataAsset->GunKeepSocket);
 	}
 	else return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 	
@@ -85,12 +87,12 @@ void UNFGA_MeleeAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, cons
 	if (IsValid(NF_WeaponComponent) == true && IsValid(NF_WeaponComponent->GetEquippedWeapon()) == true)
 	{
 		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), EquippedWeaponSocketName);
-		AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent);
+		AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent, NF_PlayerDataAsset->MeleeKeepSocket);
 		NF_Player->SetNF_WeaponType(EquippedWeaponType);
 		return Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 	}
 	
-	AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent);
+	AttachWeaponToSocket(NF_Player->MeleeAttackMeshComponent, NF_PlayerDataAsset->MeleeKeepSocket);
 	
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
