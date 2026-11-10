@@ -8,8 +8,7 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "Abilities/GameplayAbility.h"
-#include "GameplayEffect.h"
-#include "GameplayEffectComponent.h"
+#include "GAS/Manager/NF_BuildGEComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
@@ -463,22 +462,10 @@ FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
 		{
 			return Fail(ENF_BuildResult::InvalidGrant, TEXT("부여할 Ability의 클래스 또는 레벨이 잘못되었습니다."));
 		}
-		for (const TSubclassOf<UGameplayEffect>& EffectClass : Data.EquippedEffects)
+		FString EffectError;
+		if (!UNF_BuildGEComponent::ValidateEquippedEffects(Data.EquippedEffects, Data.AbilityLevel, EffectError))
 		{
-			const UGameplayEffect* Effect = EffectClass ? EffectClass->GetDefaultObject<UGameplayEffect>() : nullptr;
-			// UE 5.7's GetStackingType lacks a DLL export. Read the public legacy field for this engine version.
-			PRAGMA_DISABLE_DEPRECATION_WARNINGS
-			const bool bHasStacking = Effect && Effect->StackingType != EGameplayEffectStackingType::None;
-			PRAGMA_ENABLE_DEPRECATION_WARNINGS
-			if (!Effect || EffectClass->HasAnyClassFlags(CLASS_Abstract) ||
-				Effect->DurationPolicy != EGameplayEffectDurationType::Infinite || bHasStacking ||
-				Effect->Period.GetValueAtLevel(Data.AbilityLevel) != 0.f || !Effect->Executions.IsEmpty() ||
-				Effect->FindComponent<UGameplayEffectComponent>())
-			{
-				return Fail(ENF_BuildResult::InvalidGrant,
-				            TEXT("장착 GE는 Infinite, 비주기, 비중첩 Modifier만 "
-					            "지원합니다. GE Component는 사용할 수 없습니다."));
-			}
+			return Fail(ENF_BuildResult::InvalidGrant, *EffectError);
 		}
 
 		bHasWeapon |= Data.ItemType == ENF_ItemType::Weapon;
