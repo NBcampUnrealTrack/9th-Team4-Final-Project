@@ -2,7 +2,6 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
 #include "NF_BuildUISubsystem.generated.h"
@@ -38,11 +37,7 @@ protected:
 	TObjectPtr<UNF_BuildShopViewModel> ShopViewModel;
 };
 
-class APawn;
-class APlayerController;
 class UNF_BuildComponent;
-class UNF_BuildShopScreen;
-class UNF_BuildShopViewModel;
 class UWorld;
 
 UCLASS()
@@ -59,10 +54,7 @@ public:
 
 private:
 
-	void SetObservedBuild(UNF_BuildComponent* NewBuild);
-
-	UFUNCTION()
-	void HandleShopStateChanged(ENF_BuildShopUIState State);
+	void HandleBuildSourceChanged(UNF_BuildComponent* NewBuild);
 
 	void RefreshScreen();
 	void CloseScreen();
@@ -72,9 +64,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_BuildShopViewModel> ShopViewModel;
-
-
-	TWeakObjectPtr<UNF_BuildComponent> ObservedBuild;
 
 	UPROPERTY(Transient)
 	TSubclassOf<UNF_BuildShopScreen> ScreenClass;
