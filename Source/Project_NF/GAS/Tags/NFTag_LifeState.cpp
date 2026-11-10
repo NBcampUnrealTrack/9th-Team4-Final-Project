@@ -29,4 +29,10 @@ namespace NFTag_LifeState
 		Data_Life_ReviveHealth,
 		"Data.Life.ReviveHealth",
 		"소생 시 최대 체력을 기준으로 계산한 회복량을 GE에 전달");
+	
+	// @Owner: 지우 | 2026-11-10
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		State_Life_Revive,
+		"State.Life.Revive",
+		"소생 식별 태그 | 성공 및 취소 시 제거")
 }
