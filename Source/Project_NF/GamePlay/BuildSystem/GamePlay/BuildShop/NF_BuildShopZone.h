@@ -60,6 +60,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|InteractionPopUp")
 	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
+	
+	virtual void ShowInteractionPopUp(
+	APlayerController* ViewingController, bool bShow) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "NF|BuildShop")
 	bool bShopEnabled = true;

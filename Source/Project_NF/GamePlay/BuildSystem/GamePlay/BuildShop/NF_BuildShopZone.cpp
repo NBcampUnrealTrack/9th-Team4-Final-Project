@@ -222,3 +222,29 @@ void ANF_BuildShopZone::OnRep_Rules()
 		if (Build && Build->GetCurrentShop() == this) { Build->OnDraftChanged.Broadcast(); }
 	}
 }
+
+void ANF_BuildShopZone::ShowInteractionPopUp(
+	APlayerController* ViewingController, bool bShow)
+{
+	if (!IsValid(ViewingController))
+	{
+		return;
+	}
+
+	bool bCanShow = bShow;
+
+	if (bCanShow && ShopType == ENF_BuildShopType::TeamBase)
+	{
+		const ANF_PlayerState* PlayerState =
+			ViewingController->GetPlayerState<ANF_PlayerState>();
+
+		bCanShow =
+			IsValid(PlayerState) &&
+			OwnerTeamId != INDEX_NONE &&
+			PlayerState->NF_TeamID != INDEX_NONE &&
+			PlayerState->NF_TeamID == OwnerTeamId;
+	}
+
+	INF_InteractionUIPopUpInterface::ShowInteractionPopUp(
+		ViewingController, bCanShow);
+}
