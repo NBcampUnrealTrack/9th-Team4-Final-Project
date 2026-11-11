@@ -1,9 +1,15 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossThreatVolley.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
 #include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "NiagaraSystem.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
@@ -14,9 +20,43 @@
 
 UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 {
+	DamageDataTag = NFTag_BossDamage::ThreatVolley;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+}
+
+void UNFGA_BossThreatVolley::PlayWarningMontage_Implementation()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !WarningMontage) return;
+	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
+	{
+		// Replicated relay: plays the montage on the boss mesh for every relevant client.
+		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), WarningMontage,
+			FMath::Max(WarningMontagePlayRate, 0.01f), WarningMontageStartSection);
+	}
+}
+
+void UNFGA_BossThreatVolley::PlayFireNiagara_Implementation(int32 ShotIndex)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority() || !FireNiagaraSystem) return;
+	USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+	if (!IsValid(Mesh)) return;
+	for (const FName& SocketName : FireNiagaraSocketNames)
+	{
+		if (SocketName.IsNone()) continue;
+		if (!Mesh->DoesSocketExist(SocketName))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[BossThreatVolley] Fire Niagara socket '%s' not found on %s"),
+				*SocketName.ToString(), *GetNameSafe(Mesh->GetSkeletalMeshAsset()));
+			continue;
+		}
+		const FTransform SocketTransform = Mesh->GetSocketTransform(SocketName);
+		ANF_BossNiagaraBurst::SpawnBurst(Boss, FireNiagaraSystem, SocketTransform.GetLocation(),
+			SocketTransform.Rotator(), FireNiagaraScale);
+	}
 }
 
 void UNFGA_BossThreatVolley::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
@@ -36,6 +76,8 @@ void UNFGA_BossThreatVolley::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
+	PatternStartYaw = Boss->GetActorRotation().Yaw;
+	bReturningToStartYaw = false;
 
 	TArray<ANF_Player*> EligibleTargets;
 	const float TargetRangeSquared = FMath::Square(FMath::Max(TargetRange, 0.0f));
@@ -61,8 +103,16 @@ void UNFGA_BossThreatVolley::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 		return;
 	}
 
+	// Keep turning toward the selected target for the whole pattern (charge, telegraph, firing, recovery).
+	LastFacingUpdateTime = World->GetTimeSeconds();
+	World->GetTimerManager().SetTimer(FacingTimer, this, &UNFGA_BossThreatVolley::UpdateFacing,
+		FMath::Max(FacingUpdateInterval, 0.005f), true);
+
 	FVector HeadWarningLocation = SelectedTarget->GetActorLocation() + FVector(0.0f, 0.0f, 180.0f);
 	ShowTelegraph(HeadWarningLocation, 120.0f, ChargeDuration, true);
+	// One montage for the whole pre-fire warning (ChargeDuration + TelegraphDuration).
+	PlayWarningMontage();
+	if (!IsActive()) return;
 	GetWorld()->GetTimerManager().SetTimer(ChargeTimer, this,
 		&UNFGA_BossThreatVolley::BeginAimedVolley, FMath::Max(ChargeDuration, 0.0f), false);
 }
@@ -93,26 +143,22 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 		return;
 	}
 
-	const FVector ToTarget = Target->GetActorLocation() - Boss->GetActorLocation();
-	const FRotator DesiredRotation(0.0f, ToTarget.Rotation().Yaw, 0.0f);
-	Boss->SetActorRotation(FMath::RInterpConstantTo(Boss->GetActorRotation(), DesiredRotation,
-		FMath::Max(ShotInterval, 0.01f), FMath::Max(TurnRateDegreesPerSecond, 0.0f)));
-
 	FVector GroundPoint;
 	const bool bHasGroundPoint = FindGroundPoint(Target, GroundPoint);
 	if (bHasGroundPoint)
 	{
-		// Resolve the target's ground position when each projectile launches so the
-		// first shot uses the player's position after the full telegraph delay.
-		if (FiredProjectileCount > 0)
-		{
-			ShowTelegraph(GroundPoint, ImpactRadius, TelegraphDuration, false,
-				ShotTelegraphLifetime, ShotTelegraphMaterial);
-		}
+		// Resolve the target's ground position when each projectile launches. The decal warns where this shot
+		// will land: it lives for the flight time (same Distance/Speed formula as ANF_BossAreaProjectile, which
+		// spawns at the boss actor location), so it fills and is removed exactly when damage + impact Niagara play.
+		const float FlightTime = FMath::Max(
+			FVector::Distance(Boss->GetActorLocation(), GroundPoint) / FMath::Max(ProjectileSpeed, 1.0f), 0.01f);
+		ShowTelegraph(GroundPoint, ImpactRadius, FlightTime, false, FlightTime, ShotTelegraphMaterial);
 		const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
-			Boss->GetPatternDamage(ENF_BossPatternId::ThreatVolley, Damage));
+			GetConfiguredDamage(DamageDataTag, Damage));
 		SpawnAreaProjectile(ProjectileClass, GroundPoint, ImpactRadius, ProjectileSpeed, DamageSpec,
 			NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact);
+		PlayFireNiagara(FiredProjectileCount);
+		if (!IsActive()) return;
 	}
 	++FiredProjectileCount;
 	ElapsedFireTime += FMath::Max(ShotInterval, 0.05f);
@@ -123,9 +169,43 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 	}
 	else
 	{
+		// Firing is over: stop tracking the player and turn back to the pre-pattern yaw during recovery.
+		// The pattern ends only after the turn back can complete, so the next pattern never starts mid-turn.
+		bReturningToStartYaw = true;
+		const float RemainingYaw = FMath::Abs(FRotator::NormalizeAxis(PatternStartYaw - Boss->GetActorRotation().Yaw));
+		const float ReturnRate = FMath::Max(ReturnTurnRateDegreesPerSecond, 1.0f);
+		const float ReturnTime = RemainingYaw / ReturnRate + FMath::Max(FacingUpdateInterval, 0.005f);
 		GetWorld()->GetTimerManager().SetTimer(RecoveryTimer, this,
-			&UNFGA_BossThreatVolley::FinishPattern, FMath::Max(RecoveryDuration, 0.0f), false);
+			&UNFGA_BossThreatVolley::FinishPattern, FMath::Max(FMath::Max(RecoveryDuration, 0.0f), ReturnTime), false);
 	}
+}
+
+void UNFGA_BossThreatVolley::UpdateFacing()
+{
+	ANF_BossBase* Boss = GetBoss();
+	ANF_Player* Target = SelectedTarget.Get();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !World || !IsValid(Boss) || !Boss->HasAuthority() || (!bReturningToStartYaw && !IsValid(Target)))
+	{
+		if (World) World->GetTimerManager().ClearTimer(FacingTimer);
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	const float DeltaSeconds = static_cast<float>(FMath::Max(Now - LastFacingUpdateTime, 0.0));
+	LastFacingUpdateTime = Now;
+	const FRotator Current = Boss->GetActorRotation();
+	float DesiredYaw = PatternStartYaw;
+	float TurnRate = ReturnTurnRateDegreesPerSecond;
+	if (!bReturningToStartYaw)
+	{
+		const FVector ToTarget = Target->GetActorLocation() - Boss->GetActorLocation();
+		if (ToTarget.SizeSquared2D() <= KINDA_SMALL_NUMBER) return;
+		DesiredYaw = ToTarget.Rotation().Yaw;
+		TurnRate = TurnRateDegreesPerSecond;
+	}
+	// Constant-speed interpolation along the shortest arc: smooth, and guaranteed to arrive.
+	const FRotator Desired(Current.Pitch, DesiredYaw, Current.Roll);
+	Boss->SetActorRotation(FMath::RInterpConstantTo(Current, Desired, DeltaSeconds, FMath::Max(TurnRate, 0.0f)));
 }
 
 void UNFGA_BossThreatVolley::FinishPattern()
@@ -147,8 +227,10 @@ void UNFGA_BossThreatVolley::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		Timers.ClearTimer(TelegraphTimer);
 		Timers.ClearTimer(ShotTimer);
 		Timers.ClearTimer(RecoveryTimer);
+		Timers.ClearTimer(FacingTimer);
 	}
 	SelectedTarget.Reset();
+	bReturningToStartYaw = false;
 	FiredProjectileCount = 0;
 	ElapsedFireTime = 0.0f;
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

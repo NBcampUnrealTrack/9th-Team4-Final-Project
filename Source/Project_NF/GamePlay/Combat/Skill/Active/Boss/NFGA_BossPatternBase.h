@@ -20,7 +20,19 @@ public:
 	UNFGA_BossPatternBase();
 	bool WasLastExecutionCancelled() const { return bLastExecutionCancelled; }
 
+	/** Every damage tag this pattern reads from the boss combat data row (used for missing-data warnings).
+	 * Patterns with several damage sources override this and add their extra tags. */
+	virtual void GetDamageDataTags(TArray<FGameplayTag>& OutTags) const;
+
 protected:
+	/** Key into the boss row's PatternDamage map. Native patterns set a default; BP children may change it
+	 * (e.g. the same GA used by two bosses, or a variant with its own damage entry). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage", meta = (Categories = "Boss.Damage"))
+	FGameplayTag DamageDataTag;
+
+	/** Boss row damage for Tag; FallbackDamage (the GA's own value) when the row has no entry. */
+	float GetConfiguredDamage(FGameplayTag Tag, float FallbackDamage) const;
+
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 	ANF_BossBase* GetBoss() const;
@@ -39,6 +51,10 @@ protected:
 	TArray<class ANF_Player*> FindPlayersInRange(const FVector& Center, float Radius) const;
 	ANF_BossAreaProjectile* SpawnAreaProjectile(TSubclassOf<ANF_BossAreaProjectile> ProjectileClass,
 		const FVector& TargetGroundPoint, float Radius, float Speed,
+		const FGameplayEffectSpecHandle& DamageSpec, FGameplayTag ImpactCueTag) const;
+	/** Same as SpawnAreaProjectile, but launched from Origin instead of the boss location (e.g. a bone in the air). */
+	ANF_BossAreaProjectile* SpawnAreaProjectileFrom(TSubclassOf<ANF_BossAreaProjectile> ProjectileClass,
+		const FVector& Origin, const FVector& TargetGroundPoint, float Radius, float Speed,
 		const FGameplayEffectSpecHandle& DamageSpec, FGameplayTag ImpactCueTag) const;
 	void StartAbilityTimer(FTimerHandle& TimerHandle, float Delay, TFunction<void()> Callback);
 
