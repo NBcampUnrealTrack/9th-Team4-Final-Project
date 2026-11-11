@@ -175,8 +175,6 @@ private:
 	void TryInteraction(APlayerController* SendController);
 	void TryUseItem();
 	
-
-	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
 #pragma endregion
@@ -192,8 +190,9 @@ private:
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
 	
-	// 기절 태그(State_Life_Downed)가 붙거나 떨어질 때 서버에서 호출. 점프·벽넘기·앉기·질주를 끄고 켬
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	
+	void OnInteractionTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion

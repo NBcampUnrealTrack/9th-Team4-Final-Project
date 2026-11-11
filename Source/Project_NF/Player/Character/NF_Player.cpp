@@ -154,6 +154,9 @@ void ANF_Player::OnRep_PlayerState()
 
 void ANF_Player::ConfigBindDelegate()
 {
+	PopUpUIOverlapComponent->OnComponentBeginOverlap.RemoveAll(this);
+	PopUpUIOverlapComponent->OnComponentEndOverlap.RemoveAll(this);
+		
 	PopUpUIOverlapComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_Player::OnBeginPopUpUIButton);
 	PopUpUIOverlapComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_Player::OnEndPopUpUIButton);
 	
@@ -491,6 +494,11 @@ void ANF_Player::InitAbilitySystem()
 			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
 		DownedTagEvent.RemoveAll(this);
 		DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
+		
+		FOnGameplayEffectTagCountChanged& InteractionTagEvent = AbilitySystemComponent->RegisterGameplayTagEvent(
+			NFTag_Player::State_Interaction_Active, EGameplayTagEventType::NewOrRemoved);
+		InteractionTagEvent.RemoveAll(this);
+		InteractionTagEvent.AddUObject(this, &ThisClass::OnInteractionTagChanged);
 	}
 	
 	if (HasAuthority() == true)
@@ -561,6 +569,36 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 		NF_Player_Local->RequestInteractionPopUp(this, bIsShowPopUp);
 	}
 	
+}
+
+void ANF_Player::OnInteractionTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (IsLocallyControlled() == false) return;
+	if (IsValid(PopUpUIOverlapComponent) == false) return;
+	
+	TArray<AActor*> OverlappingActors;
+	PopUpUIOverlapComponent->GetOverlappingActors(OverlappingActors);
+	
+	for (AActor* OverlappingActor : OverlappingActors)
+	{
+		if (IsValid(OverlappingActor) == false) continue;
+		
+		//소생 시작
+		if (NewCount > 0)
+		{
+			RequestInteractionPopUp(OverlappingActor, false);
+			continue;
+		}
+		
+		//소생 종료
+		bool bShowPopUp = true;
+		if (OverlappingActor->IsA<ANF_Player>() == true)
+		{
+			bShowPopUp = IsTeamPlayerWithDowned(OverlappingActor);
+		}
+		
+		RequestInteractionPopUp(OverlappingActor, bShowPopUp);
+	}
 }
 
 

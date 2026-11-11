@@ -24,14 +24,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsTest = false;
 	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeAttackDamage(양수)")
+	float MeleeAttackDamage = 10.0f;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 범위)")
 	float InteractionRange = 300.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
-	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeAttackDamage(양수)")
-	float MeleeAttackDamage = 10.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "InComingEXPAmount(양수)")
 	float ExpByPlayerKill = 80.0f;
@@ -46,22 +46,22 @@ public:
 	float DownedHPDecreaseAmount = 0.03f;
 	
 	
-	UPROPERTY(EditAnywhere, Category = "Weapon|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
+	UPROPERTY(EditAnywhere, Category = "Weapon", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName GunKeepSocket = "GunKeepSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeSocket_Start = "MeleeSocket_Start";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeSocket_End = "MeleeSocket_End";
 	
 	
