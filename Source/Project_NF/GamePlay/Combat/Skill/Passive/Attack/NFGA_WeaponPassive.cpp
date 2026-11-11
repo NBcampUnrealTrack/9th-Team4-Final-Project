@@ -53,13 +53,14 @@ void UNFGA_WeaponPassive::RefreshStatEffect()
 	if (StatASC.Get() == ASC && StatEffect.IsValid() && ASC->GetActiveGameplayEffect(StatEffect)) { return; }
 	RemoveStatEffect();
 	const float Magnitude = GetStatMagnitude();
+	const auto EffectClass = ResolveStatEffect();
 	const float Minimum = MagnitudeTag == NFTag_Skill::Data_Weapon_LastRoundMultiplier ? 1.0f : 0.0f;
-	if (GetSkillType() != ENF_SkillType::Passive || !StatEffectClass || !MagnitudeTag.IsValid()
+	if (GetSkillType() != ENF_SkillType::Passive || !EffectClass || !MagnitudeTag.IsValid()
 		|| !FMath::IsFinite(Magnitude) || Magnitude < Minimum || !UNF_WeaponDamageLibrary::EnsureOffenseAttributes(ASC))
 	{
 		UE_LOG(LogProject_NF, Warning, TEXT("[WeaponPassive] Invalid passive type/magnitude/settings: %s"), *GetName()); return;
 	}
-	const auto Spec = MakeOutgoingGameplayEffectSpec(StatEffectClass, GetAbilityLevel());
+	const auto Spec = MakeOutgoingGameplayEffectSpec(EffectClass, GetAbilityLevel());
 	if (!Spec.IsValid()) { return; }
 	Spec.Data->SetSetByCallerMagnitude(MagnitudeTag, Magnitude);
 	const auto Applied = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
