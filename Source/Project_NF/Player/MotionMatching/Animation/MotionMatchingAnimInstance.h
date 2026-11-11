@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
@@ -57,4 +57,8 @@ protected:
 
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "MotionMatching|Animation")
 	FTransform TraversalInteractionTransform = FTransform::Identity;
+
+	// 기절(State_Life_Downed) 태그 여부. ABP에서 기어가기 포즈로 전환할 때 사용
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "MotionMatching|Animation")
+	bool bIsOwnerDowned = false;
 };

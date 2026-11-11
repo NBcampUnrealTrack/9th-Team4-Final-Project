@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypes.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "Player/Data/NF_PlayerActionType.h"
 #include "Player/Data/NF_PlayerInteractTypeEnum.h"
 #include "Player/Data/NF_PlayerStateDelegate.h"

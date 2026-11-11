@@ -1,11 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ActiveGameplayEffectHandle.h"
 #include "Components/ActorComponent.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GameplayAbilitySpecHandle.h"
 #include "NF_BuildComponent.generated.h"
 
@@ -15,39 +13,26 @@ class APlayerController;
 class UAbilitySystemComponent;
 class UDataAsset;
 class UNF_BuildItemDefinitionDataAsset;
+class UNF_BuildGEComponent;
 class UNF_BuildInitialSettings;
+class UNF_BuildSystemSubsystem;
 
-struct FNF_BuildPreviewItem : FNF_BuildCatalogItem
-{
-	FNF_BuildPreviewItem() = default;
-	explicit FNF_BuildPreviewItem(const FNF_BuildCatalogItem& Item) : FNF_BuildCatalogItem(Item) {}
-
-	int32 SlotIndex = INDEX_NONE;
-	int32 CostAfterSelection = INDEX_NONE;
-};
-
-struct FNF_BuildShopPreview
-{
-	FNF_BuildValidation Validation;
-	int32 DisplayCost = 0;
-	TArray<FNF_BuildPreviewItem> Draft;
-	TArray<FNF_BuildPreviewItem> Catalog;
-};
-
-/** @Owner: 황준현 | 2026-11-01. 장착 항목만 소유 클라이언트에 전달하는 확정 데이터. */
+// 현재 상점 방문에서 편집 중인 로컬 선택.
 USTRUCT()
-struct FNF_BuildEquippedItem
+struct FNF_BuildDraft
 {
 	GENERATED_BODY()
 
-	UPROPERTY()
-	TObjectPtr<UNF_BuildItemDefinitionDataAsset> Definition;
+	UPROPERTY(Transient)
+	TArray<FNF_BuildSelection> Selections;
 
-	UPROPERTY()
-	TObjectPtr<UDataAsset> Source;
+	TSet<FName> PickedItemIds;
+	FName PendingActiveSkill = NAME_None;
 
-	UPROPERTY()
-	FNF_BuildItemData ItemData;
+	void Reset();
+	void Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace);
+	bool Remove(FName ItemId);
+	bool Revert(FName ItemId);
 };
 
 USTRUCT()
@@ -62,7 +47,8 @@ struct FNF_BuildGrantHandles
 	FNF_BuildItemData ItemData;
 
 	FGameplayAbilitySpecHandle AbilityHandle;
-	TArray<FActiveGameplayEffectHandle> EffectHandles;
+	FGuid EffectApplyId;
+	TWeakObjectPtr<UNF_BuildGEComponent> EffectOwner;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FNF_OnBuildChanged);
@@ -76,8 +62,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNF_OnBuildShopStateChanged, ENF_Bui
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNF_OnBuildRequestCompleted, const FNF_BuildValidation&, Validation);
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FNF_OnBuildShopRangeChanged, ANF_BuildShopZone*, Shop,
-                                             ENF_BuildShopRangeState, RangeState);
 
 
 /** Attach to an owned replicated Pawn. The shop is never the client RPC owner. */
@@ -128,14 +112,14 @@ public:
 	void ApplyDraftBuild();
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	TArray<FNF_BuildSelection> GetDraftBuild() const { return DraftBuild; }
+	TArray<FNF_BuildSelection> GetDraftBuild() const { return Draft.Selections; }
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	FName GetPendingActiveSkill() const { return PendingActiveSkill; }
+	FName GetPendingActiveSkill() const { return Draft.PendingActiveSkill; }
 
 	/** 이번 상점 방문에서 고른 항목. 장착 중인 항목도 다시 고르면 코스트를 낸다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	TArray<FName> GetPickedItemIds() const { return PickedItemIds.Array(); }
+	TArray<FName> GetPickedItemIds() const { return Draft.PickedItemIds.Array(); }
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
 	bool IsAwaitingBuildResult() const { return bAwaitingBuildResult; }
@@ -157,12 +141,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Slots")
 	UNF_BuildItemDefinitionDataAsset* GetSlotItem(ENF_ItemType ItemType, int32 SlotIndex, bool bUseDraft) const;
 
-	UPROPERTY(BlueprintAssignable, Category = "NF|Build|Shop")
-	FNF_OnBuildShopRangeChanged OnBuildShopRangeChanged;
-
-	/** 이벤트 바인딩 전부터 범위 안에 있던 상점도 조회할 수 있다. */
-	UFUNCTION(BlueprintPure, Category = "NF|Build|Shop")
-	TArray<ANF_BuildShopZone*> GetShopsInRange() const;
 
 	UPROPERTY(BlueprintAssignable, Category = "NF|Build|Draft")
 	FNF_OnBuildChanged OnDraftChanged;
@@ -198,7 +176,7 @@ public:
 	}
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
-	UNF_BuildRules* GetRules() const;
+	UNF_BuildRulesDataAsset* GetRules() const;
 
 	/** 현재 상점 또는 확정된 장착 항목의 원본. 전체 규칙 DA를 플레이어에 저장하지 않는다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
@@ -230,16 +208,11 @@ protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	UNF_BuildSystemSubsystem* GetBuildService() const;
+	FNF_BuildQueryContext MakeQueryContext() const;
 	friend class FNF_BuildEquipmentTransactionTest;
 	void InitializeDefaultBuildEntitlements();
 
-	// @Owner: 황준현 | 2026-10-15. 범위 상태는 사용 세션과 분리하여 소유 클라이언트에 복제한다.
-	void UpdateShopsInRange();
-	UFUNCTION()
-	void OnRep_ShopsInRange();
-	UPROPERTY(ReplicatedUsing = OnRep_ShopsInRange)
-	TArray<TObjectPtr<ANF_BuildShopZone>> ShopsInRange;
-	TArray<TWeakObjectPtr<ANF_BuildShopZone>> NotifiedShopsInRange;
 
 	UFUNCTION(Server, Reliable)
 	void ServerCloseBuildSession();
@@ -258,12 +231,8 @@ private:
 	TObjectPtr<ANF_BuildShopZone> CurrentShop;
 
 	UPROPERTY(Transient)
-	TArray<FNF_BuildSelection> DraftBuild;
+	FNF_BuildDraft Draft;
 
-	FName PendingActiveSkill;
-	// 상점을 열고 닫을 때 비운다. 장착 중이면서 여기 없는 항목만 코스트 없이 유지된다.
-	TSet<FName> PickedItemIds;
-	bool bDraftDirty = false;
 	bool bAwaitingBuildResult = false;
 	TWeakObjectPtr<APlayerController> SessionController;
 	UFUNCTION(Server, Reliable)
@@ -273,8 +242,6 @@ private:
 	void SendApplyBuild(const TArray<FNF_BuildSelection>& Selections, ANF_BuildShopZone* ShopZone,
 	                    const TArray<FName>& PaidItemIds);
 
-	// 장착 중인 항목 중 PaidItemIds에 없는 것. 검증에서 코스트를 받지 않는 항목이다.
-	TArray<FNF_BuildSelection> GetFreeSelections(const TArray<FName>& PaidItemIds) const;
 
 	UFUNCTION(Client, Reliable)
 	void ClientBuildRequestCompleted(const FNF_BuildValidation& Validation);
@@ -288,12 +255,13 @@ private:
 
 	// @Owner: 황준현 | 2026-10-19
 	// 접근 승인을 마친 요청의 코스트·슬롯 검증과 실제 적용을 담당한다.
-	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRules* Rules,
+	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRulesDataAsset* Rules,
 	                                        const TArray<FName>& PaidItemIds);
 
 	bool GrantItem(UNF_BuildItemDefinitionDataAsset* Definition, UObject* ItemSource, 
 		const FNF_BuildItemData& Data, int32 SlotIndex, FNF_BuildGrantHandles& OutHandles);
 	
+	static bool ApplyWeaponData(ANF_WeaponBase* Weapon, const FNF_BuildItemData& Data);
 	bool ApplyWeaponSelection(const TArray<FNF_BuildSelection>& Selections,
 	                          const TMap<FName, FNF_BuildItemData>& SelectedData);
 	bool ApplyEquipmentSelection(const TArray<FNF_BuildSelection>& Selections,
@@ -304,6 +272,8 @@ private:
 	TWeakObjectPtr<ANF_WeaponBase> BuildWeapon;
 	FName BuildWeaponItemId;
 	void RevokeItem(const FNF_BuildGrantHandles& Handles);
+	void RetryEffectRemovals();
+	TMap<FGuid, TWeakObjectPtr<UNF_BuildGEComponent>> PendingEffectRemovals;
 
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentBuild)
 	TArray<FNF_BuildSelection> CurrentBuild;

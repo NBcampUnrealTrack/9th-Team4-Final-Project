@@ -4,7 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "NF_ArmorDataAsset.generated.h"
 
 UCLASS()

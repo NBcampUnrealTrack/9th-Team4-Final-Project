@@ -8,12 +8,14 @@
 #include "NFGA_MeleeAttack.h"
 #include "NF_PlayerLevelAttribute.h"
 #include "NF_PlayerStatusAttribute.h"
+#include "Components/SphereComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
-#include "Data/Interface/NF_InteractionInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Component/NF_CharacterMovementComponent.h"
@@ -25,8 +27,10 @@
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
-#include "Player/Component/NF_AvatarCustomizedComponent.h"
+#include "Player/Component/NF_DownedStatusComponent.h"
+#include "Player/Component/NF_InteractionComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
+#include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
@@ -59,7 +63,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->SetupAttachment(GetRootComponent());
 	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
 	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
-	SpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 65.0f);
+	SpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 75.0f);
 	SpringArmComponent->TargetArmLength = 200.0f;
 	SpringArmComponent->bUsePawnControlRotation = true;
 	SpringArmComponent->bEnableCameraLag = true;
@@ -77,6 +81,9 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarping"));
 	MotionMatchingComponent->AddTraversalOwnedTag(NFTag_Player::Player_State_Traversal);
 	
+	//Interaction
+	NF_InteractionComponent = CreateDefaultSubobject<UNF_InteractionComponent>(TEXT("NF_InteractionComponent"));
+	
 	//Build
 	NF_BuildComponent = CreateDefaultSubobject<UNF_BuildComponent>(TEXT("NF_BuildComponent"));
 	
@@ -85,12 +92,15 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_ArmorComponent = CreateDefaultSubobject<UNF_ArmorComponent>(TEXT("NF_ArmorComponent"));
 	
 	MeleeAttackMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeAttackMeshComponent"));
-	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, WeaponKeepSocket);
+	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, GunKeepSocket);
 	MeleeAttackMeshComponent->SetHiddenInGame(true);
 	MeleeAttackMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
+	NF_DownedStatusComponent = CreateDefaultSubobject<UNF_DownedStatusComponent>(TEXT("NF_DownedStatusComponent"));
+	NF_DownedStatusComponent->SetupAttachment(GetRootComponent());
+	
 	
 	//Consumable
 	NF_ConsumableComponent = CreateDefaultSubobject<UNF_ConsumableComponent>(TEXT("NF_ConsumableComponent"));
@@ -98,6 +108,13 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//Cosmetic
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
 	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
+	
+	PopUpUIOverlapComponent = CreateDefaultSubobject<USphereComponent>(TEXT("PopUpUIOverlapComponent"));
+	PopUpUIOverlapComponent->SetupAttachment(GetRootComponent());
+	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
+	
+	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
+	NF_InteractionPopUpComponent->SetupAttachment(GetRootComponent());
 }
 
 
@@ -132,11 +149,80 @@ void ANF_Player::OnRep_PlayerState()
 
 void ANF_Player::ConfigBindDelegate()
 {
+	PopUpUIOverlapComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_Player::OnBeginPopUpUIButton);
+	PopUpUIOverlapComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_Player::OnEndPopUpUIButton);
+	
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerAction, OnTryAction);
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerBindingSkill, OnSkillBind);
 	
 	NF_WeaponComponent->OnEquippedWeaponChanged.AddUObject(this, &ThisClass::OnEquippedWeaponChanged);
 	OnEquippedWeaponChanged(NF_WeaponComponent->GetEquippedWeapon());
+}
+
+
+void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	if (IsValid(OtherActor) == false) return;
+	if (OtherActor->IsA<ANF_Player>() == true)
+	{
+		if (IsTeamPlayerWithDowned(OtherActor) == false) return;
+	}
+	
+	RequestInteractionPopUp(OtherActor, true);
+}
+
+void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+{
+	if (IsValid(OtherActor) == false) return;
+	
+	RequestInteractionPopUp(OtherActor, false);
+}
+
+
+bool ANF_Player::IsTeamPlayerWithDowned(AActor* OtherActor)
+{
+	if (IsValid(OtherActor) == false) return false;
+	if (OtherActor == this) return false;
+	
+	auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
+	if (IsValid(OtherPlayer) == false) return false;
+	
+	auto* NF_PlayerState_Other = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
+	if (IsValid(NF_PlayerState_Other) == false) return false;
+		
+	auto* NF_PlayerState_Local = Cast<ANF_PlayerState>(GetPlayerState());
+	if (IsValid(NF_PlayerState_Local) == false) return false;
+		
+	auto* ASC_Other = NF_PlayerState_Other->GetAbilitySystemComponent();
+	if (IsValid(ASC_Other) == false) return false;
+	
+	if (NF_PlayerState_Other == NF_PlayerState_Local) return false;
+	if (NF_PlayerState_Other->GetNFTeamID() == NF_PlayerState_Local->GetNFTeamID())
+	{
+		if (ASC_Other->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return false;
+		if (ASC_Other->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return false;
+		
+		if (ASC_Other->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return true;
+	}
+	
+	return false;
+}
+
+
+void ANF_Player::RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp)
+{
+	if (IsLocallyControlled() == true)
+	{
+		auto* NF_PlayerController = Cast<ANF_PlayerController>(this->GetController());
+		if (IsValid(NF_PlayerController) == false) return;
+		
+		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
+		if (PopUpUIButtonActor == nullptr) return;
+		
+		PopUpUIButtonActor->ShowInteractionPopUp(NF_PlayerController, bShowPopUp);
+	}
 }
 
 
@@ -150,11 +236,24 @@ void ANF_Player::ConfigData()
 	
 	checkf(IsValid(MeleeAttackMeshComponent) == true, TEXT("[Player]의 [MeleeAttackMeshComponent]가 비어있습니다."));
 		
-	InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
+	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
-	WeaponKeepSocket = NF_PlayerDataAsset->WeaponKeepSocket;
 	
-	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponKeepSocket);
+	InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	
+	NF_InteractionComponent->SetInteractionRange(InteractionRange);
+	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
+	
+	
+	// 기절 중 기어가기 속도를 이동 컴포넌트에 전달 (서버: PossessedBy, 클라: OnRep_PlayerState 둘 다 여기를 지나감)
+	auto* NF_CharacterMovementComponent = Cast<UNF_CharacterMovementComponent>(GetCharacterMovement());
+	if (IsValid(NF_CharacterMovementComponent) == true)
+	{
+		NF_CharacterMovementComponent->DownedCrawlSpeed = NF_PlayerDataAsset->DownedCrawlSpeed;
+	}
+	
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeKeepSocket);
 }
 
 
@@ -162,10 +261,15 @@ void ANF_Player::ConfigData()
 void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerActionType ActionType)
 {
 	if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
+	
+	auto* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return;
+	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
+	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
-		
 		TryMeleeAttack();
 		return;
 	}
@@ -293,9 +397,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryInteraction(APlayerController* SendController)
 	{
-		FHitResult TraceResult = GetActorFromLineTrace();
-		
-		ServerRPC_TryInteraction(SendController, TraceResult.GetActor());
+		NF_InteractionComponent->TryInteraction(SendController);
 	}
 
 	void ANF_Player::TryUseItem()
@@ -305,112 +407,13 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		INF_UseItemInterface::Execute_NF_UseItem(NF_ConsumableComponent, 0);
 	}
 
-	void ANF_Player::ServerRPC_TryInteraction_Implementation(APlayerController* SendController, AActor* TargetActor)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("ServerRPC_상호작용"));
-	
-		if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
-		if (IsValid(TargetActor) == false) return;
-	
-		auto* NF_InteractionInterface = Cast<INF_InteractionInterface>(TargetActor);
-		if (NF_InteractionInterface != nullptr)
-		{
-			NF_InteractionInterface->NF_Interaction(SendController);
-		}
-	
-		TArray<UActorComponent*> TargetActorComponent = TargetActor->GetComponentsByInterface(UNF_InteractionInterface::StaticClass());
-		for (UActorComponent* InteractionComponent : TargetActorComponent)
-		{
-			auto* InteractionInterfaceComponent = Cast<INF_InteractionInterface>(InteractionComponent);
-			if (InteractionInterfaceComponent == nullptr) continue;
-
-			InteractionInterfaceComponent->NF_Interaction(SendController);
-		}
-	}
-
-	FHitResult ANF_Player::GetActorFromLineTrace()
-	{
-		FHitResult TraceResult;
-				
-		const FVector ViewLocation = CameraComponent->GetComponentLocation(); 
-		const FVector ViewDirection = CameraComponent->GetForwardVector();
-				
-		//카메라가 캐릭터 뒤에 있으니 그만큼 사거리 보정
-		const float CameraToPawnDistance = FVector::Dist(ViewLocation, this->GetActorLocation());   
-				
-		const FVector Start = ViewLocation;
-		const FVector End = (Start + (ViewDirection * (InteractionRange + CameraToPawnDistance))); 
-				
-		TArray<AActor*> ActorsToIgnore;   //자기 자신은 검출 제외
-		ActorsToIgnore.Add(this);
-				
-		const bool bHit = UKismetSystemLibrary::LineTraceSingle( 
-		this,
-		Start,
-		End,
-		ETraceTypeQuery::TraceTypeQuery1,
-		false,
-		ActorsToIgnore, 
-		EDrawDebugTrace::ForDuration,
-		TraceResult,
-		true,
-		FColor::Red,
-		FColor::Green,
-		5.0f
-		);
-				
-		if (bHit == false) return TraceResult;
-	
-		return TraceResult;
-	}
 
 	void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);
 	}
-
-	
-
-
+	#pragma endregion 
 #pragma endregion 
-#pragma endregion 
-
-
-/*void ANF_Player::UpdateCameraArmLength(float DeltaSeconds)
-{
-	if (IsLocallyControlled() == true)
-	{
-		if (IsValid(SpringArmComponent) == false) return;
-	
-		const FVector ArmOrigin = SpringArmComponent->GetComponentLocation();
-		const FVector DesiredCameraLocation = ArmOrigin - (GetControlRotation().Vector() * DefaultCameraArmLength);
-	
-		FCollisionObjectQueryParams ObjectQueryParams;
-		ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldStatic);
-		ObjectQueryParams.AddObjectTypesToQuery(ECC_WorldDynamic);
-	
-		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(NF_PlayerCameraArm), false, this);
-	
-		FHitResult HitResult;
-		float TargetCameraArmLength = DefaultCameraArmLength;
-		bool bIsCameraArmBlocked = GetWorld()->SweepSingleByObjectType(HitResult, ArmOrigin, DesiredCameraLocation,
-			FQuat::Identity, ObjectQueryParams, FCollisionShape::MakeSphere(12.0f), QueryParams);
-		
-		if (bIsCameraArmBlocked == true)
-		{
-			TargetCameraArmLength = HitResult.Distance;
-		}
-	
-		float CameraArmInterpSpeed = CameraArmReturnSpeed;
-		if (TargetCameraArmLength < SpringArmComponent->TargetArmLength)
-		{
-			CameraArmInterpSpeed = CameraArmPullInSpeed;
-		}
-	
-		SpringArmComponent->TargetArmLength = 
-			FMath::FInterpTo(SpringArmComponent->TargetArmLength, TargetCameraArmLength, DeltaSeconds, CameraArmInterpSpeed);
-	}
-}*/
 
 
 void ANF_Player::OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType)
@@ -462,6 +465,15 @@ void ANF_Player::InitAbilitySystem()
 
 	NF_PlayerState->InitAbilitySystem(this);
 	
+	auto* AbilitySystemComponent = GetAbilitySystemComponent();
+	if (IsValid(AbilitySystemComponent) == true)
+	{
+		FOnGameplayEffectTagCountChanged& DownedTagEvent = AbilitySystemComponent->RegisterGameplayTagEvent(
+			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
+		DownedTagEvent.RemoveAll(this);
+		DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
+	}
+	
 	if (HasAuthority() == true)
 	{
 		NF_ArmorComponent->ClearArmorDefence();
@@ -481,6 +493,55 @@ void ANF_Player::InitAbilitySystem()
 
 		ViewModelSubsystem->RefreshViewModelContext();
 	}
+}
+
+
+void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (IsValid(MotionMatchingComponent) == false) return;
+	
+	bool bIsFeatureEnabled = false;
+	if (NewCount == 0)
+	{
+		bIsFeatureEnabled = true;
+	}
+	
+	if (HasAuthority() == true)
+	{
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Jump, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Traversal, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Crouch, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Sprint, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Aim, bIsFeatureEnabled);
+	}
+	
+	if (IsLocallyControlled() == true)
+	{
+		const bool bIsStrafing = MotionMatchingComponent->GetCharacterInputState().bIsWantsToStrafe;
+		if (bIsFeatureEnabled == false && bIsStrafing == true)
+		{
+			MotionMatchingComponent->ToggleWantsToStrafe();
+		}
+		if (bIsFeatureEnabled == true && bIsStrafing == false)
+		{
+			MotionMatchingComponent->ToggleWantsToStrafe();
+		}
+	}
+	
+	if (IsLocallyControlled() == false)
+	{
+		auto* LocalPlayerController = GetWorld()->GetFirstPlayerController();
+		if (IsValid(LocalPlayerController) == false) return;
+		if (LocalPlayerController->IsLocalController() == false) return;
+
+		auto* NF_Player_Local = Cast<ANF_Player>(LocalPlayerController->GetPawn());
+		if (IsValid(NF_Player_Local) == false) return;
+		if (NF_Player_Local->PopUpUIOverlapComponent->IsOverlappingActor(this) == false) return;
+
+		const bool bIsShowPopUp = NF_Player_Local->IsTeamPlayerWithDowned(this);
+		NF_Player_Local->RequestInteractionPopUp(this, bIsShowPopUp);
+	}
+	
 }
 
 
@@ -586,6 +647,9 @@ void ANF_Player::OnLevelUpCpp(int32 NewLevel)
 		FString::Printf(TEXT("레벨업! 현재 레벨 : %d"), NewLevel),
 		true, true, FColor::Cyan, 5.0f);
 }
+
+
+
 
 
 

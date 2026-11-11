@@ -69,9 +69,7 @@ private:
 	bool HasServerAuthority() const;
 	ANF_GameMode* GetNFGameMode() const;
 
-	bool SetPlayerPawnState(
-		ANF_PlayerState* PlayerState,
-		ENF_PlayerPawnState NewState);
+	bool SetPlayerPawnState(ANF_PlayerState* PlayerState,ENF_PlayerPawnState NewState,double RespawnEndServerTime = 0.0);
 
 	void RemovePlayerPawnState(const ANF_PlayerState* PlayerState);
 

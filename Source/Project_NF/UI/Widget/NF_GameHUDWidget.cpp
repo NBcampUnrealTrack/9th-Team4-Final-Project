@@ -5,7 +5,7 @@
 #include "MVVMViewModelBase.h"
 #include "View/MVVMView.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypes.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Minimap/NF_MinimapWidget.h"
 #include "UI/Widget/NF_PlayerStatusWidget.h"
@@ -19,6 +19,7 @@
 #include "UI/ViewModel/GamePlay/NF_MinimapViewModel.h"
 #include "UI/ViewModel/Slots/NF_SkillSlotViewModel.h"
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
+#include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
@@ -72,6 +73,9 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
 	RegisterOwnedViewModel(GameFlowVM);
 
+	UNF_DeathStatusViewModel* DeathStatusVM = NewObject<UNF_DeathStatusViewModel>(this);
+	RegisterOwnedViewModel(DeathStatusVM);
+
 	UNF_MinimapViewModel* MinimapVM = NewObject<UNF_MinimapViewModel>(this);
 	RegisterOwnedViewModel(MinimapVM);
 	
@@ -96,6 +100,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(ActiveSkillSlotTwo.Get(), ActiveSkillTwoVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PassiveSkillSlot.Get(), PassiveSkillVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MatchStatusWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	if (!AssignViewModel(DeathStatusWidget.Get(), DeathStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(CrosshairPanelWidget.Get(), CrosshairVM.Get())){bAllAssigned = false;}
@@ -181,6 +186,7 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(ActiveSkillSlotTwo.Get(), nullptr);
 	AssignViewModel(PassiveSkillSlot.Get(), nullptr);
 	AssignViewModel(MatchStatusWidget.Get(), nullptr);
+	AssignViewModel(DeathStatusWidget.Get(), nullptr);
 	AssignViewModel(MinimapWidget.Get(), nullptr);
 	AssignViewModel(TeamPanelWidget.Get(), nullptr);
 	AssignViewModel(CrosshairPanelWidget.Get(), nullptr);
