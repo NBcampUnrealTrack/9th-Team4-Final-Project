@@ -8,7 +8,6 @@
 
 class ANF_PlayerState;
 class UCurveFloat;
-class UGameplayEffect;
 class UAbilitySystemComponent;
 
 struct FNF_BossDefeatResult;
@@ -59,9 +58,6 @@ private:
 
 	bool ApplyRecoveryEffect(ANF_PlayerState* PlayerState,float RecoveryAmount);
 	
-	UPROPERTY(EditDefaultsOnly,Category = "NF|Boss|Reward")
-	TSubclassOf<UGameplayEffect>ContributionRecoveryEffectClass;
-	
 	//지우님과 합의할 SetByCaller 태그.
 	//예: Data.Reward.BossContributionRecovery
 	UPROPERTY(EditDefaultsOnly,Category = "NF|Boss|Reward")
@@ -72,10 +68,6 @@ private:
 	TObjectPtr<UCurveFloat> ContributionRecoveryCurve;
 
 	bool bRewardApplied = false;
-
-	// 지우 파트에서 제공하는 최대 실드량 감소 Infinite GE. 수치 계산은 GE에서 담당한다.
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Boss|Penalty")
-	TSubclassOf<UGameplayEffect> LowestTeamPenaltyEffectClass;
 
 	TArray<FTeamPenaltyMember> PenaltyMembers;
 	TSet<int32> LowestContributionTeams;
