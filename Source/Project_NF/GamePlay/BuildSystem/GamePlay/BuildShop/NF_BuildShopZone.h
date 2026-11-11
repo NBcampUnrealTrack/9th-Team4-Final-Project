@@ -8,7 +8,7 @@
 #include "NF_BuildShopZone.generated.h"
 
 class UBoxComponent;
-class UWidgetComponent;
+class UNF_InteractionPopUpComponent;
 class UNF_BuildRulesDataAsset;
 
 /** Place at spawn/base or field shops. Area eligibility is checked again on the server. */
@@ -59,7 +59,7 @@ protected:
 	TObjectPtr<UBoxComponent> BuildArea;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|InteractionPopUp")
-	TObjectPtr<UWidgetComponent> NF_InteractionPopUpComponent;
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "NF|BuildShop")
 	bool bShopEnabled = true;
