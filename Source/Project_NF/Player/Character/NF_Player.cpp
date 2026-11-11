@@ -42,6 +42,11 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	bReplicates = true;
 	bAlwaysRelevant = true;
 	
+	InteractionPopUpUISceneComponent = CreateDefaultSubobject<USceneComponent>(TEXT("InteractionPopUpUISceneComponent"));
+	InteractionPopUpUISceneComponent->SetupAttachment(GetRootComponent());
+	DownedHPPopUpUISceneComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DownedHPPopUpUISceneComponent"));
+	DownedHPPopUpUISceneComponent->SetupAttachment(GetRootComponent());
+	
 	//VisualMesh
 	VisualMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("VisualMesh"));
 	if (IsValid(GetMesh()) == true)
@@ -99,7 +104,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
 	NF_DownedStatusComponent = CreateDefaultSubobject<UNF_DownedStatusComponent>(TEXT("NF_DownedStatusComponent"));
-	NF_DownedStatusComponent->SetupAttachment(GetRootComponent());
+	NF_DownedStatusComponent->SetupAttachment(DownedHPPopUpUISceneComponent);
 	
 	
 	//Consumable
@@ -114,7 +119,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
 	
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
-	NF_InteractionPopUpComponent->SetupAttachment(GetRootComponent());
+	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
 }
 
 
@@ -160,8 +165,22 @@ void ANF_Player::ConfigBindDelegate()
 }
 
 
+void ANF_Player::OnRep_NF_WeaponType()
+{
+	if (IsValid(MeleeAttackMeshComponent) == false) return;
+	
+	FName SocketName = MeleeKeepSocket;
+	if (NF_WeaponType == ENF_WeaponType::Dagger)
+	{
+		SocketName = MeleeAttackSocket;
+	}
+	
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+}
+
+
 void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+                                      UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (IsValid(OtherActor) == false) return;
 	if (OtherActor->IsA<ANF_Player>() == true)
