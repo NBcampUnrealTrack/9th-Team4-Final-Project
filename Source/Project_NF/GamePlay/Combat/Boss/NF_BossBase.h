@@ -83,6 +83,8 @@ public:
 
 	/** Synchronous spawn contract: GAS and the configured AI path are ready. */
 	bool IsReadyForEncounter() const;
+	/** Diagnostic: lists every reason IsReadyForEncounter() fails. Empty when ready. */
+	FString GetEncounterNotReadyReason() const;
 
 	UFUNCTION(BlueprintPure, Category = "NF|Boss")
 	ANF_Player* GetHighestDamageTarget(float MaxRange) const;

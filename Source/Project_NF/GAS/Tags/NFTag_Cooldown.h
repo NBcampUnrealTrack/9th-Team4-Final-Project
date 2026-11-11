@@ -28,4 +28,7 @@ namespace NFTag_Cooldown
 	
 	// @Owner: 지우 | 2026-10-27 
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Skill_Indomitable);
+	
+	// @Owner: 지우 | 2026-11-11
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Skill_Test);
 }

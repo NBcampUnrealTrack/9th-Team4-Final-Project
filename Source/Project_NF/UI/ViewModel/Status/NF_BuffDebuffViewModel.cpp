@@ -2,6 +2,7 @@
 #include "NF_BuffDebuffViewModel.h"
 
 #include "AbilitySystemComponent.h"
+#include "GAS/Tags/NFTag_BossReward.h"
 
 void UNF_BuffDebuffViewModel::BindAbilitySystemDelegates()
 {
@@ -47,6 +48,11 @@ void UNF_BuffDebuffViewModel::RefreshFromAbilitySystem()
         UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMaxShieldPenaltyVisibility);
     }
     
+}
+
+UNF_BuffDebuffViewModel::UNF_BuffDebuffViewModel()
+{
+    KeyHolderTag = NFTag_BossReward::State_KeyHolder;
 }
 
 ESlateVisibility UNF_BuffDebuffViewModel::GetKeyBuffVisibility() const

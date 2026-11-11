@@ -11,6 +11,8 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/EscapeKey/NF_EscapeKey.h"
 #include "Player/State/NF_PlayerState.h"
+#include "GAS/Data/NF_RewardGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 
 UNF_EscapeKeyComponent::UNF_EscapeKeyComponent()
 {
@@ -29,13 +31,13 @@ void UNF_EscapeKeyComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	OnInitialKeyAssignmentFailed.Clear();
 	OnKeyOperationFailed.Clear();
 	OnKeyStateChanged.Clear();
-	
+
 	Super::EndPlay(EndPlayReason);
 }
 
 void UNF_EscapeKeyComponent::BeginInitialAssignment(const FNF_BossDefeatResult& DefeatResult)
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||!IsEscapePhase())return;
+	if (!HasServerAuthority() || bKeyCleanupComplete || !IsEscapePhase())return;
 
 	// 결과를 반복 전달해도 절차를 다시 시작하지 않는다.
 	if (InitState != ENF_KeyInitState::NotStarted)return;
@@ -48,20 +50,20 @@ void UNF_EscapeKeyComponent::BeginInitialAssignment(const FNF_BossDefeatResult& 
 	ANF_BossBase* Boss = DefeatResult.DefeatedBoss.Get();
 
 	//보스위치 저장
-	bHasInitialDropLocation =IsValid(Boss) &&Boss->GetWorld() == GetWorld();
+	bHasInitialDropLocation = IsValid(Boss) && Boss->GetWorld() == GetWorld();
 
 	if (bHasInitialDropLocation)
 	{
 		InitialDropLocation = Boss->GetActorLocation();
-		bHasInitialDropLocation =!InitialDropLocation.ContainsNaN();
+		bHasInitialDropLocation = !InitialDropLocation.ContainsNaN();
 	}
-	
+
 	TryInitialAssignment();
 }
 
 void UNF_EscapeKeyComponent::CleanupKey()
 {
-	if (!HasServerAuthority() || bKeyCleanupComplete){return;}
+	if (!HasServerAuthority() || bKeyCleanupComplete) { return; }
 
 	// GE 제거 중 발생하는 콜백의 새 요청부터 차단.
 	bKeyCleanupComplete = true;
@@ -77,22 +79,22 @@ void UNF_EscapeKeyComponent::CleanupKey()
 	{
 		PreviousPickup->Destroy();
 	}
-	
+
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(InitialAssignmentRetryTimerHandle);
 	}
 
-	if (InitState ==ENF_KeyInitState::Retrying)
+	if (InitState == ENF_KeyInitState::Retrying)
 	{
 		InitState = ENF_KeyInitState::Cancelled;
 	}
 
 	InitialRecipient.Reset();
 
-	UAbilitySystemComponent* PreviousASC =KeyHolderEffectASC.Get();
+	UAbilitySystemComponent* PreviousASC = KeyHolderEffectASC.Get();
 
-	const FActiveGameplayEffectHandle PreviousHandle =KeyHolderEffectHandle;
+	const FActiveGameplayEffectHandle PreviousHandle = KeyHolderEffectHandle;
 
 	KeyHolder.Reset();
 	KeyHolderEffectASC.Reset();
@@ -143,15 +145,15 @@ void UNF_EscapeKeyComponent::PublishKeyState()
 
 bool UNF_EscapeKeyComponent::TransferKey(ANF_PlayerState* NewKeyHolder)
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||bChangingKeyHolder ||!IsEscapePhase()){return false;}
+	if (!HasServerAuthority() || bKeyCleanupComplete || bChangingKeyHolder || !IsEscapePhase()) { return false; }
 
-	if (!IsValid(NewKeyHolder) ||NewKeyHolder->GetWorld() != GetWorld()){return false;}
-	
-	if (!CanReceiveKey(NewKeyHolder, false)){return false;}
-	
-	UAbilitySystemComponent* NewASC =NewKeyHolder->GetAbilitySystemComponent();
+	if (!IsValid(NewKeyHolder) || NewKeyHolder->GetWorld() != GetWorld()) { return false; }
 
-	if (!IsValid(NewASC)){return false;}
+	if (!CanReceiveKey(NewKeyHolder, false)) { return false; }
+
+	UAbilitySystemComponent* NewASC = NewKeyHolder->GetAbilitySystemComponent();
+
+	if (!IsValid(NewASC)) { return false; }
 
 	if (KeyHolder.Get() == NewKeyHolder &&
 		KeyHolderEffectASC.Get() == NewASC &&
@@ -164,31 +166,31 @@ bool UNF_EscapeKeyComponent::TransferKey(ANF_PlayerState* NewKeyHolder)
 
 	FActiveGameplayEffectHandle NewEffectHandle;
 
-	if (!ApplyKeyHolderEffect(NewKeyHolder, NewEffectHandle)){return false;}
+	if (!ApplyKeyHolderEffect(NewKeyHolder, NewEffectHandle)) { return false; }
 
 	// 적용 콜백에서 정리되거나 효과가 즉시 제거된 경우에는
 	// 새 소유권을 확정하지 않는다.
 	if (bKeyCleanupComplete ||
-	!IsEscapePhase() ||
-	!CanReceiveKey(NewKeyHolder, false) ||
-	!NewASC->GetActiveGameplayEffect(NewEffectHandle))
+		!IsEscapePhase() ||
+		!CanReceiveKey(NewKeyHolder, false) ||
+		!NewASC->GetActiveGameplayEffect(NewEffectHandle))
 	{
 		NewASC->RemoveActiveGameplayEffect(NewEffectHandle);
 		return false;
 	}
 
-	UAbilitySystemComponent* PreviousASC =KeyHolderEffectASC.Get();
+	UAbilitySystemComponent* PreviousASC = KeyHolderEffectASC.Get();
 
-	const FActiveGameplayEffectHandle PreviousHandle =KeyHolderEffectHandle;
+	const FActiveGameplayEffectHandle PreviousHandle = KeyHolderEffectHandle;
 
 	KeyHolder = NewKeyHolder;
 	KeyHolderEffectASC = NewASC;
 	KeyHolderEffectHandle = NewEffectHandle;
 	KeyState = ENF_KeyState::Held;
 	bHolderLeaving = false;
-	
+
 	StartHolderMonitoring();
-	
+
 	if (IsValid(PreviousASC) && PreviousHandle.IsValid())
 	{
 		PreviousASC->RemoveActiveGameplayEffect(PreviousHandle);
@@ -200,7 +202,7 @@ bool UNF_EscapeKeyComponent::TransferKey(ANF_PlayerState* NewKeyHolder)
 
 bool UNF_EscapeKeyComponent::DropKey()
 {
-	if (KeyState != ENF_KeyState::Held){return false;}
+	if (KeyState != ENF_KeyState::Held) { return false; }
 
 	FVector DropLocation = LastHolderLocation;
 
@@ -217,15 +219,22 @@ bool UNF_EscapeKeyComponent::DropKey()
 
 bool UNF_EscapeKeyComponent::TryPickup(ANF_PlayerState* PlayerState, ANF_EscapeKey* Pickup)
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||bProcessingPickup ||bChangingKeyHolder ||!IsEscapePhase()){return false;}
+	if (!HasServerAuthority() || bKeyCleanupComplete || bProcessingPickup || bChangingKeyHolder || !IsEscapePhase())
+	{
+		return false;
+	}
 
-	if (KeyState != ENF_KeyState::Dropped ||!IsValid(Pickup) ||DroppedKeyActor.Get() != Pickup ||!Pickup->IsPickupEnabled()){return false;}
+	if (KeyState != ENF_KeyState::Dropped || !IsValid(Pickup) || DroppedKeyActor.Get() != Pickup || !Pickup->
+		IsPickupEnabled()) { return false; }
 
-	if (!CanReceiveKey(PlayerState, true)){return false;}
+	if (!CanReceiveKey(PlayerState, true)) { return false; }
 
 	APawn* Pawn = PlayerState->GetPawn();
 
-	if (FVector::DistSquared(Pawn->GetActorLocation(),Pickup->GetActorLocation()) >FMath::Square(PickupDistance)){return false;}
+	if (FVector::DistSquared(Pawn->GetActorLocation(), Pickup->GetActorLocation()) > FMath::Square(PickupDistance))
+	{
+		return false;
+	}
 
 	FHitResult Hit;
 	FCollisionQueryParams Params;
@@ -238,23 +247,23 @@ bool UNF_EscapeKeyComponent::TryPickup(ANF_PlayerState* PlayerState, ANF_EscapeK
 		ECC_Visibility,
 		Params);
 
-	if (bHit && Hit.GetActor() != Pickup){return false;}
+	if (bHit && Hit.GetActor() != Pickup) { return false; }
 
 	TGuardValue<bool> PickupGuard(bProcessingPickup, true);
 
-	if (!TransferKey(PlayerState)){return false;}
+	if (!TransferKey(PlayerState)) { return false; }
 
-	if (bKeyCleanupComplete || !IsKeyHolder(PlayerState)){return false;}
+	if (bKeyCleanupComplete || !IsKeyHolder(PlayerState)) { return false; }
 
 	DroppedKeyActor = nullptr;
 	Pickup->Destroy();
 
-	return true;	
+	return true;
 }
 
 void UNF_EscapeKeyComponent::HandlePlayerLeaving(ANF_PlayerState* PlayerState, APawn* LastPawn)
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||!IsKeyHolder(PlayerState))return;
+	if (!HasServerAuthority() || bKeyCleanupComplete || !IsKeyHolder(PlayerState))return;
 
 	if (IsValid(LastPawn))
 	{
@@ -268,9 +277,9 @@ void UNF_EscapeKeyComponent::HandlePlayerLeaving(ANF_PlayerState* PlayerState, A
 
 bool UNF_EscapeKeyComponent::IsKeyHolder(const ANF_PlayerState* PlayerState) const
 {
-	if (!IsValid(PlayerState)){return false;}
+	if (!IsValid(PlayerState)) { return false; }
 
-	return KeyState == ENF_KeyState::Held &&KeyHolder.Get() == PlayerState;
+	return KeyState == ENF_KeyState::Held && KeyHolder.Get() == PlayerState;
 }
 
 ANF_PlayerState* UNF_EscapeKeyComponent::GetKeyHolder() const
@@ -279,24 +288,32 @@ ANF_PlayerState* UNF_EscapeKeyComponent::GetKeyHolder() const
 }
 
 bool UNF_EscapeKeyComponent::ApplyKeyHolderEffect(
-	ANF_PlayerState* PlayerState,FActiveGameplayEffectHandle& OutEffectHandle)
+	ANF_PlayerState* PlayerState, FActiveGameplayEffectHandle& OutEffectHandle)
 {
 	OutEffectHandle.Invalidate();
 
-	if (!IsValid(PlayerState) || !KeyHolderRewardEffectClass){return false;}
+	if (!IsValid(PlayerState)){return false;}
 
-	UAbilitySystemComponent* ASC =PlayerState->GetAbilitySystemComponent();
+	const TSubclassOf<UGameplayEffect> KeyHolderGEClass =
+		UNF_GEManagerSubsystem::FindEffect(this,&UNF_RewardGEDataAsset::KeyHolderRewardEffectClass);
 
-	if (!IsValid(ASC)){return false;}
+	if (!KeyHolderGEClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[EscapeKey] 열쇠 보유 GE 조회 실패"));
+		return false;
+	}
+	UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
+
+	if (!IsValid(ASC)) { return false; }
 
 	FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
 	Context.AddSourceObject(this);
 
-	FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(KeyHolderRewardEffectClass,1.0f,Context);
+	FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(KeyHolderGEClass,1.0f,Context);
+	
+	if (!Spec.IsValid()) { return false; }
 
-	if (!Spec.IsValid()){return false;}
-
-	OutEffectHandle =ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+	OutEffectHandle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 
 	return OutEffectHandle.IsValid();
 }
@@ -304,13 +321,16 @@ bool UNF_EscapeKeyComponent::ApplyKeyHolderEffect(
 bool UNF_EscapeKeyComponent::ValidateInitialAssignmentSettings(FString& OutReason) const
 {
 	OutReason.Empty();
-	if (!KeyHolderRewardEffectClass)
+	const TSubclassOf<UGameplayEffect> KeyHolderGEClass =
+		UNF_GEManagerSubsystem::FindEffect(this,&UNF_RewardGEDataAsset::KeyHolderRewardEffectClass);
+
+	if (!KeyHolderGEClass)
 	{
-		OutReason = TEXT("열쇠 보유 GE 클래스가 지정되지 않았습니다.");
+		OutReason = TEXT("열쇠 보유 GE 조회 실패. Reward DA 등록을 확인하세요.");
 		return false;
 	}
 
-	const UGameplayEffect* EffectDefinition = KeyHolderRewardEffectClass->GetDefaultObject<UGameplayEffect>();
+	const UGameplayEffect* EffectDefinition = KeyHolderGEClass->GetDefaultObject<UGameplayEffect>();
 	if (!IsValid(EffectDefinition) || EffectDefinition->DurationPolicy != EGameplayEffectDurationType::Infinite)
 	{
 		OutReason = TEXT("열쇠 보유 GE는 Infinite로 설정해야 합니다.");
@@ -321,7 +341,7 @@ bool UNF_EscapeKeyComponent::ValidateInitialAssignmentSettings(FString& OutReaso
 
 void UNF_EscapeKeyComponent::TryInitialAssignment()
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||InitState != ENF_KeyInitState::Retrying)return;
+	if (!HasServerAuthority() || bKeyCleanupComplete || InitState != ENF_KeyInitState::Retrying)return;
 
 	if (!IsEscapePhase())
 	{
@@ -330,7 +350,7 @@ void UNF_EscapeKeyComponent::TryInitialAssignment()
 		return;
 	}
 
-	const ANF_GameState* NFGameState =GetWorld()->GetGameState<ANF_GameState>();
+	const ANF_GameState* NFGameState = GetWorld()->GetGameState<ANF_GameState>();
 
 	// 1. GE 설정을 먼저 검사한다.
 	FString SettingsError;
@@ -343,16 +363,16 @@ void UNF_EscapeKeyComponent::TryInitialAssignment()
 	// 2. 설정이 정상이면 지급 대상을 검사한다.
 	ANF_PlayerState* Recipient = InitialRecipient.Get();
 
-	if (!IsValid(Recipient) ||Recipient->GetWorld() != GetWorld() ||!NFGameState->PlayerArray.Contains(Recipient))
+	if (!IsValid(Recipient) || Recipient->GetWorld() != GetWorld() || !NFGameState->PlayerArray.Contains(Recipient))
 	{
 		CompleteInitialAssignmentByDrop();
 		return;
 	}
 
-	UAbilitySystemComponent* ASC =Recipient->GetAbilitySystemComponent();
+	UAbilitySystemComponent* ASC = Recipient->GetAbilitySystemComponent();
 
 	// 3. 완전 사망한 대상이면 대체 드롭한다.
-	if (IsValid(ASC) &&ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
+	if (IsValid(ASC) && ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
 	{
 		CompleteInitialAssignmentByDrop();
 		return;
@@ -362,12 +382,12 @@ void UNF_EscapeKeyComponent::TryInitialAssignment()
 
 	APawn* Pawn = Recipient->GetPawn();
 
-	const bool bAbilitySystemReady =IsValid(ASC) &&IsValid(Pawn) &&ASC->GetAvatarActor() == Pawn;
+	const bool bAbilitySystemReady = IsValid(ASC) && IsValid(Pawn) && ASC->GetAvatarActor() == Pawn;
 
 	if (bAbilitySystemReady && TransferKey(Recipient))
 	{
 		// GE 적용 중 매치가 종료됐을 수 있다.
-		if (bKeyCleanupComplete ||InitState != ENF_KeyInitState::Retrying)return;
+		if (bKeyCleanupComplete || InitState != ENF_KeyInitState::Retrying)return;
 
 		InitState = ENF_KeyInitState::Completed;
 		InitialRecipient.Reset();
@@ -377,10 +397,10 @@ void UNF_EscapeKeyComponent::TryInitialAssignment()
 		return;
 	}
 
-	if (bKeyCleanupComplete ||InitState != ENF_KeyInitState::Retrying)return;
-	
+	if (bKeyCleanupComplete || InitState != ENF_KeyInitState::Retrying)return;
+
 	// 4. 재시도 횟수를 소진하면 대체 드롭한다.
-	if (InitialAssignmentAttempts >=FMath::Max(1, MaxInitialAssignmentAttempts))
+	if (InitialAssignmentAttempts >= FMath::Max(1, MaxInitialAssignmentAttempts))
 	{
 		CompleteInitialAssignmentByDrop();
 		return;
@@ -396,7 +416,7 @@ void UNF_EscapeKeyComponent::TryInitialAssignment()
 
 void UNF_EscapeKeyComponent::FailInitialAssignment(const FString& Reason)
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||InitState != ENF_KeyInitState::Retrying) return;
+	if (!HasServerAuthority() || bKeyCleanupComplete || InitState != ENF_KeyInitState::Retrying) return;
 
 	GetWorld()->GetTimerManager().ClearTimer(InitialAssignmentRetryTimerHandle);
 
@@ -404,7 +424,7 @@ void UNF_EscapeKeyComponent::FailInitialAssignment(const FString& Reason)
 	InitialRecipient.Reset();
 
 	UE_LOG(LogTemp, Error, TEXT("[EscapeKey] %s"), *Reason);
-	
+
 	OnInitialKeyAssignmentFailed.Broadcast(Reason);
 }
 
@@ -412,31 +432,31 @@ bool UNF_EscapeKeyComponent::IsEscapePhase() const
 {
 	const UWorld* World = GetWorld();
 
-	if (!IsValid(World)){return false;}
+	if (!IsValid(World)) { return false; }
 
-	const ANF_GameState* NFGameState =World->GetGameState<ANF_GameState>();
+	const ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>();
 
-	return IsValid(NFGameState) &&NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape;
+	return IsValid(NFGameState) && NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape;
 }
 
 bool UNF_EscapeKeyComponent::CanReceiveKey(ANF_PlayerState* PlayerState, bool bRequireAlive) const
 {
-	if (!IsValid(PlayerState) ||PlayerState->GetWorld() != GetWorld()){return false;}
+	if (!IsValid(PlayerState) || PlayerState->GetWorld() != GetWorld()) { return false; }
 
-	const ANF_GameState* NFGameState =GetWorld()->GetGameState<ANF_GameState>();
+	const ANF_GameState* NFGameState = GetWorld()->GetGameState<ANF_GameState>();
 
-	if (!IsValid(NFGameState) ||!NFGameState->PlayerArray.Contains(PlayerState)){return false;}
+	if (!IsValid(NFGameState) || !NFGameState->PlayerArray.Contains(PlayerState)) { return false; }
 
 	APawn* Pawn = PlayerState->GetPawn();
 
-	UAbilitySystemComponent* ASC =PlayerState->GetAbilitySystemComponent();
+	UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
 
-	if (!IsValid(Pawn) ||!IsValid(ASC) ||ASC->GetAvatarActor() != Pawn){return false;}
+	if (!IsValid(Pawn) || !IsValid(ASC) || ASC->GetAvatarActor() != Pawn) { return false; }
 
-	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead)){return false;}
+	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead)) { return false; }
 
 	// 바닥 열쇠를 직접 줍는 행위는 기절 중에도 제한한다.
-	if (bRequireAlive &&ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed)){return false;}
+	if (bRequireAlive && ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed)) { return false; }
 
 	return true;
 }
@@ -453,9 +473,9 @@ bool UNF_EscapeKeyComponent::CreateDroppedKeyAt(const FVector& Location)
 		return false;
 	}
 
-	if (KeyState != ENF_KeyState::Unassigned &&KeyState != ENF_KeyState::Held){return false;}
+	if (KeyState != ENF_KeyState::Unassigned && KeyState != ENF_KeyState::Held) { return false; }
 
-	if (IsValid(DroppedKeyActor)){return false;}
+	if (IsValid(DroppedKeyActor)) { return false; }
 
 	TGuardValue<bool> ChangeGuard(bChangingKeyHolder, true);
 
@@ -474,23 +494,26 @@ bool UNF_EscapeKeyComponent::CreateDroppedKeyAt(const FVector& Location)
 	const FVector TraceStart = Location + FVector(0.0f, 0.0f, 100.0f);
 	const FVector TraceEnd = Location - FVector(0.0f, 0.0f, 1500.0f);
 
-	if (!GetWorld()->LineTraceSingleByChannel(GroundHit,TraceStart,TraceEnd,ECC_WorldStatic,Params)){return false;}
+	if (!GetWorld()->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, ECC_WorldStatic, Params))
+	{
+		return false;
+	}
 
-	const FVector SpawnLocation =GroundHit.ImpactPoint + FVector(0.0f, 0.0f, 35.0f);
+	const FVector SpawnLocation = GroundHit.ImpactPoint + FVector(0.0f, 0.0f, 35.0f);
 
 	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	ANF_EscapeKey* NewPickup =
-		GetWorld()->SpawnActor<ANF_EscapeKey>(KeyPickupClass,SpawnLocation,FRotator::ZeroRotator,SpawnParameters);
+		GetWorld()->SpawnActor<ANF_EscapeKey>(KeyPickupClass, SpawnLocation, FRotator::ZeroRotator, SpawnParameters);
 
-	if (!IsValid(NewPickup)){return false;}
+	if (!IsValid(NewPickup)) { return false; }
 
 	NewPickup->InitializePickup(this);
 
-	UAbilitySystemComponent* PreviousASC =KeyHolderEffectASC.Get();
+	UAbilitySystemComponent* PreviousASC = KeyHolderEffectASC.Get();
 
-	const FActiveGameplayEffectHandle PreviousHandle =KeyHolderEffectHandle;
+	const FActiveGameplayEffectHandle PreviousHandle = KeyHolderEffectHandle;
 
 	// 생성 성공 이후에만 상태를 확정
 	DroppedKeyActor = NewPickup;
@@ -508,7 +531,7 @@ bool UNF_EscapeKeyComponent::CreateDroppedKeyAt(const FVector& Location)
 	}
 
 	// GE 제거 콜백에서 정리됐을 수 있다.
-	if (bKeyCleanupComplete ||DroppedKeyActor.Get() != NewPickup ||!IsValid(NewPickup)){return false;}
+	if (bKeyCleanupComplete || DroppedKeyActor.Get() != NewPickup || !IsValid(NewPickup)) { return false; }
 
 	NewPickup->ActivatePickup();
 	PublishKeyState();
@@ -517,15 +540,15 @@ bool UNF_EscapeKeyComponent::CreateDroppedKeyAt(const FVector& Location)
 
 void UNF_EscapeKeyComponent::CompleteInitialAssignmentByDrop()
 {
-	if (bKeyCleanupComplete ||InitState != ENF_KeyInitState::Retrying)return;
+	if (bKeyCleanupComplete || InitState != ENF_KeyInitState::Retrying)return;
 
-	if (!bHasInitialDropLocation ||!CreateDroppedKeyAt(InitialDropLocation))
+	if (!bHasInitialDropLocation || !CreateDroppedKeyAt(InitialDropLocation))
 	{
 		FailInitialAssignment(TEXT("최초 지급 대체용 바닥 열쇠 생성에 실패했습니다."));
 		return;
 	}
 
-	if (bKeyCleanupComplete ||InitState != ENF_KeyInitState::Retrying)return;
+	if (bKeyCleanupComplete || InitState != ENF_KeyInitState::Retrying)return;
 
 	InitState = ENF_KeyInitState::Completed;
 	InitialRecipient.Reset();
@@ -551,7 +574,7 @@ void UNF_EscapeKeyComponent::StartHolderMonitoring()
 
 void UNF_EscapeKeyComponent::MonitorHolder()
 {
-	if (!HasServerAuthority() ||bKeyCleanupComplete ||KeyState != ENF_KeyState::Held ||bChangingKeyHolder)return;
+	if (!HasServerAuthority() || bKeyCleanupComplete || KeyState != ENF_KeyState::Held || bChangingKeyHolder)return;
 
 	ANF_PlayerState* Holder = KeyHolder.Get();
 	APawn* Pawn = nullptr;
@@ -568,7 +591,7 @@ void UNF_EscapeKeyComponent::MonitorHolder()
 
 	UAbilitySystemComponent* ASC = KeyHolderEffectASC.Get();
 
-	const bool bDead = IsValid(ASC) &&ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead);
+	const bool bDead = IsValid(ASC) && ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead);
 
 	if (!bHolderLeaving && IsValid(Holder) && IsValid(Pawn) && !bDead)
 	{
@@ -578,7 +601,7 @@ void UNF_EscapeKeyComponent::MonitorHolder()
 		}
 		return;
 	}
-	
+
 	if (!DropKey())
 	{
 		OnKeyOperationFailed.Broadcast(TEXT("열쇠 보유자 사망·이탈 후 드롭 생성에 실패했습니다."));

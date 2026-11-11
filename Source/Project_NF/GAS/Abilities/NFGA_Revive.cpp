@@ -7,6 +7,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "../Tags/NFTag_Player.h"
 
 UNFGA_Revive::UNFGA_Revive()
 {
@@ -136,6 +137,13 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	
 	ReviveTagASC = TargetASC;
 	TargetASC->SetLooseGameplayTagCount(ReviveStateTag,1, EGameplayTagReplicationState::TagAndCountToAll);
+	
+	const FGameplayTag InteractionTag(FGameplayTag::RequestGameplayTag(FName(TEXT("State.Interaction.Active"))));
+	
+	InteractionTagASC = ReviverASC;
+	ReviverASC->AddLooseGameplayTag(InteractionTag, 1, EGameplayTagReplicationState::TagAndCountToAll);
+	
+	bInteractionTagApplied = true;
 	
 	TargetASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetReviveProgressAttribute(), 0.0f);
 	
@@ -281,6 +289,19 @@ void UNFGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	}
 	
 	ReviveTagASC.Reset();
+	
+	if (bInteractionTagApplied)
+	{
+		if (UAbilitySystemComponent* ReviverASC = InteractionTagASC.Get())
+		{
+			const FGameplayTag InteractionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.Interaction.Active")));
+			
+			ReviverASC->RemoveLooseGameplayTag(InteractionTag, 1, EGameplayTagReplicationState::TagAndCountToAll);
+		}
+	}
+	
+	InteractionTagASC.Reset();
+	bInteractionTagApplied = false;
 	
 	PendingReviveTarget.Reset();
 	ActiveReviveTarget.Reset();
