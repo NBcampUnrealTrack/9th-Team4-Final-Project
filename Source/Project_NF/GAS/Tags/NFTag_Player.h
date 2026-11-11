@@ -30,6 +30,8 @@ namespace NFTag_Player
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_Event_DamagedCheck);
 	// @Owner: 명현 | 2026-11-05
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_Event_HitReact);
+	// @Owner: 명현 | 2026-11-11
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_Event_HitStop);
 	
 	// @Owner: 명현 | 2026-10-21
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_Death);
@@ -54,6 +56,9 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-05
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
+	
+	// @Owner: 명현 | 2026-11-11
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitStop);
 	
 	// @Owner: 지우 | 2026-11-11
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Interaction_Active);
