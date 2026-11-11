@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ActiveGameplayEffectHandle.h"
 #include "Components/ActorComponent.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
@@ -14,6 +13,7 @@ class APlayerController;
 class UAbilitySystemComponent;
 class UDataAsset;
 class UNF_BuildItemDefinitionDataAsset;
+class UNF_BuildGEComponent;
 class UNF_BuildInitialSettings;
 class UNF_BuildSystemSubsystem;
 
@@ -47,7 +47,8 @@ struct FNF_BuildGrantHandles
 	FNF_BuildItemData ItemData;
 
 	FGameplayAbilitySpecHandle AbilityHandle;
-	TArray<FActiveGameplayEffectHandle> EffectHandles;
+	FGuid EffectApplyId;
+	TWeakObjectPtr<UNF_BuildGEComponent> EffectOwner;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FNF_OnBuildChanged);
@@ -271,6 +272,8 @@ private:
 	TWeakObjectPtr<ANF_WeaponBase> BuildWeapon;
 	FName BuildWeaponItemId;
 	void RevokeItem(const FNF_BuildGrantHandles& Handles);
+	void RetryEffectRemovals();
+	TMap<FGuid, TWeakObjectPtr<UNF_BuildGEComponent>> PendingEffectRemovals;
 
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentBuild)
 	TArray<FNF_BuildSelection> CurrentBuild;

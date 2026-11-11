@@ -44,6 +44,7 @@ public:
 	int32 NF_PlayerID;
 	
 	int32 GetNFTeamID() const {return NF_TeamID;}
+	int32 GetNFPlayerID() const {return NF_PlayerID;}
 	
 	
 	//GAS

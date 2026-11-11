@@ -1,7 +1,10 @@
-#include "Animation/MotionMatchingAnimInstance.h"
+﻿#include "Animation/MotionMatchingAnimInstance.h"
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
 #include "Component/MotionMatchingComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 
 void UMotionMatchingAnimInstance::NativeInitializeAnimation()
 {
@@ -23,6 +26,14 @@ void UMotionMatchingAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	}
 
 	CopyComponentValues();
+
+	// 매 프레임 기절 태그 여부를 복사 (ABP 기어가기 전환용)
+	bIsOwnerDowned = false;
+	const UAbilitySystemComponent* AbilitySystemComponent = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(OwningCharacter);
+	if (IsValid(AbilitySystemComponent) == true && AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
+	{
+		bIsOwnerDowned = true;
+	}
 }
 
 

@@ -15,6 +15,9 @@ public:
     float GetHealthPercent() const { return HealthPercent; }
     bool GetShowDownedHealth() const { return bShowDownedHealth; }
 
+    float GetRevivePercent() const { return RevivePercent; }
+    bool GetShowReviveProgress() const { return bShowReviveProgress; }
+    
 protected:
     virtual void BindAbilitySystemDelegates() override;
     virtual void RefreshFromAbilitySystem() override;
@@ -27,9 +30,13 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Downed", meta = (AllowPrivateAccess = "true"))
     float HealthPercent = 0.0f;
-
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Downed", meta = (AllowPrivateAccess = "true"))
     bool bShowDownedHealth = false;
 
+    UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "Revive",meta = (AllowPrivateAccess = "true"))
+    float RevivePercent = 0.0f;
+    UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "Revive",meta = (AllowPrivateAccess = "true"))
+    bool bShowReviveProgress = false;
+    
     bool bViewerAllowed = false;
 };
