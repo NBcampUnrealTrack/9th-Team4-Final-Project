@@ -45,7 +45,7 @@ public:
 	
 	virtual class UAbilitySystemComponent* GetAbilitySystemComponent() const override; 
 	
-	virtual UMeshComponent* NF_GetMeleeAttackMesh() override {return MeleeAttackMeshComponent;};
+	virtual UMeshComponent* NF_GetMeleeAttackMesh() override {return MeleeAttackMeshComponent;}
 	
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 	
@@ -141,7 +141,7 @@ private:
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
 	bool IsTeamPlayerWithDowned(AActor* OtherActor);
-	void ShowInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
+	void RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
 	
 	
 	int32 TestCustomizedIndex = 0;
