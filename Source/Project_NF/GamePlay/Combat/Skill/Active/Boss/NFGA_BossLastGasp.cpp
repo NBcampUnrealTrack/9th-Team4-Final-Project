@@ -7,6 +7,8 @@
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GAS/Data/NF_BossGEDataAsset.h"
+#include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
@@ -22,7 +24,6 @@ UNFGA_BossLastGasp::UNFGA_BossLastGasp()
 	GetMutableActiveDefaults().ExecutionDuration = TelegraphDuration;
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
-	StunEffectClass = UNFGE_BossStun::StaticClass();
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
 	TelegraphMaterial = CircleTelegraph.Object;
@@ -77,7 +78,9 @@ void UNFGA_BossLastGasp::DetonateMarkedZones()
 	ANF_BossBase* Boss = GetBoss();
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
 		Boss ? Boss->GetPatternDamage(ENF_BossPatternId::LastGasp, Damage) : Damage);
-	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(StunEffectClass, FGameplayTag(), 0.0f);
+	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(
+		ResolveBossEffect(StunEffectClass, &UNF_BossGEDataAsset::BossStunEffectClass, TEXT("BossStunEffectClass")),
+		FGameplayTag(), 0.0f);
 	const TArray<FVector> Zones = MarkedZones;
 	TSet<ANF_Player*> Affected;
 	for (const FVector& Zone : Zones)

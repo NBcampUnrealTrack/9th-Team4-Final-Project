@@ -6,6 +6,8 @@
 #include "GameplayEffectExtension.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/PlayerState.h"
+#include "GAS/Data/NF_PlayerGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Net/UnrealNetwork.h"
@@ -23,6 +25,8 @@ UNF_PlayerStatusAttribute::UNF_PlayerStatusAttribute()
 void UNF_PlayerStatusAttribute::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
 {
 	Super::PreAttributeChange(Attribute, NewValue);
+	
+	
 	
 	if (Attribute == GetMaxHealthAttribute())
 	{
@@ -67,13 +71,15 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	/*UKismetSystemLibrary::PrintString(GetOwningActor(),
-		FString::Printf(TEXT("데미지 = %.2f 남은 체력 = %.2f 남은 쉴드 = %.2f"),
-		Data.EvaluatedData.Magnitude, GetHealth(), GetShield()),
-		true, true, FLinearColor::Black, 5.0f);*/
+	
+	if (GetIsDamagedByTeam(Data) == true) return;
+	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	{
+		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
+	}
 	
 	SetShield(GetShield()-GetInComingDamage());
-	SetHealth(GetHealth()-GetInComingDamage());
+	SetHealth(GetHealth()-(GetInComingDamage()-GetDefence()));
 	SetInComingDamage(0.0f);
 	
 	IsOutOfHealth(Data);
@@ -82,6 +88,21 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 	BlockShieldRecovery(Data);
 }
 
+
+bool UNF_PlayerStatusAttribute::GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
+{
+	auto* AttackerPlayerState = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
+	auto* VictimPlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+	if (AttackerPlayerState == nullptr || VictimPlayerState == nullptr) return false;
+	
+	if (AttackerPlayerState->GetNFTeamID() == VictimPlayerState->GetNFTeamID())
+	{
+		SetInComingDamage(0.0f);
+		return  true;
+	}
+	
+	return false;
+}
 
 void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCallbackData& Data)
 {
@@ -106,10 +127,13 @@ void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCall
 	
 	UAbilitySystemComponent* ASC = &Data.Target;
 	
-	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-		ASC, PlayerState->NF_PlayerDataAsset->NF_ShieldRecoveryBlocked_GEClass,
-		PlayerState->NF_PlayerDataAsset->ShieldRecoveryBlockedDuration,
-		NFTag_Player::Player_Data_ShieldRecoveryBlockedDuration);
+	float ShieldRecoveryBlockedDuration = PlayerState->NF_PlayerDataAsset->ShieldRecoveryBlockedDuration;
+	
+	const auto& NF_ShieldRecoveryBlocked_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_ShieldRecoveryBlocked_GEClass);
+	if (IsValid(NF_ShieldRecoveryBlocked_GEClass) == false) return;
+	
+	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(ASC, 
+		NF_ShieldRecoveryBlocked_GEClass,ShieldRecoveryBlockedDuration,NFTag_Player::Player_Data_ShieldRecoveryBlockedDuration);
 }
 
 void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackData& Data)

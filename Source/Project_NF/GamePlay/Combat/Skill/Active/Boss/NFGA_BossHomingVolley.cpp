@@ -13,6 +13,7 @@
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossHomingProjectile.h"
 #include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Player/Character/NF_Player.h"
@@ -112,7 +113,9 @@ bool UNFGA_BossHomingVolley::FireMissile(ANF_Player* Target)
 	}
 	const auto DamageSpec = MakeBossEffectSpec(UNFGE_CommonDamage::StaticClass(), NFTag_BossCombat::Data_Damage,
 		Boss->GetPatternDamage(ENF_BossPatternId::Relocate, Damage));
-	auto AirborneSpec = MakeBossEffectSpec(UNFGE_BossAirborne::StaticClass(), FGameplayTag(), 0.f);
+	auto AirborneSpec = MakeBossEffectSpec(
+		ResolveBossEffect(nullptr, &UNF_BossGEDataAsset::BossAirborneEffectClass, TEXT("BossAirborneEffectClass")),
+		FGameplayTag(), 0.f);
 	if (!DamageSpec.IsValid() || !AirborneSpec.IsValid())
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[BossHomingDiag] Invalid effect specs Damage=%d Airborne=%d"), DamageSpec.IsValid(), AirborneSpec.IsValid());

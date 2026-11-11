@@ -13,6 +13,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
@@ -37,7 +38,6 @@ UNFGA_BossCenterBlast::UNFGA_BossCenterBlast()
 {
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
-	StunEffectClass = UNFGE_BossStun::StaticClass();
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RectTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	WarningMaterial = RectTelegraph.Object;
@@ -173,7 +173,9 @@ void UNFGA_BossCenterBlast::Strike()
 
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
 		Boss->GetPatternDamage(ENF_BossPatternId::CenterBlast, Damage));
-	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(StunEffectClass, FGameplayTag(), 0.0f);
+	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(
+		ResolveBossEffect(StunEffectClass, &UNF_BossGEDataAsset::BossStunEffectClass, TEXT("BossStunEffectClass")),
+		FGameplayTag(), 0.0f);
 	const FVector BossLocation = Boss->GetActorLocation();
 	const FVector AreaForward = StrikeAreaTransform.GetRotation().GetForwardVector();
 	for (ANF_Player* Player : Victims)

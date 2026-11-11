@@ -122,6 +122,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	FGameplayTag DamageMagnitudeTag;
 
+	/** Optional override. Empty uses BossStunEffectClass from DA_NF_BossGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	TSubclassOf<UGameplayEffect> StunEffectClass;
 

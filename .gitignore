@@ -684,7 +684,14 @@ Content/ProjectNF/Dev/Resource/Mesh/*
 !Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/
 Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/*
 !Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/Player/
+!Content/ProjectNF/Dev/Resource/Mesh/Weapon/
+!Content/ProjectNF/Dev/Resource/Anim/
+Content/ProjectNF/Dev/Resource/Anim/*
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/
 _개인 백업/
 
 # Ignore Myungwoo's personal content assets
 
+Content/ProjectNF/Dev/Resource/Mesh/Weapon/SG/Meshes/
+Content/ProjectNF/Dev/Resource/Mesh/Weapon/Pistol/Meshes/
+Content/ProjectNF/Dev/Resource/Mesh/Weapon/AR/Meshes/
