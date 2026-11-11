@@ -17,6 +17,8 @@ class PROJECT_NF_API UNF_BuffDebuffViewModel : public UNF_GASViewModelBase
     GENERATED_BODY()
 
 public:
+    UNF_BuffDebuffViewModel();
+    
     // 버프 아이콘 위젯의 Visibility 바인딩용
     UFUNCTION(BlueprintPure, FieldNotify, Category = "BuffDebuff|UI")
     ESlateVisibility GetKeyBuffVisibility() const;
