@@ -13,7 +13,7 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossHomingProjectile.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GameplayEffect.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
@@ -113,7 +113,7 @@ bool UNFGA_BossHomingVolley::FireMissile(ANF_Player* Target)
 		UE_LOG(LogTemp, Warning, TEXT("[BossHomingDiag] Shot skipped: invalid boss or target=%s"), *GetNameSafe(Target));
 		return false;
 	}
-	const auto DamageSpec = MakeBossEffectSpec(UNFGE_CommonDamage::StaticClass(), NFTag_BossCombat::Data_Damage,
+	const auto DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(), NFTag_BossCombat::Data_Damage,
 		GetConfiguredDamage(DamageDataTag, Damage));
 	auto AirborneSpec = MakeBossEffectSpec(
 		ResolveBossEffect(nullptr, &UNF_BossGEDataAsset::BossAirborneEffectClass, TEXT("BossAirborneEffectClass")),

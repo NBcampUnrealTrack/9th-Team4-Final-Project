@@ -105,6 +105,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burst Combo")
 	TObjectPtr<UMaterialInterface> WarningMaterial;
 
+	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
 

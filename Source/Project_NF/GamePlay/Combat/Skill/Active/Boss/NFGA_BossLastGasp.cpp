@@ -7,7 +7,6 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GameplayEffect.h"
@@ -24,7 +23,6 @@ UNFGA_BossLastGasp::UNFGA_BossLastGasp()
 {
 	DamageDataTag = NFTag_BossDamage::LastGasp;
 	GetMutableActiveDefaults().ExecutionDuration = TelegraphDuration;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
@@ -78,7 +76,7 @@ void UNFGA_BossLastGasp::DetonateMarkedZones()
 {
 	if (!IsActive()) return;
 	ANF_BossBase* Boss = GetBoss();
-	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, Damage));
 	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(
 		ResolveBossEffect(StunEffectClass, &UNF_BossGEDataAsset::BossStunEffectClass, TEXT("BossStunEffectClass")),

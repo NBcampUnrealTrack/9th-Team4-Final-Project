@@ -3,7 +3,6 @@
 
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
@@ -22,7 +21,6 @@ UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 {
 	DamageDataTag = NFTag_BossDamage::ThreatVolley;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 }
 
@@ -153,7 +151,7 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 		const float FlightTime = FMath::Max(
 			FVector::Distance(Boss->GetActorLocation(), GroundPoint) / FMath::Max(ProjectileSpeed, 1.0f), 0.01f);
 		ShowTelegraph(GroundPoint, ImpactRadius, FlightTime, false, FlightTime, ShotTelegraphMaterial);
-		const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+		const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 			GetConfiguredDamage(DamageDataTag, Damage));
 		SpawnAreaProjectile(ProjectileClass, GroundPoint, ImpactRadius, ProjectileSpeed, DamageSpec,
 			NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact);

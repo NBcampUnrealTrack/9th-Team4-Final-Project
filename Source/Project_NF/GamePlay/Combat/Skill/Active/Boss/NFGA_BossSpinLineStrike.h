@@ -117,6 +117,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|VFX")
 	FVector ChainScale = FVector::OneVector;
 
+	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
 

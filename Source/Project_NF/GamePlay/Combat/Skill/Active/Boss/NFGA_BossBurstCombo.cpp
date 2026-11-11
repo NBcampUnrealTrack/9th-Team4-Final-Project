@@ -10,7 +10,7 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -22,7 +22,6 @@
 UNFGA_BossBurstCombo::UNFGA_BossBurstCombo()
 {
 	DamageDataTag = NFTag_BossDamage::BurstCombo_Front;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
@@ -155,7 +154,7 @@ void UNFGA_BossBurstCombo::HitStep()
 	PlayStepNiagara(CurrentStepIndex, StepCenter, Step.Radius);
 	if (!IsActive()) return;
 
-	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(Step.DamageTag, Step.Damage));
 	int32 HitCount = 0;
 	for (TActorIterator<ANF_Player> It(World); It; ++It)

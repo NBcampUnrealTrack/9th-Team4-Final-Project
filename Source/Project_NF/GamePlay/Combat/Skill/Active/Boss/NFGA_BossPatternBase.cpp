@@ -6,11 +6,11 @@
 #include "Engine/World.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
+#include "GAS/Data/NF_DamageGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/Character/NF_Player.h"
@@ -66,6 +66,22 @@ TSubclassOf<UGameplayEffect> UNFGA_BossPatternBase::ResolveBossEffect(const TSub
 	return EffectClass;
 }
 
+TSubclassOf<UGameplayEffect> UNFGA_BossPatternBase::ResolveDamageEffect(const TSubclassOf<UGameplayEffect> Override) const
+{
+	if (Override)
+	{
+		return Override;
+	}
+	const TSubclassOf<UGameplayEffect> EffectClass =
+		UNF_GEManagerSubsystem::FindEffect(GetBoss(), &UNF_DamageGEDataAsset::CommonDamageEffectClass);
+	if (!EffectClass)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[BossGE] CommonDamageEffectClass is not set in DA_NF_DamageGE (GE Manager). GA=%s"),
+			*GetNameSafe(GetClass()));
+	}
+	return EffectClass;
+}
+
 FGameplayEffectSpecHandle UNFGA_BossPatternBase::MakeBossEffectSpec(
 	const TSubclassOf<UGameplayEffect> EffectClass, const FGameplayTag MagnitudeTag, const float Magnitude) const
 {
@@ -76,7 +92,11 @@ FGameplayEffectSpecHandle UNFGA_BossPatternBase::MakeBossEffectSpec(
 	// Existing pattern BPs may still serialize the old HP-only damage GE.
 	// Resolve those references to common damage without changing stun/airborne effects.
 	const TSubclassOf<UGameplayEffect> ResolvedClass = EffectClass->IsChildOf(UNFGE_BossDamageToPlayer::StaticClass())
-		? TSubclassOf<UGameplayEffect>(UNFGE_CommonDamage::StaticClass()) : EffectClass;
+		? ResolveDamageEffect() : EffectClass;
+	if (!ResolvedClass)
+	{
+		return FGameplayEffectSpecHandle();
+	}
 	FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(ResolvedClass, GetAbilityLevel());
 	if (Spec.IsValid() && MagnitudeTag.IsValid())
 	{

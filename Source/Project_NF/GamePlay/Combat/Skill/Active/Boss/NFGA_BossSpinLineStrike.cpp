@@ -11,7 +11,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossLineExplosionChain.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -23,7 +23,6 @@
 UNFGA_BossSpinLineStrike::UNFGA_BossSpinLineStrike()
 {
 	DamageDataTag = NFTag_BossDamage::SpinLineStrike_Line;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LineTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
@@ -175,7 +174,7 @@ void UNFGA_BossSpinLineStrike::Strike()
 	{
 		if (ANF_Player* Player = Cast<ANF_Player>(Overlap.GetActor()); IsLivingPlayer(Player)) Victims.Add(Player);
 	}
-	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, Damage));
 	for (ANF_Player* Player : Victims)
 	{

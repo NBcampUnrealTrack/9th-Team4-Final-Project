@@ -40,6 +40,9 @@ protected:
 	 * Logs an error when neither is available. Call at runtime only (the GE Manager needs a GameInstance). */
 	TSubclassOf<UGameplayEffect> ResolveBossEffect(TSubclassOf<UGameplayEffect> Override,
 		TSubclassOf<UGameplayEffect> UNF_BossGEDataAsset::* Member, const TCHAR* DebugName) const;
+	/** Returns Override when set; otherwise CommonDamageEffectClass from DA_NF_DamageGE through the GE Manager.
+	 * Logs an error when neither is available. Call at runtime only (the GE Manager needs a GameInstance). */
+	TSubclassOf<UGameplayEffect> ResolveDamageEffect(TSubclassOf<UGameplayEffect> Override = nullptr) const;
 	FGameplayEffectSpecHandle MakeBossEffectSpec(TSubclassOf<UGameplayEffect> EffectClass,
 		FGameplayTag MagnitudeTag, float Magnitude) const;
 	void ApplyEffectToActor(AActor* Target, const FGameplayEffectSpecHandle& Spec) const;

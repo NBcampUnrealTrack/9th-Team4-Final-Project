@@ -13,7 +13,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -26,7 +26,6 @@ UNFGA_BossRadialSlam::UNFGA_BossRadialSlam()
 {
 	DamageDataTag = NFTag_BossDamage::RadialSlam_Circle;
 	LineDamageDataTag = NFTag_BossDamage::RadialSlam_Line;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
@@ -131,7 +130,7 @@ void UNFGA_BossRadialSlam::StrikeCircle()
 
 	PlayCircleNiagara(CurrentRepeatIndex, CircleCenter, CircleRadius);
 	if (!IsActive()) return;
-	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, CircleDamage));
 	int32 HitCount = 0;
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
@@ -201,7 +200,7 @@ void UNFGA_BossRadialSlam::StrikeLines()
 			if (ANF_Player* Player = Cast<ANF_Player>(Overlap.GetActor()); IsLivingPlayer(Player)) Victims.Add(Player);
 		}
 	}
-	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(LineDamageDataTag, LineDamage));
 	for (ANF_Player* Player : Victims)
 	{

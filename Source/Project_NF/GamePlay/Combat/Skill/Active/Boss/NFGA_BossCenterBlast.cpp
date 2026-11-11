@@ -13,7 +13,6 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
@@ -38,7 +37,6 @@ namespace
 UNFGA_BossCenterBlast::UNFGA_BossCenterBlast()
 {
 	DamageDataTag = NFTag_BossDamage::CenterBlast;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RectTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
@@ -173,7 +171,7 @@ void UNFGA_BossCenterBlast::Strike()
 		}
 	}
 
-	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, Damage));
 	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(
 		ResolveBossEffect(StunEffectClass, &UNF_BossGEDataAsset::BossStunEffectClass, TEXT("BossStunEffectClass")),

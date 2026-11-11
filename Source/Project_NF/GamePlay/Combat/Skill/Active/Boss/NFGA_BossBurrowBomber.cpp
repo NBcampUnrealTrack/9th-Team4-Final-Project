@@ -11,7 +11,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
@@ -23,7 +23,6 @@
 UNFGA_BossBurrowBomber::UNFGA_BossBurrowBomber()
 {
 	DamageDataTag = NFTag_BossDamage::BurrowBomber_Bomb;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	BombProjectileClass = ANF_BossAreaProjectile::StaticClass();
 	BombImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_BurrowBomber_Impact;
@@ -244,7 +243,7 @@ void UNFGA_BossBurrowBomber::DropBomb(const int32 BombIndex)
 	const FVector Origin = LeapTransform.TransformPosition(Local);
 	const FVector Ground = ProjectToGround(Origin);
 	if (Origin.Z - Ground.Z < 1.0f) return;
-	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
+	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, BombDamage));
 	SpawnAreaProjectileFrom(BombProjectileClass, Origin, Ground, BombRadius, BombFallSpeed, Spec, BombImpactCueTag);
 }

@@ -13,7 +13,6 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
@@ -27,7 +26,6 @@ UNFGA_BossAreaVolley::UNFGA_BossAreaVolley()
 	DamageDataTag = NFTag_BossDamage::AreaVolley;
 	GetMutableActiveDefaults().ExecutionDuration = PatternDuration;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 }
 
@@ -191,10 +189,11 @@ void UNFGA_BossAreaVolley::FinishTelegraph(FVector_NetQuantize TargetGroundPoint
 
 
 	FGameplayEffectSpecHandle DamageSpec;
-	if (DamageEffectClass && DamageMagnitudeTag.IsValid())
+	const TSubclassOf<UGameplayEffect> ResolvedDamageEffect = ResolveDamageEffect(DamageEffectClass);
+	if (ResolvedDamageEffect && DamageMagnitudeTag.IsValid())
 	{
 		const float ConfiguredDamage = GetConfiguredDamage(DamageDataTag, Damage);
-		DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag, ConfiguredDamage);
+		DamageSpec = MakeBossEffectSpec(ResolvedDamageEffect, DamageMagnitudeTag, ConfiguredDamage);
 	}
 	else if (!bWarnedMissingDamageConfig)
 	{

@@ -13,7 +13,6 @@
 #include "Engine/World.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
@@ -23,7 +22,6 @@
 UNFGA_BossGroundDamageZone::UNFGA_BossGroundDamageZone()
 {
 	DamageDataTag = NFTag_BossDamage::GroundDamageZone;
-	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
@@ -179,7 +177,7 @@ void UNFGA_BossGroundDamageZone::ApplyDamageTick()
 		return;
 	}
 
-	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass,
+	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass),
 		DamageMagnitudeTag, GetConfiguredDamage(DamageDataTag, DamagePerTick));
 	if (DamageSpec.IsValid())
 	{

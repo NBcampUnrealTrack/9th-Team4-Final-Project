@@ -11,7 +11,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -170,7 +170,7 @@ void UNFGA_BossLineStrike::Strike()
 				Victims.Add(Player);
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] HitCandidates=%d"), Victims.Num());
-	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(UNFGE_CommonDamage::StaticClass(),
+	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(),
 		NFTag_BossCombat::Data_Damage, GetConfiguredDamage(DamageDataTag, Damage));
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] DamageSpecValid=%d"), Spec.IsValid());
 	for (ANF_Player* Player : Victims)
