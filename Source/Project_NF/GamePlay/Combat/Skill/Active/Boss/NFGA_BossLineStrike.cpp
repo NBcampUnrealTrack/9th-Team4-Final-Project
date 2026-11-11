@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossLineStrike.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -6,6 +7,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossLineExplosionChain.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
@@ -29,6 +31,7 @@ namespace
 
 UNFGA_BossLineStrike::UNFGA_BossLineStrike()
 {
+	DamageDataTag = NFTag_BossDamage::LineStrike;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	WarningMaterial = Material.Object;
@@ -49,6 +52,20 @@ void UNFGA_BossLineStrike::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
+	CurrentStrikeIndex = 0;
+	BeginWarning();
+}
+
+void UNFGA_BossLineStrike::BeginWarning()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority()) return;
+	if (Boss->IsDefeated())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+	// Every strike re-selects targets from the players' current positions.
 	FVector Origin;
 	FindGroundPoint(Boss, Origin);
 	TArray<ANF_Player*> Candidates;
@@ -88,11 +105,14 @@ void UNFGA_BossLineStrike::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 		Warnings.Add(Warning);
 		StrikeTransforms.Emplace(Rotation, Center);
 		StrikeExtents.Add(Extent);
+		StrikeStarts.Add(Origin);
+		StrikeEnds.Add(Target);
 	}
-	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Selected=%d WarningsCreated=%d"), Count, Warnings.Num());
+	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike %d/%d Selected=%d WarningsCreated=%d"),
+		CurrentStrikeIndex + 1, FMath::Max(StrikeCount, 1), Count, Warnings.Num());
 	if (Warnings.IsEmpty())
 	{
-		EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 		return;
 	}
 	GetWorld()->GetTimerManager().SetTimer(WarningTimer, this, &ThisClass::BeginStrikeWindup,
@@ -130,6 +150,14 @@ void UNFGA_BossLineStrike::Strike()
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike: Areas=%d calling PlayStrikeNiagara"), StrikeTransforms.Num());
 	PlayStrikeNiagara();
 	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	// Cosmetic chain per line; damage below hits the whole warned rectangle at once regardless of the chain.
+	const TArray<FVector> Starts = StrikeStarts;
+	const TArray<FVector> Ends = StrikeEnds;
+	for (int32 Index = 0; Index < Starts.Num() && Index < Ends.Num(); ++Index)
+	{
+		PlayLineExplosionChain(Index, Starts[Index], Ends[Index]);
+		if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	}
 	TSet<ANF_Player*> Victims;
 	for (int32 Index = 0; Index < StrikeTransforms.Num(); ++Index)
 	{
@@ -143,14 +171,38 @@ void UNFGA_BossLineStrike::Strike()
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] HitCandidates=%d"), Victims.Num());
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(UNFGE_CommonDamage::StaticClass(),
-		NFTag_BossCombat::Data_Damage, Boss->GetPatternDamage(ENF_BossPatternId::LineStrike, Damage));
+		NFTag_BossCombat::Data_Damage, GetConfiguredDamage(DamageDataTag, Damage));
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] DamageSpecValid=%d"), Spec.IsValid());
 	for (ANF_Player* Player : Victims)
 	{
 		if (!IsActive()) return;
 		ApplyEffectToActor(Player, Spec);
 	}
+	if (!IsActive()) return;
+
+	// This strike is done: clear its warnings/areas, then either warn the next strike or finish.
+	ClearCurrentStrike();
+	++CurrentStrikeIndex;
+	if (CurrentStrikeIndex < FMath::Max(StrikeCount, 1))
+	{
+		if (StrikeInterval > 0.f)
+		{
+			GetWorld()->GetTimerManager().SetTimer(NextStrikeTimer, this, &ThisClass::BeginWarning, StrikeInterval, false);
+		}
+		else BeginWarning();
+		return;
+	}
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UNFGA_BossLineStrike::ClearCurrentStrike()
+{
+	for (const auto& Warning : Warnings) if (IsValid(Warning)) Warning->Destroy();
+	Warnings.Reset();
+	StrikeTransforms.Reset();
+	StrikeExtents.Reset();
+	StrikeStarts.Reset();
+	StrikeEnds.Reset();
 }
 
 void UNFGA_BossLineStrike::PlayStrikeMontage_Implementation()
@@ -189,6 +241,25 @@ void UNFGA_BossLineStrike::PlayStrikeNiagara_Implementation()
 	}
 }
 
+void UNFGA_BossLineStrike::PlayLineExplosionChain_Implementation(int32 LineIndex, FVector Start, FVector End)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority() || !ChainNiagaraSystem) return;
+	const FVector Direction = FVector(End.X - Start.X, End.Y - Start.Y, 0.f).GetSafeNormal();
+	const float Length = FVector::Dist2D(Start, End);
+	const float Offset = FMath::Clamp(ChainStartOffset, 0.f, Length);
+	FNF_BossLineChainParams Params;
+	Params.System = ChainNiagaraSystem;
+	Params.Start = Start + Direction * Offset;
+	Params.End = End;
+	Params.Spacing = FMath::Max(ChainSpacing, 10.f);
+	Params.Interval = FMath::Max(ChainInterval, 0.f);
+	Params.Scale = ChainNiagaraScale;
+	Params.ZOffset = ChainZOffset;
+	Params.bSnapToGround = bChainSnapToGround;
+	ANF_BossLineExplosionChain::SpawnChain(Boss, Params);
+}
+
 void UNFGA_BossLineStrike::EndAbility(FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility, bool bWasCancelled)
@@ -199,10 +270,9 @@ void UNFGA_BossLineStrike::EndAbility(FGameplayAbilitySpecHandle Handle,
 	{
 		GetWorld()->GetTimerManager().ClearTimer(WarningTimer);
 		GetWorld()->GetTimerManager().ClearTimer(StrikeTimer);
+		GetWorld()->GetTimerManager().ClearTimer(NextStrikeTimer);
 	}
-	for (const auto& Warning : Warnings) if (IsValid(Warning)) Warning->Destroy();
-	Warnings.Reset();
-	StrikeTransforms.Reset();
-	StrikeExtents.Reset();
+	ClearCurrentStrike();
+	CurrentStrikeIndex = 0;
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

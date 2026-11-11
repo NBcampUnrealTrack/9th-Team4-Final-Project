@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossCenterBlast.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -36,6 +37,7 @@ namespace
 
 UNFGA_BossCenterBlast::UNFGA_BossCenterBlast()
 {
+	DamageDataTag = NFTag_BossDamage::CenterBlast;
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RectTelegraph(
@@ -172,7 +174,7 @@ void UNFGA_BossCenterBlast::Strike()
 	}
 
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
-		Boss->GetPatternDamage(ENF_BossPatternId::CenterBlast, Damage));
+		GetConfiguredDamage(DamageDataTag, Damage));
 	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(
 		ResolveBossEffect(StunEffectClass, &UNF_BossGEDataAsset::BossStunEffectClass, TEXT("BossStunEffectClass")),
 		FGameplayTag(), 0.0f);

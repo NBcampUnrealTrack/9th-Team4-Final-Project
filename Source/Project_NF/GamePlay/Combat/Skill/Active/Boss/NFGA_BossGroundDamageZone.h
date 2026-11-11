@@ -6,6 +6,7 @@
 
 class UGameplayEffect;
 class UAnimMontage;
+class UNiagaraSystem;
 
 /**
  * Marks up to three random players, then creates short-lived damaging ground zones at their locations.
@@ -43,6 +44,14 @@ protected:
 	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Ground Damage Zone|Presentation")
 	void PlayZoneStartMontage();
 	virtual void PlayZoneStartMontage_Implementation();
+
+	/** Server event per zone when its damage window opens. Parent implementation spawns ZoneNiagaraSystem
+	 * through a replicated relay. The returned actor is destroyed by the GA the moment the damage window closes
+	 * (or the pattern is cancelled), which removes the effect on every client. A BP override may spawn its own
+	 * actor and return it to get the same cleanup. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Ground Damage Zone|Presentation")
+	AActor* SpawnZoneNiagara(int32 ZoneIndex, FVector GroundLocation, float Radius);
+	virtual AActor* SpawnZoneNiagara_Implementation(int32 ZoneIndex, FVector GroundLocation, float Radius);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern", meta = (ClampMin = "1.0", Units = "cm"))
 	float TargetRange = 3000.0f;
@@ -96,6 +105,20 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation")
 	FName ZoneStartMontageStartSection;
 
+	/** Looping Niagara shown on each zone only while it deals damage. Removed when the damage window ends. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Zone VFX")
+	TObjectPtr<UNiagaraSystem> ZoneNiagaraSystem;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Zone VFX")
+	FVector ZoneNiagaraScale = FVector::OneVector;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Zone VFX", meta = (Units = "cm"))
+	FVector ZoneNiagaraOffset = FVector::ZeroVector;
+
+	/** Optional Niagara float user parameter that receives ZoneRadius (e.g. "User.Radius"). None = not set. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Zone VFX")
+	FName ZoneNiagaraRadiusParameter;
+
 private:
 	void PlayBossMontage(UAnimMontage* Montage, float PlayRate, FName StartSection) const;
 	void BeginDamageZones();
@@ -103,6 +126,10 @@ private:
 	void EndDamageZones();
 	void ExecuteZoneCue(const FGameplayTag CueTag, const FVector& Location) const;
 	void ClearActiveZones();
+	void DestroyZoneEffects();
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> ActiveZoneEffects;
 
 	TArray<FVector> ZoneLocations;
 	FTimerHandle WarningTimer;

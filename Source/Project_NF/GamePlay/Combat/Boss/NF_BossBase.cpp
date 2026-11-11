@@ -19,6 +19,8 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossWarningMarker.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossTelegraphMarker.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "Animation/AnimMontage.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/StateTreeComponent.h"
 #include "Engine/World.h"
@@ -236,6 +238,7 @@ void ANF_BossBase::BeginPlay()
 	{
 		return;
 	}
+	BossStage = FMath::Max(InitialBossStage, 1);
 
 	float ConfiguredMaxHealth = 10000.0f;
 	bHasActiveCombatData = false;
@@ -254,11 +257,9 @@ void ANF_BossBase::BeginPlay()
 			bHasActiveCombatData = true;
 			ConfiguredMaxHealth = ActiveCombatData.MaxHealth;
 			UE_LOG(LogTemp, Display,
-				TEXT("[BossData] Loaded table=%s row=%s MaxHealth=%.1f AreaVolley=%.1f ThreatVolley=%.1f GroundZoneTick=%.1f Relocate=%.1f CenterBlast=%.1f LastGasp=%.1f"),
+				TEXT("[BossData] Loaded table=%s row=%s MaxHealth=%.1f PatternDamageEntries=%d"),
 				*GetNameSafe(BossCombatDataTable), *BossCombatDataRowName.ToString(), ActiveCombatData.MaxHealth,
-				ActiveCombatData.AreaVolleyDamage, ActiveCombatData.ThreatVolleyDamage,
-				ActiveCombatData.GroundDamageZoneDamagePerTick, ActiveCombatData.RelocateDamage,
-				ActiveCombatData.CenterBlastDamage, ActiveCombatData.LastGaspDamage);
+				ActiveCombatData.PatternDamage.Num());
 		}
 		else
 		{
@@ -291,6 +292,7 @@ void ANF_BossBase::BeginPlay()
 	}
 	bPatternAbilitiesReady = GrantPatternAbilities();
 	if (!bPatternAbilitiesReady) return;
+	ValidatePatternDamageData();
 
 	if (!BossStateTree)
 	{
@@ -613,41 +615,35 @@ ANF_Player* ANF_BossBase::GetHighestDamageTarget(const float MaxRange) const
 	return BestPlayer;
 }
 
-float ANF_BossBase::GetPatternDamage(const ENF_BossPatternId PatternId, const float FallbackDamage) const
+float ANF_BossBase::GetPatternDamage(const FGameplayTag DamageTag, const float FallbackDamage) const
 {
-	if (!bHasActiveCombatData)
+	if (!bHasActiveCombatData || !DamageTag.IsValid())
 	{
 		return FMath::Max(FallbackDamage, 0.0f);
 	}
-
-	float ConfiguredDamage = FallbackDamage;
-	switch (PatternId)
+	if (const float* Configured = ActiveCombatData.PatternDamage.Find(DamageTag))
 	{
-	case ENF_BossPatternId::AreaVolley:
-		ConfiguredDamage = ActiveCombatData.AreaVolleyDamage;
-		break;
-	case ENF_BossPatternId::ThreatVolley:
-		ConfiguredDamage = ActiveCombatData.ThreatVolleyDamage;
-		break;
-	case ENF_BossPatternId::GroundDamageZone:
-		ConfiguredDamage = ActiveCombatData.GroundDamageZoneDamagePerTick;
-		break;
-	case ENF_BossPatternId::Relocate:
-		ConfiguredDamage = ActiveCombatData.RelocateDamage;
-		break;
-	case ENF_BossPatternId::CenterBlast:
-		ConfiguredDamage = ActiveCombatData.CenterBlastDamage;
-		break;
-	case ENF_BossPatternId::LineStrike:
-		ConfiguredDamage = ActiveCombatData.LineStrikeDamage;
-		break;
-	case ENF_BossPatternId::LastGasp:
-		ConfiguredDamage = ActiveCombatData.LastGaspDamage;
-		break;
-	default:
-		break;
+		return FMath::Max(*Configured, 0.0f);
 	}
-	return FMath::Max(ConfiguredDamage, 0.0f);
+	return FMath::Max(FallbackDamage, 0.0f);
+}
+
+void ANF_BossBase::ValidatePatternDamageData() const
+{
+	if (!AbilitySystemComponent) return;
+	for (const FGameplayAbilitySpec& Spec : AbilitySystemComponent->GetActivatableAbilities())
+	{
+		const UNFGA_BossPatternBase* Pattern = Cast<UNFGA_BossPatternBase>(Spec.Ability);
+		if (!Pattern) continue;
+		TArray<FGameplayTag> DamageTags;
+		Pattern->GetDamageDataTags(DamageTags);
+		for (const FGameplayTag& Tag : DamageTags)
+		{
+			if (!Tag.IsValid() || (bHasActiveCombatData && ActiveCombatData.PatternDamage.Contains(Tag))) continue;
+			UE_LOG(LogTemp, Warning, TEXT("[BossData] %s row '%s' has no damage for %s (%s); the GA's own Damage value is used."),
+				*GetName(), *BossCombatDataRowName.ToString(), *Tag.ToString(), *GetNameSafe(Pattern->GetClass()));
+		}
+	}
 }
 
 bool ANF_BossBase::ActivateLastGasp()
@@ -784,6 +780,34 @@ void ANF_BossBase::SetSubmerged(const bool bNewSubmerged)
 	ApplySubmergedPresentation();
 }
 
+float ANF_BossBase::BeginStageTransitionFor(const TSubclassOf<UGameplayAbility> AbilityClass)
+{
+	if (!HasAuthority() || !AbilityClass || bIsDefeated) return 0.0f;
+	const int32* RequiredStage = PatternBossStages.Find(AbilityClass);
+	if (!RequiredStage || *RequiredStage <= 0 || *RequiredStage == BossStage) return 0.0f;
+
+	const int32 FromStage = BossStage;
+	// Switch first: the idle underneath changes while the transition montage covers it.
+	BossStage = *RequiredStage;
+	const FNF_BossStageTransition* Transition = StageTransitions.FindByPredicate(
+		[FromStage, this](const FNF_BossStageTransition& Entry)
+		{
+			return Entry.FromStage == FromStage && Entry.ToStage == BossStage;
+		});
+	if (!Transition || !Transition->Montage || !BossSkeletalMesh)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BossStage] %s stage %d -> %d without a transition montage (%s)."),
+			*GetName(), FromStage, BossStage, *GetNameSafe(AbilityClass.Get()));
+		return 0.0f;
+	}
+	const float PlayRate = FMath::Max(Transition->PlayRate, 0.01f);
+	ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Transition->Montage, PlayRate, NAME_None);
+	const float Duration = Transition->Montage->GetPlayLength() / PlayRate;
+	UE_LOG(LogTemp, Display, TEXT("[BossStage] %s stage %d -> %d, montage %s (%.2fs) before %s"),
+		*GetName(), FromStage, BossStage, *GetNameSafe(Transition->Montage.Get()), Duration, *GetNameSafe(AbilityClass.Get()));
+	return Duration;
+}
+
 void ANF_BossBase::SetFlying(const bool bNewFlying)
 {
 	if (HasAuthority())
@@ -820,6 +844,7 @@ void ANF_BossBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ANF_BossBase, bIsDefeated);
 	DOREPLIFETIME(ANF_BossBase, bIsSubmerged);
 	DOREPLIFETIME(ANF_BossBase, bIsFlying);
+	DOREPLIFETIME(ANF_BossBase, BossStage);
 }
 
 TSubclassOf<UGameplayAbility> ANF_BossBase::GetLineStrikeAbilityClass() const

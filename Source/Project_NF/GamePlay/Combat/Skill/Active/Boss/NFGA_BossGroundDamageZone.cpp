@@ -1,10 +1,13 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossGroundDamageZone.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "EngineUtils.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossLoopingNiagara.h"
+#include "NiagaraSystem.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
@@ -19,6 +22,7 @@
 
 UNFGA_BossGroundDamageZone::UNFGA_BossGroundDamageZone()
 {
+	DamageDataTag = NFTag_BossDamage::GroundDamageZone;
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
@@ -45,6 +49,23 @@ void UNFGA_BossGroundDamageZone::PlayWarningMontage_Implementation()
 void UNFGA_BossGroundDamageZone::PlayZoneStartMontage_Implementation()
 {
 	PlayBossMontage(ZoneStartMontage, ZoneStartMontagePlayRate, ZoneStartMontageStartSection);
+}
+
+AActor* UNFGA_BossGroundDamageZone::SpawnZoneNiagara_Implementation(int32 ZoneIndex, FVector GroundLocation, float Radius)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority() || !ZoneNiagaraSystem) return nullptr;
+	return ANF_BossLoopingNiagara::SpawnEffect(Boss, ZoneNiagaraSystem, GroundLocation + ZoneNiagaraOffset,
+		FRotator::ZeroRotator, ZoneNiagaraScale, ZoneNiagaraRadiusParameter, Radius);
+}
+
+void UNFGA_BossGroundDamageZone::DestroyZoneEffects()
+{
+	for (AActor* Effect : ActiveZoneEffects)
+	{
+		if (IsValid(Effect)) Effect->Destroy();
+	}
+	ActiveZoneEffects.Reset();
 }
 
 void UNFGA_BossGroundDamageZone::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
@@ -131,10 +152,19 @@ void UNFGA_BossGroundDamageZone::BeginDamageZones()
 	DamageTickCount = 0;
 	MaxDamageTicks = FMath::Max(1, FMath::CeilToInt(FMath::Max(ZoneDuration, 0.0f)
 		/ FMath::Max(DamageInterval, 0.01f)));
-	for (const FVector& Location : ZoneLocations)
+	const TArray<FVector> Locations = ZoneLocations;
+	for (int32 Index = 0; Index < Locations.Num(); ++Index)
 	{
+		const FVector& Location = Locations[Index];
 		ExecuteZoneCue(NFGameplayCueTags::GameplayCue_Boss_GroundDamageZone_Start, Location);
+		// Effect tied to the damage window; destroyed in ClearActiveZones.
+		if (AActor* Effect = SpawnZoneNiagara(Index, Location, ZoneRadius); IsValid(Effect))
+		{
+			ActiveZoneEffects.Add(Effect);
+		}
+		if (!IsActive()) return;
 		OnGroundDamageZoneStarted(Location, ZoneRadius);
+		if (!IsActive()) return;
 	}
 
 	World->GetTimerManager().SetTimer(DamageTickTimer, this, &ThisClass::ApplyDamageTick,
@@ -150,7 +180,7 @@ void UNFGA_BossGroundDamageZone::ApplyDamageTick()
 	}
 
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass,
-		DamageMagnitudeTag, Boss->GetPatternDamage(ENF_BossPatternId::GroundDamageZone, DamagePerTick));
+		DamageMagnitudeTag, GetConfiguredDamage(DamageDataTag, DamagePerTick));
 	if (DamageSpec.IsValid())
 	{
 		for (const FVector& ZoneLocation : ZoneLocations)
@@ -213,6 +243,8 @@ void UNFGA_BossGroundDamageZone::ClearActiveZones()
 	{
 		World->GetTimerManager().ClearTimer(DamageTickTimer);
 	}
+	// Damage window is closed: remove the zone Niagara on every client at the same moment.
+	DestroyZoneEffects();
 	for (const FVector& Location : ZoneLocations)
 	{
 		ExecuteZoneCue(NFGameplayCueTags::GameplayCue_Boss_GroundDamageZone_End, Location);
@@ -230,6 +262,7 @@ void UNFGA_BossGroundDamageZone::EndAbility(const FGameplayAbilitySpecHandle Han
 		World->GetTimerManager().ClearTimer(WarningTimer);
 	}
 	ClearActiveZones();
+	DestroyZoneEffects();
 	ZoneLocations.Reset();
 	DamageTickCount = 0;
 	MaxDamageTicks = 0;

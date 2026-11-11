@@ -31,6 +31,17 @@ ANF_BossBase* UNFGA_BossPatternBase::GetBoss() const
 	return Cast<ANF_BossBase>(GetAvatarActorFromActorInfo());
 }
 
+void UNFGA_BossPatternBase::GetDamageDataTags(TArray<FGameplayTag>& OutTags) const
+{
+	if (DamageDataTag.IsValid()) OutTags.AddUnique(DamageDataTag);
+}
+
+float UNFGA_BossPatternBase::GetConfiguredDamage(const FGameplayTag Tag, const float FallbackDamage) const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	return Boss ? Boss->GetPatternDamage(Tag, FallbackDamage) : FMath::Max(FallbackDamage, 0.0f);
+}
+
 void UNFGA_BossPatternBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	const bool bReplicateEndAbility, const bool bWasCancelled)
@@ -166,13 +177,22 @@ ANF_BossAreaProjectile* UNFGA_BossPatternBase::SpawnAreaProjectile(
 	const float Radius, const float Speed, const FGameplayEffectSpecHandle& DamageSpec,
 	const FGameplayTag ImpactCueTag) const
 {
+	const ANF_BossBase* Boss = GetBoss();
+	return Boss ? SpawnAreaProjectileFrom(ProjectileClass, Boss->GetActorLocation(), TargetGroundPoint, Radius,
+		Speed, DamageSpec, ImpactCueTag) : nullptr;
+}
+
+ANF_BossAreaProjectile* UNFGA_BossPatternBase::SpawnAreaProjectileFrom(
+	const TSubclassOf<ANF_BossAreaProjectile> ProjectileClass, const FVector& Origin,
+	const FVector& TargetGroundPoint, const float Radius, const float Speed,
+	const FGameplayEffectSpecHandle& DamageSpec, const FGameplayTag ImpactCueTag) const
+{
 	ANF_BossBase* Boss = GetBoss();
 	UWorld* World = GetWorld();
 	if (!Boss || !World || !Boss->HasAuthority() || !ProjectileClass)
 	{
 		return nullptr;
 	}
-	const FVector Origin = Boss->GetActorLocation();
 	const FTransform SpawnTransform((TargetGroundPoint - Origin).Rotation(), Origin);
 	ANF_BossAreaProjectile* Projectile = World->SpawnActorDeferred<ANF_BossAreaProjectile>(
 		ProjectileClass, SpawnTransform, Boss, nullptr,

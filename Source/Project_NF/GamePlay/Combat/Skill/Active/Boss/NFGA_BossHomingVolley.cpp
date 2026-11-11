@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossHomingVolley.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -21,6 +22,7 @@
 
 UNFGA_BossHomingVolley::UNFGA_BossHomingVolley()
 {
+	DamageDataTag = NFTag_BossDamage::HomingVolley;
 	ProjectileClass = ANF_BossHomingProjectile::StaticClass();
 	GetMutableActiveDefaults().ExecutionDuration = RoundCount * (3 - 1) * ShotInterval + (RoundCount - 1) * RoundInterval
 		+ ANF_BossHomingProjectile::TrackingLifetime;
@@ -112,7 +114,7 @@ bool UNFGA_BossHomingVolley::FireMissile(ANF_Player* Target)
 		return false;
 	}
 	const auto DamageSpec = MakeBossEffectSpec(UNFGE_CommonDamage::StaticClass(), NFTag_BossCombat::Data_Damage,
-		Boss->GetPatternDamage(ENF_BossPatternId::Relocate, Damage));
+		GetConfiguredDamage(DamageDataTag, Damage));
 	auto AirborneSpec = MakeBossEffectSpec(
 		ResolveBossEffect(nullptr, &UNF_BossGEDataAsset::BossAirborneEffectClass, TEXT("BossAirborneEffectClass")),
 		FGameplayTag(), 0.f);

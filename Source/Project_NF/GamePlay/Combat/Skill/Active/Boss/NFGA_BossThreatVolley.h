@@ -8,6 +8,8 @@ class ANF_BossAreaProjectile;
 class ANF_Player;
 class UGameplayEffect;
 class UMaterialInterface;
+class UAnimMontage;
+class UNiagaraSystem;
 
 /** Selects a random player in range, warns them, then fires a rotating aimed volley. */
 UCLASS(Blueprintable)
@@ -23,6 +25,38 @@ protected:
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+	/** Server event, once when the pre-fire warning starts (ChargeDuration + TelegraphDuration before the first shot).
+	 * Parent implementation plays WarningMontage on relevant clients. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|ThreatVolley|Presentation")
+	void PlayWarningMontage();
+	virtual void PlayWarningMontage_Implementation();
+
+	/** Server event on every shot. Parent implementation plays FireNiagaraSystem at each FireNiagaraSocketNames socket. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|ThreatVolley|Presentation")
+	void PlayFireNiagara(int32 ShotIndex);
+	virtual void PlayFireNiagara_Implementation(int32 ShotIndex);
+
+	/** Played once when the warning starts, before the volley. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Warning Animation")
+	TObjectPtr<UAnimMontage> WarningMontage;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Warning Animation", meta = (ClampMin = "0.01"))
+	float WarningMontagePlayRate = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Warning Animation")
+	FName WarningMontageStartSection;
+
+	/** Non-looping burst played on every shot at each socket below (muzzle flash). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
+	TObjectPtr<UNiagaraSystem> FireNiagaraSystem;
+
+	/** Boss skeletal mesh sockets the fire Niagara plays at (e.g. the two launchers). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
+	TArray<FName> FireNiagaraSocketNames;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
+	FVector FireNiagaraScale = FVector::OneVector;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern")
 	float TargetRange = 3000.0f;

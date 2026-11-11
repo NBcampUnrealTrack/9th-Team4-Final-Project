@@ -47,7 +47,7 @@ protected:
 	float ExplosionRadius = 300.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing", meta = (ClampMin = "0"))
 	float AirborneLaunchVelocity = 650.f;
-	/** Uses the existing DT_BossCombat RelocateDamage column for asset compatibility. */
+	/** Fallback when the boss combat data row has no Boss.Damage.HomingVolley entry. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing", meta = (ClampMin = "0"))
 	float Damage = 40.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing")

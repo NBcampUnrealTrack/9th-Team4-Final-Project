@@ -48,6 +48,13 @@ EStateTreeRunStatus FNF_BossAbilityTask::EnterState(FStateTreeExecutionContext& 
 
 	UE_LOG(LogTemp, Display, TEXT("[BossStateTreeDiag] Entering pattern state Boss=%s Ability=%s"),
 		*Boss->GetName(), *GetNameSafe(InstanceData.RunningAbilityClass.Get()));
+	// A pattern bound to another animation stage first plays the stage transition montage; Tick starts it afterwards.
+	InstanceData.StageTransitionRemaining = InstanceData.bAllowWhenBossDefeated ? 0.0f
+		: Boss->BeginStageTransitionFor(InstanceData.RunningAbilityClass);
+	if (InstanceData.StageTransitionRemaining > 0.0f)
+	{
+		return EStateTreeRunStatus::Running;
+	}
 	if (!Boss->ActivateAbilityClass(InstanceData.RunningAbilityClass, InstanceData.bAllowWhenBossDefeated))
 	{
 		UE_LOG(LogTemp, Error, TEXT("[BossStateTreeDiag] Pattern state failed to activate GA Boss=%s Ability=%s"),
@@ -73,6 +80,17 @@ EStateTreeRunStatus FNF_BossAbilityTask::Tick(FStateTreeExecutionContext& Contex
 	{
 		// Leave the state running so its high-priority OnTick transition can enter LastGasp.
 		return EStateTreeRunStatus::Running;
+	}
+	if (InstanceData.StageTransitionRemaining > 0.0f)
+	{
+		InstanceData.StageTransitionRemaining -= DeltaTime;
+		if (InstanceData.StageTransitionRemaining > 0.0f)
+		{
+			return EStateTreeRunStatus::Running;
+		}
+		InstanceData.StageTransitionRemaining = 0.0f;
+		return Boss->ActivateAbilityClass(InstanceData.RunningAbilityClass)
+			? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
 	}
 	if (Boss->IsAbilityClassActive(InstanceData.RunningAbilityClass))
 	{
@@ -107,6 +125,17 @@ void FNF_BossAbilityTask::ExitState(FStateTreeExecutionContext& Context,
 		if (FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromClass(InstanceData.RunningAbilityClass))
 			ASC->CancelAbilityHandle(Spec->Handle);
 	}
+}
+
+EStateTreeRunStatus FNF_BossCompleteDeathTask::EnterState(FStateTreeExecutionContext& Context,
+	const FStateTreeTransitionResult& Transition) const
+{
+	if (ANF_BossBase* Boss = GetBossFromStateTreeContext(Context); Boss && Boss->IsDefeated())
+	{
+		Boss->CompleteDeathSequence();
+		return EStateTreeRunStatus::Succeeded;
+	}
+	return EStateTreeRunStatus::Failed;
 }
 
 bool FNF_BossDefeatedCondition::TestCondition(FStateTreeExecutionContext& Context) const

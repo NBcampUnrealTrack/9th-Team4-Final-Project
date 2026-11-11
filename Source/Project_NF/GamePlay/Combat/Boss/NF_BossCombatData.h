@@ -2,21 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "GameplayTagContainer.h"
 #include "NF_BossCombatData.generated.h"
 
-UENUM(BlueprintType)
-enum class ENF_BossPatternId : uint8
-{
-	AreaVolley,
-	ThreatVolley,
-	GroundDamageZone,
-	Relocate,
-	CenterBlast,
-	LastGasp,
-	LineStrike
-};
-
-/** One row in the boss combat tuning DataTable. Damage values are per hit/tick. */
+/**
+ * One row per boss in the boss combat tuning DataTable (select it with ANF_BossBase::BossCombatDataRowName).
+ * Damage values are per hit/tick and keyed by the damage tag each pattern GA exposes (DamageDataTag),
+ * so every boss lists only the damage sources its own patterns use.
+ */
 USTRUCT(BlueprintType)
 struct PROJECT_NF_API FNF_BossCombatDataRow : public FTableRowBase
 {
@@ -25,24 +18,7 @@ struct PROJECT_NF_API FNF_BossCombatDataRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat")
 	float MaxHealth = 10000.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float AreaVolleyDamage = 50.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float ThreatVolleyDamage = 25.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float GroundDamageZoneDamagePerTick = 5.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float RelocateDamage = 40.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float CenterBlastDamage = 60.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float LastGaspDamage = 100.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage")
-	float LineStrikeDamage = 40.0f;
+	/** Damage per damage tag. Missing tags fall back to the GA's own Damage value (a warning is logged). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combat|Damage", meta = (Categories = "Boss.Damage"))
+	TMap<FGameplayTag, float> PatternDamage;
 };

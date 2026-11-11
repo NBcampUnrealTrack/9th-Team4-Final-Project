@@ -27,6 +27,10 @@ struct FNF_BossAbilityTaskInstanceData
 
 	UPROPERTY(Transient)
 	bool bStartedLineStrike = false;
+
+	/** Seconds left of the stage transition montage before the pattern GA is started. */
+	UPROPERTY(Transient)
+	float StageTransitionRemaining = 0.0f;
 };
 
 /** StateTree task that starts one server-authoritative GAS pattern and waits for it to end. */
@@ -64,6 +68,24 @@ struct PROJECT_NF_API FNF_BossDormantTask : public FStateTreeTaskCommonBase
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context,
 		const FStateTreeTransitionResult& Transition) const override;
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, float DeltaTime) const override;
+};
+
+/** Terminal death state for bosses without a LastGasp pattern: finishes the death sequence immediately. */
+USTRUCT()
+struct FNF_BossCompleteDeathTaskInstanceData
+{
+	GENERATED_BODY()
+};
+
+USTRUCT(meta = (DisplayName = "NF Complete Boss Death"))
+struct PROJECT_NF_API FNF_BossCompleteDeathTask : public FStateTreeTaskCommonBase
+{
+	GENERATED_BODY()
+	using FInstanceDataType = FNF_BossCompleteDeathTaskInstanceData;
+
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context,
+		const FStateTreeTransitionResult& Transition) const override;
 };
 
 USTRUCT()

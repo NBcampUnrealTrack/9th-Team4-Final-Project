@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossAreaVolley.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
@@ -23,6 +24,7 @@
 
 UNFGA_BossAreaVolley::UNFGA_BossAreaVolley()
 {
+	DamageDataTag = NFTag_BossDamage::AreaVolley;
 	GetMutableActiveDefaults().ExecutionDuration = PatternDuration;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
@@ -191,7 +193,7 @@ void UNFGA_BossAreaVolley::FinishTelegraph(FVector_NetQuantize TargetGroundPoint
 	FGameplayEffectSpecHandle DamageSpec;
 	if (DamageEffectClass && DamageMagnitudeTag.IsValid())
 	{
-		const float ConfiguredDamage = Boss->GetPatternDamage(ENF_BossPatternId::AreaVolley, Damage);
+		const float ConfiguredDamage = GetConfiguredDamage(DamageDataTag, Damage);
 		DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag, ConfiguredDamage);
 	}
 	else if (!bWarnedMissingDamageConfig)

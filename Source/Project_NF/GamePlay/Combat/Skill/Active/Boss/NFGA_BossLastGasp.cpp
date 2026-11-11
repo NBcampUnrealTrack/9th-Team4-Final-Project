@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossLastGasp.h"
+#include "GAS/Tags/NFTag_BossDamage.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -21,6 +22,7 @@
 
 UNFGA_BossLastGasp::UNFGA_BossLastGasp()
 {
+	DamageDataTag = NFTag_BossDamage::LastGasp;
 	GetMutableActiveDefaults().ExecutionDuration = TelegraphDuration;
 	DamageEffectClass = UNFGE_CommonDamage::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
@@ -77,7 +79,7 @@ void UNFGA_BossLastGasp::DetonateMarkedZones()
 	if (!IsActive()) return;
 	ANF_BossBase* Boss = GetBoss();
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(DamageEffectClass, DamageMagnitudeTag,
-		Boss ? Boss->GetPatternDamage(ENF_BossPatternId::LastGasp, Damage) : Damage);
+		GetConfiguredDamage(DamageDataTag, Damage));
 	const FGameplayEffectSpecHandle StunSpec = MakeBossEffectSpec(
 		ResolveBossEffect(StunEffectClass, &UNF_BossGEDataAsset::BossStunEffectClass, TEXT("BossStunEffectClass")),
 		FGameplayTag(), 0.0f);
