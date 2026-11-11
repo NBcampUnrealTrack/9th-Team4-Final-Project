@@ -54,6 +54,10 @@ void UNF_DownedStatusComponent::ApplyDataAssetSettings()
     SetOwnerNoSee(false);
     SetWidgetClass(DownedStatusDataAsset->DownedWidgetClass);
     SetVisibility(DownedStatusDataAsset->DownedWidgetClass.Get() != nullptr);
+    
+    SetDrawSize(FVector2D(FMath::Max(1.0, DownedStatusDataAsset->DrawSize.X),FMath::Max(1.0, DownedStatusDataAsset->DrawSize.Y)));
+
+    SetDrawAtDesiredSize(DownedStatusDataAsset->bDrawAtDesiredSize);
 }
 
 void UNF_DownedStatusComponent::BeginPlay()
