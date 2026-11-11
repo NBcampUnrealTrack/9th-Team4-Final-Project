@@ -3,6 +3,8 @@
 #include "GamePlay/Combat/Components/NF_ApplyEffectComponent.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GAS/Effects/NFGE_EMP.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Data/NF_SkillGEDataAsset.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
@@ -12,14 +14,20 @@ UNFGA_EMP::UNFGA_EMP()
 {
 	GetMutableSkillDefaults().SkillCategory = ENF_SkillCategory::Utility; GetMutableSkillDefaults().BuildCost = 3;
 	GetMutableActiveDefaults().ExecutionMode = ENF_SkillExecutionMode::Instant;
-	EMPEffectClass = UNFGE_EMP::StaticClass();
 }
 
-bool UNFGA_EMP::HasValidSettings() const
+TSubclassOf<UGameplayEffect> UNFGA_EMP::ResolveEMPEffect(const UObject* WorldContext) const
 {
-	return !GetActiveSettings().bRequiresConfirmedTargetData && EMPEffectClass
-		&& EMPEffectClass->GetDefaultObject<UNFGE_EMP>()->DurationPolicy == EGameplayEffectDurationType::HasDuration
-		&& EMPEffectClass->GetDefaultObject<UNFGE_EMP>()->GetGrantedTags().HasTag(NFTag_Skill::State_Debuff_EMP)
+	return UNF_GEManagerSubsystem::FindEffect(WorldContext, &UNF_SkillGEDataAsset::EMPEffectClass);
+}
+
+bool UNFGA_EMP::HasValidSettings(const UObject* WorldContext) const
+{
+	const auto EffectClass = ResolveEMPEffect(WorldContext ? WorldContext : GetAvatarActorFromActorInfo());
+	const auto* Effect = EffectClass ? EffectClass->GetDefaultObject<UGameplayEffect>() : nullptr;
+	return !GetActiveSettings().bRequiresConfirmedTargetData && Effect
+		&& Effect->DurationPolicy == EGameplayEffectDurationType::HasDuration
+		&& Effect->GetGrantedTags().HasTag(NFTag_Skill::State_Debuff_EMP)
 		&& GetSkillType() == ENF_SkillType::Active && GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant
 		&& NetExecutionPolicy == EGameplayAbilityNetExecutionPolicy::ServerOnly
 		&& FMath::IsFinite(Radius) && Radius > 0 && FMath::IsFinite(SealDuration) && SealDuration >= 0.05f
@@ -30,7 +38,7 @@ bool UNFGA_EMP::HasValidSettings() const
 bool UNFGA_EMP::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
-	return HasValidSettings() && Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
+	return ActorInfo && HasValidSettings(ActorInfo->AvatarActor.Get()) && Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
 }
 
 void UNFGA_EMP::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -55,7 +63,9 @@ void UNFGA_EMP::EmitPulse()
 	{
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;
 	}
-	FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(EMPEffectClass, GetAbilityLevel(), ASC->MakeEffectContext());
+	const auto EffectClass = ResolveEMPEffect(Avatar);
+	if (!EffectClass) { EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return; }
+	FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(EffectClass, GetAbilityLevel(), ASC->MakeEffectContext());
 	if (!Spec.IsValid() || !CommitAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo))
 	{
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;

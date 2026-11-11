@@ -27,6 +27,7 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Passive|Visual")
 	void StopPassiveActiveCue();
 protected:
+	virtual TArray<TSubclassOf<UGameplayEffect>> GetPassiveEffectClasses() const;
 	const UNF_PassiveSkillDataAsset& GetPassiveSettings() const;
 	UNF_PassiveSkillDataAsset& GetMutablePassiveDefaults();
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill|Passive")

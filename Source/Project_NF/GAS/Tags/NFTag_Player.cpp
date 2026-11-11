@@ -54,4 +54,10 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-05
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "플레이어에게 경험치를 전달하는 태그")
+	
+	// @Owner: 지우 | 2026-11-11
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		State_Interaction_Active, 
+		"State.Interaction.Active", 
+		"플레이어가 상호작용을 진행 중인 상태. 상호작용 UI 표시 여부 판단에 사용");
 }

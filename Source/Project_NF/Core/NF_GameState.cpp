@@ -271,28 +271,16 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 
 	if (KeyPublicState.State == NewState.State && KeyPublicState.Holder == NewState.Holder) { return true; }
 
-	// Delegate 호출 중 상태 변경이 재진입해도 문구를 유지하도록 미리 확정한다.
+	// Delegate 호출 중 상태 변경이 재진입해도 획득 팀과 문구를 유지하도록 미리 확정한다.
+	int32 AcquiredTeamId = INDEX_NONE;
 	FText AnnouncementMessage;
 	if (GetMatchPhase() == ENF_MatchPhase::Escape)
 	{
 		switch (NewState.State)
 		{
 		case ENF_KeyState::Held:
-		{
-			const FString HolderName = NewState.Holder->GetPlayerName();
-			if (HolderName.IsEmpty())
-			{
-				AnnouncementMessage = NSLOCTEXT(
-					"NFGameFlow", "KeyAcquiredUnknown", "누군가 탈출 열쇠를 획득했습니다.");
-			}
-			else
-			{
-				AnnouncementMessage = FText::Format(
-					NSLOCTEXT("NFGameFlow", "KeyAcquired", "{0}님이 탈출 열쇠를 획득했습니다."),
-					FText::FromString(HolderName));
-			}
+			AcquiredTeamId = NewState.Holder->NF_TeamID;
 			break;
-		}
 		case ENF_KeyState::Dropped:
 			AnnouncementMessage = NSLOCTEXT(
 				"NFGameFlow", "KeyDropped", "탈출 열쇠가 바닥에 떨어졌습니다.");
@@ -308,6 +296,10 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 	const FNF_KeyPublicState PublishedState = KeyPublicState;
 
 	// 아래 Delegate에서 재진입하기 전에 확정된 변경 알림을 발행한다.
+	if (AcquiredTeamId > 0)
+	{
+		MulticastShowKeyAcquiredAnnouncement(AcquiredTeamId);
+	}
 	if (!AnnouncementMessage.IsEmpty())
 	{
 		MulticastShowAnnouncement(AnnouncementMessage, 3.0f);
@@ -376,4 +368,14 @@ void ANF_GameState::MulticastShowAnnouncement_Implementation(const FText& Messag
 	}
 
 	OnAnnouncementReceived.Broadcast(Message, FMath::Max(0.1f, Duration));
+}
+
+void ANF_GameState::MulticastShowKeyAcquiredAnnouncement_Implementation(int32 AcquiredTeamId)
+{
+	if (GetNetMode() == NM_DedicatedServer || AcquiredTeamId <= 0)
+	{
+		return;
+	}
+
+	OnKeyAcquiredAnnouncementReceived.Broadcast(AcquiredTeamId);
 }

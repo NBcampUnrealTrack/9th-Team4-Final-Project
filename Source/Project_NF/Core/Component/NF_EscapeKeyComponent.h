@@ -9,7 +9,6 @@
 #include "NF_EscapeKeyComponent.generated.h"
 
 class ANF_PlayerState;
-class UGameplayEffect;
 class UAbilitySystemComponent;
 struct FNF_BossDefeatResult;
 class APawn;
@@ -85,9 +84,6 @@ private:
 
 	UPROPERTY(EditDefaultsOnly,Category = "NF|Escape|Key|Init",meta = (ClampMin = "0.1"))
 	float InitialAssignmentRetryInterval = 1.0f;
-	
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape|Key")
-	TSubclassOf<UGameplayEffect> KeyHolderRewardEffectClass;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape|Key")
 	TSubclassOf<ANF_EscapeKey> KeyPickupClass;

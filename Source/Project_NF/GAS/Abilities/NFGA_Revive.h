@@ -38,6 +38,8 @@ private:
 	TWeakObjectPtr<APawn> PendingReviveTarget;
 	TWeakObjectPtr<APawn> ActiveReviveTarget;
 	TWeakObjectPtr<UAbilitySystemComponent> ReviveTagASC;
+	TWeakObjectPtr<UAbilitySystemComponent> InteractionTagASC;
+	bool bInteractionTagApplied = false;
 	
 	FTimerHandle ReviveTimerHandle;
 	FTimerHandle ReviveValidationTimerHandle;

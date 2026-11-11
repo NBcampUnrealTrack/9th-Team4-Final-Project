@@ -169,7 +169,7 @@ void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActo
 		if (IsTeamPlayerWithDowned(OtherActor) == false) return;
 	}
 	
-	ShowInteractionPopUp(OtherActor, true);
+	RequestInteractionPopUp(OtherActor, true);
 }
 
 void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
@@ -177,7 +177,7 @@ void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor*
 {
 	if (IsValid(OtherActor) == false) return;
 	
-	ShowInteractionPopUp(OtherActor, false);
+	RequestInteractionPopUp(OtherActor, false);
 }
 
 
@@ -211,7 +211,7 @@ bool ANF_Player::IsTeamPlayerWithDowned(AActor* OtherActor)
 }
 
 
-void ANF_Player::ShowInteractionPopUp(AActor* OtherActor, bool bShowPopUp)
+void ANF_Player::RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp)
 {
 	if (IsLocallyControlled() == true)
 	{
@@ -539,7 +539,7 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 		if (NF_Player_Local->PopUpUIOverlapComponent->IsOverlappingActor(this) == false) return;
 
 		const bool bIsShowPopUp = NF_Player_Local->IsTeamPlayerWithDowned(this);
-		NF_Player_Local->ShowInteractionPopUp(this, bIsShowPopUp);
+		NF_Player_Local->RequestInteractionPopUp(this, bIsShowPopUp);
 	}
 	
 }

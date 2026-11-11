@@ -5,7 +5,8 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GamePlay/Combat/Damage/NF_WeaponDamageLibrary.h"
-#include "GAS/Effects/NFGE_WeaponPassives.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Data/NF_SkillGEDataAsset.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
@@ -112,7 +113,9 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	}
 	else
 	{
-		const auto Spec = MakeOutgoingGameplayEffectSpec(UNFGE_AttackDamageBonus::StaticClass(), GetAbilityLevel());
+		const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::AttackDamageBonusEffectClass);
+		if (!EffectClass) { StackCount = 0; return; }
+		const auto Spec = MakeOutgoingGameplayEffectSpec(EffectClass, GetAbilityLevel());
 		if (!Spec.IsValid()) { StackCount = 0; return; }
 		Spec.Data->SetSetByCallerMagnitude(NFTag_Skill::Data_Weapon_AttackDamageBonus, Magnitude);
 		const auto Applied = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());

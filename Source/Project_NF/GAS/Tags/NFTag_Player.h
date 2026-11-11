@@ -54,4 +54,7 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-05
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
+	
+	// @Owner: 지우 | 2026-11-11
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Interaction_Active);
 };

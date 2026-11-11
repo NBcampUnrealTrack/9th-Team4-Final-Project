@@ -1,4 +1,7 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
+#include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossLineStrike.h"
+#include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossGroundDamageZone.h"
+#include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossHomingVolley.h"
 
 #include "AbilitySystemComponent.h"
 #include "Abilities/GameplayAbility.h"
@@ -16,6 +19,8 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossWarningMarker.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossTelegraphMarker.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "Animation/AnimMontage.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/StateTreeComponent.h"
 #include "Engine/World.h"
@@ -166,9 +171,12 @@ void ANF_BossBase::HandleGameplayCue(UObject* Self, const FGameplayTag GameplayC
 				ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 			if (Marker)
 			{
-				const float TelegraphDuration = static_cast<float>(FMath::Max(Parameters.AbilityLevel, 1));
-				const float MarkerLifetime = Parameters.NormalizedMagnitude > 0.0f
-					? Parameters.NormalizedMagnitude : TelegraphDecalLifetime;
+				// A pattern-provided lifetime is the exact time until the attack lands, so the warning
+				// also fills over that time. AbilityLevel is an integer and is only the fallback.
+				const bool bHasPatternLifetime = Parameters.NormalizedMagnitude > 0.0f;
+				const float MarkerLifetime = bHasPatternLifetime ? Parameters.NormalizedMagnitude : TelegraphDecalLifetime;
+				const float TelegraphDuration = bHasPatternLifetime
+					? MarkerLifetime : static_cast<float>(FMath::Max(Parameters.AbilityLevel, 1));
 				Marker->InitializeMarker(Parameters.Location, Parameters.RawMagnitude,
 					TelegraphDuration, MarkerLifetime, MarkerMaterial,
 					TelegraphProgressParameterName, TelegraphProjectionDepth, TelegraphHeightOffset);
@@ -230,6 +238,7 @@ void ANF_BossBase::BeginPlay()
 	{
 		return;
 	}
+	BossStage = FMath::Max(InitialBossStage, 1);
 
 	float ConfiguredMaxHealth = 10000.0f;
 	bHasActiveCombatData = false;
@@ -248,11 +257,9 @@ void ANF_BossBase::BeginPlay()
 			bHasActiveCombatData = true;
 			ConfiguredMaxHealth = ActiveCombatData.MaxHealth;
 			UE_LOG(LogTemp, Display,
-				TEXT("[BossData] Loaded table=%s row=%s MaxHealth=%.1f AreaVolley=%.1f ThreatVolley=%.1f GroundZoneTick=%.1f Relocate=%.1f CenterBlast=%.1f LastGasp=%.1f"),
+				TEXT("[BossData] Loaded table=%s row=%s MaxHealth=%.1f PatternDamageEntries=%d"),
 				*GetNameSafe(BossCombatDataTable), *BossCombatDataRowName.ToString(), ActiveCombatData.MaxHealth,
-				ActiveCombatData.AreaVolleyDamage, ActiveCombatData.ThreatVolleyDamage,
-				ActiveCombatData.GroundDamageZoneDamagePerTick, ActiveCombatData.RelocateDamage,
-				ActiveCombatData.CenterBlastDamage, ActiveCombatData.LastGaspDamage);
+				ActiveCombatData.PatternDamage.Num());
 		}
 		else
 		{
@@ -273,8 +280,23 @@ void ANF_BossBase::BeginPlay()
 	{
 		CombatPatternAbilities.Insert(InitialPatternAbility, 0);
 	}
+	// Upgrade old boss defaults while preserving any configured LineStrike subclass.
+	if (!GetLineStrikeAbilityClass())
+	{
+		const int32 GroundIndex = CombatPatternAbilities.IndexOfByPredicate([](const auto& Class)
+		{
+			return Class && Class->IsChildOf(UNFGA_BossGroundDamageZone::StaticClass());
+		});
+		if (GroundIndex != INDEX_NONE)
+			CombatPatternAbilities.Insert(UNFGA_BossLineStrike::StaticClass(), GroundIndex + 1);
+	}
 	bPatternAbilitiesReady = GrantPatternAbilities();
-	if (!bPatternAbilitiesReady) return;
+	if (!bPatternAbilitiesReady)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[BossDiag] Pattern ability grant failed on %s; StateTree will not start."), *GetName());
+		return;
+	}
+	ValidatePatternDamageData();
 
 	if (!BossStateTree)
 	{
@@ -300,10 +322,20 @@ void ANF_BossBase::BeginPlay()
 	{
 		UE_LOG(LogTemp, Display, TEXT("[BossStateTreeDiag] Assigning and starting tree %s on %s"),
 			*GetPathNameSafe(BossStateTree), *GetName());
+		if (!BossStateTree->IsReadyToRun())
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossStateTreeDiag] Tree %s is not ready to run (compile error or missing referenced asset)."),
+				*GetPathNameSafe(BossStateTree));
+		}
 		StateTreeComponent->SetStateTree(BossStateTree);
 		StateTreeComponent->StartLogic();
+		const bool bRunning = StateTreeComponent->IsRunning();
 		UE_LOG(LogTemp, Display, TEXT("[BossStateTreeDiag] StartLogic returned; Running=%d Boss=%s"),
-			StateTreeComponent->IsRunning() ? 1 : 0, *GetName());
+			bRunning ? 1 : 0, *GetName());
+		if (!bRunning)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossStateTreeDiag] StateTree did not start on %s. Check LogStateTree above."), *GetName());
+		}
 	}
 	else
 	{
@@ -326,9 +358,43 @@ namespace
 bool ANF_BossBase::GrantPatternAbilities()
 {
 	if (!HasAuthority() || !AbilitySystemComponent) return false;
+	// Diagnostics: a None entry usually means the GA Blueprint asset failed to load (missing/ignored file).
+	for (int32 Index = 0; Index < CombatPatternAbilities.Num(); ++Index)
+	{
+		if (!CombatPatternAbilities[Index])
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] CombatPatternAbilities[%d] is None on %s (GA asset missing or failed to load)."),
+				Index, *GetName());
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossSkillData] Grant start Boss=%s Class=%s Patterns=%d Initial=%s LastGasp=%s SkillData=%d"),
+		*GetName(), *GetPathNameSafe(GetClass()), CombatPatternAbilities.Num(),
+		*GetPathNameSafe(InitialPatternAbility.Get()), *GetPathNameSafe(LastGaspAbility.Get()), PatternSkillData.Num());
+	for (const auto& Entry : PatternSkillData)
+	{
+		if (!Entry.Key || !IsValid(Entry.Value))
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] PatternSkillData entry has None key or value on %s: GA=%s DA=%s"),
+				*GetName(), *GetPathNameSafe(Entry.Key.Get()), *GetPathNameSafe(Entry.Value.Get()));
+		}
+	}
 	TArray<TSubclassOf<UGameplayAbility>> Classes = CombatPatternAbilities;
 	if (InitialPatternAbility) Classes.AddUnique(InitialPatternAbility);
 	if (LastGaspAbility) Classes.AddUnique(LastGaspAbility);
+
+	// Saved bosses may still grant Relocate (now a HomingVolley subclass), while
+	// the updated StateTree requests the exact native HomingVolley class.
+	// Grant that class too without adding a second entry to the fallback pattern cycle.
+	const bool bHasHomingPattern = Classes.ContainsByPredicate([](const auto& Class)
+	{
+		return Class && Class->IsChildOf(UNFGA_BossHomingVolley::StaticClass());
+	});
+	if (bHasHomingPattern && !Classes.Contains(UNFGA_BossHomingVolley::StaticClass()))
+	{
+		Classes.Add(UNFGA_BossHomingVolley::StaticClass());
+		UE_LOG(LogTemp, Display, TEXT("[BossSkillData] Adding native HomingVolley grant for StateTree compatibility on %s."),
+			*GetName());
+	}
 
 	// Validate all authored definitions before granting anything. Classes are the
 	// StateTree contract: a definition cannot silently substitute another GA.
@@ -337,9 +403,9 @@ bool ANF_BossBase::GrantPatternAbilities()
 		const UNF_ActiveSkillDataAsset* Data = Entry.Value;
 		if (!Entry.Key || !Classes.Contains(Entry.Key) || !IsValid(Data) ||
 			!Data->HasValidSettings() || Data->AbilityClass.Get() != Entry.Key.Get() ||
-			!IsSupportedBossPatternClass(Entry.Key.Get()) || Data->bOverrideActiveSettings)
+			!IsSupportedBossPatternClass(Entry.Key.Get()))
 		{
-			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] Invalid definition for %s on %s. Use the exact configured boss GA and disable bOverrideActiveSettings; boss patterns own their timers."),
+			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] Invalid definition for %s on %s. The DA must be a valid active skill DA whose AbilityClass is the exact configured boss GA."),
 				*GetNameSafe(Entry.Key.Get()), *GetName());
 			return false;
 		}
@@ -361,8 +427,14 @@ bool ANF_BossBase::GrantPatternAbilities()
 		{
 			// Existing BPs need no asset migration to keep working. Hold the generated
 			// definition in the reflected map because Spec.SourceObject is weak.
+			// The generated DA becomes the skill's definition source (it outranks the GA's
+			// native preset), so it carries the boss pattern classification itself.
+			// Authored DAs in PatternSkillData are preferred and used as-is.
 			Data = NewObject<UNF_ActiveSkillDataAsset>(this, NAME_None, RF_Transient);
 			Data->AbilityClass = AbilityClass.Get();
+			Data->SkillCategory = ENF_SkillCategory::Attack;
+			Data->SkillActivationMethod = ENF_SkillActivationMethod::OnGranted;
+			Data->ExecutionMode = ENF_SkillExecutionMode::Timed;
 			PatternSkillData.Add(AbilityClass, Data);
 		}
 		if (const FGameplayAbilitySpec* Existing = AbilitySystemComponent->FindAbilitySpecFromClass(AbilityClass))
@@ -371,7 +443,12 @@ bool ANF_BossBase::GrantPatternAbilities()
 			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] Conflicting grant for %s on %s."), *GetNameSafe(AbilityClass.Get()), *GetName());
 			return false;
 		}
-		if (!Data->GrantTo(AbilitySystemComponent).IsValid()) return false;
+		if (!Data->GrantTo(AbilitySystemComponent).IsValid())
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] Grant failed Boss=%s GA=%s DA=%s"),
+				*GetName(), *GetPathNameSafe(AbilityClass.Get()), *GetPathNameSafe(Data));
+			return false;
+		}
 	}
 	return true;
 }
@@ -393,6 +470,55 @@ bool ANF_BossBase::IsReadyForEncounter() const
 
 	return bActivateInitialPatternOnBeginPlay && InitialPatternAbility &&
 		AbilitySystemComponent->FindAbilitySpecFromClass(InitialPatternAbility) != nullptr;
+}
+
+FString ANF_BossBase::GetEncounterNotReadyReason() const
+{
+	TArray<FString> Reasons;
+	if (!HasAuthority()) Reasons.Add(TEXT("NoAuthority"));
+	if (!HasActorBegunPlay()) Reasons.Add(TEXT("BeginPlayNotRun"));
+	if (IsActorBeingDestroyed()) Reasons.Add(TEXT("BeingDestroyed"));
+	if (IsDefeated()) Reasons.Add(TEXT("Defeated"));
+	if (!IsValid(AbilitySystemComponent))
+	{
+		Reasons.Add(TEXT("ASCInvalid"));
+	}
+	else if (AbilitySystemComponent->GetAvatarActor() != this || AbilitySystemComponent->GetOwnerActor() != this)
+	{
+		Reasons.Add(FString::Printf(TEXT("ASCActorInfoMismatch(Owner=%s Avatar=%s)"),
+			*GetNameSafe(AbilitySystemComponent->GetOwnerActor()), *GetNameSafe(AbilitySystemComponent->GetAvatarActor())));
+	}
+	if (!IsValid(BossAttributeSet))
+	{
+		Reasons.Add(TEXT("AttributeSetInvalid"));
+	}
+	else if (BossAttributeSet->GetHealth() <= 0.0f)
+	{
+		Reasons.Add(FString::Printf(TEXT("Health<=0(%.1f)"), BossAttributeSet->GetHealth()));
+	}
+	if (!bPatternAbilitiesReady)
+	{
+		Reasons.Add(TEXT("PatternAbilitiesNotReady(see [BossSkillData] logs)"));
+	}
+	if (BossStateTree)
+	{
+		if (!IsValid(StateTreeComponent))
+		{
+			Reasons.Add(TEXT("StateTreeComponentInvalid"));
+		}
+		else if (!StateTreeComponent->IsRunning())
+		{
+			Reasons.Add(FString::Printf(TEXT("StateTreeNotRunning(Tree=%s ReadyToRun=%d)"),
+				*GetPathNameSafe(BossStateTree), BossStateTree->IsReadyToRun() ? 1 : 0));
+		}
+	}
+	else if (!bActivateInitialPatternOnBeginPlay || !InitialPatternAbility || !IsValid(AbilitySystemComponent) ||
+		!AbilitySystemComponent->FindAbilitySpecFromClass(InitialPatternAbility))
+	{
+		Reasons.Add(FString::Printf(TEXT("NoStateTreeAndNoInitialPattern(ActivateOnBeginPlay=%d Initial=%s)"),
+			bActivateInitialPatternOnBeginPlay ? 1 : 0, *GetNameSafe(InitialPatternAbility.Get())));
+	}
+	return FString::Join(Reasons, TEXT(", "));
 }
 
 void ANF_BossBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -572,38 +698,35 @@ ANF_Player* ANF_BossBase::GetHighestDamageTarget(const float MaxRange) const
 	return BestPlayer;
 }
 
-float ANF_BossBase::GetPatternDamage(const ENF_BossPatternId PatternId, const float FallbackDamage) const
+float ANF_BossBase::GetPatternDamage(const FGameplayTag DamageTag, const float FallbackDamage) const
 {
-	if (!bHasActiveCombatData)
+	if (!bHasActiveCombatData || !DamageTag.IsValid())
 	{
 		return FMath::Max(FallbackDamage, 0.0f);
 	}
-
-	float ConfiguredDamage = FallbackDamage;
-	switch (PatternId)
+	if (const float* Configured = ActiveCombatData.PatternDamage.Find(DamageTag))
 	{
-	case ENF_BossPatternId::AreaVolley:
-		ConfiguredDamage = ActiveCombatData.AreaVolleyDamage;
-		break;
-	case ENF_BossPatternId::ThreatVolley:
-		ConfiguredDamage = ActiveCombatData.ThreatVolleyDamage;
-		break;
-	case ENF_BossPatternId::GroundDamageZone:
-		ConfiguredDamage = ActiveCombatData.GroundDamageZoneDamagePerTick;
-		break;
-	case ENF_BossPatternId::Relocate:
-		ConfiguredDamage = ActiveCombatData.RelocateDamage;
-		break;
-	case ENF_BossPatternId::CenterBlast:
-		ConfiguredDamage = ActiveCombatData.CenterBlastDamage;
-		break;
-	case ENF_BossPatternId::LastGasp:
-		ConfiguredDamage = ActiveCombatData.LastGaspDamage;
-		break;
-	default:
-		break;
+		return FMath::Max(*Configured, 0.0f);
 	}
-	return FMath::Max(ConfiguredDamage, 0.0f);
+	return FMath::Max(FallbackDamage, 0.0f);
+}
+
+void ANF_BossBase::ValidatePatternDamageData() const
+{
+	if (!AbilitySystemComponent) return;
+	for (const FGameplayAbilitySpec& Spec : AbilitySystemComponent->GetActivatableAbilities())
+	{
+		const UNFGA_BossPatternBase* Pattern = Cast<UNFGA_BossPatternBase>(Spec.Ability);
+		if (!Pattern) continue;
+		TArray<FGameplayTag> DamageTags;
+		Pattern->GetDamageDataTags(DamageTags);
+		for (const FGameplayTag& Tag : DamageTags)
+		{
+			if (!Tag.IsValid() || (bHasActiveCombatData && ActiveCombatData.PatternDamage.Contains(Tag))) continue;
+			UE_LOG(LogTemp, Warning, TEXT("[BossData] %s row '%s' has no damage for %s (%s); the GA's own Damage value is used."),
+				*GetName(), *BossCombatDataRowName.ToString(), *Tag.ToString(), *GetNameSafe(Pattern->GetClass()));
+		}
+	}
 }
 
 bool ANF_BossBase::ActivateLastGasp()
@@ -740,6 +863,34 @@ void ANF_BossBase::SetSubmerged(const bool bNewSubmerged)
 	ApplySubmergedPresentation();
 }
 
+float ANF_BossBase::BeginStageTransitionFor(const TSubclassOf<UGameplayAbility> AbilityClass)
+{
+	if (!HasAuthority() || !AbilityClass || bIsDefeated) return 0.0f;
+	const int32* RequiredStage = PatternBossStages.Find(AbilityClass);
+	if (!RequiredStage || *RequiredStage <= 0 || *RequiredStage == BossStage) return 0.0f;
+
+	const int32 FromStage = BossStage;
+	// Switch first: the idle underneath changes while the transition montage covers it.
+	BossStage = *RequiredStage;
+	const FNF_BossStageTransition* Transition = StageTransitions.FindByPredicate(
+		[FromStage, this](const FNF_BossStageTransition& Entry)
+		{
+			return Entry.FromStage == FromStage && Entry.ToStage == BossStage;
+		});
+	if (!Transition || !Transition->Montage || !BossSkeletalMesh)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BossStage] %s stage %d -> %d without a transition montage (%s)."),
+			*GetName(), FromStage, BossStage, *GetNameSafe(AbilityClass.Get()));
+		return 0.0f;
+	}
+	const float PlayRate = FMath::Max(Transition->PlayRate, 0.01f);
+	ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Transition->Montage, PlayRate, NAME_None);
+	const float Duration = Transition->Montage->GetPlayLength() / PlayRate;
+	UE_LOG(LogTemp, Display, TEXT("[BossStage] %s stage %d -> %d, montage %s (%.2fs) before %s"),
+		*GetName(), FromStage, BossStage, *GetNameSafe(Transition->Montage.Get()), Duration, *GetNameSafe(AbilityClass.Get()));
+	return Duration;
+}
+
 void ANF_BossBase::SetFlying(const bool bNewFlying)
 {
 	if (HasAuthority())
@@ -776,4 +927,12 @@ void ANF_BossBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ANF_BossBase, bIsDefeated);
 	DOREPLIFETIME(ANF_BossBase, bIsSubmerged);
 	DOREPLIFETIME(ANF_BossBase, bIsFlying);
+	DOREPLIFETIME(ANF_BossBase, BossStage);
+}
+
+TSubclassOf<UGameplayAbility> ANF_BossBase::GetLineStrikeAbilityClass() const
+{
+	for (const auto& Class : CombatPatternAbilities)
+		if (Class && Class->IsChildOf(UNFGA_BossLineStrike::StaticClass())) return Class;
+	return nullptr;
 }
