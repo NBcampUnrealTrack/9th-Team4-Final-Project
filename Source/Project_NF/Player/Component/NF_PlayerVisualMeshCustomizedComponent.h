@@ -22,6 +22,8 @@ public:
 	
 	void TryChangeVisualMesh(int32 Index);
 	
+	void ApplyTeamColor();
+	
 	
 protected:
 	virtual void BeginPlay() override;
@@ -44,5 +46,8 @@ protected:
 	
 private:
 	UObject* GetNF_PlayerData(ENF_PlayerDataType DataType);
+	
+	FName ClothesSlotName = "MAT_CLOTHES";
+	FName TeamColorParameterName = "TeamColor";
 
 };

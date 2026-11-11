@@ -276,6 +276,14 @@ void ANF_Player::ConfigData()
 	}
 	
 	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeKeepSocket);
+	
+	//추가: 팀 값 변경(서버 SetNFTeamID / 클라 OnRep) 시 팀 색 재적용. ConfigData가 여러 번 불려도 중복 바인딩되지 않게 먼저 해제
+	if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == true)
+	{
+		NF_PlayerState->OnTeamIDChanged.RemoveAll(NF_PlayerVisualMeshCustomizedComponent.Get());
+		NF_PlayerState->OnTeamIDChanged.AddUObject(NF_PlayerVisualMeshCustomizedComponent.Get(), &UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor);
+		NF_PlayerVisualMeshCustomizedComponent->ApplyTeamColor();
+	}
 }
 
 
@@ -617,9 +625,6 @@ void ANF_Player::OnOutOfHealthCpp()
 {
 	if (HasAuthority() == true)
 	{
-		//TODO이건 일단 코어가 완료되기전까지 임시용도이다.
-		//GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_PlayerDeath::StaticClass());
-		
 		NF_PlayerLifeComponent->HandleHealthReachedZero();
 		GainExpToKiller();
 	}
