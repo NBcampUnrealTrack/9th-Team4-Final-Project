@@ -74,21 +74,33 @@ void UNF_CrosshairWidget::UpdateCrosshairLayout()
 
 void UNF_CrosshairWidget::UpdateCrosshairVisibility()
 {
-	if (IsDesignTime())
-	{
-		return;
-	}
+	if (IsDesignTime()) return;
 
 	const APlayerController* Controller = GetOwningPlayer();
-	const APawn* Pawn = GetOwningPlayerPawn();
-	const UNF_WeaponComponent* Weapons = Pawn ? Pawn->FindComponentByClass<UNF_WeaponComponent>() : nullptr;
-	const bool bShowCrosshair = Controller && Controller->IsLocalController() && Weapons &&
-		IsValid(Weapons->GetEquippedWeapon()) && !Controller->bShowMouseCursor &&
-		(!Controller->GetHUD() || Controller->GetHUD()->bShowHUD);
-	
+
+	bool bShowCrosshair = false;
+
+	if (IsValid(Controller) && Controller->IsLocalController())
+	{
+		const AHUD* HUD = Controller->GetHUD();
+
+		bShowCrosshair =IsValid(GetOwningPlayerPawn()) &&!Controller->bShowMouseCursor;
+
+		if (IsValid(HUD) && !HUD->bShowHUD)
+		{
+			bShowCrosshair = false;
+		}
+	}
+
 	if (UWidget* RootWidget = GetRootWidget())
 	{
-		RootWidget->SetVisibility(bShowCrosshair
-			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+		ESlateVisibility NewVisibility = ESlateVisibility::Hidden;
+
+		if (bShowCrosshair)
+		{
+			NewVisibility = ESlateVisibility::HitTestInvisible;
+		}
+
+		RootWidget->SetVisibility(NewVisibility);
 	}
 }
