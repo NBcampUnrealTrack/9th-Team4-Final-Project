@@ -16,6 +16,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyPublicStateChanged, const FNF_KeyPu
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnEscapeProgressChanged, const FNF_EscapeProgress&);
 DECLARE_MULTICAST_DELEGATE(FNF_OnTeamRosterChanged);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FNF_OnAnnouncementReceived, const FText&, float);
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyAcquiredAnnouncementReceived, int32);
 
 UCLASS()
 class PROJECT_NF_API ANF_GameState : public AGameState
@@ -85,6 +86,12 @@ public:
 	// 서버에서 호출하여 현재 접속 중인 클라이언트에 알림 전달.
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastShowAnnouncement(const FText& Message, float Duration = 3.0f);
+
+	// 획득 당시의 팀 ID를 전달하여 각 로컬 ViewModel에서 문구를 선택한다.
+	FNF_OnKeyAcquiredAnnouncementReceived OnKeyAcquiredAnnouncementReceived;
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastShowKeyAcquiredAnnouncement(int32 AcquiredTeamId);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

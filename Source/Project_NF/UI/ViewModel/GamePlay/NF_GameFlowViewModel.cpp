@@ -58,6 +58,7 @@ void UNF_GameFlowViewModel::TryBindGameState()
 	GameState->OnMatchStateChanged.AddUObject(this,&ThisClass::HandleMatchStateChanged);
 	GameState->OnEscapeProgressChanged.AddUObject(this,&ThisClass::HandleEscapeProgressChanged);
 	GameState->OnAnnouncementReceived.AddUObject(this, &ThisClass::HandleAnnouncementReceived);
+	GameState->OnKeyAcquiredAnnouncementReceived.AddUObject(this, &ThisClass::HandleKeyAcquiredAnnouncementReceived);
 
 	RefreshFromGameState();
 }
@@ -69,6 +70,7 @@ void UNF_GameFlowViewModel::UnbindGameState()
 		GameState->OnMatchStateChanged.RemoveAll(this);
 		GameState->OnEscapeProgressChanged.RemoveAll(this);
 		GameState->OnAnnouncementReceived.RemoveAll(this);
+		GameState->OnKeyAcquiredAnnouncementReceived.RemoveAll(this);
 	}
 
 	GameState = nullptr;
@@ -81,6 +83,32 @@ void UNF_GameFlowViewModel::UnbindGameState()
 void UNF_GameFlowViewModel::HandleAnnouncementReceived(const FText& Message, const float DisplayDuration)
 {
 	EnqueueNotification(Message, DisplayDuration);
+}
+
+void UNF_GameFlowViewModel::HandleKeyAcquiredAnnouncementReceived(int32 AcquiredTeamId)
+{
+	const ANF_PlayerState* LocalPlayerState =
+		Cast<ANF_PlayerState>(GetViewModelContext().PlayerState.Get());
+	if (!IsValid(LocalPlayerState) || LocalPlayerState->NF_TeamID <= 0 || AcquiredTeamId <= 0)
+	{
+		return;
+	}
+
+	FText Message;
+	if (LocalPlayerState->NF_TeamID == AcquiredTeamId)
+	{
+		Message = NSLOCTEXT(
+			"NFGameFlow", "OurTeamKeyAcquired",
+			"우리 팀이 탈출 열쇠를 획득했습니다. 탈출구로 이동하세요.");
+	}
+	else
+	{
+		Message = NSLOCTEXT(
+			"NFGameFlow", "OtherTeamKeyAcquired",
+			"다른 팀이 탈출 열쇠를 획득했습니다. 탈출을 저지하세요.");
+	}
+
+	EnqueueNotification(Message, 3.0f);
 }
 
 void UNF_GameFlowViewModel::StartRefreshTimer()
