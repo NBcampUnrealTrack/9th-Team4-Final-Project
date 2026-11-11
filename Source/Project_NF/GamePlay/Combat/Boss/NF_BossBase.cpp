@@ -291,7 +291,11 @@ void ANF_BossBase::BeginPlay()
 			CombatPatternAbilities.Insert(UNFGA_BossLineStrike::StaticClass(), GroundIndex + 1);
 	}
 	bPatternAbilitiesReady = GrantPatternAbilities();
-	if (!bPatternAbilitiesReady) return;
+	if (!bPatternAbilitiesReady)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[BossDiag] Pattern ability grant failed on %s; StateTree will not start."), *GetName());
+		return;
+	}
 	ValidatePatternDamageData();
 
 	if (!BossStateTree)
@@ -318,10 +322,20 @@ void ANF_BossBase::BeginPlay()
 	{
 		UE_LOG(LogTemp, Display, TEXT("[BossStateTreeDiag] Assigning and starting tree %s on %s"),
 			*GetPathNameSafe(BossStateTree), *GetName());
+		if (!BossStateTree->IsReadyToRun())
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossStateTreeDiag] Tree %s is not ready to run (compile error or missing referenced asset)."),
+				*GetPathNameSafe(BossStateTree));
+		}
 		StateTreeComponent->SetStateTree(BossStateTree);
 		StateTreeComponent->StartLogic();
+		const bool bRunning = StateTreeComponent->IsRunning();
 		UE_LOG(LogTemp, Display, TEXT("[BossStateTreeDiag] StartLogic returned; Running=%d Boss=%s"),
-			StateTreeComponent->IsRunning() ? 1 : 0, *GetName());
+			bRunning ? 1 : 0, *GetName());
+		if (!bRunning)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossStateTreeDiag] StateTree did not start on %s. Check LogStateTree above."), *GetName());
+		}
 	}
 	else
 	{
@@ -344,6 +358,26 @@ namespace
 bool ANF_BossBase::GrantPatternAbilities()
 {
 	if (!HasAuthority() || !AbilitySystemComponent) return false;
+	// Diagnostics: a None entry usually means the GA Blueprint asset failed to load (missing/ignored file).
+	for (int32 Index = 0; Index < CombatPatternAbilities.Num(); ++Index)
+	{
+		if (!CombatPatternAbilities[Index])
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] CombatPatternAbilities[%d] is None on %s (GA asset missing or failed to load)."),
+				Index, *GetName());
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossSkillData] Grant start Boss=%s Class=%s Patterns=%d Initial=%s LastGasp=%s SkillData=%d"),
+		*GetName(), *GetPathNameSafe(GetClass()), CombatPatternAbilities.Num(),
+		*GetPathNameSafe(InitialPatternAbility.Get()), *GetPathNameSafe(LastGaspAbility.Get()), PatternSkillData.Num());
+	for (const auto& Entry : PatternSkillData)
+	{
+		if (!Entry.Key || !IsValid(Entry.Value))
+		{
+			UE_LOG(LogTemp, Error, TEXT("[BossSkillData] PatternSkillData entry has None key or value on %s: GA=%s DA=%s"),
+				*GetName(), *GetPathNameSafe(Entry.Key.Get()), *GetPathNameSafe(Entry.Value.Get()));
+		}
+	}
 	TArray<TSubclassOf<UGameplayAbility>> Classes = CombatPatternAbilities;
 	if (InitialPatternAbility) Classes.AddUnique(InitialPatternAbility);
 	if (LastGaspAbility) Classes.AddUnique(LastGaspAbility);
@@ -436,6 +470,55 @@ bool ANF_BossBase::IsReadyForEncounter() const
 
 	return bActivateInitialPatternOnBeginPlay && InitialPatternAbility &&
 		AbilitySystemComponent->FindAbilitySpecFromClass(InitialPatternAbility) != nullptr;
+}
+
+FString ANF_BossBase::GetEncounterNotReadyReason() const
+{
+	TArray<FString> Reasons;
+	if (!HasAuthority()) Reasons.Add(TEXT("NoAuthority"));
+	if (!HasActorBegunPlay()) Reasons.Add(TEXT("BeginPlayNotRun"));
+	if (IsActorBeingDestroyed()) Reasons.Add(TEXT("BeingDestroyed"));
+	if (IsDefeated()) Reasons.Add(TEXT("Defeated"));
+	if (!IsValid(AbilitySystemComponent))
+	{
+		Reasons.Add(TEXT("ASCInvalid"));
+	}
+	else if (AbilitySystemComponent->GetAvatarActor() != this || AbilitySystemComponent->GetOwnerActor() != this)
+	{
+		Reasons.Add(FString::Printf(TEXT("ASCActorInfoMismatch(Owner=%s Avatar=%s)"),
+			*GetNameSafe(AbilitySystemComponent->GetOwnerActor()), *GetNameSafe(AbilitySystemComponent->GetAvatarActor())));
+	}
+	if (!IsValid(BossAttributeSet))
+	{
+		Reasons.Add(TEXT("AttributeSetInvalid"));
+	}
+	else if (BossAttributeSet->GetHealth() <= 0.0f)
+	{
+		Reasons.Add(FString::Printf(TEXT("Health<=0(%.1f)"), BossAttributeSet->GetHealth()));
+	}
+	if (!bPatternAbilitiesReady)
+	{
+		Reasons.Add(TEXT("PatternAbilitiesNotReady(see [BossSkillData] logs)"));
+	}
+	if (BossStateTree)
+	{
+		if (!IsValid(StateTreeComponent))
+		{
+			Reasons.Add(TEXT("StateTreeComponentInvalid"));
+		}
+		else if (!StateTreeComponent->IsRunning())
+		{
+			Reasons.Add(FString::Printf(TEXT("StateTreeNotRunning(Tree=%s ReadyToRun=%d)"),
+				*GetPathNameSafe(BossStateTree), BossStateTree->IsReadyToRun() ? 1 : 0));
+		}
+	}
+	else if (!bActivateInitialPatternOnBeginPlay || !InitialPatternAbility || !IsValid(AbilitySystemComponent) ||
+		!AbilitySystemComponent->FindAbilitySpecFromClass(InitialPatternAbility))
+	{
+		Reasons.Add(FString::Printf(TEXT("NoStateTreeAndNoInitialPattern(ActivateOnBeginPlay=%d Initial=%s)"),
+			bActivateInitialPatternOnBeginPlay ? 1 : 0, *GetNameSafe(InitialPatternAbility.Get())));
+	}
+	return FString::Join(Reasons, TEXT(", "));
 }
 
 void ANF_BossBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
