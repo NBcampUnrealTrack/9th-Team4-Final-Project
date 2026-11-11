@@ -6,6 +6,7 @@
 class UAnimMontage;
 class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
+class ANF_SkillCastVisual;
 
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_ActiveSkillBase : public UNFGA_SkillBase
@@ -52,6 +53,11 @@ protected:
 	const UNF_ActiveSkillDataAsset& GetActiveSettings() const;
 	UNF_ActiveSkillDataAsset& GetMutableActiveDefaults();
 	void SetRuntimeExecutionDuration(float Duration);
+	// 개별 BP GA가 자체 시전 대기를 구현할 때도 호출 가능하다. 공통/네이티브 스킬은 자동 호출.
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
+	void StartChargeVisual();
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
+	void StopChargeVisual();
 	virtual void ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -62,6 +68,7 @@ protected:
 	void LocalInputCanceled();
 private:
 	friend class FNF_SkillCastMontageTest;
+	friend class FNF_SkillChargeVisualTest;
 	friend class FNF_EMPTest;
 	friend class FNF_SkillDeathBlockTest;
 	void PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo);
@@ -77,6 +84,8 @@ private:
 	FTimerHandle AutomaticEndTimer;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
 	UPROPERTY(Transient)
 	FGameplayAbilityTargetDataHandle ConfirmedTargetData;
 	UPROPERTY(Transient)

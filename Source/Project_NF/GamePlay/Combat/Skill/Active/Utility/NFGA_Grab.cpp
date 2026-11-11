@@ -104,6 +104,7 @@ void UNFGA_Grab::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 	ActiveTarget = Cast<ACharacter>(ExplicitTarget);
 	OriginalAvatar = GetAvatarActorFromActorInfo();
 	if (bUseExplicitAim && !ValidateTarget(ActiveTarget.Get())) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return; }
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(GrabCastTimer, this, &ThisClass::StartGrab, GetCastTime(), false); }
 	else { StartGrab(); }
 }

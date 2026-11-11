@@ -6,21 +6,28 @@
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
 #include "Particles/ParticleSystem.h"
+#include "GameFramework/ProjectileMovementComponent.h"
+#include "GameFramework/Pawn.h"
+#include "Components/SkeletalMeshComponent.h"
 
 UNF_DetonationComponent::UNF_DetonationComponent() { PrimaryComponentTick.bCanEverTick = false; }
 bool UNF_DetonationComponent::HasValidSettings() const
 {
 	return (Mode == ENF_DetonationMode::Fuse || Mode == ENF_DetonationMode::Impact || Mode == ENF_DetonationMode::FuseOrImpact)
-		&& FMath::IsFinite(FuseTime) && FuseTime >= 0.01f && FMath::IsFinite(MaxLifetime) && MaxLifetime >= 0.01f;
+		&& FMath::IsFinite(FuseTime) && FuseTime >= 0.01f && FMath::IsFinite(MaxLifetime) && MaxLifetime >= 0.01f
+		&& (!bStickOnImpact || Mode == ENF_DetonationMode::Fuse);
 }
 float UNF_DetonationComponent::GetPreviewTime() const { return Mode == ENF_DetonationMode::Impact ? MaxLifetime : FuseTime; }
 bool UNF_DetonationComponent::Arm(UPrimitiveComponent* Collision, bool bListenForCollision)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetWorld() || bDetonated || bArmed || !HasValidSettings()
-		|| (Mode != ENF_DetonationMode::Fuse && !IsValid(Collision))) { return false; }
+		|| ((Mode != ENF_DetonationMode::Fuse || bStickOnImpact) && !IsValid(Collision))
+		|| (bStickOnImpact && (!bListenForCollision || Collision != GetOwner()->GetRootComponent()
+			|| !GetOwner()->FindComponentByClass<UProjectileMovementComponent>()))) { return false; }
 	bArmed = true;
+	bStuck = false;
 	BoundCollision = Collision;
-	if (bListenForCollision && Collision && Mode != ENF_DetonationMode::Fuse) { Collision->OnComponentHit.AddDynamic(this, &UNF_DetonationComponent::HandleHit); }
+	if (bListenForCollision && Collision && (Mode != ENF_DetonationMode::Fuse || bStickOnImpact)) { Collision->OnComponentHit.AddDynamic(this, &UNF_DetonationComponent::HandleHit); }
 	GetWorld()->GetTimerManager().SetTimer(DetonationTimer, this, &UNF_DetonationComponent::Detonate, GetPreviewTime(), false);
 	return true;
 }
@@ -35,7 +42,44 @@ void UNF_DetonationComponent::HandleHit(UPrimitiveComponent* HitComponent, AActo
 	UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
 {
 	AActor* Owner = GetOwner();
-	if (IsValid(Owner) && OtherActor != Owner->GetOwner() && OtherActor != Owner) { Detonate(); }
+	if (!IsValid(Owner) || !Owner->HasAuthority() || !bArmed || bDetonated
+		|| OtherActor == Owner->GetOwner() || OtherActor == Owner) { return; }
+	if (bStickOnImpact)
+	{
+		if (OtherActor != Owner->GetInstigator()) { TryStick(OtherComponent, Hit); }
+		return;
+	}
+	Detonate();
+}
+
+bool UNF_DetonationComponent::TryStick(UPrimitiveComponent* OtherComponent, const FHitResult& Hit)
+{
+	AActor* Owner = GetOwner();
+	if (!IsValid(Owner) || !Owner->HasAuthority() || !bArmed || bStuck || bDetonated
+		|| !IsValid(OtherComponent) || !BoundCollision.IsValid() || OtherComponent == BoundCollision.Get()
+		|| OtherComponent->IsAttachedTo(Owner->GetRootComponent())) { return false; }
+	auto* Movement = Owner->FindComponentByClass<UProjectileMovementComponent>();
+	if (!Movement) { return false; }
+	const FName Bone = OtherComponent->IsA<USkeletalMeshComponent>() && OtherComponent->DoesSocketExist(Hit.BoneName)
+		? Hit.BoneName : NAME_None;
+	// 위치는 충돌 직후의 월드 위치를 유지한다. 일반 액터 부착 복제로 클라이언트도 부모를 따라간다.
+	if (!Owner->AttachToComponent(OtherComponent, FAttachmentTransformRules::KeepWorldTransform, Bone)) { return false; }
+	if (!IsValid(Owner) || Owner->IsActorBeingDestroyed() || !bArmed || !BoundCollision.IsValid()) { return false; }
+	bStuck = true;
+	// 바운스 처리 도중 호출돼도 UpdatedComponent를 비워 이후의 이동/재충돌을 중단한다.
+	Movement->StopSimulating(Hit);
+	if (IsValid(Movement)) { Movement->Deactivate(); }
+	// StopSimulating의 외부 콜백에서 실행이 종료됐다면 타이머를 다시 켜지 않는다.
+	if (!IsValid(Owner) || Owner->IsActorBeingDestroyed() || !bArmed || bDetonated || !BoundCollision.IsValid()) { return true; }
+	BoundCollision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BoundCollision->OnComponentHit.RemoveDynamic(this, &UNF_DetonationComponent::HandleHit);
+	if (bRestartFuseOnStick)
+	{
+		GetWorld()->GetTimerManager().SetTimer(DetonationTimer, this, &UNF_DetonationComponent::Detonate, FuseTime, false);
+	}
+	Owner->FlushNetDormancy();
+	Owner->ForceNetUpdate();
+	return true;
 }
 void UNF_DetonationComponent::Disarm()
 {

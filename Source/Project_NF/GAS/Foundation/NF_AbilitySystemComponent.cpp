@@ -136,6 +136,54 @@ void UNF_AbilitySystemComponent::OnCooldownReductionRateChanged(const FOnAttribu
 	}
 }
 
+void UNF_AbilitySystemComponent::AbilityLocalInputPressed(int32 InputID)
+{
+	FGameplayAbilitySpecHandle ConfirmHandle;
+	TArray<FGameplayAbilitySpecHandle> CancelHandles;
+	for (const auto& Spec : GetActivatableAbilities())
+	{
+		const auto* Skill = Cast<UNFGA_SkillBase>(Spec.GetPrimaryInstance());
+		if (!Skill || !Skill->ShouldActivateOnSecondPress()) { continue; }
+		if (Spec.InputID == InputID) { ConfirmHandle = Spec.Handle; }
+		else if (Skill->IsLocalInputHolding()) { CancelHandles.Add(Spec.Handle); }
+	}
+	// 취소 이벤트가 능력 목록을 변경할 수 있으므로 순회를 마친 다음 호출한다.
+	for (const auto Handle : CancelHandles)
+	{
+		const auto* Spec = FindAbilitySpecFromHandle(Handle);
+		if (auto* Skill = Spec ? Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()) : nullptr) { Skill->CancelLocalInput(); }
+	}
+	if (ConfirmHandle.IsValid() && HandleSkillConfirmPress(ConfirmHandle)) { return; }
+	Super::AbilityLocalInputPressed(InputID);
+}
+
+void UNF_AbilitySystemComponent::AbilityLocalInputReleased(int32 InputID)
+{
+	for (const auto& Spec : GetActivatableAbilities())
+	{
+		const auto* Skill = Cast<UNFGA_SkillBase>(Spec.GetPrimaryInstance());
+		if (Spec.InputID == InputID && Skill && Skill->ShouldActivateOnSecondPress()) { return; }
+	}
+	Super::AbilityLocalInputReleased(InputID);
+}
+
+bool UNF_AbilitySystemComponent::HandleSkillConfirmPress(FGameplayAbilitySpecHandle Handle)
+{
+	const auto* Spec = FindAbilitySpecFromHandle(Handle);
+	auto* Skill = Spec ? Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()) : nullptr;
+	if (!Skill || !Skill->ShouldActivateOnSecondPress()) { return false; }
+	if (!AbilityActorInfo.IsValid() || !AbilityActorInfo->IsLocallyControlled() || Spec->IsActive()) { return true; }
+	if (!Skill->IsLocalInputHolding())
+	{
+		if (!Skill->BeginLocalInput()) { UE_LOG(LogProject_NF, Warning, TEXT("[Skill] 위치 지정 시작 거부: %s"), *GetNameSafe(Skill)); }
+		return true;
+	}
+	FGameplayAbilityTargetDataHandle TargetData;
+	if (Skill->ConfirmLocalInput(TargetData)) { RequestSkillActivationWithTarget(Handle, TargetData); }
+	else { UE_LOG(LogProject_NF, Log, TEXT("[Skill] 위치 확정 실패: 유효한 도착 지점을 선택하세요.")); }
+	return true;
+}
+
 bool UNF_AbilitySystemComponent::RequestSkillActivationWithTarget(FGameplayAbilitySpecHandle Handle,
                                                                   const FGameplayAbilityTargetDataHandle& TargetData)
 {
