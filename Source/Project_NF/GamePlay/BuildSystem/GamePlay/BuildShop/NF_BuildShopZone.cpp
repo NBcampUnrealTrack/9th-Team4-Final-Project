@@ -1,6 +1,7 @@
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 
 #include "Components/BoxComponent.h"
+#include "GamePlay/Component/NF_InteractionPopUpComponent.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
@@ -24,6 +25,10 @@ ANF_BuildShopZone::ANF_BuildShopZone()
 	BuildArea->SetCollisionResponseToAllChannels(ECR_Ignore);
 	BuildArea->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	BuildArea->SetGenerateOverlapEvents(false);
+
+	NF_InteractionPopUpComponent =
+		CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
+	NF_InteractionPopUpComponent->SetupAttachment(BuildArea);
 }
 
 void ANF_BuildShopZone::PostInitializeComponents()

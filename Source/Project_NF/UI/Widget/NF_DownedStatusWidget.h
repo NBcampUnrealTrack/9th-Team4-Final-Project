@@ -22,8 +22,11 @@ protected:
 
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UProgressBar> PB_DownedHealth;
-
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UProgressBar> PB_ReviveProgress;
+    
 private:
+    void BindViewModelField(FName FieldName,UE::FieldNotification::FFieldId& OutFieldId,FDelegateHandle& OutHandle);
     void UnbindViewModel();
     void RefreshDisplay();
     void HandleViewModelChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
@@ -33,6 +36,11 @@ private:
 
     UE::FieldNotification::FFieldId HealthFieldId;
     UE::FieldNotification::FFieldId VisibilityFieldId;
+    UE::FieldNotification::FFieldId RevivePercentFieldId;
+    UE::FieldNotification::FFieldId ReviveVisibilityFieldId;
+
     FDelegateHandle HealthChangedHandle;
     FDelegateHandle VisibilityChangedHandle;
+    FDelegateHandle RevivePercentChangedHandle;
+    FDelegateHandle ReviveVisibilityChangedHandle;
 };
