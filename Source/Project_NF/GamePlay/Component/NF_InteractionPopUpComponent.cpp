@@ -48,6 +48,10 @@ bool UNF_InteractionPopUpComponent::EnsurePopUpCreated(APlayerController* Viewin
 
     SetWidget(PopUpWidget.Get());
 
+    SetDrawSize(FVector2D(FMath::Max(1.0, PopUpDataAsset->DrawSize.X),FMath::Max(1.0, PopUpDataAsset->DrawSize.Y)));
+
+    SetDrawAtDesiredSize(PopUpDataAsset->bDrawAtDesiredSize);
+
     return true;
 }
 

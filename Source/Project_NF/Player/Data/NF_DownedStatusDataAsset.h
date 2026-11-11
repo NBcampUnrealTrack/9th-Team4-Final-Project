@@ -20,4 +20,11 @@ public:
     // true: 기절한 본인과 팀원만 표시. false: 모든 플레이어에게 표시.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Visibility")
     bool bOnlyShowDownedHealthToTeam = true;
+    
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Size")
+    bool bDrawAtDesiredSize = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Downed|Size",
+        meta = (EditCondition = "!bDrawAtDesiredSize",ClampMin = "1.0", UIMin = "1.0"))
+    FVector2D DrawSize = FVector2D(200.0f, 50.0f);
 };
