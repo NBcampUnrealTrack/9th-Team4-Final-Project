@@ -2,13 +2,17 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "Data/Interface/NF_MeleeAttackInterface.h"
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
-#include "Player/Data/NF_CustomVisualMeshType.h"
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class USphereComponent;
+class UNF_InteractionComponent;
+struct FGameplayTag;
+class UNF_DownedStatusComponent;
 class UNF_PlayerCameraCosmeticComponent;
 class UNF_PlayerVisualMeshCustomizedComponent;
 enum class ENF_CustomVisualMeshType : uint8;
@@ -29,7 +33,10 @@ class USpringArmComponent;
 class UCameraComponent;
 
 UCLASS()
-class PROJECT_NF_API ANF_Player : public ACharacter, public IAbilitySystemInterface, public INF_MeleeAttackInterface
+class PROJECT_NF_API ANF_Player : public ACharacter, 
+	public IAbilitySystemInterface, 
+	public INF_MeleeAttackInterface, 
+	public INF_InteractionUIPopUpInterface
 {
 	GENERATED_BODY()
 
@@ -38,7 +45,7 @@ public:
 	
 	virtual class UAbilitySystemComponent* GetAbilitySystemComponent() const override; 
 	
-	virtual UMeshComponent* NF_GetMeleeAttackMesh() override {return MeleeAttackMeshComponent;};
+	virtual UMeshComponent* NF_GetMeleeAttackMesh() override {return MeleeAttackMeshComponent;}
 	
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 	
@@ -55,23 +62,31 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Build")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
+	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|UI")
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Build")
 	TObjectPtr<UNF_BuildComponent> NF_BuildComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Equipment")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Equipment")
 	TObjectPtr<UNF_WeaponComponent> NF_WeaponComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Equipment")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Equipment")
 	TObjectPtr<UNF_ArmorComponent> NF_ArmorComponent;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Life")
-	TObjectPtr<UNF_PlayerLifeComponent> NF_PlayerLifeComponent;
-	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite, Category = "NF_Player|Life")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Item")
 	TObjectPtr<UNF_ConsumableComponent> NF_ConsumableComponent;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
+	TObjectPtr<UNF_PlayerLifeComponent> NF_PlayerLifeComponent;
 	
-	//상점에서 총기류 구매가 가능해지면 초기값 None으로 바꾸기
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
+	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
+	
+	
 	UPROPERTY(EditAnywhere, Replicated)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
@@ -94,6 +109,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
+	UPROPERTY(EditAnywhere, Category = "NF_Player|UI")
+	TObjectPtr<USphereComponent> PopUpUIOverlapComponent;
+	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
 	
@@ -102,6 +120,14 @@ protected:
 
 	
 private:
+	UFUNCTION()
+	void OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	
+	UFUNCTION()
+	void OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp,
+	AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	
 	void TryChangeVisualMesh(int32 Index);
 	
 	void ConfigBindDelegate();
@@ -114,13 +140,17 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
+	bool IsTeamPlayerWithDowned(AActor* OtherActor);
+	void RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
+	
+	
 	int32 TestCustomizedIndex = 0;
 	
+	FName MeleeKeepSocket = "MeleeKeepSocket";
+	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
-	FName WeaponKeepSocket = "WeaponKeepSocket";
 	
-	float InteractionRange = 0.0f;
-
+	float InteractionRange = 300.0f;
 
 	
 #pragma region TryAction
@@ -134,13 +164,9 @@ private:
 	void TryInteraction(APlayerController* SendController);
 	void TryUseItem();
 	
-	UFUNCTION(Server, Reliable)
-	void ServerRPC_TryInteraction(APlayerController* SendController, AActor* TargetActor);
-	
-	FHitResult GetActorFromLineTrace();
+
 	
 	static constexpr int32 SkillButtonA_InputID = 0;
-	
 	static constexpr int32 SkillButtonB_InputID = 1;
 #pragma endregion
 	
@@ -154,6 +180,9 @@ private:
 	
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
+	
+	// 기절 태그(State_Life_Downed)가 붙거나 떨어질 때 서버에서 호출. 점프·벽넘기·앉기·질주를 끄고 켬
+	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion

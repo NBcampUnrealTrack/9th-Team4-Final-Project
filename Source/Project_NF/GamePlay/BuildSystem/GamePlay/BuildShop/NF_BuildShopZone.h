@@ -2,16 +2,18 @@
 
 #include "CoreMinimal.h"
 #include "Data/Interface/NF_InteractionInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GameFramework/Actor.h"
 #include "Data/Enum/NF_BuildShopType.h"
 #include "NF_BuildShopZone.generated.h"
 
 class UBoxComponent;
+class UNF_InteractionPopUpComponent;
 class UNF_BuildRulesDataAsset;
 
 /** Place at spawn/base or field shops. Area eligibility is checked again on the server. */
 UCLASS()
-class PROJECT_NF_API ANF_BuildShopZone : public AActor, public INF_InteractionInterface
+class PROJECT_NF_API ANF_BuildShopZone : public AActor, public INF_InteractionInterface, public INF_InteractionUIPopUpInterface
 {
 	GENERATED_BODY()
 
@@ -55,6 +57,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|BuildShop")
 	TObjectPtr<UBoxComponent> BuildArea;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|InteractionPopUp")
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "NF|BuildShop")
 	bool bShopEnabled = true;

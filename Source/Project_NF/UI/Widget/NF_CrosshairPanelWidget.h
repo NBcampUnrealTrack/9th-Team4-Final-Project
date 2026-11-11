@@ -27,6 +27,9 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<USizeBox> CrosshairSlot;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Crosshair")
+	TSubclassOf<UUserWidget> DefaultCrosshairClass;
+	
 private:
 	void HandleShotFeedback();
 

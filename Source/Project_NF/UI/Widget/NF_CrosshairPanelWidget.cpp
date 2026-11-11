@@ -9,7 +9,12 @@ void UNF_CrosshairPanelWidget::SetCrosshairClass(TSubclassOf<UUserWidget> InClas
 {
 	if (!IsValid(CrosshairSlot.Get()))return;
 
-	if (IsValid(ActiveCrosshairWidget.Get()) &&ActiveCrosshairWidget->GetClass() == InClass.Get())return;
+	if (InClass == nullptr && IsValid(CrosshairViewModel.Get()))
+	{
+		InClass = DefaultCrosshairClass;
+	}
+	
+	if (IsValid(ActiveCrosshairWidget.Get()) &&ActiveCrosshairWidget->GetClass() == InClass.Get()) return;
 
 	if (IsValid(ActiveCrosshairWidget.Get()))
 	{
@@ -44,6 +49,7 @@ void UNF_CrosshairPanelWidget::SetCrosshairViewModel(UNF_CrosshairViewModel* New
 	if (IsValid(NewViewModel))
 	{
 		ShotFeedbackHandle = NewViewModel->OnShotFeedbackRequested.AddUObject(this, &ThisClass::HandleShotFeedback);
+		SetCrosshairClass(NewViewModel->GetActiveCrosshairClass());
 	}
 	else
 	{

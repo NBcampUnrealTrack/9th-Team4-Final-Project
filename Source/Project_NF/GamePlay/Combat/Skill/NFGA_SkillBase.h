@@ -23,6 +23,16 @@ public:
 	ENF_SkillActivationMethod GetSkillActivationMethod() const;
 	UFUNCTION(BlueprintPure, Category = "NF|Skill|Definition")
 	int32 GetBuildCost() const;
+	virtual const FGameplayTagContainer* GetCooldownTags() const override;
+	virtual UGameplayEffect* GetCooldownGameplayEffect() const override;
+	virtual bool CheckCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+	virtual void ApplyCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayAbilityActivationInfo ActivationInfo) const override;
+	virtual void GetCooldownTimeRemainingAndDuration(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		float& TimeRemaining, float& CooldownDuration) const override;
+	// 이 함수는 구형 GE 기본값만 읽는다. 생성자/CDO에서 Manager를 조회하지 않는다.
+	bool ReadLegacyCooldown(float Level, float& Duration, FGameplayTag& Tag) const;
 	UFUNCTION(BlueprintPure, Category = "NF|Skill")
 	virtual bool CanContinueSkillExecution() const;
 	virtual bool IsAffectedByEMP() const { return false; }
@@ -45,6 +55,9 @@ public:
 	virtual bool IsLocalInputHolding() const { return false; }
 	UFUNCTION(BlueprintPure, Category = "NF|Skill|Input")
 	virtual bool ShouldActivateOnInputRelease() const { return false; }
+	// 위치 지정 후 같은 스킬 버튼을 다시 눌러 확정하는 스킬만 사용한다.
+	UFUNCTION(BlueprintPure, Category = "NF|Skill|Input")
+	virtual bool ShouldActivateOnSecondPress() const { return false; }
 	virtual bool ShouldEndOnInputRelease() const { return false; }
 	virtual void ReleaseSkillInput() {}
 	virtual bool PrepareConfirmedTargetData(const FGameplayAbilityTargetDataHandle& TargetData) { return false; }
@@ -72,6 +85,9 @@ protected:
 	virtual void CollectStateRestrictionTags(FGameplayTagContainer& Tags) const {}
 	virtual void HandleStateRestrictionChanged(FGameplayTag Tag, int32 Count) {}
 private:
+	friend class FNF_SharedSkillCooldownTest;
+	TSubclassOf<UGameplayEffect> ResolveSharedCooldownEffect(const UObject* WorldContext) const;
+	mutable FGameplayTagContainer CachedCooldownTags;
 	friend class FNF_EMPTest;
 	friend class FNF_SkillDeathBlockTest;
 	void BindSkillDefinition(const FGameplayAbilitySpec& Spec);

@@ -185,16 +185,31 @@ void UNF_ArmorComponent::RefreshArmorDefence()
 		return;
 	}
 
-	const float TotalDefence = GetTotalBaseDefence();
-	if (!FMath::IsFinite(TotalDefence) || TotalDefence <= 0.f)
+	TMap<FGameplayTag, float> DefenceMagnitudes;
+	DefenceMagnitudes.Add(NFTag_Armor::Data_Armor_BaseDefence, GetTotalBaseDefence());
+	DefenceMagnitudes.Add(NFTag_Armor::Data_Armor_AdditionalDefence_Head,
+		GetAdditionalDefenseForSlot(ENF_ArmorSlot::HeadArmor));
+	DefenceMagnitudes.Add(NFTag_Armor::Data_Armor_AdditionalDefence_Body,
+		GetAdditionalDefenseForSlot(ENF_ArmorSlot::BodyArmor));
+	DefenceMagnitudes.Add(NFTag_Armor::Data_Armor_AdditionalDefence_Leg,
+		GetAdditionalDefenseForSlot(ENF_ArmorSlot::LegArmor));
+
+	bool bHasDefence = false;
+	for (auto& Entry : DefenceMagnitudes)
+	{
+		Entry.Value = FMath::IsFinite(Entry.Value) ? FMath::Max(0.f, Entry.Value) : 0.f;
+		bHasDefence |= Entry.Value > 0.f;
+	}
+	// 기본 방어력이 없어도 부위별 추가 방어력이 남아 있으면 GE를 유지한다.
+	if (!bHasDefence)
 	{
 		ClearArmorDefence();
 		return;
 	}
 	if (DefenceEffectHandle.IsValid() && ASC->GetActiveGameplayEffect(DefenceEffectHandle))
 	{
-		ASC->UpdateActiveGameplayEffectSetByCallerMagnitude(
-			DefenceEffectHandle, NFTag_Armor::Data_Armor_BaseDefence, TotalDefence);
+		// 해제된 부위의 0도 전달해 이전 장비의 추가 방어력이 남지 않도록 한다.
+		ASC->UpdateActiveGameplayEffectSetByCallerMagnitudes(DefenceEffectHandle, DefenceMagnitudes);
 		return;
 	}
 
@@ -207,7 +222,10 @@ void UNF_ArmorComponent::RefreshArmorDefence()
 	FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(ArmorDefenceGEClass, 1.f, Context);
 	if (Spec.IsValid())
 	{
-		Spec.Data->SetSetByCallerMagnitude(NFTag_Armor::Data_Armor_BaseDefence, TotalDefence);
+		for (const auto& Entry : DefenceMagnitudes)
+		{
+			Spec.Data->SetSetByCallerMagnitude(Entry.Key, Entry.Value);
+		}
 		DefenceASC = ASC;
 		DefenceEffectHandle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 	}

@@ -19,6 +19,6 @@ protected:
 	UFUNCTION()
 	void OnPlayerDisableMovement();
 	
-	void AttachWeaponToSocket(UStaticMeshComponent* WeaponMeshComponent, FName WeaponSocketNameToUsed = "WeaponKeepSocket");
+	void AttachWeaponToSocket(UStaticMeshComponent* WeaponMeshComponent, FName WeaponSocketNameToUsed);
 
 };

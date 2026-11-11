@@ -39,7 +39,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|EMP|Visual")
 	bool bShowRadius = true;
 private:
-	bool HasValidSettings() const;
+	TSubclassOf<UGameplayEffect> ResolveEMPEffect(const UObject* WorldContext) const;
+	bool HasValidSettings(const UObject* WorldContext = nullptr) const;
 	void EmitPulse();
 	FTimerHandle CastTimer;
 	TWeakObjectPtr<AActor> OriginalAvatar;

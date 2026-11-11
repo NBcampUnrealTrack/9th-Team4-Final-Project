@@ -20,6 +20,11 @@ public:
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, MaxHealth);
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, Health);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, MaxDownedHealth);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, DownedHealth);
+	
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveDuration);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveProgress);
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, InComingDamage)
 	
@@ -53,6 +58,18 @@ protected:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Health, Category = "Player|Attribute")
 	FGameplayAttributeData Health;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_MaxDownedHealth, Category = "Player|Attribute")
+	FGameplayAttributeData MaxDownedHealth = 100.0f;	
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_DownedHealth, Category = "Player|Attribute")
+	FGameplayAttributeData DownedHealth;	
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_ReviveDuration, Category = "Player|Attribute")
+	FGameplayAttributeData ReviveDuration;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_ReviveProgress, Category = "Player|Attribute")
+	FGameplayAttributeData ReviveProgress;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_InComingDamage, Category = "Player|Attribute")
 	FGameplayAttributeData InComingDamage = 0.0f;
@@ -88,6 +105,18 @@ protected:
 	void OnRep_Health(const FGameplayAttributeData& OldHealth);
 	
 	UFUNCTION()
+	void OnRep_MaxDownedHealth(const FGameplayAttributeData& OldMaxDownedHealth);
+	
+	UFUNCTION()
+	void OnRep_DownedHealth(const FGameplayAttributeData& OldDownedHealth);
+	
+	UFUNCTION()
+	void OnRep_ReviveDuration(const FGameplayAttributeData& OldReviveDuration);
+	
+	UFUNCTION()
+	void OnRep_ReviveProgress(const FGameplayAttributeData& OldReviveProgress);
+	
+	UFUNCTION()
 	void OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage);
 	
 	UFUNCTION()
@@ -114,10 +143,15 @@ protected:
 private:
 	UPROPERTY(Replicated)
 	bool bIsOutOfHealth = false;
+	UPROPERTY(Replicated)
 	bool bIsOutOfShield = false;
 	
 	//킬러를 의미
 	TWeakObjectPtr<APlayerState> LethalDamageInstigatorPlayerState;
+	
+	void ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data);
+	
+	float GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data);
 	
 	bool GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
 	
@@ -126,3 +160,6 @@ private:
 	void IsOutOfHealth(const FGameplayEffectModCallbackData& Data);
 	void IsOutOfShield(const FGameplayEffectModCallbackData& Data);
 };
+
+
+

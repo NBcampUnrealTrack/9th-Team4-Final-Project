@@ -27,12 +27,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Interact" , DisplayName = "InteractionRange (상호작용 범위)")
 	float InteractionRange = 300.0f;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Downed", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
+	float DownedCrawlSpeed = 100.0f;
+	
 	
 	UPROPERTY(EditAnywhere, Category = "Weapon|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
-	FName WeaponKeepSocket = "WeaponKeepSocket";
+	FName GunKeepSocket = "GunKeepSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName MeleeKeepSocket = "MeleeKeepSocket";
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName MeleeAttackSocket = "MeleeAttackSocket";
@@ -67,10 +73,13 @@ public:
 	float ExpByPlayerKill = 80.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "ShieldRecoveryAmount(양수)")
-	float ShieldRecoveryAmount = 0.1f;
+	float ShieldRecoveryAmount = 0.05f;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "ShieldRecoveryBlockedDuration(양수)")
-	float ShieldRecoveryBlockedDuration = 3.0f;
+	float ShieldRecoveryBlockedDuration = 5.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "DownedHealthDecreaseAmount(양수)")
+	float DownedHPDecreaseAmount = 0.03f;
 	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")

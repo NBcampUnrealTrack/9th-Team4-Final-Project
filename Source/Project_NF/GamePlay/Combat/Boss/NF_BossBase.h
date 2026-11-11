@@ -24,6 +24,26 @@ class UDataTable;
 class UWidgetComponent;
 class ANF_PlayerState;
 class UNF_ActiveSkillDataAsset;
+class UAnimMontage;
+
+/** Montage played when the boss changes from one animation stage to another (e.g. Stage1 -> Stage2). */
+USTRUCT(BlueprintType)
+struct PROJECT_NF_API FNF_BossStageTransition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (ClampMin = "1"))
+	int32 FromStage = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (ClampMin = "1"))
+	int32 ToStage = 2;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage")
+	TObjectPtr<UAnimMontage> Montage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stage", meta = (ClampMin = "0.01"))
+	float PlayRate = 1.0f;
+};
 
 /** Stationary GAS-enabled boss base. Boss patterns are granted as GameplayAbilities. */
 UCLASS(Blueprintable)
@@ -34,6 +54,8 @@ class PROJECT_NF_API ANF_BossBase : public AActor, public IAbilitySystemInterfac
 	friend class FNF_BossSkillDefinitionTest;
 
 public:
+	TSubclassOf<UGameplayAbility> GetLineStrikeAbilityClass() const;
+	TSubclassOf<UGameplayAbility> GetLastGaspAbilityClass() const { return LastGaspAbility; }
 	ANF_BossBase();
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	USkeletalMeshComponent* GetBossSkeletalMesh() const;
@@ -64,8 +86,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Boss")
 	ANF_Player* GetHighestDamageTarget(float MaxRange) const;
+	/** Damage from this boss's combat data row for DamageTag; FallbackDamage when the row has no entry. */
 	UFUNCTION(BlueprintPure, Category = "NF|Boss|Combat")
-	float GetPatternDamage(ENF_BossPatternId PatternId, float FallbackDamage) const;
+	float GetPatternDamage(FGameplayTag DamageTag, float FallbackDamage) const;
 	bool ActivateLastGasp();
 	bool IsLastGaspActive() const;
 
@@ -77,6 +100,14 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Boss|Animation")
 	bool IsFlying() const { return bIsFlying; }
+
+	/** Current animation stage (e.g. 1 = Stage1 idle, 2 = Stage2 idle). Replicated; read by the boss AnimInstance. */
+	UFUNCTION(BlueprintPure, Category = "NF|Boss|Animation")
+	int32 GetBossStage() const { return BossStage; }
+
+	/** Server: if AbilityClass requires another stage (PatternBossStages), switches the stage, plays the matching
+	 * transition montage and returns how long to wait before starting the pattern. Returns 0 when no change. */
+	float BeginStageTransitionFor(TSubclassOf<UGameplayAbility> AbilityClass);
 
 	virtual void HandleGameplayCue(UObject* Self, FGameplayTag GameplayCueTag,
 		EGameplayCueEvent::Type EventType, const FGameplayCueParameters& Parameters) override;
@@ -134,7 +165,8 @@ protected:
 	TSubclassOf<UGameplayAbility> InitialPatternAbility;
 
 	/** Optional definitions keyed by the exact GA class used by the StateTree/legacy slots.
-	 * Patterns retain their own timers: bOverrideActiveSettings must remain false. */
+	 * A mapped DA is the pattern's skill definition source (preferred). Unmapped patterns
+	 * get a generated transient DA. Patterns keep their own runtime timers either way. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Abilities")
 	TMap<TSubclassOf<UGameplayAbility>, TObjectPtr<UNF_ActiveSkillDataAsset>> PatternSkillData;
 
@@ -172,12 +204,28 @@ protected:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
 	bool bIsFlying = false;
 
+	/** Stage the boss starts in. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation|Stage", meta = (ClampMin = "1"))
+	int32 InitialBossStage = 1;
+
+	/** Stage each pattern must run in. Patterns not listed run in any stage. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation|Stage")
+	TMap<TSubclassOf<UGameplayAbility>, int32> PatternBossStages;
+
+	/** Montage played when the stage changes between patterns. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation|Stage")
+	TArray<FNF_BossStageTransition> StageTransitions;
+
+	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
+	int32 BossStage = 1;
+
 	/** Server-side encounter gate. Combat starts only after WakeBoss is called. */
 	UPROPERTY(Transient)
 	bool bIsAwake = false;
 
 private:
 	bool GrantPatternAbilities();
+	void ValidatePatternDamageData() const;
 	bool bPatternAbilitiesReady = false;
 	UFUNCTION()
 	void OnRep_IsDefeated();

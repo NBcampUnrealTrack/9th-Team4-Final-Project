@@ -1,5 +1,8 @@
 ﻿#include "NF_CharacterMovementComponent.h"
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
 #include "GameFramework/Character.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 
 
 UNF_CharacterMovementComponent::UNF_CharacterMovementComponent()
@@ -51,4 +54,28 @@ FVector UNF_CharacterMovementComponent::GetBestDirectionOffActor(AActor* BaseAct
 	if (AwayFromBase.IsNearlyZero() == true) return Super::GetBestDirectionOffActor(BaseActor);
 
 	return AwayFromBase.GetSafeNormal();
+}
+
+
+// 기절 태그가 있으면 기어가기 속도. 태그는 서버·클라 모두에 복제되므로 양쪽이 같은 값으로 계산함
+float UNF_CharacterMovementComponent::GetMaxSpeed() const
+{
+	const UAbilitySystemComponent* AbilitySystemComponent = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	if (IsValid(AbilitySystemComponent) == false) return Super::GetMaxSpeed();
+
+	if (AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return DownedCrawlSpeed;
+
+	return Super::GetMaxSpeed();
+}
+
+
+// 기절 태그가 있으면 점프 시도 자체를 거부
+bool UNF_CharacterMovementComponent::CanAttemptJump() const
+{
+	const UAbilitySystemComponent* AbilitySystemComponent = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	if (IsValid(AbilitySystemComponent) == false) return Super::CanAttemptJump();
+
+	if (AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return false;
+
+	return Super::CanAttemptJump();
 }
