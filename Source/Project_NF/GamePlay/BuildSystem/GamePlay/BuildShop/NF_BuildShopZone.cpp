@@ -1,9 +1,7 @@
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 
 #include "Components/BoxComponent.h"
-#if __has_include("GamePlay/Component/NF_InteractionPopUpComponent.h")
 #include "GamePlay/Component/NF_InteractionPopUpComponent.h"
-#endif
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
@@ -28,12 +26,9 @@ ANF_BuildShopZone::ANF_BuildShopZone()
 	BuildArea->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	BuildArea->SetGenerateOverlapEvents(false);
 
-	// 공통 팝업 컴포넌트가 포함된 브랜치에서 상점 BP에 기본 컴포넌트를 제공한다.
-#if __has_include("GamePlay/Component/NF_InteractionPopUpComponent.h")
 	NF_InteractionPopUpComponent =
 		CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(BuildArea);
-#endif
 }
 
 void ANF_BuildShopZone::PostInitializeComponents()
