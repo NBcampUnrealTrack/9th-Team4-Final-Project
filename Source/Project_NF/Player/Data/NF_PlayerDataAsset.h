@@ -24,29 +24,44 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsTest = false;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Interact" , DisplayName = "InteractionRange (상호작용 범위)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeAttackDamage(양수)")
+	float MeleeAttackDamage = 10.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 범위)")
 	float InteractionRange = 300.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Downed", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
-	float DownedCrawlSpeed = 100.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
+	float DownedCrawlSpeed = 45.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "InComingEXPAmount(양수)")
+	float ExpByPlayerKill = 80.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryAmount(양수)")
+	float ShieldRecoveryAmount = 0.05f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryBlockedDuration(양수)")
+	float ShieldRecoveryBlockedDuration = 5.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "DownedHealthDecreaseAmount(양수)")
+	float DownedHPDecreaseAmount = 0.03f;
 	
 	
-	UPROPERTY(EditAnywhere, Category = "Weapon|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
+	UPROPERTY(EditAnywhere, Category = "Weapon", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName GunKeepSocket = "GunKeepSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeSocket_Start = "MeleeSocket_Start";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FName MeleeSocket_End = "MeleeSocket_End";
 	
 	
@@ -64,22 +79,6 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_02;
-	
-	
-	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "MeleeAttackDamage(양수)")
-	float MeleeAttackDamage = 10.0f;
-	
-	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "InComingEXPAmount(양수)")
-	float ExpByPlayerKill = 80.0f;
-	
-	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "ShieldRecoveryAmount(양수)")
-	float ShieldRecoveryAmount = 0.05f;
-	
-	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "ShieldRecoveryBlockedDuration(양수)")
-	float ShieldRecoveryBlockedDuration = 5.0f;
-	
-	UPROPERTY(EditAnywhere, Category = "GAS|PayLoad", DisplayName = "DownedHealthDecreaseAmount(양수)")
-	float DownedHPDecreaseAmount = 0.03f;
 	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")

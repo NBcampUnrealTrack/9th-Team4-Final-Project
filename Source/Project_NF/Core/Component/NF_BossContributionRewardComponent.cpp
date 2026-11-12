@@ -12,31 +12,42 @@
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "Player/State/NF_PlayerState.h"
+#include "GAS/Data/NF_RewardGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 
 UNF_BossContributionRewardComponent::UNF_BossContributionRewardComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	
+
 	SetIsReplicatedByDefault(false);
 }
 
 bool UNF_BossContributionRewardComponent::ApplyRewards(const FNF_BossDefeatResult& DefeatResult)
 {
-	if (!HasServerAuthority()){return false;}
-	
+	if (!HasServerAuthority()) { return false; }
+
 	//기여도 보상 이미 적용 시
-	if (bRewardApplied){return false;}
-	if (!IsValid(DefeatResult.DefeatedBoss)){return false;}
-	if (!ContributionRecoveryEffectClass){return false;}
-	if (!RecoveryMagnitudeTag.IsValid()){return false;}
-	if (!IsValid(ContributionRecoveryCurve)){return false;}
+	if (bRewardApplied) { return false; }
+	if (!IsValid(DefeatResult.DefeatedBoss)) { return false; }
+	
+	const TSubclassOf<UGameplayEffect> RecoveryGEClass =
+		UNF_GEManagerSubsystem::FindEffect(this,&UNF_RewardGEDataAsset::BossContributionRecoveryEffectClass);
+
+	if (!RecoveryGEClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BossReward] 기여도 회복 GE 조회 실패"));
+		return false;
+	}
+
+	if (!RecoveryMagnitudeTag.IsValid()) { return false; }
+	if (!IsValid(ContributionRecoveryCurve)) { return false; }
 
 	TMap<ANF_PlayerState*, float> DamageByPlayer;
 	float TotalDamage = 0.0f;
 
-	if (!BuildDamageByPlayer(DefeatResult,DamageByPlayer,TotalDamage))
+	if (!BuildDamageByPlayer(DefeatResult, DamageByPlayer, TotalDamage))
 	{
-		UE_LOG(LogTemp,Warning,TEXT("[BossReward] 유효한 보스 피해 ""기여도가 없어 보상을 생략합니다."));
+		UE_LOG(LogTemp, Warning, TEXT("[BossReward] 유효한 보스 피해 ""기여도가 없어 보상을 생략합니다."));
 
 		//재처리 방지 위해 완료처리
 		bRewardApplied = true;
@@ -44,40 +55,40 @@ bool UNF_BossContributionRewardComponent::ApplyRewards(const FNF_BossDefeatResul
 	}
 
 	const UWorld* World = GetWorld();
-	if (!IsValid(World)){return false;}
+	if (!IsValid(World)) { return false; }
 
-	const ANF_GameState* NFGameState =World->GetGameState<ANF_GameState>();
-	if (!IsValid(NFGameState)){return false;}
-	
+	const ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>();
+	if (!IsValid(NFGameState)) { return false; }
+
 	bRewardApplied = true;
 
 	int32 AppliedPlayerCount = 0;
 
-	for (APlayerState* BasePlayerState: NFGameState->PlayerArray)
+	for (APlayerState* BasePlayerState : NFGameState->PlayerArray)
 	{
-		ANF_PlayerState* NFPlayerState =Cast<ANF_PlayerState>(BasePlayerState);
+		ANF_PlayerState* NFPlayerState = Cast<ANF_PlayerState>(BasePlayerState);
 
 		if (!IsValid(NFPlayerState)) continue;
-		
-		const float PlayerDamage =DamageByPlayer.FindRef(NFPlayerState);
+
+		const float PlayerDamage = DamageByPlayer.FindRef(NFPlayerState);
 
 		// 피해 기여도 0인 플레이어는 회복량 0
 		if (PlayerDamage <= 0.0f) continue;
 
-		const float ContributionRate =FMath::Clamp(PlayerDamage / TotalDamage,0.0f,1.0f);
+		const float ContributionRate = FMath::Clamp(PlayerDamage / TotalDamage, 0.0f, 1.0f);
 
-		const float RecoveryRate =FMath::Clamp(ContributionRecoveryCurve->GetFloatValue(ContributionRate),0.0f,1.0f);
+		const float RecoveryRate = FMath::Clamp(ContributionRecoveryCurve->GetFloatValue(ContributionRate), 0.0f, 1.0f);
 
-		UNF_PlayerStatusAttribute* StatusAttribute =NFPlayerState->PlayerStatusAttribute;
+		UNF_PlayerStatusAttribute* StatusAttribute = NFPlayerState->PlayerStatusAttribute;
 
 		if (!IsValid(StatusAttribute))continue;
 
-		const float RecoveryAmount =StatusAttribute->GetMaxHealth()* RecoveryRate;
+		const float RecoveryAmount = StatusAttribute->GetMaxHealth() * RecoveryRate;
 
-		if (ApplyRecoveryEffect(NFPlayerState,RecoveryAmount)) {++AppliedPlayerCount;}
+		if (ApplyRecoveryEffect(NFPlayerState, RecoveryAmount)) { ++AppliedPlayerCount; }
 	}
 
-	UE_LOG(LogTemp,Log,TEXT("[BossReward] 기여도 회복 보상 적용 완료. ""적용 인원=%d"),AppliedPlayerCount);
+	UE_LOG(LogTemp, Log, TEXT("[BossReward] 기여도 회복 보상 적용 완료. ""적용 인원=%d"), AppliedPlayerCount);
 
 	return true;
 }
@@ -152,7 +163,8 @@ bool UNF_BossContributionRewardComponent::PrepareTeamPenalty(const FNF_BossDefea
 	}
 
 	bTeamPenaltyPrepared = true;
-	UE_LOG(LogTemp, Log, TEXT("[BossPenalty] 팀 스냅샷 확정. 비교 팀=%d, 최저 팀=%d"), DamageByTeam.Num(), LowestContributionTeams.Num());
+	UE_LOG(LogTemp, Log, TEXT("[BossPenalty] 팀 스냅샷 확정. 비교 팀=%d, 최저 팀=%d"), DamageByTeam.Num(),
+	       LowestContributionTeams.Num());
 	return true;
 }
 
@@ -164,13 +176,17 @@ bool UNF_BossContributionRewardComponent::ApplyTeamPenalty()
 	if (!IsValid(GameState) || GameState->GetMatchPhase() != ENF_MatchPhase::Escape) return false;
 	if (LowestContributionTeams.IsEmpty()) return true;
 
-	if (!LowestTeamPenaltyEffectClass)
+	const TSubclassOf<UGameplayEffect> PenaltyGEClass =
+		UNF_GEManagerSubsystem::FindEffect(this,&UNF_RewardGEDataAsset::LowestContributionPenaltyEffectClass);
+
+	if (!PenaltyGEClass)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[BossPenalty] LowestTeamPenaltyEffectClass가 설정되지 않았습니다."));
+		UE_LOG(LogTemp, Warning, TEXT("[BossPenalty] 최저 기여 팀 패널티 GE 조회 실패"));
 		return false;
 	}
 
-	const UGameplayEffect* EffectCDO = LowestTeamPenaltyEffectClass->GetDefaultObject<UGameplayEffect>();
+	const UGameplayEffect* EffectCDO = PenaltyGEClass->GetDefaultObject<UGameplayEffect>();
 	if (!IsValid(EffectCDO) || EffectCDO->DurationPolicy != EGameplayEffectDurationType::Infinite)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[BossPenalty] 최대 실드량 감소 GE는 Infinite여야 합니다."));
@@ -182,8 +198,10 @@ bool UNF_BossContributionRewardComponent::ApplyTeamPenalty()
 
 	for (const FTeamPenaltyMember& Member : PenaltyMembers)
 	{
-		if (bTeamPenaltyCleaned || !IsValid(GameState) || GameState->GetMatchPhase() != ENF_MatchPhase::Escape) return false;
-		if (!LowestContributionTeams.Contains(Member.TeamId) || ResolvedPenaltyPlayers.Contains(Member.PlayerState)) continue;
+		if (bTeamPenaltyCleaned || !IsValid(GameState) || GameState->GetMatchPhase() != ENF_MatchPhase::Escape) return
+			false;
+		if (!LowestContributionTeams.Contains(Member.TeamId) || ResolvedPenaltyPlayers.Contains(Member.PlayerState))
+			continue;
 
 		ANF_PlayerState* PlayerState = Member.PlayerState.Get();
 		if (!IsValid(PlayerState) || !GameState->PlayerArray.Contains(PlayerState))
@@ -215,7 +233,7 @@ bool UNF_BossContributionRewardComponent::ApplyTeamPenalty()
 
 		FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
 		Context.AddSourceObject(this);
-		FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(LowestTeamPenaltyEffectClass, 1.0f, Context);
+		FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(PenaltyGEClass, 1.0f, Context);
 
 		if (!Spec.IsValid())
 		{
@@ -276,9 +294,9 @@ void UNF_BossContributionRewardComponent::EndPlay(const EEndPlayReason::Type End
 
 bool UNF_BossContributionRewardComponent::HasServerAuthority() const
 {
-	const ANF_GameMode* NFGameMode =Cast<ANF_GameMode>(GetOwner());
+	const ANF_GameMode* NFGameMode = Cast<ANF_GameMode>(GetOwner());
 
-	return IsValid(NFGameMode)&& NFGameMode->HasAuthority();
+	return IsValid(NFGameMode) && NFGameMode->HasAuthority();
 }
 
 bool UNF_BossContributionRewardComponent::BuildDamageByPlayer(
@@ -290,10 +308,10 @@ bool UNF_BossContributionRewardComponent::BuildDamageByPlayer(
 	OutTotalDamage = 0.0f;
 
 	for (const FNF_BossDamageContribution& Entry
-		: DefeatResult.Contributions)
+	     : DefeatResult.Contributions)
 	{
 		if (!IsValid(Entry.PlayerState))continue;
-		
+
 		if (!FMath::IsFinite(Entry.EffectiveDamage))continue;
 
 		if (Entry.EffectiveDamage <= 0.0f)continue;
@@ -306,34 +324,41 @@ bool UNF_BossContributionRewardComponent::BuildDamageByPlayer(
 	return OutTotalDamage > KINDA_SMALL_NUMBER;
 }
 
-bool UNF_BossContributionRewardComponent::ApplyRecoveryEffect(ANF_PlayerState* PlayerState,const float RecoveryAmount)
+bool UNF_BossContributionRewardComponent::ApplyRecoveryEffect(ANF_PlayerState* PlayerState, const float RecoveryAmount)
 {
-	if (!IsValid(PlayerState)){return false;}
-	if (RecoveryAmount <= 0.0f){return false;}
+	if (!IsValid(PlayerState)) { return false; }
+	if (RecoveryAmount <= 0.0f) { return false; }
 
-	UNF_PlayerStatusAttribute* StatusAttribute =PlayerState->PlayerStatusAttribute;
-	if (!IsValid(StatusAttribute)){return false;}
-	
+	UNF_PlayerStatusAttribute* StatusAttribute = PlayerState->PlayerStatusAttribute;
+	if (!IsValid(StatusAttribute)) { return false; }
+
 	//사망한 플레이어는 보상 버프 제외
 	//지우님 State.Player.Dead 상태 태그를 제공 시 로직 변경 
-	if (StatusAttribute->GetHealth() <= 0.0f){return false;}
+	if (StatusAttribute->GetHealth() <= 0.0f) { return false; }
 
-	UAbilitySystemComponent* TargetASC =PlayerState->GetAbilitySystemComponent();
-	if (!IsValid(TargetASC)){return false;}
+	UAbilitySystemComponent* TargetASC = PlayerState->GetAbilitySystemComponent();
+	if (!IsValid(TargetASC)) { return false; }
+
+	const TSubclassOf<UGameplayEffect> RecoveryGEClass =
+		UNF_GEManagerSubsystem::FindEffect(this,&UNF_RewardGEDataAsset::BossContributionRecoveryEffectClass);
+
+	if (!RecoveryGEClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BossReward] 기여도 회복 GE 조회 실패"));
+		return false;
+	}
 	
-	if (!ContributionRecoveryEffectClass){return false;}
-	if (!RecoveryMagnitudeTag.IsValid()){return false;}
+	if (!RecoveryMagnitudeTag.IsValid()) { return false; }
 
-	FGameplayEffectContextHandle EffectContext =TargetASC->MakeEffectContext();
+	FGameplayEffectContextHandle EffectContext = TargetASC->MakeEffectContext();
 
 	EffectContext.AddSourceObject(this);
 
-	FGameplayEffectSpecHandle EffectSpec =
-		TargetASC->MakeOutgoingSpec(ContributionRecoveryEffectClass,1.0f,EffectContext);
+	FGameplayEffectSpecHandle EffectSpec = TargetASC->MakeOutgoingSpec(RecoveryGEClass,1.0f,EffectContext);
 
-	if (!EffectSpec.IsValid()){return false;}
+	if (!EffectSpec.IsValid()) { return false; }
 
-	EffectSpec.Data->SetSetByCallerMagnitude(RecoveryMagnitudeTag,RecoveryAmount);
+	EffectSpec.Data->SetSetByCallerMagnitude(RecoveryMagnitudeTag, RecoveryAmount);
 
 	TargetASC->ApplyGameplayEffectSpecToSelf(*EffectSpec.Data.Get());
 
