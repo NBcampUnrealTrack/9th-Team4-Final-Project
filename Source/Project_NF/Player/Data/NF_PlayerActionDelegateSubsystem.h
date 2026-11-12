@@ -60,6 +60,7 @@ public:
 	{\
 		UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
 		if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
+		PADS->DelegateVar.RemoveAll(this);\
 		if (IsValid(PADS) == true) { PADS->DelegateVar.AddUObject(this, &ThisClass::BindingFunc); }\
 	}
 

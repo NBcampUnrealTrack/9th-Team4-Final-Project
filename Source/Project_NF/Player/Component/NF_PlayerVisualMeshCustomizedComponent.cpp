@@ -110,7 +110,36 @@ void UNF_PlayerVisualMeshCustomizedComponent::ApplyCustomVisualMesh()
 	VisualMesh->SetAnimInstanceClass(CurrentCustomVisualMeshDataAsset->VisualAnimClass);
 	VisualMesh->SetPhysicsAsset(CurrentCustomVisualMeshDataAsset->VisualPhysicsAsset);
 	VisualMesh->SetRelativeScale3D(CurrentCustomVisualMeshDataAsset->VisualMeshScale);
+	
+	//추가: SetSkeletalMeshAsset으로 머티리얼이 초기화되므로 팀 색을 다시 칠함
+	ApplyTeamColor();
 }
+
+void UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor()
+{
+	if (IsValid(NF_PlayerCosmeticDataAsset) == false) return;
+	
+	auto* NF_Player = GetOwner<ANF_Player>();
+	if (IsValid(NF_Player) == false) return;
+	
+	auto* NF_PlayerState = NF_Player->GetPlayerState<ANF_PlayerState>();
+	if (IsValid(NF_PlayerState) == false) return;
+	
+	auto& VisualMesh = NF_Player->VisualMesh;
+	if (IsValid(VisualMesh) == false) return;
+	
+	const FLinearColor* TeamColor = NF_PlayerCosmeticDataAsset->TeamColorMap.Find(NF_PlayerState->GetNFTeamID());
+	if (TeamColor == nullptr) return;
+	
+	const int32 ClothesSlotIndex = VisualMesh->GetMaterialIndex(ClothesSlotName);
+	if (ClothesSlotIndex == INDEX_NONE) return;
+	
+	auto* ClothesMaterialInstanceDynamic = VisualMesh->CreateAndSetMaterialInstanceDynamic(ClothesSlotIndex);
+	if (IsValid(ClothesMaterialInstanceDynamic) == false) return;
+	
+	ClothesMaterialInstanceDynamic->SetVectorParameterValue(TeamColorParameterName, *TeamColor);
+}
+
 
 UObject* UNF_PlayerVisualMeshCustomizedComponent::GetNF_PlayerData(ENF_PlayerDataType DataType)
 {
