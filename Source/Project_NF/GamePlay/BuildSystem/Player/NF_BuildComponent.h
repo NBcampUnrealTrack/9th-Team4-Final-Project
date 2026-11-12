@@ -108,6 +108,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	bool RevertDraftItem(FName ItemId);
 
+	/** @Owner: 황준현 | 2026-11-12. 한 칸을 확정 빌드(CurrentBuild) 상태로 되돌린다.
+	 * 확정 빌드에 있던 아이템은 다시 산 것으로 치지 않으므로 코스트가 추가되지 않는다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
+	bool RevertDraftSlot(ENF_ItemType ItemType, int32 SlotIndex);
+
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	void ApplyDraftBuild();
 
