@@ -114,10 +114,6 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
 	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
 	
-	PopUpUIOverlapComponent = CreateDefaultSubobject<USphereComponent>(TEXT("PopUpUIOverlapComponent"));
-	PopUpUIOverlapComponent->SetupAttachment(GetRootComponent());
-	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
-	
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
 }
@@ -154,12 +150,6 @@ void ANF_Player::OnRep_PlayerState()
 
 void ANF_Player::ConfigBindDelegate()
 {
-	PopUpUIOverlapComponent->OnComponentBeginOverlap.RemoveAll(this);
-	PopUpUIOverlapComponent->OnComponentEndOverlap.RemoveAll(this);
-		
-	PopUpUIOverlapComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_Player::OnBeginPopUpUIButton);
-	PopUpUIOverlapComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_Player::OnEndPopUpUIButton);
-	
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerAction, OnTryAction);
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerBindingSkill, OnSkillBind);
 	
@@ -182,72 +172,6 @@ void ANF_Player::OnRep_NF_WeaponType()
 }
 
 
-void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-                                      UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
-{
-	if (IsValid(OtherActor) == false) return;
-	if (OtherActor->IsA<ANF_Player>() == true)
-	{
-		if (IsTeamPlayerWithDowned(OtherActor) == false) return;
-	}
-	
-	RequestInteractionPopUp(OtherActor, true);
-}
-
-void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
-{
-	if (IsValid(OtherActor) == false) return;
-	
-	RequestInteractionPopUp(OtherActor, false);
-}
-
-
-bool ANF_Player::IsTeamPlayerWithDowned(AActor* OtherActor)
-{
-	if (IsValid(OtherActor) == false) return false;
-	if (OtherActor == this) return false;
-	
-	auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
-	if (IsValid(OtherPlayer) == false) return false;
-	
-	auto* NF_PlayerState_Other = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
-	if (IsValid(NF_PlayerState_Other) == false) return false;
-		
-	auto* NF_PlayerState_Local = Cast<ANF_PlayerState>(GetPlayerState());
-	if (IsValid(NF_PlayerState_Local) == false) return false;
-		
-	auto* ASC_Other = NF_PlayerState_Other->GetAbilitySystemComponent();
-	if (IsValid(ASC_Other) == false) return false;
-	
-	if (NF_PlayerState_Other == NF_PlayerState_Local) return false;
-	if (NF_PlayerState_Other->GetNFTeamID() == NF_PlayerState_Local->GetNFTeamID())
-	{
-		if (ASC_Other->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return false;
-		if (ASC_Other->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return false;
-		
-		if (ASC_Other->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return true;
-	}
-	
-	return false;
-}
-
-
-void ANF_Player::RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp)
-{
-	if (IsLocallyControlled() == true)
-	{
-		auto* NF_PlayerController = Cast<ANF_PlayerController>(this->GetController());
-		if (IsValid(NF_PlayerController) == false) return;
-		
-		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
-		if (PopUpUIButtonActor == nullptr) return;
-		
-		PopUpUIButtonActor->ShowInteractionPopUp(NF_PlayerController, bShowPopUp);
-	}
-}
-
-
 void ANF_Player::ConfigData()
 {
 	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetPlayerState());
@@ -262,11 +186,13 @@ void ANF_Player::ConfigData()
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
-	InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
+	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
 	
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
-	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
-	
+	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
+	NF_InteractionComponent->SetIsDebugTest(bIsDebugTest);
 	
 	// 기절 중 기어가기 속도를 이동 컴포넌트에 전달 (서버: PossessedBy, 클라: OnRep_PlayerState 둘 다 여기를 지나감)
 	auto* NF_CharacterMovementComponent = Cast<UNF_CharacterMovementComponent>(GetCharacterMovement());
@@ -380,11 +306,17 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
+
 	void ANF_Player::TryStartFire()
 	{
+		if (NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
+
 	void ANF_Player::TryStopFire()
 	{
 		NF_WeaponComponent->StopFire();
@@ -393,7 +325,9 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
-		if (NF_WeaponType == ENF_WeaponType::Dagger || NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
@@ -414,6 +348,10 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
+		if (NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
+	
 		NF_WeaponComponent->Reload();
 	}
 
@@ -502,11 +440,6 @@ void ANF_Player::InitAbilitySystem()
 			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
 		DownedTagEvent.RemoveAll(this);
 		DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
-		
-		FOnGameplayEffectTagCountChanged& InteractionTagEvent = AbilitySystemComponent->RegisterGameplayTagEvent(
-			NFTag_Player::State_Interaction_Active, EGameplayTagEventType::NewOrRemoved);
-		InteractionTagEvent.RemoveAll(this);
-		InteractionTagEvent.AddUObject(this, &ThisClass::OnInteractionTagChanged);
 	}
 	
 	if (HasAuthority() == true)
@@ -561,51 +494,6 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
-	}
-	
-	if (IsLocallyControlled() == false)
-	{
-		auto* LocalPlayerController = GetWorld()->GetFirstPlayerController();
-		if (IsValid(LocalPlayerController) == false) return;
-		if (LocalPlayerController->IsLocalController() == false) return;
-
-		auto* NF_Player_Local = Cast<ANF_Player>(LocalPlayerController->GetPawn());
-		if (IsValid(NF_Player_Local) == false) return;
-		if (NF_Player_Local->PopUpUIOverlapComponent->IsOverlappingActor(this) == false) return;
-
-		const bool bIsShowPopUp = NF_Player_Local->IsTeamPlayerWithDowned(this);
-		NF_Player_Local->RequestInteractionPopUp(this, bIsShowPopUp);
-	}
-	
-}
-
-void ANF_Player::OnInteractionTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
-{
-	if (IsLocallyControlled() == false) return;
-	if (IsValid(PopUpUIOverlapComponent) == false) return;
-	
-	TArray<AActor*> OverlappingActors;
-	PopUpUIOverlapComponent->GetOverlappingActors(OverlappingActors);
-	
-	for (AActor* OverlappingActor : OverlappingActors)
-	{
-		if (IsValid(OverlappingActor) == false) continue;
-		
-		//소생 시작
-		if (NewCount > 0)
-		{
-			RequestInteractionPopUp(OverlappingActor, false);
-			continue;
-		}
-		
-		//소생 종료
-		bool bShowPopUp = true;
-		if (OverlappingActor->IsA<ANF_Player>() == true)
-		{
-			bShowPopUp = IsTeamPlayerWithDowned(OverlappingActor);
-		}
-		
-		RequestInteractionPopUp(OverlappingActor, bShowPopUp);
 	}
 }
 

@@ -22,13 +22,17 @@ public:
 	UNF_PlayerDataAsset();
 	
 	UPROPERTY(EditAnywhere, Category = "Test")
-	bool bIsTest = false;
+	bool bIsDebugTest = false;
+	
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
+	float InteractionRange = 300.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (실제 상호작용 범위 각)")
+	float InteractionDotAngle = 200.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeAttackDamage(양수)")
 	float MeleeAttackDamage = 10.0f;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 범위)")
-	float InteractionRange = 300.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
@@ -73,6 +77,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DownedMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> ReviveMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_01;

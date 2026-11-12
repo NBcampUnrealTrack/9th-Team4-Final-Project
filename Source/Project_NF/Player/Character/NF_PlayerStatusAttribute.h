@@ -157,6 +157,8 @@ private:
 	
 	void BlockShieldRecovery(const FGameplayEffectModCallbackData& Data);
 	
+	float GetDamageReductionIfHasKey();
+	
 	void IsOutOfHealth(const FGameplayEffectModCallbackData& Data);
 	void IsOutOfShield(const FGameplayEffectModCallbackData& Data);
 };
