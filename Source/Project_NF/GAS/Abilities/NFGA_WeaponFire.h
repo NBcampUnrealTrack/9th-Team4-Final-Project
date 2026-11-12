@@ -38,4 +38,5 @@ private:
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;
 	TWeakObjectPtr<ANF_WeaponBase> Weapon;
 	bool bAutomatic = false;
+	bool bIsFirstShotPending = false;
 };
