@@ -94,10 +94,7 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
 		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
-	}
 	
-	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
-	{
 		ApplyDamageAfterDefence(Data);
 		SetInComingDamage(0.0f);
 	}
