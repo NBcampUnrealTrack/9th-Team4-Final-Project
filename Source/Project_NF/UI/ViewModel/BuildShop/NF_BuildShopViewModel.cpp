@@ -6,9 +6,29 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
-#include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "Engine/Texture2D.h"
 #include "UI/Data/NF_BuildShopViewData.h"
+
+namespace
+{
+	void ReadSourceDisplay(
+		const UObject* Source,TObjectPtr<UTexture2D>& OutIcon,FText& OutDescription,TArray<FText>& OutStatLines)
+	{
+		OutIcon = nullptr;
+		OutDescription = FText::GetEmpty();
+		OutStatLines.Reset();
+
+		if (!IsValid(Source))return;
+
+		const INF_BuildItemSource* ItemSource =Cast<INF_BuildItemSource>(Source);
+
+		if (!ItemSource) return;
+
+		OutIcon = ItemSource->GetBuildItemIcon();
+		OutDescription = ItemSource->GetBuildItemDescription();
+		ItemSource->GetBuildItemStatLines(OutStatLines);
+	}
+}
 
 void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 {
@@ -287,10 +307,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 				SlotData.ItemName = FText::FromName(SlotRow->Definition->ItemId);
 			}
 			SlotData.ItemCost = SlotRow->Data.Cost;
-			if (const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(SlotRow->Source))
-			{
-				SlotData.Icon = SkillData->GetSkillIcon();
-			}
+			ReadSourceDisplay(SlotRow->Source, SlotData.Icon, SlotData.Description, SlotData.StatLines);
 		}
 		
 		// ① 확정 빌드에서 이 칸에 있던 아이템
@@ -312,10 +329,8 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		{
 			SlotData.Change = ENF_BuildSlotChange::Unequip;
 			// 해제 예정 칸은 기존 장착 아이템의 아이콘을 흐리게 보여준다.
-			if (const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(Source->GetItemSource(SlotData.EquippedItemId)))
-			{
-				SlotData.Icon = SkillData->GetSkillIcon();
-			}
+			ReadSourceDisplay(
+				Source->GetItemSource(SlotData.EquippedItemId), SlotData.Icon, SlotData.Description, SlotData.StatLines);
 		}
 		else if (bHasDraft && SlotData.ItemId != SlotData.EquippedItemId)
 		{
@@ -380,10 +395,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			ItemData.ItemCost = Row.Data.Cost;
 
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
-			if (const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(Row.Source))
-			{
-				ItemData.Icon = SkillData->GetSkillIcon();
-			}
+			ReadSourceDisplay(Row.Source, ItemData.Icon, ItemData.Description, ItemData.StatLines);
 
 			ItemData.DisplayName = Row.Definition->DisplayName;
 			if (ItemData.DisplayName.IsEmpty())
