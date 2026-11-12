@@ -10,6 +10,7 @@
 class UBorder;
 class UImage;
 class UTextBlock;
+class UNF_BuildItemTooltip;
 class UNF_BuildLoadoutSlotWidget;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnLoadoutSlotClicked, UNF_BuildLoadoutSlotWidget*);
@@ -109,6 +110,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color", meta = (ClampMin = "0", ClampMax = "1"))
 	float HoverStrength = 0.12f;
 
+	// 마우스를 올렸을 때 커서 옆에 띄울 아이템 툴팁(WBP_BuildItemTooltip). 비어 있으면 툴팁 없음.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI")
+	TSubclassOf<UNF_BuildItemTooltip> TooltipClass;
+
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor TextHint = FLinearColor(0.95f, 0.95f, 0.98f, 1.f);
 
@@ -135,11 +140,15 @@ protected:
 
 private:
 	void ApplyVisuals();
+	void UpdateTooltip();
 	void UpdateColors();
 	FLinearColor GetOutlineColor() const;
 
 	UPROPERTY(Transient)
 	FNF_BuildShopSlotViewData SlotData;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_BuildItemTooltip> ItemTooltip;
 
 	bool bHasData = false;
 	bool bHovered = false;
