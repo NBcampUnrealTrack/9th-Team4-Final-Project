@@ -16,15 +16,39 @@ public:
 	void TryInteraction(APlayerController* SendController);
 	
 	void SetInteractionRange(float NewValue) {InteractionRange = NewValue;}
+	void SetInteractionDotAngle(float NewValue) {InteractionDotAngle = NewValue;}
+	
+	void SetIsDebugTest(bool NewValue) {bIsDebugTest = NewValue;}
 
 protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	
 	UFUNCTION(Server, Reliable)
 	void ServerRPC_TryInteraction(APlayerController* SendController, AActor* TargetActor);
 	
-	FHitResult GetActorFromLineTrace();
+	AActor* GetActorFromDotProduct();
 	
+	void FindInteractableActor();
 
-private:
-	float InteractionRange = 0.0f;
+	bool IsTeamPlayerWithDowned(AActor* OtherActor);
+	void RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
 	
+	
+private:
+	UPROPERTY()
+	TObjectPtr<AActor> TargetInteractableActor;
+	FTimerHandle FindActorTimerHandle;
+	float FindActorTimeRate = 0.1f;
+
+	//PlayerDataAsset에 의해서 정해지는 값들임
+	float InteractionRange = 0.0f;
+	float InteractionDotAngle = 0.0f;
+	bool bIsDebugTest = false;
+	
+	void DrawDebugInteractionRange(const FVector& OwnerLocation, const FVector& CameraViewDirection, 
+	float LifeTime = 5.0f, FColor Color = FColor::Green);
+	
+	
+	//FHitResult GetActorFromLineTrace();
 };

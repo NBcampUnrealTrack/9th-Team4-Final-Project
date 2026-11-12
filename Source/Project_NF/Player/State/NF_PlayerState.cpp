@@ -42,7 +42,6 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 	if (HasAuthority() == true && IsValid(PlayerStatusAttribute) == true)
 	{
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_Death);
-		
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
 		
