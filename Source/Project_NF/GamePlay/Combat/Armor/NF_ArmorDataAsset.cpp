@@ -19,3 +19,12 @@ bool UNF_ArmorDataAsset::GetBuildItemData_Implementation(FNF_BuildItemData& OutD
 	OutData.ArmorClass = ArmorClass;
 	return true;
 }
+
+void UNF_ArmorDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
+{
+	const float TotalDefence = BaseDefence + AdditionalDefence;
+	if (!FMath::IsNearlyZero(TotalDefence))
+	{
+		OutLines.Add(FText::Format(FText::FromString(TEXT("방어력 {0}")), FText::AsNumber(TotalDefence)));
+	}
+}
