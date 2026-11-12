@@ -9,7 +9,6 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
-class USphereComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
@@ -52,7 +51,6 @@ public:
 	void OnTryAction(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	void OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	
-
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<USkeletalMeshComponent> VisualMesh;
@@ -139,6 +137,8 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
+	bool IsEquippedToMainWeapon();
+	
 	int32 TestCustomizedIndex = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
@@ -172,6 +172,7 @@ private:
 	void OnLevelUpCpp(int32 NewLevel);
 	
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion

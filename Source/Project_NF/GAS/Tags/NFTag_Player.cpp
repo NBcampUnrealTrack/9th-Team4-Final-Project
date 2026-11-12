@@ -37,6 +37,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-10-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Attack, "Player.State.Attack", "플레이어가 공격중인 상태")
 	
+	// @Owner: 명현 | 2026-11-13
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_MeleeAttack, "Player.State.MeleeAttack", "플레이어가 근접 공격중인 상태")
+	
 	// @Owner: 용준 | 2026-10-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Reload, "Player.State.Reload", "리로드 시 공격 및 줌 기능이 금지 되게 하기 위함")
 	
