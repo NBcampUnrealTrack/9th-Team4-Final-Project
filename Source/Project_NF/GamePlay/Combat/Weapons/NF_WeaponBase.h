@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponSpreadState.h"
 #include "NF_WeaponBase.generated.h"
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnCurrentAmmoChanged, int32 /* CurrentAmmo */);
@@ -50,6 +51,9 @@ public:
 	bool CanFire() const;
 	float GetFireInterval() const;
 	float GetRemainingFireDelay() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Spread")
+	float GetCurrentSpreadFraction() const;
 	class UStaticMeshComponent* GetWeaponMesh() const { return WeaponMeshComponent; }
 	FName GetMuzzleSocketName() const;
 	FName GetScopeSocketName() const;
@@ -82,6 +86,10 @@ private:
 	void ApplyWeaponAppearance();
 	void SetCurrentAmmo(int32 NewAmmo);
 	void RefreshEquippedPresentation();
+	double GetSpreadServerTime() const;
+
+	UPROPERTY(Replicated)
+	FNF_WeaponSpreadState FiringSpread;
 	UFUNCTION()
 	void OnRep_WeaponData();
 
