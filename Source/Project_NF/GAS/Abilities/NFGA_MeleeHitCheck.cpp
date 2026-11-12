@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Abilities/Tasks/AbilityTask_WaitTargetData.h"
+#include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Foundation/NF_TargetActorTrace.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
@@ -102,6 +103,8 @@ void UNFGA_MeleeHitCheck::OnHitCheckValidData(const FGameplayAbilityTargetDataHa
 
 		UAbilitySystemBlueprintLibrary::AssignTagSetByCallerMagnitude(SpecHandle,
 			NFTag_Player::Data_Damage, PayloadMagnitude_CallBack);
+		
+		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitStop);
 
 		K2_ApplyGameplayEffectSpecToTarget(SpecHandle, Data);
 	}
