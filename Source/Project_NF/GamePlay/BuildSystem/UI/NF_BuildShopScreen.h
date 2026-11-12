@@ -9,6 +9,8 @@ class UNF_BuildShopViewModel;
 class UNF_BuildLoadoutPanel;
 class UNF_BuildCostWarningPopup;
 class UButton;
+class UNF_BuildItemTooltip;
+class UUserWidget;
 
 // @Owner: 황준현 | 2026-10-29. Model을 탐색하지 않는 빌드 상점 View.
 UCLASS()
@@ -65,6 +67,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	FName CatalogEntrySizeBoxName = TEXT("SizeBox_Root");
 
+	// @Owner: 황준현 | 2026-11-12. 카탈로그 엔트리에 붙일 아이템 툴팁(WBP_BuildItemTooltip). 비어 있으면 툴팁 없음.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
+	TSubclassOf<UNF_BuildItemTooltip> ItemTooltipClass;
+
+	// 엔트리 WBP에서 아이템 데이터(FNF_BuildShopItemViewData)를 담은 변수 이름.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
+	FName CatalogEntryItemDataName = TEXT("ItemData");
+
 	// @Owner: 황준현 | 2026-11-12. 적용 버튼. ViewModel의 bCanApplyBuild에 맞춰 활성/비활성된다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UButton> BTN_ApplyBuild;
@@ -96,6 +106,11 @@ private:
 	void MakeCatalogScrollable(UWidget* CatalogRoot);
 	void RequestApplyEntryHeight();
 	void ApplyEntryHeight();
+	void ApplyEntryTooltips();
 
 	FTimerHandle EntryHeightTimer;
+
+	// 엔트리별 툴팁. 엔트리가 다시 만들어지면 다음 갱신 때 정리된다.
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltip>> EntryTooltips;
 };

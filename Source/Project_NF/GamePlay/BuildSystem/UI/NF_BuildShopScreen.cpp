@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutPanel.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildCostWarningPopup.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltip.h"
 #include "Components/Button.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -275,7 +276,7 @@ void UNF_BuildShopScreen::MakeCatalogScrollable(UWidget* CatalogRoot)
 
 void UNF_BuildShopScreen::RequestApplyEntryHeight()
 {
-	if (CatalogEntryHeight <= 0.f) return;
+	if (CatalogEntryHeight <= 0.f && !ItemTooltipClass) return;
 	if (UWorld* World = GetWorld())
 	{
 		EntryHeightTimer = World->GetTimerManager().SetTimerForNextTick(
@@ -285,6 +286,7 @@ void UNF_BuildShopScreen::RequestApplyEntryHeight()
 
 void UNF_BuildShopScreen::ApplyEntryHeight()
 {
+	ApplyEntryTooltips();
 	if (CatalogEntryHeight <= 0.f || !WidgetTree) return;
 
 	UWidget* CatalogRoot = GetWidgetFromName(CatalogWidgetName);
@@ -303,6 +305,40 @@ void UNF_BuildShopScreen::ApplyEntryHeight()
 			SizeBox->SetHeightOverride(CatalogEntryHeight);
 		}
 	});
+}
+
+// @Owner: 황준현 | 2026-11-12. 카탈로그 엔트리마다 아이템 툴팁을 붙인다.
+// 엔트리 WBP는 C++ 부모가 없어서, 엔트리의 ItemData 변수를 이름으로 읽는다.
+void UNF_BuildShopScreen::ApplyEntryTooltips()
+{
+	if (!ItemTooltipClass || !WidgetTree) return;
+
+	UWidget* CatalogRoot = GetWidgetFromName(CatalogWidgetName);
+	if (!CatalogRoot) return;
+
+	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltip>> Kept;
+	UWidgetTree::ForWidgetAndChildren(CatalogRoot, [this, &Kept](UWidget* Widget)
+	{
+		UUserWidget* Entry = Cast<UUserWidget>(Widget);
+		if (!Entry || Entry == LoadoutPanel) return;
+
+		const FStructProperty* Prop = FindFProperty<FStructProperty>(Entry->GetClass(), CatalogEntryItemDataName);
+		if (!Prop || Prop->Struct != FNF_BuildShopItemViewData::StaticStruct()) return;
+		const FNF_BuildShopItemViewData* Item = Prop->ContainerPtrToValuePtr<FNF_BuildShopItemViewData>(Entry);
+		if (!Item || Item->ItemId.IsNone()) return;
+
+		TObjectPtr<UNF_BuildItemTooltip> Tooltip = EntryTooltips.FindRef(Entry);
+		if (!Tooltip)
+		{
+			Tooltip = CreateWidget<UNF_BuildItemTooltip>(this, ItemTooltipClass);
+		}
+		if (!Tooltip) return;
+
+		Tooltip->SetFromCatalogItem(*Item);
+		Entry->SetToolTip(Tooltip);
+		Kept.Add(Entry, Tooltip);
+	});
+	EntryTooltips = MoveTemp(Kept);
 }
 
 FReply UNF_BuildShopScreen::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
