@@ -306,13 +306,17 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
+
 	void ANF_Player::TryStartFire()
 	{
-		if (NF_WeaponType == ENF_WeaponType::None || NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
 	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
+
 	void ANF_Player::TryStopFire()
 	{
 		NF_WeaponComponent->StopFire();
@@ -321,7 +325,9 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
-		if (NF_WeaponType == ENF_WeaponType::Dagger || NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
@@ -342,6 +348,10 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
+		if (NF_WeaponType == ENF_WeaponType::None) return;
+		if (NF_WeaponType == ENF_WeaponType::Dagger) return;
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
+	
 		NF_WeaponComponent->Reload();
 	}
 
