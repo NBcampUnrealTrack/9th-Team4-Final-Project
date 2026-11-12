@@ -10,6 +10,9 @@
 class UBorder;
 class UImage;
 class UTextBlock;
+class UNF_BuildLoadoutSlotWidget;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnLoadoutSlotClicked, UNF_BuildLoadoutSlotWidget*);
 
 /**
  * @Owner: 황준현 | 2026-11-10. 장착 현황 패널의 한 칸(WBP_BuildLoadoutSlot의 부모).
@@ -30,9 +33,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Build|UI")
 	FNF_BuildShopSlotViewData GetSlotData() const { return SlotData; }
 
+	// @Owner: 황준현 | 2026-11-12. 클릭할 수 있는 칸(SlotData.bCanInteract)을 왼쪽 클릭하면 호출된다.
+	FNF_OnLoadoutSlotClicked OnClicked;
+
 protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 
 	// WBP에서 추가 연출(애니메이션, 사운드 등)이 필요할 때 사용. bChanged=직전 표시와 달라졌는지.
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Build|UI")
@@ -96,6 +105,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color", meta = (ClampMin = "0", ClampMax = "1"))
 	float FlashStrength = 0.55f;
 
+	// 클릭할 수 있는 칸에 마우스를 올렸을 때 배경을 밝히는 정도(0~1). 상태 줄에는 동작 안내가 나온다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color", meta = (ClampMin = "0", ClampMax = "1"))
+	float HoverStrength = 0.12f;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
+	FLinearColor TextHint = FLinearColor(0.95f, 0.95f, 0.98f, 1.f);
+
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidget))
 	TObjectPtr<UBorder> Border_Outline;
 
@@ -126,5 +142,6 @@ private:
 	FNF_BuildShopSlotViewData SlotData;
 
 	bool bHasData = false;
+	bool bHovered = false;
 	float Flash = 0.f;
 };
