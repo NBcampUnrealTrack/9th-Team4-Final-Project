@@ -53,6 +53,7 @@ void UNF_BuffDebuffViewModel::RefreshFromAbilitySystem()
 UNF_BuffDebuffViewModel::UNF_BuffDebuffViewModel()
 {
     KeyHolderTag = NFTag_BossReward::State_KeyHolder;
+    ShieldPenaltyTag = NFTag_BossReward::State_Debuff_LowestContributionPenalty;
 }
 
 ESlateVisibility UNF_BuffDebuffViewModel::GetKeyBuffVisibility() const
