@@ -140,21 +140,35 @@ public:
 	TSubclassOf<class ANF_WeaponProjectile> ProjectileClass;
 
 	UPROPERTY(EditDefaultsOnly,	BlueprintReadOnly, Category="Projectile")
-	float ProjectileSpeed = 5000.f;
+	float ProjectileSpeed = 20000.f;
 
-	// 발사 한 번에 나가는 투사체 수
+	// 발사 한 번에 나가는 투사체 수 (샷건 전용)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile")
 	int32 ProjectilesPerShot = 1;
 
-	// 카메라 조준점으로 향하는 발사 방향 기준 퍼짐 반각
+	// 카메라 조준점으로 향하는 발사 방향 기준 퍼짐 반각 (샷건 전용)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",
 		meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
 	float SpreadAngleDegrees = 0.f;
+
+	// 최대 탄 퍼짐 각도
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread",
+		meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
+	float MaxFiringSpreadAngleDegrees = 2.f;
+
+	// 발사당 탄 퍼짐 증가량
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread",
+		meta=(ClampMin="0.0", ClampMax="1.0"))
+	float SpreadPerShot = 0.35f;
+
+	// 초당 탄 퍼짐 회복량
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread", meta=(ClampMin="0.0"))
+	float SpreadRecoverySpeed = 1.5f;
 	
-	// 카메라 조준점 탐색 거리.
+	// 카메라 조준점 탐색 거리 = ProjectileSpeed * LifeSpan
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",
 		meta=(ClampMin="1.0", Units="cm"))
-	float AimTraceDistance = 100000.f;
+	float AimTraceDistance = 10000.f;
 
 	// 카메라 조준점 탐색용 스피어 트레이스 반지름. 0이면 라인 트레이스와 동일하게 동작한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",
