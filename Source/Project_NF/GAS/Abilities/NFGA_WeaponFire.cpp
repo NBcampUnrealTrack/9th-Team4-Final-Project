@@ -60,18 +60,22 @@ void UNFGA_WeaponFire::TryFire()
 	if (IsActive() == false)
 		return;
 	
+	// 안전 검사, 첫 발 대기 중에도 무기가 없어지거나, 교체되거나, 발사 불가 상태가 되면 즉시 종료
 	if (WeaponComponent.IsValid() == false || Weapon.IsValid() == false ||
-		WeaponComponent->IsFireInputHeld() == false || WeaponComponent->GetEquippedWeapon() != Weapon.Get() ||
+		WeaponComponent->GetEquippedWeapon() != Weapon.Get() ||
 		Weapon->CanFire() == false)
 	{
-		//김명현 조건문 추가
-		if (bIsFirstShotPending == false)
-		{
-			FinishFire();
-			return;
-		}
+		FinishFire();
+		return;
 	}
 
+	// 입력 유지 검사, 첫 발 대기 중이면 버튼을 뗐어도 발사 준비
+	if (bIsFirstShotPending == false && WeaponComponent->IsFireInputHeld() == false)
+	{
+		FinishFire();
+		return;
+	}
+	
 	const float Remaining = Weapon->GetRemainingFireDelay();
 	if (Remaining > 0.f)
 	{
