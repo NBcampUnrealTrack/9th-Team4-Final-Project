@@ -308,6 +308,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	}
 	void ANF_Player::TryStartFire()
 	{
+		if (NF_WeaponType == ENF_WeaponType::None || NF_WeaponType == ENF_WeaponType::Dagger) return;
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
