@@ -1,6 +1,7 @@
 #include "GamePlay/ConsumableItems/Items/NF_HealthPotion.h"
 
 #include "AbilitySystemComponent.h"
+#include "GameplayEffect.h"
 #include "AbilitySystemGlobals.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"

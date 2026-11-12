@@ -43,6 +43,11 @@ protected:
 	// 켜면 부착 시점부터 FuseTime을 다시 센다. 끄면 발사 시 시작한 타이머를 유지한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && Mode == ENF_DetonationMode::Fuse"))
 	bool bRestartFuseOnStick = true;
+	// 로컬 +X가 표면 안쪽을 향한다. 기존 BP 동작을 유지하기 위해 기본 비활성.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && Mode == ENF_DetonationMode::Fuse"))
+	bool bAlignToSurfaceOnStick = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && bAlignToSurfaceOnStick && Mode == ENF_DetonationMode::Fuse"))
+	FRotator StickRotationOffset = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	TObjectPtr<UParticleSystem> ExplosionEffect;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")

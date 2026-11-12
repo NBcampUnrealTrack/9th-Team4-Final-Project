@@ -2,11 +2,14 @@
 #include "Misc/AutomationTest.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GamePlay/Combat/Components/NF_DetonationComponent.h"
+#include "GamePlay/Combat/Components/NF_ProjectileLaunchComponent.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "TimerManager.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_DetonationStickyTest, "NF.Skills.Detonation.StickyFuse",
@@ -80,6 +83,42 @@ bool FNF_DetonationStickyTest::RunTest(const FString& Parameters)
 	Normal->Disarm();
 	Normal->bStickOnImpact = true; Normal->Mode = ENF_DetonationMode::Impact;
 	TestFalse(TEXT("Sticky rejects impact explosion mode"), Normal->HasValidSettings());
+	// Sphere와 동일한 실행 경로에서 Box가 이동 루트가 되고 점착하는지 검사한다.
+	auto* BoxBomb = World->SpawnActor<ANF_SkillExecutionActor>();
+	auto* Box = NewObject<UBoxComponent>(BoxBomb);
+	BoxBomb->AddInstanceComponent(Box); Box->SetupAttachment(BoxBomb->GetRootComponent());
+	Box->SetMobility(EComponentMobility::Movable); Box->SetBoxExtent(FVector(10, 20, 30)); Box->RegisterComponent();
+	auto* BoxMovement = NewObject<UProjectileMovementComponent>(BoxBomb);
+	BoxBomb->AddInstanceComponent(BoxMovement); BoxMovement->RegisterComponent();
+	auto* BoxLaunch = NewObject<UNF_ProjectileLaunchComponent>(BoxBomb);
+	BoxBomb->AddInstanceComponent(BoxLaunch); BoxLaunch->RegisterComponent();
+	auto* BoxDetonation = NewObject<UNF_DetonationComponent>(BoxBomb);
+	BoxBomb->AddInstanceComponent(BoxDetonation); BoxDetonation->RegisterComponent(); BoxDetonation->bStickOnImpact = true;
+	TestTrue(TEXT("Box projectile composition is accepted"), BoxBomb->ValidateComposition());
+	TestTrue(TEXT("Box launch configures collision"), BoxLaunch->ConfigureComponents());
+	TestTrue(TEXT("Box remains the actual movement collision"), BoxBomb->GetRootComponent() == Box && BoxMovement->UpdatedComponent == Box);
+	TestTrue(TEXT("Preview radius encloses box corners"), FMath::IsNearlyEqual(UNF_ProjectileLaunchComponent::GetCollisionRadius(Box), static_cast<float>(FVector(10, 20, 30).Size())));
+	TestTrue(TEXT("Box sticky arms"), BoxDetonation->Arm(Box));
+	auto* Visual = NewObject<UStaticMeshComponent>(BoxBomb, TEXT("FlightTestMesh"));
+	BoxBomb->AddInstanceComponent(Visual); Visual->SetupAttachment(Box);
+	Visual->SetMobility(EComponentMobility::Movable); Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision); Visual->RegisterComponent();
+	const FQuat InitialVisualRotation = FRotator(0, 20, 0).Quaternion();
+	Visual->SetRelativeRotation(InitialVisualRotation);
+	BoxLaunch->bRotateDuringFlight = true; BoxLaunch->FlightRotationMeshName = Visual->GetFName();
+	BoxLaunch->FlightRotationRate = FVector(360, 0, 0);
+	BoxLaunch->StartFlightRotation();
+	BoxLaunch->FlightRotationState.StartServerTime -= 0.25;
+	const FQuat CollisionRotation = Box->GetComponentQuat();
+	BoxLaunch->TickComponent(0.25f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("Flight rotation spins visual by configured local rate"), Visual->GetRelativeRotation().Quaternion().Equals(InitialVisualRotation * FRotator(0, 0, 90).Quaternion(), 0.001f));
+	TestTrue(TEXT("Flight spin does not rotate box collision"), Box->GetComponentQuat().Equals(CollisionRotation, 0.001f));
+	Collide(BoxDetonation);
+	TestFalse(TEXT("Sticking stops flight spin"), BoxLaunch->FlightRotationState.bActive);
+	TestTrue(TEXT("Sticking restores visual base pose"), Visual->GetRelativeRotation().Quaternion().Equals(InitialVisualRotation, 0.001f));
+	TestTrue(TEXT("Box sticks to target and disables collision"), BoxDetonation->bStuck && Box->GetAttachParent() == TargetShape && Box->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+	BoxDetonation->Disarm();
+	Box->SetBoxExtent(FVector(0, 20, 30));
+	TestFalse(TEXT("Flat box is rejected"), BoxBomb->ValidateComposition());
 	GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
 	return true;
 }

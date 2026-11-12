@@ -15,6 +15,7 @@
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
 #include "GamePlay/Combat/Components/NF_HitEffectComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -79,6 +80,7 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	TArray<UNF_DetonationComponent*> Detonations;
 	TArray<UProjectileMovementComponent*> Movements;
 	TArray<USphereComponent*> Spheres;
+	TArray<UShapeComponent*> ProjectileShapes;
 	TArray<UNF_ApplyEffectComponent*> ApplyEffects;
 	TArray<UNF_TargetQueryComponent*> Queries;
 	TArray<UNF_HitEffectComponent*> Hits;
@@ -86,6 +88,7 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Detonations);
 	NF_GetCompositionComponents(this, Travels);
 	NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Spheres);
+	NF_GetCompositionComponents(this, ProjectileShapes);
 	NF_GetCompositionComponents(this, Beams); NF_GetCompositionComponents(this, Grounds); NF_GetCompositionComponents(this, Areas);
 	NF_GetCompositionComponents(this, Repeats); NF_GetCompositionComponents(this, Deployments); NF_GetCompositionComponents(this, Health);
 	TArray<UAbilitySystemComponent*> AbilitySystems;
@@ -126,17 +129,21 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	}
 	if (!Launches.IsEmpty())
 	{
-		bValid &= Movements.Num() == 1 && Spheres.Num() == 1 && Repeats.IsEmpty() && Deployments.IsEmpty() && !bFollowSource;
+		bValid &= Movements.Num() == 1 && ProjectileShapes.Num() == 1 && Repeats.IsEmpty() && Deployments.IsEmpty() && !bFollowSource;
 		bValid &= Detonations.Num() == 1 || Hits.Num() == 1;
 		for (auto* Launch : Launches) { bValid &= Launch->HasValidSettings(); }
 		for (auto* Detonation : Detonations) { bValid &= Detonation->HasValidSettings(); }
 		for (auto* Movement : Movements) { bValid &= FMath::IsFinite(Movement->ProjectileGravityScale) && Movement->ProjectileGravityScale >= 0.0f
 			&& FMath::IsFinite(Movement->MaxSpeed) && Movement->MaxSpeed >= 0.0f; }
-		for (auto* Sphere : Spheres) { bValid &= FMath::IsFinite(Sphere->GetScaledSphereRadius()) && Sphere->GetScaledSphereRadius() > 0.0f; }
+		for (auto* Shape : ProjectileShapes)
+		{
+			const float Radius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shape, HasAnyFlags(RF_ClassDefaultObject));
+			bValid &= FMath::IsFinite(Radius) && Radius > 0.f;
+		}
 	}
 	if (Beams.IsEmpty()) { for (auto* Area : Areas) { bValid &= Area->HasValidSettings(); } }
 	if (HasActorBegunPlay()) { for (auto* Component : Health) { bValid &= Component->GetHealth() > 0.0f; } }
-	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + Sphere + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
+	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
 	return bValid;
 }
 
@@ -406,7 +413,7 @@ EDataValidationResult ANF_SkillExecutionActor::IsDataValid(FDataValidationContex
 	const EDataValidationResult ParentResult = Super::IsDataValid(Context);
 	if (!ValidateComposition())
 	{
-		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check component duplicates, ApplyEffect target/effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + Sphere + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
+		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check component duplicates, ApplyEffect target/effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
 		return EDataValidationResult::Invalid;
 	}
 	return ParentResult == EDataValidationResult::Invalid ? ParentResult : EDataValidationResult::Valid;
@@ -505,23 +512,21 @@ bool ANF_SkillExecutionActor::GetProjectilePreviewData(AActor* Avatar, FNF_Skill
 	TArray<UNF_ProjectileLaunchComponent*> Launches;
 	TArray<UNF_DetonationComponent*> Detonations;
 	TArray<UProjectileMovementComponent*> Movements;
-	TArray<USphereComponent*> Spheres;
+	TArray<UShapeComponent*> Shapes;
 	TArray<UNF_AreaDamageComponent*> Areas;
 	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Detonations);
-	NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Spheres); NF_GetCompositionComponents(this, Areas);
+	NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Shapes); NF_GetCompositionComponents(this, Areas);
 	TArray<UNF_TargetQueryComponent*> Queries;
 	NF_GetCompositionComponents(this, Queries);
 	TArray<UNF_HitEffectComponent*> Hits;
 	NF_GetCompositionComponents(this, Hits);
 	if (!IsValid(Avatar) || !Avatar->GetWorld() || Launches.Num() != 1 || Detonations.Num() > 1
-		|| (Detonations.IsEmpty() && Hits.Num() != 1) || Movements.Num() != 1 || Spheres.Num() != 1) { return false; }
+		|| (Detonations.IsEmpty() && Hits.Num() != 1) || Movements.Num() != 1 || Shapes.Num() != 1) { return false; }
 	FVector Eyes;
 	FRotator Rotation;
 	Avatar->GetActorEyesViewPoint(Eyes, Rotation);
 	Data = FNF_SkillPreviewData();
-	Data.ProjectileRadius = HasAnyFlags(RF_ClassDefaultObject)
-		? Spheres[0]->GetUnscaledSphereRadius() * Spheres[0]->GetRelativeScale3D().GetAbsMin()
-		: Spheres[0]->GetScaledSphereRadius();
+	Data.ProjectileRadius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shapes[0], HasAnyFlags(RF_ClassDefaultObject));
 	if ((!Detonations.IsEmpty() && !Detonations[0]->HasValidSettings()) || !Launches[0]->CalculateLaunch(Avatar, Rotation.Vector(), Data.ProjectileRadius, Movements[0]->MaxSpeed,
 		Data.LaunchLocation, Data.LaunchVelocity)) { return false; }
 	Data.bHasProjectilePath = true;
@@ -546,14 +551,12 @@ bool ANF_SkillExecutionActor::ValidateProjectileDirection(AActor* Avatar, FVecto
 	}
 	TArray<UNF_ProjectileLaunchComponent*> Launches;
 	TArray<UProjectileMovementComponent*> Movements;
-	TArray<USphereComponent*> Spheres;
-	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Spheres);
-	if (Launches.Num() != 1 || Movements.Num() != 1 || Spheres.Num() != 1) { return false; }
+	TArray<UShapeComponent*> Shapes;
+	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Shapes);
+	if (Launches.Num() != 1 || Movements.Num() != 1 || Shapes.Num() != 1) { return false; }
 	FVector Location;
 	FVector Velocity;
-	const float Radius = HasAnyFlags(RF_ClassDefaultObject)
-		? Spheres[0]->GetUnscaledSphereRadius() * Spheres[0]->GetRelativeScale3D().GetAbsMin()
-		: Spheres[0]->GetScaledSphereRadius();
+	const float Radius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shapes[0], HasAnyFlags(RF_ClassDefaultObject));
 	return Launches[0]->CalculateLaunch(Avatar, Direction, Radius, Movements[0]->MaxSpeed, Location, Velocity);
 }
 
