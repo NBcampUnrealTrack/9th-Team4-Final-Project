@@ -22,7 +22,7 @@ void UNF_InteractionComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	
-	GetWorld()->GetTimerManager().SetTimer(FindActorTimerHandle, this, &ThisClass::FindInteractableActor, FindActorTimeRate, true);
+	GetWorld()->GetTimerManager().SetTimer(FindActorTimerHandle, this, &ThisClass::FindAndPopUpInteractableActor, FindActorTimeRate, true);
 }
 
 
@@ -35,7 +35,7 @@ void UNF_InteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 
 
-void UNF_InteractionComponent::FindInteractableActor()
+void UNF_InteractionComponent::FindAndPopUpInteractableActor()
 {
 	//기절 또는 죽었을때에는 아예 아무것도 검사를 못하게 하기
 	
@@ -51,20 +51,20 @@ void UNF_InteractionComponent::FindInteractableActor()
 	
 	if (OwnerPlayer->IsLocallyControlled() == true)
 	{
-		AActor* NewFocusedActor = GetActorFromDotProduct();
+		AActor* LookAtTargetActor = GetActorFromDotProduct();
 		
 		//UAbilitySystemComponent* ASC = OwnerPlayer->GetAbilitySystemComponent();
 		if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Interaction_Active) == true)
 		{
-			NewFocusedActor = nullptr;
+			LookAtTargetActor = nullptr;
 		}
 		
-		if (NewFocusedActor == TargetInteractableActor) return;
+		if (TargetInteractableActor == LookAtTargetActor) return;
 		
+		RequestInteractionPopUp(LookAtTargetActor, true);
 		RequestInteractionPopUp(TargetInteractableActor, false);
-		RequestInteractionPopUp(NewFocusedActor, true);
 		
-		TargetInteractableActor = NewFocusedActor;
+		TargetInteractableActor = LookAtTargetActor;
 	}
 }
 
