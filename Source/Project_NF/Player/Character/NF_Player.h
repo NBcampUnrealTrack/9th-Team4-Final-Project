@@ -52,6 +52,7 @@ public:
 	void OnTryAction(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	void OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	
+
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<USkeletalMeshComponent> VisualMesh;
@@ -64,6 +65,12 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
 	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|UI")
+	TObjectPtr<USceneComponent>  InteractionPopUpUISceneComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|UI")
+	TObjectPtr<USceneComponent>  DownedHPPopUpUISceneComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|UI")
 	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
@@ -87,7 +94,7 @@ public:
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
-	UPROPERTY(EditAnywhere, Replicated)
+	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
@@ -121,12 +128,16 @@ protected:
 	
 private:
 	UFUNCTION()
+	void OnRep_NF_WeaponType();
+	
+	UFUNCTION()
 	void OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 	
 	UFUNCTION()
 	void OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp,
 	AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	
 	
 	void TryChangeVisualMesh(int32 Index);
 	
@@ -164,8 +175,6 @@ private:
 	void TryInteraction(APlayerController* SendController);
 	void TryUseItem();
 	
-
-	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
 #pragma endregion
@@ -181,8 +190,9 @@ private:
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
 	
-	// 기절 태그(State_Life_Downed)가 붙거나 떨어질 때 서버에서 호출. 점프·벽넘기·앉기·질주를 끄고 켬
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	
+	void OnInteractionTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion

@@ -6,6 +6,7 @@
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
+#include "InputCoreTypes.h"
 
 void UNF_BuildLoadoutSlotWidget::NativePreConstruct()
 {
@@ -65,7 +66,13 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 		Text_ItemName->SetColorAndOpacity(FSlateColor(Color));
 	}
 
-	if (Text_Status)
+	const bool bShowHint = bHovered && SlotData.bCanInteract && !SlotData.ActionHint.IsEmpty();
+	if (Text_Status && bShowHint)
+	{
+		Text_Status->SetText(SlotData.ActionHint);
+		Text_Status->SetColorAndOpacity(FSlateColor(TextHint));
+	}
+	else if (Text_Status)
 	{
 		FText Status = FText::GetEmpty();
 		switch (SlotData.Change)
@@ -127,6 +134,10 @@ void UNF_BuildLoadoutSlotWidget::UpdateColors()
 		const bool bFilled = !SlotData.ItemId.IsNone() || SlotData.Change == ENF_BuildSlotChange::Unequip;
 		const FLinearColor Base = bFilled ? BodyFilled : BodyEmpty;
 		FLinearColor Body = FMath::Lerp(Base, Outline, FMath::Clamp(Flash, 0.f, 1.f) * FlashStrength);
+		if (bHovered && SlotData.bCanInteract)
+		{
+			Body = FMath::Lerp(Body, FLinearColor::White, HoverStrength);
+		}
 		Body.A = Base.A;
 		Border_Body->SetBrushColor(Body);
 	}
@@ -139,4 +150,28 @@ void UNF_BuildLoadoutSlotWidget::NativeTick(const FGeometry& MyGeometry, float I
 	if (Flash <= 0.f) return;
 	Flash = FlashDuration > KINDA_SMALL_NUMBER ? FMath::Max(0.f, Flash - InDeltaTime / FlashDuration) : 0.f;
 	UpdateColors();
+}
+
+FReply UNF_BuildLoadoutSlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && SlotData.bCanInteract)
+	{
+		OnClicked.Broadcast(this);
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+void UNF_BuildLoadoutSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+	bHovered = true;
+	ApplyVisuals();
+}
+
+void UNF_BuildLoadoutSlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseLeave(InMouseEvent);
+	bHovered = false;
+	ApplyVisuals();
 }

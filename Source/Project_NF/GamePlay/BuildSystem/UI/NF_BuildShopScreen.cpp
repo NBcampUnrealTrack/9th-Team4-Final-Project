@@ -6,6 +6,8 @@
 #include "View/MVVMView.h"
 #include "Engine/World.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutPanel.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildCostWarningPopup.h"
+#include "Components/Button.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -25,6 +27,10 @@ bool UNF_BuildShopScreen::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 	if (IsValid(LoadoutPanel))
 	{
 		LoadoutPanel->SetShopViewModel(nullptr);
+	}
+	if (IsValid(CostWarningPopup))
+	{
+		CostWarningPopup->SetShopViewModel(nullptr);
 	}
 
 	UMVVMView* View = UMVVMSubsystem::GetViewFromUserWidget(this);
@@ -48,6 +54,20 @@ bool UNF_BuildShopScreen::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 		{
 			LoadoutPanel->SetShopViewModel(InViewModel);
 		}
+		if (IsValid(CostWarningPopup))
+		{
+			CostWarningPopup->SetShopViewModel(InViewModel);
+		}
+
+		// 코스트 초과 등으로 적용할 수 없으면 버튼을 비활성화한다.
+		const UE::FieldNotification::FFieldId ApplyField = InViewModel->GetFieldNotificationDescriptor().GetField(
+			InViewModel->GetClass(), TEXT("bCanApplyBuild"));
+		if (ensure(ApplyField.IsValid()))
+		{
+			InViewModel->AddFieldValueChangedDelegate(ApplyField,
+				INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
+					[this](UObject*, UE::FieldNotification::FFieldId) { UpdateApplyButton(); }));
+		}
 
 		// WBP가 CatalogItems 변경 때 엔트리를 다시 만들므로, 그 다음 틱에 엔트리 높이를 맞춘다.
 		const UE::FieldNotification::FFieldId CatalogField = InViewModel->GetFieldNotificationDescriptor().GetField(
@@ -60,13 +80,83 @@ bool UNF_BuildShopScreen::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 		}
 		RequestApplyEntryHeight();
 	}
+	UpdateApplyButton();
 	return true;
+}
+
+void UNF_BuildShopScreen::UpdateApplyButton()
+{
+	if (IsValid(BTN_ApplyBuild))
+	{
+		BTN_ApplyBuild->SetIsEnabled(IsValid(ShopViewModel) && ShopViewModel->CanApplyBuild());
+	}
 }
 
 void UNF_BuildShopScreen::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	ApplyLoadoutLayout();
+	ApplyCostWarningLayout();
+	UpdateApplyButton();
+}
+
+// @Owner: 황준현 | 2026-11-12. 코스트 초과 팝업을 상점 화면 맨 위 레이어에 띄운다.
+void UNF_BuildShopScreen::ApplyCostWarningLayout()
+{
+	// 디자이너에서 팝업을 직접 배치했다면 배치는 WBP에 맡긴다.
+	if (IsValid(CostWarningPopup) || !WidgetTree) return;
+	if (!CostWarningPopupClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BuildShop %s: CostWarningPopupClass가 비어 있어 코스트 초과 팝업을 만들지 않았습니다."), *GetName());
+		return;
+	}
+
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!Canvas)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BuildShop %s: 루트가 CanvasPanel이 아니어서 코스트 초과 팝업을 배치하지 않았습니다."), *GetName());
+		return;
+	}
+
+	CostWarningPopup = WidgetTree->ConstructWidget<UNF_BuildCostWarningPopup>(CostWarningPopupClass, TEXT("CostWarningPopup_Auto"));
+	UCanvasPanelSlot* PopupSlot = CostWarningPopup ? Canvas->AddChildToCanvas(CostWarningPopup) : nullptr;
+	if (!PopupSlot) return;
+
+	// 내용 크기만큼, 지정한 화면 위치를 중심으로. 다른 위젯보다 위에 그린다.
+	int32 TopZOrder = 0;
+	for (UPanelSlot* ChildSlot : Canvas->GetSlots())
+	{
+		if (const UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(ChildSlot))
+		{
+			TopZOrder = FMath::Max(TopZOrder, CanvasSlot->GetZOrder());
+		}
+	}
+	// 장착 현황 패널과 같은 Canvas에 있으면, 패널 윗변 바로 위(카탈로그와 패널 사이 빈 줄)에 가로 가운데로 둔다.
+	const UCanvasPanelSlot* LoadoutSlot = IsValid(LoadoutPanel) ? Cast<UCanvasPanelSlot>(LoadoutPanel->Slot) : nullptr;
+	if (bPlaceCostWarningAboveLoadout && LoadoutSlot && LoadoutSlot->Parent == Canvas)
+	{
+		const FAnchors PanelAnchors = LoadoutSlot->GetAnchors();
+		const FMargin PanelOffsets = LoadoutSlot->GetOffsets();
+		const bool bPanelStretchY = !FMath::IsNearlyEqual(PanelAnchors.Minimum.Y, PanelAnchors.Maximum.Y);
+		// 세로 Stretch면 Top이 윗변 여백, 고정이면 Top이 위치(정렬 Y=0 기준)다.
+		const float PanelTop = bPanelStretchY
+			? PanelOffsets.Top
+			: PanelOffsets.Top - LoadoutSlot->GetAlignment().Y * PanelOffsets.Bottom;
+
+		const float CenterX = (PanelAnchors.Minimum.X + PanelAnchors.Maximum.X) * 0.5f;
+		PopupSlot->SetAnchors(FAnchors(CenterX, PanelAnchors.Minimum.Y));
+		PopupSlot->SetAlignment(FVector2D(0.5f, 1.f));
+		PopupSlot->SetOffsets(FMargin(0.f, PanelTop - CostWarningPopupGap, 0.f, 0.f));
+	}
+	else
+	{
+		PopupSlot->SetAnchors(FAnchors(CostWarningPopupAnchor.X, CostWarningPopupAnchor.Y));
+		PopupSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		PopupSlot->SetOffsets(FMargin(0.f));
+	}
+	PopupSlot->SetAutoSize(true);
+	PopupSlot->SetZOrder(TopZOrder + 100);
+	CostWarningPopup->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 }
 
 void UNF_BuildShopScreen::NativeConstruct()

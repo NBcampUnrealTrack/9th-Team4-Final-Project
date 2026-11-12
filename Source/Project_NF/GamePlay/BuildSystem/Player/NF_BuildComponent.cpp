@@ -1,3 +1,4 @@
+#include "GAS/Tags/NFTag_Player.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
@@ -116,6 +117,10 @@ bool UNF_BuildComponent::BeginBuildSession(ANF_BuildShopZone* Shop)
 	}
 	CurrentShop = Shop;
 	SessionController = Cast<APlayerController>(Pawn->GetController());
+	if (IsValid(AbilitySystem) == true)
+	{
+		AbilitySystem->AddLooseGameplayTag(NFTag_Player::State_Interaction_Active, 1, EGameplayTagReplicationState::CountToOwner);
+	}
 	SetComponentTickEnabled(true);
 	GetOwner()->ForceNetUpdate();
 	OnRep_CurrentShop();
@@ -136,6 +141,10 @@ void UNF_BuildComponent::CloseBuildSession()
 	}
 	CurrentShop = nullptr;
 	SessionController.Reset();
+	if (IsValid(AbilitySystem) == true)
+	{
+		AbilitySystem->RemoveLooseGameplayTag(NFTag_Player::State_Interaction_Active, 1, EGameplayTagReplicationState::CountToOwner);
+	}
 	GetOwner()->ForceNetUpdate();
 	OnRep_CurrentShop();
 }
@@ -285,6 +294,47 @@ bool UNF_BuildComponent::RevertDraftItem(FName ItemId)
 	}
 	OnDraftChanged.Broadcast();
 	return true;
+}
+
+bool UNF_BuildComponent::RevertDraftSlot(ENF_ItemType ItemType, int32 SlotIndex)
+{
+	if (!CanEditDraft())
+	{
+		return false;
+	}
+
+	auto IsInSlot = [this, ItemType, SlotIndex](const FNF_BuildSelection& Selection)
+	{
+		FNF_BuildItemData Data;
+		return Selection.SlotIndex == SlotIndex && ResolveItemData(Selection.ItemId, Data) && Data.ItemType == ItemType;
+	};
+
+	bool bChanged = false;
+	for (int32 Index = Draft.Selections.Num() - 1; Index >= 0; --Index)
+	{
+		if (IsInSlot(Draft.Selections[Index]))
+		{
+			Draft.PickedItemIds.Remove(Draft.Selections[Index].ItemId);
+			Draft.Selections.RemoveAt(Index);
+			bChanged = true;
+		}
+	}
+
+	if (const FNF_BuildSelection* Equipped = CurrentBuild.FindByPredicate(IsInSlot))
+	{
+		// 같은 아이템이 다른 칸(액티브 스킬)으로 옮겨져 있었다면 원래 칸으로 되돌린다.
+		const FName EquippedId = Equipped->ItemId;
+		Draft.Selections.RemoveAll([EquippedId](const FNF_BuildSelection& Selection) { return Selection.ItemId == EquippedId; });
+		Draft.Selections.Add(*Equipped);
+		Draft.PickedItemIds.Remove(EquippedId);
+		bChanged = true;
+	}
+
+	if (bChanged)
+	{
+		OnDraftChanged.Broadcast();
+	}
+	return bChanged;
 }
 
 void UNF_BuildComponent::ApplyDraftBuild()
