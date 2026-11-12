@@ -79,6 +79,9 @@ public:
 	TObjectPtr<UAnimMontage> DownedMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> ReviveMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_01;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
