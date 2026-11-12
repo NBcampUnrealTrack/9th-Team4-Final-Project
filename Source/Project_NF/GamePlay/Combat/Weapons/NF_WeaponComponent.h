@@ -125,6 +125,13 @@ private:
 	void SetZoomActive(bool bActive);
 	void RestoreZoomCamera();
 	void UpdateScopeCameraAttachment(bool bAttach);
+	void BeginScopeExitAimCorrection();
+	void UpdateScopeExitAimCorrection(float DeltaTime);
+	bool bScopeExitAimPending = false;
+	FVector ScopeExitAimPoint = FVector::ZeroVector;
+	FRotator ScopeExitLastControlRotation = FRotator::ZeroRotator;
+	float ScopeExitAimTimeRemaining = 0.f;
+	int32 ScopeExitAimStableFrames = 0;
 	bool bScopeCameraAttached = false;
 	FVector ScopeCameraWorldOffset = FVector::ZeroVector;
 	TWeakObjectPtr<USceneComponent> OriginalCameraParent;
