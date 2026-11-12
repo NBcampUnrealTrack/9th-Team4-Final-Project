@@ -126,6 +126,7 @@ private:
 	void RestoreZoomCamera();
 	void UpdateScopeCameraAttachment(bool bAttach);
 	bool bScopeCameraAttached = false;
+	FVector ScopeCameraWorldOffset = FVector::ZeroVector;
 	TWeakObjectPtr<USceneComponent> OriginalCameraParent;
 	FName OriginalCameraSocket;
 	FTransform OriginalCameraTransform;
@@ -133,7 +134,6 @@ private:
 	bool bOriginalAbsoluteRotation = false;
 	bool bOriginalAbsoluteScale = false;
 	bool bOriginalUsePawnControlRotation = false;
-	TMap<TWeakObjectPtr<USkeletalMeshComponent>, EVisibilityBasedAnimTickOption> ScopeMeshTickOptions;
 	void UpdateScopedMeshes(bool bHide);
 	TArray<TWeakObjectPtr<UMeshComponent>> HiddenScopeMeshes;
 	TWeakObjectPtr<ANF_WeaponBase> PresentedZoomWeapon;
