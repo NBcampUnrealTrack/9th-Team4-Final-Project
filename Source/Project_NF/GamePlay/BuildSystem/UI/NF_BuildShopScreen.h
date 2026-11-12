@@ -7,6 +7,8 @@
 
 class UNF_BuildShopViewModel;
 class UNF_BuildLoadoutPanel;
+class UNF_BuildCostWarningPopup;
+class UButton;
 
 // @Owner: 황준현 | 2026-10-29. Model을 탐색하지 않는 빌드 상점 View.
 UCLASS()
@@ -63,7 +65,33 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	FName CatalogEntrySizeBoxName = TEXT("SizeBox_Root");
 
+	// @Owner: 황준현 | 2026-11-12. 적용 버튼. ViewModel의 bCanApplyBuild에 맞춰 활성/비활성된다.
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UButton> BTN_ApplyBuild;
+
+	// 코스트 초과 팝업. 디자이너에 직접 배치했다면 그 위젯을 쓰고, 없으면 CostWarningPopupClass로 만든다.
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UNF_BuildCostWarningPopup> CostWarningPopup;
+
+	// 자동 배치할 팝업 WBP(WBP_BuildCostWarningPopup). 비어 있으면 팝업을 만들지 않는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	TSubclassOf<UNF_BuildCostWarningPopup> CostWarningPopupClass;
+
+	// 장착 현황 패널이 있으면 팝업을 카탈로그와 패널 사이(패널 바로 위)에 놓아 카탈로그를 가리지 않게 한다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	bool bPlaceCostWarningAboveLoadout = true;
+
+	// 팝업 아래쪽과 장착 현황 패널 사이 간격(px).
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	float CostWarningPopupGap = 2.f;
+
+	// 패널이 없을 때(또는 위 옵션을 끈 경우) 팝업 중심이 놓일 화면 비율 위치(0~1).
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	FVector2D CostWarningPopupAnchor = FVector2D(0.5f, 0.42f);
+
 private:
+	void ApplyCostWarningLayout();
+	void UpdateApplyButton();
 	void ApplyLoadoutLayout();
 	void MakeCatalogScrollable(UWidget* CatalogRoot);
 	void RequestApplyEntryHeight();
