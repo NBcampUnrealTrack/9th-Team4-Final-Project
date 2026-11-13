@@ -1129,4 +1129,4 @@ int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer() const
 	int32 CurrentCost = NF_PlayerLevelAttribute->GetCurrentCost();
 	
 	return CurrentCost;
-}
+}*/
