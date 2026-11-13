@@ -9,6 +9,7 @@
 
 class UNF_BuildRules;
 class UNF_BuildItemDefinitionDataAsset;
+class UTexture2D;
 
 UENUM(BlueprintType)
 enum class ENF_BuildResult : uint8
@@ -134,6 +135,10 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "NF|Build|Source")
 	bool GetBuildItemData(FNF_BuildItemData& OutData) const;
 	virtual bool GetBuildItemData_Implementation(FNF_BuildItemData& OutData) const;
+	// Static shop presentation. Sources without presentation data keep empty defaults.
+	virtual FText GetBuildItemDescription() const { return FText::GetEmpty(); }
+	virtual void GetBuildItemStatLines(TArray<FText>& OutLines) const {}
+	virtual UTexture2D* GetBuildItemIcon() const { return nullptr; }
 };
 
 /** 빌드 슬롯 정책은 각 파트의 원본 데이터와 분리한다. */

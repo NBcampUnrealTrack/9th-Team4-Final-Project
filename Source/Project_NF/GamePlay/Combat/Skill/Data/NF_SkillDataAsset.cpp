@@ -5,6 +5,7 @@
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GAS/Tags/NFTag_Skill.h"
+#include "GameplayEffect.h"
 
 UNF_ActiveSkillDataAsset::UNF_ActiveSkillDataAsset()
 {
@@ -57,4 +58,32 @@ bool UNF_SkillDataAsset::GetBuildItemData_Implementation(FNF_BuildItemData& OutD
 	Data.AbilityLevel = AbilityLevel;
 	OutData = MoveTemp(Data);
 	return true;
+}
+
+void UNF_SkillDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
+{
+	FNumberFormattingOptions OneDecimal;
+	OneDecimal.SetMaximumFractionalDigits(1);
+
+	if (const auto* Active = Cast<UNF_ActiveSkillDataAsset>(this))
+	{
+		if (FMath::IsFinite(Active->CastTime) && Active->CastTime > 0.f)
+		{
+			OutLines.Add(FText::Format(FText::FromString(TEXT("시전 시간 {0}초")),
+				FText::AsNumber(Active->CastTime, &OneDecimal)));
+		}
+	}
+
+	// This branch stores cooldown in the GA's GE, not in shared-cooldown DA fields.
+	// Only static durations are available to a shop without a runtime ASC/context.
+	const auto* Ability = AbilityClass ? AbilityClass->GetDefaultObject<UNFGA_SkillBase>() : nullptr;
+	const auto* Cooldown = Ability ? Ability->GetCooldownGameplayEffect() : nullptr;
+	float Duration = 0.f;
+	if (Cooldown && Cooldown->DurationPolicy == EGameplayEffectDurationType::HasDuration
+		&& Cooldown->DurationMagnitude.GetStaticMagnitudeIfPossible(AbilityLevel, Duration)
+		&& FMath::IsFinite(Duration) && Duration > 0.f)
+	{
+		OutLines.Add(FText::Format(FText::FromString(TEXT("재사용 대기시간 {0}초")),
+			FText::AsNumber(Duration, &OneDecimal)));
+	}
 }

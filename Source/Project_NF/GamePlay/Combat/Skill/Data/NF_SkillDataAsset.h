@@ -38,6 +38,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Skill|Display")
 	UTexture2D* GetSkillIcon() const { return Icon.Get(); }
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Display", meta = (MultiLine = true))
+	FText Description;
+
+	virtual FText GetBuildItemDescription() const override { return Description; }
+	virtual void GetBuildItemStatLines(TArray<FText>& OutLines) const override;
+	virtual UTexture2D* GetBuildItemIcon() const override { return Icon.Get(); }
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Definition")
 	ENF_SkillCategory SkillCategory = ENF_SkillCategory::Utility;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Definition", meta = (ClampMin = "0"))
