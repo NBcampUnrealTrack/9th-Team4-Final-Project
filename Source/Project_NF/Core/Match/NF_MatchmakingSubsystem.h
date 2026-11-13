@@ -156,6 +156,8 @@ private:
 	double ServerHandoffDeadline = 0.0;
 	bool bServerTravelRequested = false;
 	FString ConfiguredServerAddress;
+	/** Explicit -NFServerAddress= for this client only (not published to the lobby). */
+	FString LocalOverrideServerAddress;
 	void ResetStateForMatchReturn();
 	bool TickCompletedMatchCleanup(float DeltaTime);
 	FTSTicker::FDelegateHandle CompletionCleanupTicker;

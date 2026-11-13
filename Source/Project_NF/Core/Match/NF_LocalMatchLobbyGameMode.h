@@ -51,7 +51,7 @@ private:
 
 /**
  * IP-only playtest lobby. Connected players opt into the queue.
- * When the queue is full the server travels everyone to MatchMap (default: DevLevel).
+ * When the queue is full the server travels everyone to MatchMap (default: ReleaseLevel).
  * Create a Blueprint subclass to change MatchMap / MatchGameModeClass.
  */
 UCLASS(Blueprintable)

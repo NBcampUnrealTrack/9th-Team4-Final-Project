@@ -12,13 +12,13 @@
 
 1. 콘텐츠 브라우저에서 블루프린트 클래스를 만들고 부모를 `NF_LocalMatchLobbyGameMode`로 정합니다. 예: `BP_NF_LocalMatchLobbyGameMode`
 2. Class Defaults > **Match|Travel**에서 아래 속성을 바꿉니다.
-   - `Match Map`: 매칭 성공 후 이동할 맵입니다. 기본값은 `/Game/ProjectNF/Dev/Level/DevLevel`입니다.
+   - `Match Map`: 매칭 성공 후 이동할 맵입니다. 기본값은 `/Game/ProjectNF/Dev/Level/ReleaseLevel/Release_0_1_0_Level`입니다. 비어 있거나 잘못되면 DevLevel로 대체됩니다.
    - `Match Game Mode Class`: 이동한 맵에서 `?game=`으로 강제할 GameMode입니다. 기본값은 `BP_NF_TestGameMode`입니다. 비워 두면 맵의 World Settings에 지정된 GameMode를 씁니다.
 3. 대기 서버를 이 BP로 실행합니다.
    - 실행 인자: `'/Engine/Maps/Entry?game=/Game/<경로>/BP_NF_LocalMatchLobbyGameMode.BP_NF_LocalMatchLobbyGameMode_C'`
    - 또는 대기 맵의 World Settings에서 GameMode Override를 이 BP로 지정합니다.
 
-C++ 클래스를 그대로 쓰면(`?game=/Script/Project_NF.NF_LocalMatchLobbyGameMode`) 기존처럼 DevLevel + `BP_NF_TestGameMode`로 이동합니다.
+C++ 클래스를 그대로 쓰면(`?game=/Script/Project_NF.NF_LocalMatchLobbyGameMode`) ReleaseLevel + `BP_NF_TestGameMode`로 이동합니다.
 
 ## 대체 동작
 

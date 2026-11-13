@@ -14,7 +14,7 @@
 
 클라이언트는 서버 주소로만 접속하므로, 플레이어가 도착하는 맵은 **데디 서버가 연 맵**입니다.
 
-- **Project Settings > Game > NF Match > Match Map**에서 맵을 고릅니다(애셋 피커). 기본값은 `/Game/ProjectNF/Dev/Level/DevLevel`입니다.
+- **Project Settings > Game > NF Match > Match Map**에서 맵을 고릅니다(애셋 피커). 기본값은 `/Game/ProjectNF/Dev/Level/ReleaseLevel/Release_0_1_0_Level`입니다 (`DefaultGame.ini`의 `[/Script/Project_NF.NF_MatchSettings]`에도 지정됨).
   - 저장하면 `Config/DefaultGame.ini`의 `[/Script/Project_NF.NF_MatchSettings]`에 기록됩니다.
 - 데디 서버는 시작할 때(`UNF_DedicatedMatchSubsystem::Initialize`) 이 값을 기본 맵으로 사용합니다.
 - 서버 실행 인자에 맵을 직접 주면(`Project_NFServer.exe /Game/.../MyMap -port=7777`) 그 맵이 우선합니다.

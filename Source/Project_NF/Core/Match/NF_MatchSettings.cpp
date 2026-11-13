@@ -6,7 +6,7 @@
 
 UNF_MatchSettings::UNF_MatchSettings()
 {
-	MatchMap = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Level/DevLevel.DevLevel")));
+	MatchMap = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Level/ReleaseLevel/Release_0_1_0_Level.Release_0_1_0_Level")));
 }
 
 FString UNF_MatchSettings::ResolveMatchMapPackageName()
