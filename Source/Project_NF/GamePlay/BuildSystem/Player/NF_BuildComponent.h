@@ -308,5 +308,5 @@ private:
 	bool bEntitlementsInitialized = false;
 	
 public:
-	int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner);
+	int32 GetCurrentCostToInteractedPlayer() const;
 };
