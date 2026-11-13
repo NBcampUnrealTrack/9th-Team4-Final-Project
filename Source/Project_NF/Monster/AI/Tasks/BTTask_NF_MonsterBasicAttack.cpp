@@ -50,22 +50,22 @@ EBTNodeResult::Type UBTTask_NF_MonsterBasicAttack::ExecuteTask(
 	UBehaviorTreeComponent& OwnerComp,
 	uint8* NodeMemory)
 {
-	AAIController* MonsterAIController =
-		OwnerComp.GetAIOwner();
+	ANF_MonsterAIController* MonsterAIController =
+		Cast<ANF_MonsterAIController>(OwnerComp.GetAIOwner());
+	if (!IsValid(MonsterAIController)) { return EBTNodeResult::Failed; }
 
-	if (!MonsterAIController) {	return EBTNodeResult::Failed; }
+	ANF_Monster* Monster = Cast<ANF_Monster>(MonsterAIController->GetPawn());
+	AActor* TargetActor = MonsterAIController->GetCurrentTargetActor();
+	if (!IsValid(Monster) || !IsValid(TargetActor)) { return EBTNodeResult::Failed; }
 
-	APawn* MonsterPawn =
-		MonsterAIController->GetPawn();
+	const float StartRange = Monster->GetBasicAttackStartRange();
+	if (StartRange <= 0.0f || FVector::DistSquared(
+		Monster->GetActorLocation(), TargetActor->GetActorLocation()) > FMath::Square(StartRange))
+	{
+		return EBTNodeResult::Failed;
+	}
 
-	IAbilitySystemInterface* AbilitySystemInterface =
-		Cast<IAbilitySystemInterface>(MonsterPawn);
-
-	if (!AbilitySystemInterface) { return EBTNodeResult::Failed; }
-
-	UAbilitySystemComponent* MonsterASC =
-		AbilitySystemInterface->GetAbilitySystemComponent();
-
+	UAbilitySystemComponent* MonsterASC = Monster->GetAbilitySystemComponent();
 	if (!MonsterASC) { return EBTNodeResult::Failed; }
 
 	FGameplayTagContainer AbilityTags;
@@ -108,20 +108,11 @@ void UBTTask_NF_MonsterBasicAttack::TickTask(
 
 	ANF_MonsterAIController* MonsterController =
 		Cast<ANF_MonsterAIController>(OwnerAIController);
-	ANF_Monster* Monster = Cast<ANF_Monster>(MonsterPawn);
 	AActor* TargetActor = MonsterController
 		? MonsterController->GetCurrentTargetActor()
 		: nullptr;
 
-	const float AttackAbortRange = Monster
-		? Monster->GetBasicAttackHitRange() + AttackAbortRangePadding
-		: AttackAbortRangePadding;
-	const bool bTargetOutOfAttackRange = !IsValid(TargetActor)
-		|| FVector::DistSquared2D(
-			MonsterPawn->GetActorLocation(),
-			TargetActor->GetActorLocation()) > FMath::Square(AttackAbortRange);
-
-	if (bTargetOutOfAttackRange)
+	if (!IsValid(TargetActor))
 	{
 		FGameplayTagContainer AbilityTags;
 		AbilityTags.AddTag(NFTag_Monster::Ability_Monster_BasicAttack);
