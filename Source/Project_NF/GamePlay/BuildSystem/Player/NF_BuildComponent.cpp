@@ -1113,7 +1113,7 @@ bool UNF_BuildComponent::ApplyWeaponData(ANF_WeaponBase* Weapon, const FNF_Build
 }
 
 
-int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner)
+/*int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner)
 {
 	auto* NF_Player = Cast<ANF_Player>(Owner);
 	if (IsValid(NF_Player) == false) return 0;
@@ -1127,4 +1127,4 @@ int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner)
 	int32 CurrentCost = NF_PlayerLevelAttribute->GetCurrentCost();
 	
 	return CurrentCost;
-}
+}*/
