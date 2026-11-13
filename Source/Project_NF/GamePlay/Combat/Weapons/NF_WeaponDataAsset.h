@@ -83,6 +83,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
 	TObjectPtr<class UParticleSystem> PlayerImpactParticle = nullptr;
 
+	// 무기별 재장전 사운드. 재생할 에셋이 없으면 None으로 둔다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ReloadEffects")
+	TObjectPtr<class USoundBase> ReloadSound = nullptr;
+	
 	// 스코프 카메라를 부착할 무기 메시 소켓.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom")
 	FName ScopeSocketName = TEXT("Scope");
