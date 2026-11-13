@@ -22,12 +22,4 @@ protected:
 		uint8* NodeMemory,
 		float DeltaSeconds) override;
 
-	/**
-	 * Small grace distance beyond the real hit range. Once exceeded during an
-	 * attack montage, the task cancels the ability so BT can resume chasing.
-	 */
-	UPROPERTY(EditAnywhere, Category = "NF|Monster|Combat",
-		meta = (ClampMin = "0.0", Units = "cm"))
-	float AttackAbortRangePadding = 75.0f;
-	
 };
