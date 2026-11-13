@@ -10,6 +10,7 @@ class UNiagaraSystem;
 class UNiagaraComponent;
 class UDecalComponent;
 struct FHitResult;
+class UPrimitiveComponent;
 
 // @Owner: 스킬 담당 (구현: Codex) | 2026-10-14
 // 목적: 서버 조준으로 빔의 시작/끝을 계산하고 복제된 결과를 클라이언트에서 표시한다.
@@ -21,7 +22,7 @@ public:
 	UNF_BeamTargetingComponent();
 	bool CalculateBeam(AActor* Avatar, FVector& Start, FVector& End, FHitResult* OutHit = nullptr) const;
 	void ShowBeam(FVector Start, FVector End);
-	void UpdateImpactDecal(bool bSurfaceHit, FVector Location, FVector Normal);
+	void UpdateImpactDecal(bool bSurfaceHit, FVector Location, FVector Normal, UPrimitiveComponent* HitComponent, FName BoneName, FVector BeamDirection);
 	void HideBeam();
 	float GetHalfWidth() const { return HalfWidth; }
 	bool HasValidSettings() const { return FMath::IsFinite(Range) && Range > 0.0f && FMath::IsFinite(HalfWidth) && HalfWidth > 0.0f && !ViewOffset.ContainsNaN(); }
@@ -65,7 +66,7 @@ protected:
 	TObjectPtr<UStaticMesh> VisualMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Visual")
 	TObjectPtr<UMaterialInterface> VisualMaterial;
-	// 고정된 표면에 클라이언트별로 생성하는 흔적. Deferred Decal 머티리얼을 지정한다.
+	// 공용 Deferred Decal 머티리얼. 대상의 기존 머티리얼/CPU Access 설정을 변경하지 않는다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
 	TObjectPtr<UMaterialInterface> ImpactDecalMaterial;
 	// 단일 머티리얼 내부 이미지 선택 수. N개이면 0~N-1 중 무작위 인덱스를 전달한다.
@@ -83,7 +84,17 @@ protected:
 	FVector2D ImpactDecalScaleRange = FVector2D(0.7f, 1.3f);
 	// X=투영 깊이, Y/Z=표면 위 크기(cm).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.1", Units = "cm"))
-	FVector ImpactDecalSize = FVector(4.0f, 12.0f, 12.0f);
+	FVector ImpactDecalSize = FVector(2.0f, 1.5f, 3.0f);
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
+	bool bAlignDecalsToPath = true;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.0", Units = "deg"))
+	float PathRotationJitter = 5.0f;
+	// 큰 이동/표면 전환 시 중간을 잇지 않는다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "1.0", Units = "cm"))
+	float MaxDecalConnectDistance = 50.0f;
+	// 캐릭터의 캡슐에 맞으면 이 표시 메시를 추가 검사해 본에 부착한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
+	FName CharacterDecalMeshName = TEXT("VisualMesh");
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.1", Units = "s"))
 	float ImpactDecalLifetime = 10.0f;
 	// 0이면 즉시 표시. 머티리얼의 Decal Lifetime Opacity로 반영된다.
@@ -92,16 +103,19 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.0", Units = "s"))
 	float ImpactDecalFadeDuration = 2.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.01", Units = "s"))
-	float ImpactDecalInterval = 0.05f;
+	float ImpactDecalInterval = 0.033f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.1", Units = "cm"))
-	float ImpactDecalSpacing = 6.0f;
+	float ImpactDecalSpacing = 2.0f;
 	// 실행 액터 하나가 남길 수 있는 살아 있는 데칼 수. 초과 시 가장 오래된 것부터 제거한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "1"))
-	int32 MaxImpactDecals = 64;
+	int32 MaxImpactDecals = 128;
 private:
+	TWeakObjectPtr<UPrimitiveComponent> LastDecalComponent;
+	FName LastDecalBone;
 	TArray<TWeakObjectPtr<UDecalComponent>> ImpactDecals;
 	FVector LastDecalLocation = FVector::ZeroVector;
 	FVector LastDecalNormal = FVector::ZeroVector;
+	FVector LastDecalLocalPosition = FVector::ZeroVector;
 	double LastDecalTime = -1.0;
 	bool bWasHittingSurface = false;
 	UPROPERTY(Transient)

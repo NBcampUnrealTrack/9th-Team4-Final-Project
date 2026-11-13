@@ -2,6 +2,7 @@
 
 namespace NFTag_Cooldown
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Cooldown_Duration, "Data.Cooldown.Duration", "공용 스킬 쿨타임 GE에 전달하는 지속시간(초)");
 	// @Owner: 지우 | 2026-10-23
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill,"Cooldown.Skill","스킬 쿨타임 GE를 공통으로 구분하는 태그");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill_Acceleration, "Cooldown.Skill.Acceleration","가속화 쿨타임");
@@ -21,6 +22,9 @@ namespace NFTag_Cooldown
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill_Grab, "Cooldown.Skill.Grab", "그랩 쿨타임");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill_Thorns, "Cooldown.Skill.Thorns", "가시갑옷 내부쿨");
 	
-	// @Owner 지우 | 2026-10-27 
+	// @Owner: 지우 | 2026-10-27 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill_Indomitable, "Cooldown.Skill.Indomitable", "불굴 쿨타임");
+	
+	// @Owner: 지우 | 2026-11-11
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill_Test, "Cooldown.Skill.Test", "임시 쿨다운 태그 나중에 지울 예정");
 }

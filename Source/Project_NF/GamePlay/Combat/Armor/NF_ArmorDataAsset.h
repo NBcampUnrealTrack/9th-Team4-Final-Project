@@ -4,7 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildItemSource.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "NF_ArmorDataAsset.generated.h"
 
 UCLASS()
@@ -17,6 +17,12 @@ public:
 	TSubclassOf<ANF_ArmorBase> ArmorClass;
 
 	virtual bool GetBuildItemData_Implementation(FNF_BuildItemData& OutData) const override;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="UI", meta=(MultiLine=true))
+	FText Description;
+	
+	virtual FText GetBuildItemDescription() const override { return Description; }
+	virtual void GetBuildItemStatLines(TArray<FText>& OutLines) const override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	int32 Cost = 0;

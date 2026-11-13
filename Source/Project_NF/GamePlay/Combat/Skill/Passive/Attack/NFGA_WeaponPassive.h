@@ -18,6 +18,7 @@ public:
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override { return false; }
 protected:
+	virtual TSubclassOf<UGameplayEffect> ResolveStatEffect() const { return StatEffectClass; }
 	virtual float GetStatMagnitude() const { return 0.0f; }
 	UPROPERTY()
 	TSubclassOf<UGameplayEffect> StatEffectClass;

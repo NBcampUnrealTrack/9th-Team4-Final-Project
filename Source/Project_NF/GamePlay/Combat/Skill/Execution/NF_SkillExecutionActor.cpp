@@ -280,6 +280,9 @@ bool ANF_SkillExecutionActor::StartExecution()
 bool ANF_SkillExecutionActor::UpdateTarget()
 {
 	Frame.bBeamSurfaceHit = false;
+	Frame.BeamHitActor = nullptr;
+	Frame.BeamHitComponent = nullptr;
+	Frame.BeamImpactBone = NAME_None;
 	Frame.BeamImpactNormal = FVector::ZeroVector;
 	if (FindComponentByClass<UNF_ProjectileLaunchComponent>() || FindComponentByClass<UNF_GroundTravelComponent>())
 	{
@@ -290,10 +293,22 @@ bool ANF_SkillExecutionActor::UpdateTarget()
 	{
 		FHitResult BeamHit;
 		Frame.bHasTarget = Beam->CalculateBeam(SourceAvatar, Frame.Start, Frame.End, &BeamHit);
+		// 표시 전용 충돌 정보. 데칼은 각 클라이언트에서 생성한다.
+		if (Frame.bHasTarget && BeamHit.bBlockingHit && !BeamHit.bStartPenetrating)
+		{
+			Frame.BeamHitActor = BeamHit.GetActor();
+			Frame.BeamHitComponent = BeamHit.GetComponent();
+			Frame.BeamImpactBone = BeamHit.BoneName;
+			Frame.BeamImpactNormal = BeamHit.ImpactNormal;
+		}
 		const UPrimitiveComponent* HitComponent = BeamHit.GetComponent();
 		Frame.bBeamSurfaceHit = Frame.bHasTarget && BeamHit.bBlockingHit && !BeamHit.bStartPenetrating
-			&& IsValid(HitComponent) && HitComponent->GetMobility() == EComponentMobility::Static;
-		if (Frame.bBeamSurfaceHit) { Frame.BeamImpactNormal = BeamHit.ImpactNormal; }
+			&& IsValid(HitComponent);
+		if (Frame.bBeamSurfaceHit)
+		{
+			Frame.BeamImpactNormal = BeamHit.ImpactNormal;
+			Frame.BeamHitActor = BeamHit.GetActor();
+		}
 	}
 	else
 	{
@@ -371,7 +386,8 @@ void ANF_SkillExecutionActor::UpdateVisuals()
 		if (Frame.bActive && Frame.bHasTarget)
 		{
 			Beam->ShowBeam(Frame.Start, Frame.End);
-			Beam->UpdateImpactDecal(Frame.bBeamSurfaceHit, Frame.End, Frame.BeamImpactNormal);
+			Beam->UpdateImpactDecal(Frame.bBeamSurfaceHit, Frame.End, Frame.BeamImpactNormal,
+				Frame.BeamHitComponent.Get(), Frame.BeamImpactBone, Frame.End - Frame.Start);
 		}
 		else { Beam->HideBeam(); }
 	}

@@ -1,0 +1,192 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossPatternBase.h"
+#include "NFGA_BossRadialSlam.generated.h"
+
+class ANF_BossLineTelegraph;
+class ANF_Player;
+class UAnimMontage;
+class UGameplayEffect;
+class UMaterialInterface;
+class UNiagaraSystem;
+
+/**
+ * Radial slam. Repeats RepeatCount times, turning TurnStepDegrees between repetitions:
+ *   1) circle warning centred CircleForwardOffset in front of the boss (CircleWarningDuration)
+ *   2) slam montage; after StrikeDelay the circle is hit (damage + circle Niagara)
+ *   3) three line warnings from the circle centre at LineAngles relative to the boss facing (LineWarningDuration)
+ *   4) lines hit (damage + explosion chain), then the boss turns TurnStepDegrees (TurnDuration)
+ * After the last repetition the boss turns back to its starting yaw and the pattern ends.
+ * Damage keys: Boss.Damage.RadialSlam.Circle (DamageDataTag) and Boss.Damage.RadialSlam.Line (LineDamageDataTag).
+ */
+UCLASS(Blueprintable)
+class PROJECT_NF_API UNFGA_BossRadialSlam : public UNFGA_BossPatternBase
+{
+	GENERATED_BODY()
+
+public:
+	UNFGA_BossRadialSlam();
+	virtual void GetDamageDataTags(TArray<FGameplayTag>& OutTags) const override;
+
+protected:
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+	/** Server event when a repetition's wind-up starts. Parent implementation plays SlamMontage. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Radial Slam|Presentation")
+	void PlaySlamMontage(int32 RepeatIndex);
+	virtual void PlaySlamMontage_Implementation(int32 RepeatIndex);
+
+	/** Server event at the circle hit. Parent implementation replicates CircleImpactNiagara at the centre. Cosmetic only. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Radial Slam|Presentation")
+	void PlayCircleNiagara(int32 RepeatIndex, FVector Center, float Radius);
+	virtual void PlayCircleNiagara_Implementation(int32 RepeatIndex, FVector Center, float Radius);
+
+	/** Server event at the line hit, once per line. Parent implementation plays the explosion chain. Cosmetic only. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Radial Slam|Presentation")
+	void PlayLineNiagara(int32 RepeatIndex, int32 LineIndex, FVector Start, FVector End);
+	virtual void PlayLineNiagara_Implementation(int32 RepeatIndex, int32 LineIndex, FVector Start, FVector End);
+
+	// ---- Repetition / facing
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (ClampMin = "1", ClampMax = "10"))
+	int32 RepeatCount = 3;
+
+	/** Yaw added after each repetition (positive = clockwise seen from above). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (Units = "deg"))
+	float TurnStepDegrees = 120.0f;
+
+	/** Time for each 120° step and for the final return to the starting yaw. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (ClampMin = "0.0", Units = "s"))
+	float TurnDuration = 0.6f;
+
+	/** Pause after the line hit before the boss starts turning. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (ClampMin = "0.0", Units = "s"))
+	float RepeatInterval = 0.3f;
+
+	// ---- Circle
+	/** Distance from the boss to the circle centre along the boss facing. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle", meta = (Units = "cm"))
+	float CircleForwardOffset = 300.0f;
+
+	/** Circle radius. 250 = 5 m diameter. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle", meta = (ClampMin = "1.0", Units = "cm"))
+	float CircleRadius = 250.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle", meta = (ClampMin = "0.01", Units = "s"))
+	float CircleWarningDuration = 1.5f;
+
+	/** Game seconds from SlamMontage start to the circle hit; independent of montage play rate. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle", meta = (ClampMin = "0.0", Units = "s"))
+	float StrikeDelay = 0.4f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle")
+	float CircleDamage = 50.0f;
+
+	/** Circle decal. Empty uses the boss's TelegraphDecalMaterial. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle")
+	TObjectPtr<UMaterialInterface> CircleWarningMaterial;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle")
+	TObjectPtr<UNiagaraSystem> CircleImpactNiagara;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Circle")
+	FVector CircleImpactNiagaraScale = FVector::OneVector;
+
+	// ---- Lines
+	/** Line directions from the circle centre, relative to the boss facing at that repetition. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line")
+	TArray<float> LineAngles = {0.0f, 120.0f, 240.0f};
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line", meta = (ClampMin = "1.0", Units = "cm"))
+	float LineLength = 1500.0f;
+
+	/** Full line width. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line", meta = (ClampMin = "1.0", Units = "cm"))
+	float LineWidth = 200.0f;
+
+	/** Line warnings appear right after the circle hit and stay this long before the lines hit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line", meta = (ClampMin = "0.01", Units = "s"))
+	float LineWarningDuration = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line")
+	float LineDamage = 40.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line", meta = (Categories = "Boss.Damage"))
+	FGameplayTag LineDamageDataTag;
+
+	/** Full-rectangle decal material (no circular mask). Defaults to M_BossLineTelegraph. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line")
+	TObjectPtr<UMaterialInterface> LineWarningMaterial;
+
+	/** Small explosion repeated from the centre to each line end. Empty = no chain. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line")
+	TObjectPtr<UNiagaraSystem> LineChainNiagara;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line", meta = (ClampMin = "10.0", Units = "cm"))
+	float LineChainSpacing = 150.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line", meta = (ClampMin = "0.0", Units = "s"))
+	float LineChainInterval = 0.02f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Line")
+	FVector LineChainScale = FVector::OneVector;
+
+	// ---- Shared
+	/** Players this far above/below the ground point are outside both circle and lines. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (ClampMin = "1.0", Units = "cm"))
+	float HitHalfHeight = 300.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Animation")
+	TObjectPtr<UAnimMontage> SlamMontage;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Animation", meta = (ClampMin = "0.01"))
+	float SlamMontagePlayRate = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Animation")
+	FName SlamMontageStartSection;
+
+	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
+	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
+	FGameplayTag DamageMagnitudeTag;
+
+private:
+	struct FLineArea
+	{
+		FVector Start;
+		FVector End;
+		FTransform BoxTransform;
+		FVector Extent;
+	};
+
+	void BeginRepetition();
+	void BeginWindup();
+	void StrikeCircle();
+	void StrikeLines();
+	void AfterRepetition();
+	void StartTurn(float TargetYaw, bool bFinalReturn);
+	void UpdateTurn();
+	void FinishPattern();
+	void DestroyLineWarnings();
+	FVector ProjectToGround(const FVector& Location) const;
+	static bool IsLivingPlayer(ANF_Player* Player);
+
+	int32 CurrentRepeatIndex = 0;
+	float StartYaw = 0.0f;
+	FVector CircleCenter = FVector::ZeroVector;
+	TArray<FLineArea> LineAreas;
+	UPROPERTY(Transient) TArray<TObjectPtr<ANF_BossLineTelegraph>> LineWarnings;
+
+	float TurnFromYaw = 0.0f;
+	float TurnDeltaYaw = 0.0f;
+	double TurnStartTime = 0.0;
+	bool bTurnIsFinalReturn = false;
+
+	FTimerHandle PhaseTimer;
+	FTimerHandle TurnTimer;
+};

@@ -5,7 +5,8 @@
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GAS/Tags/NFTag_Skill.h"
-#include "GameplayEffect.h"
+#include "GAS/Tags/NFTag_Cooldown.h"
+#include "Project_NF.h"
 
 UNF_ActiveSkillDataAsset::UNF_ActiveSkillDataAsset()
 {
@@ -25,7 +26,7 @@ UNF_PassiveSkillDataAsset::UNF_PassiveSkillDataAsset()
 
 bool UNF_SkillDataAsset::HasValidSettings() const
 {
-	if (!AbilityClass || AbilityClass->HasAnyClassFlags(CLASS_Abstract) || AbilityLevel < 1 || BuildCost < 0) { return false; }
+	if (!AbilityClass || AbilityClass->HasAnyClassFlags(CLASS_Abstract) || AbilityLevel < 1 || BuildCost < 0 || !HasValidCooldownSettings()) { return false; }
 	if (const auto* Active = Cast<UNF_ActiveSkillDataAsset>(this))
 	{
 		return AbilityClass->IsChildOf(UNFGA_ActiveSkillBase::StaticClass())
@@ -37,6 +38,35 @@ bool UNF_SkillDataAsset::HasValidSettings() const
 	if (IsA<UNF_PassiveSkillDataAsset>()) { return AbilityClass->IsChildOf(UNFGA_PassiveSkillBase::StaticClass()); }
 	// An old common-only DA has no complete execution definition. Reject it instead of treating missing cost/settings as zero.
 	return false;
+}
+
+bool UNF_SkillDataAsset::HasValidCooldownSettings() const
+{
+	if (!bUseSharedCooldown) { return true; }
+	if (!FMath::IsFinite(CooldownDuration) || CooldownDuration < 0.f) { return false; }
+	if (!CooldownTag.IsValid()) { return CooldownDuration == 0.f; }
+	return CooldownTag != NFTag_Cooldown::Cooldown_Skill && CooldownTag.MatchesTag(NFTag_Cooldown::Cooldown_Skill);
+}
+
+void UNF_SkillDataAsset::ImportLegacyCooldown()
+{
+#if WITH_EDITOR
+	if (bUseSharedCooldown || !AbilityClass) { return; }
+	const auto* Ability = AbilityClass->GetDefaultObject<UNFGA_SkillBase>();
+	float Duration;
+	FGameplayTag Tag;
+	if (!Ability || !Ability->ReadLegacyCooldown(AbilityLevel, Duration, Tag))
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[SkillCooldown] 자동 이전 생략: 고정 지속시간/단일 스킬 태그의 순수 쿨타임 GE인지 확인하세요. DA=%s"), *GetPathName());
+		return;
+	}
+	Modify();
+	CooldownDuration = Duration;
+	CooldownTag = Tag;
+	bUseSharedCooldown = true;
+	MarkPackageDirty();
+	UE_LOG(LogProject_NF, Log, TEXT("[SkillCooldown] DA 이전: %s / %.2f초 / %s (저장 필요)"), *GetPathName(), Duration, *Tag.ToString());
+#endif
 }
 
 FGameplayAbilitySpecHandle UNF_SkillDataAsset::GrantTo(UAbilitySystemComponent* ASC, int32 InputID) const
@@ -58,32 +88,4 @@ bool UNF_SkillDataAsset::GetBuildItemData_Implementation(FNF_BuildItemData& OutD
 	Data.AbilityLevel = AbilityLevel;
 	OutData = MoveTemp(Data);
 	return true;
-}
-
-void UNF_SkillDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
-{
-	FNumberFormattingOptions OneDecimal;
-	OneDecimal.SetMaximumFractionalDigits(1);
-
-	if (const auto* Active = Cast<UNF_ActiveSkillDataAsset>(this))
-	{
-		if (FMath::IsFinite(Active->CastTime) && Active->CastTime > 0.f)
-		{
-			OutLines.Add(FText::Format(FText::FromString(TEXT("시전 시간 {0}초")),
-				FText::AsNumber(Active->CastTime, &OneDecimal)));
-		}
-	}
-
-	// This branch stores cooldown in the GA's GE, not in shared-cooldown DA fields.
-	// Only static durations are available to a shop without a runtime ASC/context.
-	const auto* Ability = AbilityClass ? AbilityClass->GetDefaultObject<UNFGA_SkillBase>() : nullptr;
-	const auto* Cooldown = Ability ? Ability->GetCooldownGameplayEffect() : nullptr;
-	float Duration = 0.f;
-	if (Cooldown && Cooldown->DurationPolicy == EGameplayEffectDurationType::HasDuration
-		&& Cooldown->DurationMagnitude.GetStaticMagnitudeIfPossible(AbilityLevel, Duration)
-		&& FMath::IsFinite(Duration) && Duration > 0.f)
-	{
-		OutLines.Add(FText::Format(FText::FromString(TEXT("재사용 대기시간 {0}초")),
-			FText::AsNumber(Duration, &OneDecimal)));
-	}
 }

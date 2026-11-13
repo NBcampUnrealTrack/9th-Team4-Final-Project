@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/ConsumableItems/Data/NF_ConsumableItemDataAsset.h"
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
+#include "GamePlay/Component/NF_InteractionPopUpComponent.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Net/UnrealNetwork.h"
@@ -33,6 +34,9 @@ ANF_ConsumablePickup::ANF_ConsumablePickup()
 	VisualMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualMesh"));
 	VisualMesh->SetupAttachment(Collision);
 	VisualMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// 물리 드롭과 이동 복제에 사용하는 Collision 루트를 그대로 따른다.
+	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
+	NF_InteractionPopUpComponent->SetupAttachment(Collision);
 }
 
 void ANF_ConsumablePickup::BeginPlay()

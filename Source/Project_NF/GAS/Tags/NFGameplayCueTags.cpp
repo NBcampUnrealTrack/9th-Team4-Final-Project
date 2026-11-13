@@ -24,6 +24,8 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.GroundDamageZone.Start", "보스 지속 피해 장판이 생성될 때 재생하는 연출.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GroundDamageZone_End,
 		"GameplayCue.Boss.GroundDamageZone.End", "보스 지속 피해 장판이 사라질 때 재생하는 연출.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurrowBomber_Impact,
+		"GameplayCue.Boss.BurrowBomber.Impact", "BurrowBomber 패턴 폭탄이 바닥에 떨어져 폭발할 때 재생하는 연출.");
 	
 	// @Owner: 용준 | 2026-10-29
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_Fire,

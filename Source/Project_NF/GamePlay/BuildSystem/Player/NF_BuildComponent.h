@@ -1,10 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ActiveGameplayEffectHandle.h"
 #include "Components/ActorComponent.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GameplayAbilitySpecHandle.h"
 #include "NF_BuildComponent.generated.h"
 
@@ -14,8 +13,9 @@ class APlayerController;
 class UAbilitySystemComponent;
 class UDataAsset;
 class UNF_BuildItemDefinitionDataAsset;
+class UNF_BuildGEComponent;
 class UNF_BuildInitialSettings;
-class UNF_BuildMatchSubsystem;
+class UNF_BuildSystemSubsystem;
 
 // 현재 상점 방문에서 편집 중인 로컬 선택.
 USTRUCT()
@@ -47,7 +47,8 @@ struct FNF_BuildGrantHandles
 	FNF_BuildItemData ItemData;
 
 	FGameplayAbilitySpecHandle AbilityHandle;
-	TArray<FActiveGameplayEffectHandle> EffectHandles;
+	FGuid EffectApplyId;
+	TWeakObjectPtr<UNF_BuildGEComponent> EffectOwner;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FNF_OnBuildChanged);
@@ -106,6 +107,11 @@ public:
 	/** 이번 방문에서 고른 항목을 취소한다. 칸 선택을 기다리는 액티브 스킬이면 대기만 취소한다. */
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	bool RevertDraftItem(FName ItemId);
+
+	/** @Owner: 황준현 | 2026-11-12. 한 칸을 확정 빌드(CurrentBuild) 상태로 되돌린다.
+	 * 확정 빌드에 있던 아이템은 다시 산 것으로 치지 않으므로 코스트가 추가되지 않는다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
+	bool RevertDraftSlot(ENF_ItemType ItemType, int32 SlotIndex);
 
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	void ApplyDraftBuild();
@@ -175,7 +181,7 @@ public:
 	}
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
-	UNF_BuildRules* GetRules() const;
+	UNF_BuildRulesDataAsset* GetRules() const;
 
 	/** 현재 상점 또는 확정된 장착 항목의 원본. 전체 규칙 DA를 플레이어에 저장하지 않는다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
@@ -207,7 +213,7 @@ protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-	UNF_BuildMatchSubsystem* GetBuildService() const;
+	UNF_BuildSystemSubsystem* GetBuildService() const;
 	FNF_BuildQueryContext MakeQueryContext() const;
 	friend class FNF_BuildEquipmentTransactionTest;
 	void InitializeDefaultBuildEntitlements();
@@ -254,7 +260,7 @@ private:
 
 	// @Owner: 황준현 | 2026-10-19
 	// 접근 승인을 마친 요청의 코스트·슬롯 검증과 실제 적용을 담당한다.
-	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRules* Rules,
+	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRulesDataAsset* Rules,
 	                                        const TArray<FName>& PaidItemIds);
 
 	bool GrantItem(UNF_BuildItemDefinitionDataAsset* Definition, UObject* ItemSource, 
@@ -271,6 +277,8 @@ private:
 	TWeakObjectPtr<ANF_WeaponBase> BuildWeapon;
 	FName BuildWeaponItemId;
 	void RevokeItem(const FNF_BuildGrantHandles& Handles);
+	void RetryEffectRemovals();
+	TMap<FGuid, TWeakObjectPtr<UNF_BuildGEComponent>> PendingEffectRemovals;
 
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentBuild)
 	TArray<FNF_BuildSelection> CurrentBuild;
@@ -303,4 +311,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_BuildEntitlements)
 	bool bEntitlementsInitialized = false;
+	
+public:
+	int32 GetCurrentCostToInteractedPlayer() const;
 };

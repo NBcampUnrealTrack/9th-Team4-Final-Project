@@ -1,0 +1,167 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossPatternBase.h"
+#include "NFGA_BossSlamBurst.generated.h"
+
+class ANF_BossLinearProjectile;
+class ANF_Player;
+class UAnimMontage;
+class UGameplayEffect;
+class UNiagaraSystem;
+
+/**
+ * Slam burst (HandWalker pattern 1). Repeats SlamCount times:
+ *   1) optional: turn the mesh front (MeshForwardAxis) toward the nearest living player (TurnDuration)
+ *   2) play SlamMontage; at ImpactTime the hand hits the ground
+ *   3) ProjectileCount projectiles fly out evenly around the impact point (8 = every 45°), no warning decal
+ *   4) wait for the montage to end (+ SlamInterval), then the next slam
+ * The boss actor never moves. Attack3 leaps ~4-5 m forward visually, so the impact point is taken from
+ * ImpactMeshOffset in mesh space (default: 4 m ahead of the mesh origin along mesh +Y).
+ * Damage key: Boss.Damage.SlamBurst.Projectile.
+ */
+UCLASS(Blueprintable)
+class PROJECT_NF_API UNFGA_BossSlamBurst : public UNFGA_BossPatternBase
+{
+	GENERATED_BODY()
+
+public:
+	UNFGA_BossSlamBurst();
+
+protected:
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+	/** Server event when a slam's montage starts. Parent implementation plays SlamMontage. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Slam Burst|Presentation")
+	void PlaySlamMontage(int32 SlamIndex);
+	virtual void PlaySlamMontage_Implementation(int32 SlamIndex);
+
+	/** Server event at each ground impact, after the projectiles are spawned. Use Spawn Replicated Boss Niagara. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Boss|Slam Burst|Presentation")
+	void OnSlamImpact(int32 SlamIndex, FVector ImpactLocation);
+
+	// ---- Repetition
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst", meta = (ClampMin = "1", ClampMax = "10"))
+	int32 SlamCount = 3;
+
+	/** Pause after a slam's montage ends before the next slam (turn included in the next slam). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst", meta = (ClampMin = "0.0", Units = "s"))
+	float SlamInterval = 0.2f;
+
+	// ---- Facing
+	/** Before every slam, turn so the mesh front faces the nearest living player within FaceTargetRange. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Facing")
+	bool bFaceNearestPlayer = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Facing", meta = (ClampMin = "1.0", Units = "cm"))
+	float FaceTargetRange = 5000.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Facing", meta = (ClampMin = "0.0", Units = "s"))
+	float TurnDuration = 0.35f;
+
+	/** The mesh's front in mesh (component) space. The HandWalker leaps along +Y. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Facing")
+	FVector MeshForwardAxis = FVector(0.0f, 1.0f, 0.0f);
+
+	// ---- Impact
+	/** Animation seconds (at play rate 1) from montage start to the ground hit. Attack3 lands at ~1.70 s. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact", meta = (ClampMin = "0.0", Units = "s"))
+	float ImpactTime = 1.7f;
+
+	/** Impact point in mesh space, projected to the ground. Attack3's hand lands ~4-4.8 m along mesh +Y. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact")
+	FVector ImpactMeshOffset = FVector(0.0f, 400.0f, 0.0f);
+
+	/** Optional one-shot Niagara at the impact point. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact")
+	TObjectPtr<UNiagaraSystem> ImpactNiagara;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact")
+	FVector ImpactNiagaraScale = FVector::OneVector;
+
+	// ---- Projectiles
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1", ClampMax = "64"))
+	int32 ProjectileCount = 8;
+
+	/** Yaw of the first projectile relative to the mesh front. 0 = one straight ahead; 22.5 = none straight ahead. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (Units = "deg"))
+	float ProjectileAngleOffset = 0.0f;
+
+	/** Rotate the whole ring by this much more on every following slam (0 = same 8 directions every slam). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (Units = "deg"))
+	float ProjectileAngleStepPerSlam = 0.0f;
+
+	/** Spawn distance from the impact point (keeps projectiles from starting inside the hand). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
+	float ProjectileSpawnRadius = 100.0f;
+
+	/** Height above the ground; keep it inside player capsule height so they cannot simply walk under. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
+	float ProjectileHeight = 60.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float ProjectileSpeed = 1200.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1.0", Units = "cm"))
+	float ProjectileMaxDistance = 2500.0f;
+
+	/** Hit sphere radius swept along the path. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1.0", Units = "cm"))
+	float ProjectileHitRadius = 60.0f;
+
+	/** Fallback when the boss combat data row has no Boss.Damage.SlamBurst.Projectile entry. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0"))
+	float Damage = 30.0f;
+
+	/** Visual/behaviour BP of ANF_BossLinearProjectile (mesh, hit Niagara, pierce). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile")
+	TSubclassOf<ANF_BossLinearProjectile> ProjectileClass;
+
+	// ---- Animation
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Animation")
+	TObjectPtr<UAnimMontage> SlamMontage;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Animation", meta = (ClampMin = "0.01"))
+	float SlamMontagePlayRate = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Animation")
+	FName SlamMontageStartSection;
+
+	/** Used only when SlamMontage is empty, so the timing still works without the animation. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Animation", meta = (ClampMin = "0.0", Units = "s"))
+	float FallbackSlamLength = 2.8333f;
+
+	// ---- Damage
+	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
+	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
+	FGameplayTag DamageMagnitudeTag;
+
+private:
+	void BeginSlam();
+	void UpdateTurn();
+	void StartSlamMontage();
+	void Impact();
+	void FinishSlam();
+	void FireProjectiles(const FVector& Center, float BaseYaw);
+	FVector ComputeImpactPoint() const;
+	FVector GetMeshForward2D() const;
+	FVector ProjectToGround(const FVector& Location) const;
+	ANF_Player* FindNearestLivingPlayer() const;
+	float ToGameTime(float AnimTime) const;
+	static bool IsLivingPlayer(const ANF_Player* Player);
+
+	int32 CurrentSlamIndex = 0;
+	double MontageStartTime = 0.0;
+	float TurnFromYaw = 0.0f;
+	float TurnDeltaYaw = 0.0f;
+	double TurnStartTime = 0.0;
+	TArray<TWeakObjectPtr<ANF_BossLinearProjectile>> Projectiles;
+	FTimerHandle PhaseTimer;
+	FTimerHandle TurnTimer;
+};

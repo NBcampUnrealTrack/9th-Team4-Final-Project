@@ -12,6 +12,7 @@ class PROJECT_NF_API UNFGA_MagicBullet : public UNFGA_WeaponPassive
 public:
 	UNFGA_MagicBullet();
 protected:
+	virtual TSubclassOf<UGameplayEffect> ResolveStatEffect() const override;
 	virtual float GetStatMagnitude() const override { return LastRoundDamageMultiplier; }
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Magic Bullet", meta = (ClampMin = "1.0"))
 	float LastRoundDamageMultiplier = 2.0f;

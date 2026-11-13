@@ -76,6 +76,35 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
         return;
     }
 
+    RemainingBurstShots = FMath::Max(1, BurstShotCount);
+    if (!FireProjectile())
+    {
+        FinishRangedAttack(true);
+        return;
+    }
+
+    --RemainingBurstShots;
+    OnRangedAttackStarted(Monster);
+    if (IsActive())
+    {
+        QueueNextAttackStep();
+    }
+}
+
+bool UNFGA_MonsterRangedAttack::FireProjectile()
+{
+    ANF_Monster* Monster =
+        Cast<ANF_Monster>(CurrentActorInfo->AvatarActor.Get());
+    UAbilitySystemComponent* AbilitySystem =
+        CurrentActorInfo->AbilitySystemComponent.Get();
+    if (!IsValid(Monster) || !IsValid(AbilitySystem)
+        || AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Dead)
+        || AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned)
+        || AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_HitReact))
+    {
+        return false;
+    }
+
     ANF_MonsterAIController* MonsterAIController =
         Cast<ANF_MonsterAIController>(Monster->GetController());
 
@@ -84,19 +113,12 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
         : nullptr;
 
     const UNF_MonsterAttributeSet* MonsterAttributeSet =
-        ActorInfo->AbilitySystemComponent->GetSet<
+        AbilitySystem->GetSet<
             UNF_MonsterAttributeSet>();
 
     if (!IsValid(TargetActor) || !MonsterAttributeSet)
     {
-        EndAbility(
-            Handle,
-            ActorInfo,
-            ActivationInfo,
-            true,
-            true);
-
-        return;
+        return false;
     }
 
     const FVector SpawnLocation =
@@ -123,14 +145,7 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
 
     if (!Projectile)
     {
-        EndAbility(
-            Handle,
-            ActorInfo,
-            ActivationInfo,
-            true,
-            true);
-
-        return;
+        return false;
     }
 
     Projectile->InitializeProjectile(
@@ -138,6 +153,21 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
         DamageEffect);
 
     Projectile->FinishSpawning(SpawnTransform);
+
+    return true;
+}
+
+void UNFGA_MonsterRangedAttack::QueueNextAttackStep()
+{
+    if (RemainingBurstShots > 0)
+    {
+        UAbilityTask_WaitDelay* ShotDelayTask = UAbilityTask_WaitDelay::WaitDelay(
+            this, FMath::Max(0.01f, BurstShotInterval));
+        ShotDelayTask->OnFinish.AddDynamic(
+            this, &ThisClass::HandleBurstShotDelayFinished);
+        ShotDelayTask->ReadyForActivation();
+        return;
+    }
 
     UAbilityTask_WaitDelay* AttackDelayTask =
         UAbilityTask_WaitDelay::WaitDelay(
@@ -153,10 +183,27 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
 
 void UNFGA_MonsterRangedAttack::HandleAttackDelayFinished()
 {
+    FinishRangedAttack(false);
+}
+
+void UNFGA_MonsterRangedAttack::HandleBurstShotDelayFinished()
+{
+    if (!FireProjectile())
+    {
+        FinishRangedAttack(true);
+        return;
+    }
+
+    --RemainingBurstShots;
+    QueueNextAttackStep();
+}
+
+void UNFGA_MonsterRangedAttack::FinishRangedAttack(bool bWasCancelled)
+{
     EndAbility(
         CurrentSpecHandle,
         CurrentActorInfo,
         CurrentActivationInfo,
         true,
-        false);
+        bWasCancelled);
 }

@@ -1,10 +1,15 @@
 #include "Monster/AI/NF_MonsterAIController.h"
 
+#include "AIHelpers.h"
+#include "AISystem.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AISenseConfig_Sight.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Navigation/PathFollowingComponent.h"
+#include "TimerManager.h"
 #include "Monster/NF_Monster.h"
 #include "Monster/AI/Tasks/BTTask_NF_MonsterReserveCombatSlot.h"
 
@@ -68,62 +73,214 @@ void ANF_MonsterAIController::OnPossess(APawn* InPawn)
 	}
 }
 
+void ANF_MonsterAIController::SetPendingPatrolDestination(const FVector& Destination)
+{
+	PendingPatrolDestination = Destination;
+}
+
+FPathFollowingRequestResult ANF_MonsterAIController::MoveTo(
+	const FAIMoveRequest& MoveRequest, FNavPathSharedPtr* OutPath)
+{
+	const bool bPatrolRequest = PendingPatrolDestination.IsSet()
+		&& !MoveRequest.IsMoveToActorRequest()
+		&& MoveRequest.GetGoalLocation().Equals(PendingPatrolDestination.GetValue(), 1.0f);
+	PendingPatrolDestination.Reset();
+
+	const FPathFollowingRequestResult Result = Super::MoveTo(MoveRequest, OutPath);
+	if (HasAuthority() && bPatrolRequest && Result.Code == EPathFollowingRequestResult::RequestSuccessful)
+	{
+		if (const APawn* Monster = GetPawn())
+		{
+			PatrolMoveId = Result.MoveId;
+			LastPatrolYaw = Monster->GetActorRotation().Yaw;
+			if (!GetWorldTimerManager().TimerExists(PatrolSightTimer))
+			{
+				GetWorldTimerManager().SetTimer(PatrolSightTimer, this,
+					&ThisClass::UpdatePatrolSight, 0.05f, true);
+			}
+		}
+	}
+	return Result;
+}
+
+void ANF_MonsterAIController::OnUnPossess()
+{
+	PendingPatrolDestination.Reset();
+	PatrolMoveId = FAIRequestID::InvalidRequest;
+	PatrolSightTarget.Reset();
+	GetWorldTimerManager().ClearTimer(PatrolSightTimer);
+	Super::OnUnPossess();
+}
+
+bool ANF_MonsterAIController::CanSeePatrolTarget(const APawn& Monster, const AActor& Target,
+	const FVector& EyesLocation, const FVector& SightDirection, float SightRadius) const
+{
+	if (!IsValidPlayerTarget(&Target)
+		|| !FAISenseAffiliationFilter::ShouldSenseTeam(this, Target,
+			SightConfig->DetectionByAffiliation.GetAsFlags()))
+	{
+		return false;
+	}
+
+	const FVector TargetLocation = Target.GetActorLocation();
+	const float SightAngleCos = FMath::Cos(FMath::DegreesToRadians(
+		FMath::Clamp(SightConfig->PeripheralVisionAngleDegrees, 0.0f, 180.0f)));
+	if (!FAISystem::CheckIsTargetInSightCone(EyesLocation, SightDirection, SightAngleCos,
+		SightConfig->PointOfViewBackwardOffset, FMath::Square(SightConfig->NearClippingRadius),
+		FMath::Square(SightRadius), TargetLocation))
+	{
+		return false;
+	}
+
+	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(MonsterPatrolSight), true, &Monster);
+	FHitResult Hit;
+	const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, EyesLocation, TargetLocation,
+		GET_AI_CONFIG_VAR(DefaultSightCollisionChannel), QueryParams);
+	const AActor* HitActor = Hit.GetActor();
+	return !bBlocked || HitActor == &Target || (HitActor && HitActor->IsOwnedBy(&Target));
+}
+
+void ANF_MonsterAIController::UpdatePatrolSight()
+{
+	const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn());
+	if (!HasAuthority() || !IsValid(Monster) || Monster->IsDead() || !SightConfig)
+	{
+		PatrolMoveId = FAIRequestID::InvalidRequest;
+		PatrolSightTarget.Reset();
+		GetWorldTimerManager().ClearTimer(PatrolSightTimer);
+		return;
+	}
+
+	const UPathFollowingComponent* PathFollowing = GetPathFollowingComponent();
+	if (!PathFollowing || PathFollowing->GetStatus() == EPathFollowingStatus::Idle
+		|| PathFollowing->GetCurrentRequestId() != PatrolMoveId)
+	{
+		PatrolMoveId = FAIRequestID::InvalidRequest;
+	}
+
+	FVector EyesLocation;
+	FRotator EyesRotation;
+	Monster->GetActorEyesViewPoint(EyesLocation, EyesRotation);
+	const FVector SightDirection = EyesRotation.Vector();
+	if (AActor* Target = PatrolSightTarget.Get())
+	{
+		// 순찰 이동이 중단된 뒤에도 기본 Sight가 인계받을 때까지 확인
+		if (GetCurrentTargetActor() == Target && !bPersistentDamageAggro)
+		{
+			if (CanSeePatrolTarget(*Monster, *Target, EyesLocation, SightDirection, SightConfig->LoseSightRadius))
+			{
+				if (UBlackboardComponent* BlackboardComponent = GetBlackboardComponent())
+				{
+					BlackboardComponent->SetValueAsVector(LastKnownLocationKeyName, Target->GetActorLocation());
+				}
+				return;
+			}
+
+			PatrolSightTarget.Reset();
+			HandleSightLost(Target);
+		}
+		PatrolSightTarget.Reset();
+	}
+
+	if (!PatrolMoveId.IsValid())
+	{
+		GetWorldTimerManager().ClearTimer(PatrolSightTimer);
+		return;
+	}
+	if (GetCurrentTargetActor() || Monster->RequiresDamageToAggro())
+	{
+		return;
+	}
+
+	const float BodyYaw = Monster->GetActorRotation().Yaw;
+	const float YawDelta = FMath::Abs(FMath::FindDeltaAngleDegrees(LastPatrolYaw, BodyYaw));
+	LastPatrolYaw = BodyYaw;
+	if (YawDelta < 0.5f) { return; }
+
+	AActor* BestTarget = nullptr;
+	double BestDistanceSquared = TNumericLimits<double>::Max();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PlayerController = It->Get();
+		if (!IsValid(PlayerController)) { continue; }
+		APawn* PlayerPawn = PlayerController->GetPawn();
+		if (!IsValid(PlayerPawn)) { continue; }
+
+		const double DistanceSquared = FVector::DistSquared(EyesLocation, PlayerPawn->GetActorLocation());
+		if (DistanceSquared < BestDistanceSquared
+			&& CanSeePatrolTarget(*Monster, *PlayerPawn, EyesLocation, SightDirection, SightConfig->SightRadius))
+		{
+			BestTarget = PlayerPawn;
+			BestDistanceSquared = DistanceSquared;
+		}
+	}
+
+	if (IsValid(BestTarget))
+	{
+		PatrolSightTarget = BestTarget;
+		HandleSightGained(BestTarget);
+		if (GetCurrentTargetActor() == BestTarget)
+		{
+			UE_LOG(LogTemp, Log, TEXT("Monster patrol sight acquired: %s -> %s"),
+				*GetNameSafe(Monster), *GetNameSafe(BestTarget));
+		}
+		else
+		{
+			PatrolSightTarget.Reset();
+		}
+	}
+}
+
 void ANF_MonsterAIController::HandleTargetPerceptionUpdated(
 	AActor* UpdatedActor,
 	FAIStimulus Stimulus)
 {
-	const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn());
-	if (!IsValid(Monster) || Monster->IsDead()) { return; }
-
-	APawn* DetectedPawn = Cast<APawn>(UpdatedActor);
-
-	if (!DetectedPawn || !DetectedPawn->IsPlayerControlled()) { return; }
-
-	UBlackboardComponent* BlackboardComponent =
-		GetBlackboardComponent();
-
-	if (!BlackboardComponent)
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Monster AI: BlackboardComponent is null."));
-
-		return;
-	}
+	if (!IsValidPlayerTarget(UpdatedActor)) { return; }
 
 	if (Stimulus.WasSuccessfullySensed())
 	{
-		if (Monster->RequiresDamageToAggro()
-			&& !bPersistentDamageAggro) { return; }
-
-		ConsiderTargetActor(UpdatedActor);
-
-		if (GetCurrentTargetActor() != UpdatedActor) { return; }
-		
-		//시야 이탈 시 재 감지
-		SetFocus(UpdatedActor, EAIFocusPriority::Gameplay);
-
-		BlackboardComponent->SetValueAsVector(
-			LastKnownLocationKeyName,
-			UpdatedActor->GetActorLocation());
-
-		BlackboardComponent->SetValueAsBool(
-			HasLineOfSightKeyName,
-			true);
-
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Monster sight gained: %s / LastKnownLocation: %s"),
-			*GetNameSafe(UpdatedActor),
-			*BlackboardComponent->GetValueAsVector(
-				LastKnownLocationKeyName).ToString());
-
+		if (SightConfig && Stimulus.Type == SightConfig->GetSenseID()
+			&& PatrolSightTarget.Get() == UpdatedActor)
+		{
+			PatrolSightTarget.Reset();
+		}
+		HandleSightGained(UpdatedActor);
 		return;
 	}
-	
-	if (GetCurrentTargetActor() != UpdatedActor) { return; }
+
+	HandleSightLost(UpdatedActor);
+}
+
+void ANF_MonsterAIController::HandleSightGained(AActor* TargetActor)
+{
+	const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn());
+	UBlackboardComponent* BlackboardComponent = GetBlackboardComponent();
+	if (!IsValid(Monster) || Monster->IsDead() || !IsValidPlayerTarget(TargetActor)
+		|| !BlackboardComponent || (Monster->RequiresDamageToAggro() && !bPersistentDamageAggro))
+	{
+		return;
+	}
+
+	ConsiderTargetActor(TargetActor);
+	if (GetCurrentTargetActor() != TargetActor) { return; }
+
+	SetFocus(TargetActor, EAIFocusPriority::Gameplay);
+	BlackboardComponent->SetValueAsVector(LastKnownLocationKeyName, TargetActor->GetActorLocation());
+	BlackboardComponent->SetValueAsBool(HasLineOfSightKeyName, true);
+	UE_LOG(LogTemp, Warning, TEXT("Monster sight gained: %s -> %s / LastKnownLocation: %s"),
+		*GetNameSafe(Monster), *GetNameSafe(TargetActor), *TargetActor->GetActorLocation().ToString());
+}
+
+
+void ANF_MonsterAIController::HandleSightLost(AActor* UpdatedActor)
+{
+	const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn());
+	UBlackboardComponent* BlackboardComponent = GetBlackboardComponent();
+	if (!IsValid(Monster) || Monster->IsDead() || !BlackboardComponent
+		|| !IsValid(UpdatedActor) || GetCurrentTargetActor() != UpdatedActor)
+	{
+		return;
+	}
 
 	if (bPersistentDamageAggro)
 	{
@@ -176,9 +333,9 @@ void ANF_MonsterAIController::HandleTargetPerceptionUpdated(
 }
 
 bool ANF_MonsterAIController::IsValidPlayerTarget(
-	AActor* TargetActor) const
+	const AActor* TargetActor) const
 {
-	APawn* TargetPawn = Cast<APawn>(TargetActor);
+	const APawn* TargetPawn = Cast<APawn>(TargetActor);
 
 	return IsValid(TargetPawn)
 		&& TargetPawn->IsPlayerControlled();

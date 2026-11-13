@@ -1,14 +1,15 @@
+#include "GAS/Tags/NFTag_Player.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildMatchSubsystem.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GAS/Tags/NFTag_Build.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
-#include "GameplayEffect.h"
+#include "GAS/Manager/NF_BuildGEComponent.h"
 #include "Engine/World.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
@@ -18,6 +19,8 @@
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
+#include "Player/Character/NF_Player.h"
+#include "Player/Character/NF_PlayerLevelAttribute.h"
 
 void FNF_BuildDraft::Reset()
 {
@@ -116,6 +119,10 @@ bool UNF_BuildComponent::BeginBuildSession(ANF_BuildShopZone* Shop)
 	}
 	CurrentShop = Shop;
 	SessionController = Cast<APlayerController>(Pawn->GetController());
+	if (IsValid(AbilitySystem) == true)
+	{
+		AbilitySystem->AddLooseGameplayTag(NFTag_Player::State_Interaction_Active, 1, EGameplayTagReplicationState::CountToOwner);
+	}
 	SetComponentTickEnabled(true);
 	GetOwner()->ForceNetUpdate();
 	OnRep_CurrentShop();
@@ -136,6 +143,10 @@ void UNF_BuildComponent::CloseBuildSession()
 	}
 	CurrentShop = nullptr;
 	SessionController.Reset();
+	if (IsValid(AbilitySystem) == true)
+	{
+		AbilitySystem->RemoveLooseGameplayTag(NFTag_Player::State_Interaction_Active, 1, EGameplayTagReplicationState::CountToOwner);
+	}
 	GetOwner()->ForceNetUpdate();
 	OnRep_CurrentShop();
 }
@@ -163,9 +174,9 @@ void UNF_BuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	}
 }
 
-UNF_BuildMatchSubsystem* UNF_BuildComponent::GetBuildService() const
+UNF_BuildSystemSubsystem* UNF_BuildComponent::GetBuildService() const
 {
-	return GetWorld() ? GetWorld()->GetSubsystem<UNF_BuildMatchSubsystem>() : nullptr;
+	return GetWorld() ? GetWorld()->GetSubsystem<UNF_BuildSystemSubsystem>() : nullptr;
 }
 
 FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
@@ -175,21 +186,21 @@ FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
 
 UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::FindItemDefinition(FName ItemId) const
 {
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service ? Service->FindItemDefinition(MakeQueryContext(), ItemId) : nullptr;
 }
 
 bool UNF_BuildComponent::ResolveItemData(FName ItemId, FNF_BuildItemData& OutData) const
 {
 	OutData = FNF_BuildItemData();
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service && Service->ResolveItemData(MakeQueryContext(), ItemId, OutData);
 }
 
 TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildComponent::GetCatalogItems(
 	ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const
 {
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service ? Service->GetCatalogItems(MakeQueryContext(), ItemType, ArmorPart)
 		: TArray<UNF_BuildItemDefinitionDataAsset*>{};
 }
@@ -219,7 +230,7 @@ bool UNF_BuildComponent::CanEditDraft() const
 
 bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 {
-	const UNF_BuildRules* Rules = GetRules();
+	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	FNF_BuildItemData Data;
 	if (!CanEditDraft() || !IsValid(Rules) || !ResolveItemData(ItemId, Data) || Rules->GetSlotCount(Data.ItemType) < 1)
 	{
@@ -247,7 +258,7 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 
 bool UNF_BuildComponent::AssignSelectedActiveSkill(int32 SlotIndex)
 {
-	const UNF_BuildRules* Rules = GetRules();
+	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	FNF_BuildItemData Data;
 	if (!CanEditDraft() || !IsValid(Rules) || !ResolveItemData(Draft.PendingActiveSkill, Data) || Data.ItemType !=
 		ENF_ItemType::ActiveSkill ||
@@ -285,6 +296,47 @@ bool UNF_BuildComponent::RevertDraftItem(FName ItemId)
 	}
 	OnDraftChanged.Broadcast();
 	return true;
+}
+
+bool UNF_BuildComponent::RevertDraftSlot(ENF_ItemType ItemType, int32 SlotIndex)
+{
+	if (!CanEditDraft())
+	{
+		return false;
+	}
+
+	auto IsInSlot = [this, ItemType, SlotIndex](const FNF_BuildSelection& Selection)
+	{
+		FNF_BuildItemData Data;
+		return Selection.SlotIndex == SlotIndex && ResolveItemData(Selection.ItemId, Data) && Data.ItemType == ItemType;
+	};
+
+	bool bChanged = false;
+	for (int32 Index = Draft.Selections.Num() - 1; Index >= 0; --Index)
+	{
+		if (IsInSlot(Draft.Selections[Index]))
+		{
+			Draft.PickedItemIds.Remove(Draft.Selections[Index].ItemId);
+			Draft.Selections.RemoveAt(Index);
+			bChanged = true;
+		}
+	}
+
+	if (const FNF_BuildSelection* Equipped = CurrentBuild.FindByPredicate(IsInSlot))
+	{
+		// 같은 아이템이 다른 칸(액티브 스킬)으로 옮겨져 있었다면 원래 칸으로 되돌린다.
+		const FName EquippedId = Equipped->ItemId;
+		Draft.Selections.RemoveAll([EquippedId](const FNF_BuildSelection& Selection) { return Selection.ItemId == EquippedId; });
+		Draft.Selections.Add(*Equipped);
+		Draft.PickedItemIds.Remove(EquippedId);
+		bChanged = true;
+	}
+
+	if (bChanged)
+	{
+		OnDraftChanged.Broadcast();
+	}
+	return bChanged;
 }
 
 void UNF_BuildComponent::ApplyDraftBuild()
@@ -357,7 +409,7 @@ bool UNF_BuildComponent::SetPlayerLevel(int32 NewLevel)
 
 FNF_BuildValidation UNF_BuildComponent::PreviewBuild(const TArray<FNF_BuildSelection>& Selections) const
 {
-	if (const UNF_BuildMatchSubsystem* Service = GetBuildService())
+	if (const UNF_BuildSystemSubsystem* Service = GetBuildService())
 	{
 		return Service->PreviewBuild(MakeQueryContext(), Selections);
 	}
@@ -369,7 +421,7 @@ FNF_BuildValidation UNF_BuildComponent::PreviewBuild(const TArray<FNF_BuildSelec
 
 FNF_BuildShopPreview UNF_BuildComponent::GetShopPreview() const
 {
-	if (const UNF_BuildMatchSubsystem* Service = GetBuildService())
+	if (const UNF_BuildSystemSubsystem* Service = GetBuildService())
 	{
 		return Service->GetShopPreview(MakeQueryContext());
 	}
@@ -458,13 +510,13 @@ FNF_BuildValidation UNF_BuildComponent::ApplyBuildOnServer(
 
 bool UNF_BuildComponent::ApplyFallbackBuildForMatchStart(ANF_BuildShopZone* Shop)
 {
-	UNF_BuildMatchSubsystem* Service = GetBuildService();
+	UNF_BuildSystemSubsystem* Service = GetBuildService();
 	if (!Service || !IsValid(GetOwner()) || !GetOwner()->HasAuthority() || bApplyingBuild ||
 		!Service->CanApplyFallbackBuild(Shop, GetOwner()))
 	{
 		return false;
 	}
-	const UNF_BuildRules* Rules = Shop->GetRules();
+	const UNF_BuildRulesDataAsset* Rules = Shop->GetRules();
 	if (!InitializeAbilitySystem(ResolveAbilitySystem()))
 	{
 		return false;
@@ -525,7 +577,7 @@ void UNF_BuildComponent::MarkBuildReady()
 }
 
 FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(
-	const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRules* Rules, const TArray<FName>& PaidItemIds)
+	const TArray<FNF_BuildSelection>& Selections, const UNF_BuildRulesDataAsset* Rules, const TArray<FName>& PaidItemIds)
 {
 	FNF_BuildValidation Validation;
 	auto Fail = [&Validation](ENF_BuildResult Result, const TCHAR* Message)
@@ -547,6 +599,12 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(
 		return Fail(ENF_BuildResult::BuildBlocked, TEXT("빌드 적용이 진행 중입니다."));
 	}
 	TGuardValue<bool> ApplyGuard(bApplyingBuild, true);
+
+	RetryEffectRemovals();
+	if (!PendingEffectRemovals.IsEmpty())
+	{
+		return Fail(ENF_BuildResult::BuildBlocked, TEXT("Previous build effects could not be removed."));
+	}
 
 	if (!IsValid(AbilitySystem) ||
 		AbilitySystem->GetAvatarActor() != GetOwner())
@@ -570,7 +628,7 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(
 	{
 		return PreviewBuild(Selections);
 	}
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	if (!Service) return Fail(ENF_BuildResult::InvalidRules, TEXT("빌드 서브시스템이 준비되지 않았습니다."));
 	Validation = Service->ValidateBuild(Rules, CostLimit, Selections, CurrentBuild, PaidItemIds, &SelectedData);
 	if (Validation.Result != ENF_BuildResult::Success)
@@ -816,47 +874,53 @@ bool UNF_BuildComponent::GrantItem(
 	}
 	
 
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : Data.EquippedEffects)
+	if (Data.EquippedEffects.IsEmpty())
 	{
-		for (const FGameplayModifierInfo& Modifier : EffectClass->GetDefaultObject<UGameplayEffect>()->Modifiers)
-		{
-			if (!Modifier.Attribute.IsValid() || !AbilitySystem->HasAttributeSetForAttribute(Modifier.Attribute))
-			{
-				return false;
-			}
-		}
-		FGameplayEffectContextHandle Context = AbilitySystem->MakeEffectContext();
-		Context.AddSourceObject(Definition);
-		const FGameplayEffectSpecHandle Spec =
-			AbilitySystem->MakeOutgoingSpec(EffectClass, Data.AbilityLevel, Context);
-		if (!Spec.IsValid())
-		{
-			return false;
-		}
-		const FActiveGameplayEffectHandle EffectHandle = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
-		if (!EffectHandle.IsValid())
-		{
-			return false;
-		}
-		OutHandles.EffectHandles.Add(EffectHandle);
+		return true;
+	}
+
+	UNF_BuildGEComponent* Effects = GetOwner()->FindComponentByClass<UNF_BuildGEComponent>();
+	if (!IsValid(Effects))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Missing BuildGEComponent for item %s"), *Definition->ItemId.ToString());
+		return false;
+	}
+
+	OutHandles.EffectOwner = Effects;
+	FString Error;
+	if (!Effects->ApplyEquippedEffects(AbilitySystem, Data.EquippedEffects, Data.AbilityLevel,
+		Definition, OutHandles.EffectApplyId, Error))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Build GE grant failed for %s: %s"), *Definition->ItemId.ToString(), *Error);
+		return false;
 	}
 	return true;
 }
 
 void UNF_BuildComponent::RevokeItem(const FNF_BuildGrantHandles& Handles)
 {
-	if (!IsValid(AbilitySystem))
-	{
-		return;
-	}
-	if (Handles.AbilityHandle.IsValid())
+	if (IsValid(AbilitySystem) && Handles.AbilityHandle.IsValid())
 	{
 		AbilitySystem->CancelAbilityHandle(Handles.AbilityHandle);
 		AbilitySystem->ClearAbility(Handles.AbilityHandle);
 	}
-	for (const FActiveGameplayEffectHandle& EffectHandle : Handles.EffectHandles)
+	if (Handles.EffectApplyId.IsValid() && Handles.EffectOwner.IsValid() &&
+		!Handles.EffectOwner->RemoveEquippedEffects(Handles.EffectApplyId))
 	{
-		AbilitySystem->RemoveActiveGameplayEffect(EffectHandle);
+		PendingEffectRemovals.Add(Handles.EffectApplyId, Handles.EffectOwner);
+		UE_LOG(LogTemp, Error, TEXT("Build GE removal pending: %s"), *Handles.EffectApplyId.ToString());
+	}
+}
+
+void UNF_BuildComponent::RetryEffectRemovals()
+{
+	for (auto It = PendingEffectRemovals.CreateIterator(); It; ++It)
+	{
+		// A destroyed GE component performs its final cleanup in EndPlay.
+		if (!It.Value().IsValid() || It.Value()->RemoveEquippedEffects(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
 	}
 }
 
@@ -890,6 +954,7 @@ void UNF_BuildComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			RevokeItem(Item.Value);
 		}
 		AppliedItems.Empty();
+		RetryEffectRemovals();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -931,14 +996,14 @@ void UNF_BuildComponent::OnRep_BuildEntitlements()
 	OnDraftChanged.Broadcast();
 }
 
-UNF_BuildRules* UNF_BuildComponent::GetRules() const
+UNF_BuildRulesDataAsset* UNF_BuildComponent::GetRules() const
 {
 	return IsValid(CurrentShop) ? CurrentShop->GetRules() : nullptr;
 }
 
 UDataAsset* UNF_BuildComponent::GetItemSource(FName ItemId) const
 {
-	const UNF_BuildMatchSubsystem* Service = GetBuildService();
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
 	return Service ? Service->GetItemSource(MakeQueryContext(), ItemId) : nullptr;
 }
 
@@ -972,7 +1037,7 @@ bool UNF_BuildComponent::ApplyEquipmentSelection(const TArray<FNF_BuildSelection
 	{
 		const FNF_BuildItemData& Data = SelectedData.FindChecked(Selection.ItemId);
 		if (Data.ItemType != ENF_ItemType::Armor || !Data.ArmorClass) continue;
-		if (!IsValid(Armors) || !UNF_BuildMatchSubsystem::IsArmorDefinitionCompatible(Data) ||
+		if (!IsValid(Armors) || !UNF_BuildSystemSubsystem::IsArmorDefinitionCompatible(Data) ||
 			SelectedSlots.Contains(Data.ArmorSlot))
 		{
 			DiscardSpawned();
@@ -1097,4 +1162,21 @@ bool UNF_BuildComponent::ApplyWeaponData(ANF_WeaponBase* Weapon, const FNF_Build
 	INF_BuildWeaponDataReceiver* Receiver = Cast<INF_BuildWeaponDataReceiver>(Weapon);
 	return Receiver && Receiver->ApplyBuildWeaponData(Data.WeaponData.Get()) &&
 		Weapon->GetWeaponData() == Data.WeaponData.Get();
+}
+
+
+int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer() const
+{
+	auto* NF_Player = Cast<ANF_Player>(GetOwner());
+	if (IsValid(NF_Player) == false) return 0;
+	
+	UAbilitySystemComponent* ASC = NF_Player->GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return 0;
+	
+	auto* NF_PlayerLevelAttribute = ASC->GetSet<UNF_PlayerLevelAttribute>();
+	if (IsValid(NF_PlayerLevelAttribute) == false) return 0;
+	
+	int32 CurrentCost = NF_PlayerLevelAttribute->GetCurrentCost();
+	
+	return CurrentCost;
 }

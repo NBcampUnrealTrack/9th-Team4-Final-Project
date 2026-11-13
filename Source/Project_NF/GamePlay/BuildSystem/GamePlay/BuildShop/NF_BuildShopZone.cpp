@@ -1,8 +1,9 @@
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 
 #include "Components/BoxComponent.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRules.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildMatchSubsystem.h"
+#include "GamePlay/Component/NF_InteractionPopUpComponent.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -24,12 +25,16 @@ ANF_BuildShopZone::ANF_BuildShopZone()
 	BuildArea->SetCollisionResponseToAllChannels(ECR_Ignore);
 	BuildArea->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	BuildArea->SetGenerateOverlapEvents(false);
+
+	NF_InteractionPopUpComponent =
+		CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
+	NF_InteractionPopUpComponent->SetupAttachment(BuildArea);
 }
 
 void ANF_BuildShopZone::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
-	if (UNF_BuildMatchSubsystem* Service = GetWorld()->GetSubsystem<UNF_BuildMatchSubsystem>())
+	if (UNF_BuildSystemSubsystem* Service = GetWorld()->GetSubsystem<UNF_BuildSystemSubsystem>())
 	{
 		Service->RegisterShop(this);
 	}
@@ -37,7 +42,7 @@ void ANF_BuildShopZone::PostInitializeComponents()
 
 void ANF_BuildShopZone::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (UNF_BuildMatchSubsystem* Service = GetWorld()->GetSubsystem<UNF_BuildMatchSubsystem>())
+	if (UNF_BuildSystemSubsystem* Service = GetWorld()->GetSubsystem<UNF_BuildSystemSubsystem>())
 	{
 		Service->UnregisterShop(this);
 	}
@@ -48,10 +53,33 @@ void ANF_BuildShopZone::BeginPlay()
 {
 	Super::BeginPlay();
 	// 스트리밍으로 EndPlay 후 같은 액터가 다시 활성화되는 경우에도 등록한다.
-	if (UNF_BuildMatchSubsystem* Service = GetWorld()->GetSubsystem<UNF_BuildMatchSubsystem>())
+	if (UNF_BuildSystemSubsystem* Service = GetWorld()->GetSubsystem<UNF_BuildSystemSubsystem>())
 	{
 		Service->RegisterShop(this);
 	}
+}
+
+void ANF_BuildShopZone::ShowInteractionPopUp(APlayerController* ViewingController, bool bShow)
+{
+	if (!IsValid(ViewingController))
+	{
+		return;
+	}
+
+	bool bCanShow = bShow;
+	if (bCanShow && ShopType == ENF_BuildShopType::TeamBase)
+	{
+		const ANF_PlayerState* PlayerState =
+			ViewingController->GetPlayerState<ANF_PlayerState>();
+
+		bCanShow = IsValid(PlayerState) &&
+			OwnerTeamId != INDEX_NONE &&
+			PlayerState->NF_TeamID != INDEX_NONE &&
+			PlayerState->NF_TeamID == OwnerTeamId;
+	}
+
+	// 다른 팀의 표시 요청도 숨김으로 전달해 이전 팝업을 정리한다.
+	INF_InteractionUIPopUpInterface::ShowInteractionPopUp(ViewingController, bCanShow);
 }
 
 void ANF_BuildShopZone::NF_Interaction(
@@ -199,7 +227,7 @@ void ANF_BuildShopZone::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(ANF_BuildShopZone, Rules);
 }
 
-bool ANF_BuildShopZone::ConfigureRules(UNF_BuildRules* InRules)
+bool ANF_BuildShopZone::ConfigureRules(UNF_BuildRulesDataAsset* InRules)
 {
 	if (!HasAuthority() || IsValid(Rules) || !IsValid(InRules)) { return false; }
 	Rules = InRules;
