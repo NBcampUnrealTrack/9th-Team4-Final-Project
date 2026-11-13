@@ -9,7 +9,6 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
-class USphereComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
@@ -52,7 +51,6 @@ public:
 	void OnTryAction(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	void OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	
-
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<USkeletalMeshComponent> VisualMesh;
@@ -116,9 +114,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
-	UPROPERTY(EditAnywhere, Category = "NF_Player|UI")
-	TObjectPtr<USphereComponent> PopUpUIOverlapComponent;
-	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
 	
@@ -129,15 +124,6 @@ protected:
 private:
 	UFUNCTION()
 	void OnRep_NF_WeaponType();
-	
-	UFUNCTION()
-	void OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
-	
-	UFUNCTION()
-	void OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp,
-	AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
-	
 	
 	void TryChangeVisualMesh(int32 Index);
 	
@@ -151,18 +137,13 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
-	bool IsTeamPlayerWithDowned(AActor* OtherActor);
-	void RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
-	
+	bool IsEquippedToMainWeapon();
 	
 	int32 TestCustomizedIndex = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
-	
-	float InteractionRange = 300.0f;
-
 	
 #pragma region TryAction
 private:
@@ -191,8 +172,7 @@ private:
 	void OnLevelUpCpp(int32 NewLevel);
 	
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
-	
-	void OnInteractionTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion

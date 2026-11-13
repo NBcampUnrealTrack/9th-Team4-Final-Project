@@ -6,6 +6,7 @@
 #include "GameFramework/Pawn.h"
 #include "Monster/NF_Monster.h"
 #include "NavigationSystem.h"
+#include "TimerManager.h"
 
 ANF_MonsterSpawner::ANF_MonsterSpawner()
 {
@@ -35,8 +36,7 @@ void ANF_MonsterSpawner::BeginPlay()
 
 void ANF_MonsterSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    GetWorldTimerManager().ClearTimer(InitialSpawnRetryTimerHandle);
-    GetWorldTimerManager().ClearTimer(RespawnTimerHandle);
+    GetWorldTimerManager().ClearAllTimersForObject(this);
     Super::EndPlay(EndPlayReason);
 }
 
@@ -430,7 +430,10 @@ void ANF_MonsterSpawner::HandleMonsterDied(
         return;
     }
 
-    AliveMonsters.Remove(DeadMonster);
+	if (AliveMonsters.Remove(DeadMonster) == 0)
+	{
+		return;
+	}
 	GuardFormationSlots.Remove(DeadMonster);
 
 	if (bIsGuardSpawner && AliveMonsters.IsEmpty())
@@ -444,39 +447,36 @@ void ANF_MonsterSpawner::HandleMonsterDied(
         return;
     }
 
-    ++PendingRespawnCount;
+	ScheduleRespawn(RespawnDelay);
+}
 
-    if (!GetWorldTimerManager().IsTimerActive(
-        RespawnTimerHandle))
-    {
-        GetWorldTimerManager().SetTimer(
-            RespawnTimerHandle,
-            this,
-            &ThisClass::SpawnPendingMonster,
-            RespawnDelay,
-            false);
-    }
+void ANF_MonsterSpawner::ScheduleRespawn(float Delay)
+{
+	if (!FMath::IsFinite(Delay))
+	{
+		Delay = 6.0f;
+	}
+
+	FTimerManager& TimerManager = GetWorldTimerManager();
+	if (Delay <= 0.0f)
+	{
+		TimerManager.SetTimerForNextTick(this, &ThisClass::SpawnPendingMonster);
+		return;
+	}
+
+	FTimerHandle TimerHandle;
+	TimerManager.SetTimer(TimerHandle, this, &ThisClass::SpawnPendingMonster, Delay, false);
 }
 
 void ANF_MonsterSpawner::SpawnPendingMonster()
 {
-    if (PendingRespawnCount <= 0)
-    {
-        return;
-    }
+	if (!HasAuthority() || !bRespawnEnabled || AliveMonsters.Num() >= MaxAliveCount)
+	{
+		return;
+	}
 
-    if (SpawnMonster())
-    {
-        --PendingRespawnCount;
-    }
-
-    if (PendingRespawnCount > 0)
-    {
-        GetWorldTimerManager().SetTimer(
-            RespawnTimerHandle,
-            this,
-            &ThisClass::SpawnPendingMonster,
-            RespawnDelay,
-            false);
-    }
+	if (!SpawnMonster())
+	{
+		ScheduleRespawn(FMath::Max(RespawnDelay, 0.5f));
+	}
 }

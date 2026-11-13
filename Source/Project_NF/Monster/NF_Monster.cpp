@@ -70,6 +70,13 @@ ANF_Monster::ANF_Monster()
 	MonsterStatusWidgetComponent->SetIsReplicated(false);
 }
 
+void ANF_Monster::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
+{
+	Super::GetActorEyesViewPoint(OutLocation, OutRotation);
+	// 이동 목표가 바뀌어도 시야는 회전 중인 몸의 방향을 따라감
+	OutRotation.Yaw = GetActorRotation().Yaw;
+}
+
 UAbilitySystemComponent* ANF_Monster::GetAbilitySystemComponent() const
 {
 	return MonsterASC.Get();

@@ -673,6 +673,9 @@ Content/ProjectNF/Persnal/Myungwoo/
 Content/ProjectNF/Persnal/Jungjun/
 Content/ProjectNF/Persnal/GyeongHwan/
 Content/ProjectNF/Persnal/Yongjun/
+Content/ProjectNF/Persnal/Minwoong/
+Content/ProjectNF/Persnal/Jiyoo/
+Content/ProjectNF/Persnal/JunHyun/
 Content/ProjectNF/Dev/Player/MotionMatching/*
 !Content/ProjectNF/Dev/Player/MotionMatching/UpperBodyBlend/
 !Content/ProjectNF/Dev/Player/MotionMatching/Animation/
@@ -681,47 +684,3 @@ Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
 
 
 Content/ProjectNF/Dev/Resource/*
-
-!Content/ProjectNF/Dev/Resource/UI/
-
-!Content/ProjectNF/Dev/Resource/Mesh/
-Content/ProjectNF/Dev/Resource/Mesh/*
-!Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/
-Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/*
-!Content/ProjectNF/Dev/Resource/Mesh/PlayerCharacter/Player/
-!Content/ProjectNF/Dev/Resource/Mesh/Weapon/
-
-!Content/ProjectNF/Dev/Resource/Anim/
-Content/ProjectNF/Dev/Resource/Anim/*
-!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/
-
-
-!Content/ProjectNF/Dev/Resource/VFX/
-Content/ProjectNF/Dev/Resource/VFX/*
-!Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/
-
-# Team color material + mask (Myunghyun | 2026-11-12)
-!Content/ProjectNF/Dev/Resource/Material/
-Content/ProjectNF/Dev/Resource/Material/*
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/
-Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/*
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/
-Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/
-Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/*
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/Materials/
-Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/Materials/*
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/Materials/M_CLOTHES.uasset
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/Textures/
-Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/Textures/*
-!Content/ProjectNF/Dev/Resource/Material/PlayerCharacter/Player/*/Textures/T_CYBER_SF_CLOTHES_TeamMask.uasset
-
-
-
-_개인 백업/
-
-# Ignore Myungwoo's personal content assets
-
-Content/ProjectNF/Dev/Resource/Mesh/Weapon/SG/Meshes/
-Content/ProjectNF/Dev/Resource/Mesh/Weapon/Pistol/Meshes/
-Content/ProjectNF/Dev/Resource/Mesh/Weapon/AR/Meshes/

@@ -19,5 +19,5 @@ public:
 	float ReviveHealthRate = 0.3f;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Life|Revive", meta = (ClampMin = "1.0"))
-	float MaxReviveDistance = 50.0f;
+	float MaxReviveDistance = 100.0f;
 };
