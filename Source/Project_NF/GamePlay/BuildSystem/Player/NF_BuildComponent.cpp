@@ -18,6 +18,8 @@
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
+#include "Player/Character/NF_Player.h"
+#include "Player/Character/NF_PlayerLevelAttribute.h"
 
 void FNF_BuildDraft::Reset()
 {
@@ -1113,9 +1115,9 @@ bool UNF_BuildComponent::ApplyWeaponData(ANF_WeaponBase* Weapon, const FNF_Build
 }
 
 
-/*int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner)
+int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer() const
 {
-	auto* NF_Player = Cast<ANF_Player>(Owner);
+	auto* NF_Player = Cast<ANF_Player>(GetOwner());
 	if (IsValid(NF_Player) == false) return 0;
 	
 	UAbilitySystemComponent* ASC = NF_Player->GetAbilitySystemComponent();
