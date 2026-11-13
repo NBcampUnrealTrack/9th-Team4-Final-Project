@@ -1,5 +1,5 @@
-#include "GAS/Tags/NFTag_Player.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
+#include "GAS/Tags/NFTag_Player.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
@@ -18,7 +18,6 @@
 #include "Player/Data/NF_PlayerActionDelegateSubsystem.h"
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
-#include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
 
