@@ -306,4 +306,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_BuildEntitlements)
 	bool bEntitlementsInitialized = false;
+	
+public:
+	int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner);
 };
