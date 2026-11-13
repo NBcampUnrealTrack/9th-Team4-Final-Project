@@ -19,6 +19,8 @@
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
+#include "GamePlay/Combat/Skill/Execution/NF_ReconDrone.h"
+#include "Engine/DamageEvents.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "Player/Character/NF_Player.h"
 #include "GameplayEffect.h"
@@ -194,6 +196,12 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 	UAbilitySystemComponent* SourceASC = IsValid(Attacker)
 		? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Attacker) : nullptr;
 	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(OtherActor);
+	if (auto* DroneTarget = Cast<ANF_ReconDrone>(OtherActor))
+	{
+		const auto* AttackerPawn = Cast<APawn>(Attacker);
+		DroneTarget->TakeDamage(ImpactDamage, FDamageEvent(), AttackerPawn ? AttackerPawn->GetController() : nullptr, Attacker);
+		Destroy(); return;
+	}
 	if (IsValid(SourceASC) && IsValid(TargetASC) && FMath::IsFinite(ImpactDamage) && ImpactDamage > 0.f)
 	{
 		const auto& NF_IncomingDamage_GEClass = UNF_GEManagerSubsystem::FindEffect(
