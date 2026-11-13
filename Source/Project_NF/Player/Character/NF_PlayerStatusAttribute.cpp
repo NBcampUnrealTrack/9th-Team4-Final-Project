@@ -1,15 +1,14 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
-
-
-#include "NF_PlayerStatusAttribute.h"
+﻿#include "NF_PlayerStatusAttribute.h"
 
 #include "GameplayEffectExtension.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/PlayerState.h"
+#include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_Armor.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
-#include "Kismet/KismetSystemLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
@@ -18,6 +17,7 @@
 UNF_PlayerStatusAttribute::UNF_PlayerStatusAttribute()
 {
 	InitHealth(GetMaxHealth());
+	InitDownedHealth(GetMaxDownedHealth());
 	InitShield(GetMaxShield());
 }
 
@@ -25,8 +25,6 @@ UNF_PlayerStatusAttribute::UNF_PlayerStatusAttribute()
 void UNF_PlayerStatusAttribute::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
 {
 	Super::PreAttributeChange(Attribute, NewValue);
-	
-	
 	
 	if (Attribute == GetMaxHealthAttribute())
 	{
@@ -71,16 +69,35 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	
 	if (GetIsDamagedByTeam(Data) == true) return;
-	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
-		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
+		if (Data.EvaluatedData.Attribute == GetHealthAttribute())
+		{
+			IsOutOfHealth(Data);
+			return;
+		}
+
+		if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+		{
+			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
+			SetInComingDamage(0.0f);
+		}
+		
+		return;
 	}
 	
-	SetShield(GetShield()-GetInComingDamage());
-	SetHealth(GetHealth()-(GetInComingDamage()-GetDefence()));
-	SetInComingDamage(0.0f);
+	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	{
+		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
+		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
+		
+		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
+	
+		ApplyDamageAfterDefence(Data);
+		SetInComingDamage(0.0f);
+	}
 	
 	IsOutOfHealth(Data);
 	IsOutOfShield(Data);
@@ -89,11 +106,57 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 }
 
 
+void UNF_PlayerStatusAttribute::ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data)
+{
+	float DamageToHP = (GetInComingDamage() * GetDamageReductionIfHasKey()) - GetShield();
+	SetShield(GetShield() - (GetInComingDamage() * GetDamageReductionIfHasKey()));
+	
+	if (DamageToHP > 0.0f)
+	{
+		float DamageToHPAfterDefence = DamageToHP - GetTotalAdditionalDefence(Data);
+		
+		DamageToHPAfterDefence = FMath::Max(DamageToHPAfterDefence, 1.0f);
+		
+		if (DamageToHPAfterDefence > 0.0f)
+		{
+			SetHealth(GetHealth()-DamageToHPAfterDefence);
+		}
+	}
+}
+
+
+float UNF_PlayerStatusAttribute::GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data)
+{
+	FGameplayTagContainer HitTags;
+	Data.EffectSpec.GetAllAssetTags(HitTags);
+	
+	float RegionDefence = 0.0f;
+	
+	if (HitTags.HasTagExact(NFTag_Armor::Hit_Region_Head) == true)
+	{
+		RegionDefence = GetAdditionalDefence_Head();
+	}
+		
+	else if (HitTags.HasTagExact(NFTag_Armor::Hit_Region_Body) == true)
+	{
+		RegionDefence = GetAdditionalDefence_Body();
+	}
+		
+	else if (HitTags.HasTagExact(NFTag_Armor::Hit_Region_Leg) == true)
+	{
+		RegionDefence = GetAdditionalDefence_Leg();
+	}
+	
+	return GetDefence() + GetAdditionalDefence() + RegionDefence;
+}
+
 bool UNF_PlayerStatusAttribute::GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
 {
 	auto* AttackerPlayerState = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 	auto* VictimPlayerState = Cast<ANF_PlayerState>(GetOwningActor());
 	if (AttackerPlayerState == nullptr || VictimPlayerState == nullptr) return false;
+	
+	if (AttackerPlayerState == VictimPlayerState) return false;
 	
 	if (AttackerPlayerState->GetNFTeamID() == VictimPlayerState->GetNFTeamID())
 	{
@@ -103,6 +166,7 @@ bool UNF_PlayerStatusAttribute::GetIsDamagedByTeam(const FGameplayEffectModCallb
 	
 	return false;
 }
+
 
 void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCallbackData& Data)
 {
@@ -136,6 +200,19 @@ void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCall
 		NF_ShieldRecoveryBlocked_GEClass,ShieldRecoveryBlockedDuration,NFTag_Player::Player_Data_ShieldRecoveryBlockedDuration);
 }
 
+float UNF_PlayerStatusAttribute::GetDamageReductionIfHasKey()
+{
+	float DamageReductionRate = 0.0f;
+	
+	const UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
+	if (IsValid(ASC) == false) return 0.0f;
+	
+	const float Rate = ASC->GetNumericAttribute(UNF_KeyHolderAttributeSet::GetDamageReductionRateAttribute());
+	
+	return DamageReductionRate = 1.0f - FMath::Clamp(Rate, 0.0f, 1.0f);
+}
+
+
 void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackData& Data)
 {
 	if (Data.EvaluatedData.Attribute == GetHealthAttribute() || Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
@@ -146,7 +223,7 @@ void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackDa
 		{
 			bIsOutOfHealth = true;
 			
-			GetOwningAbilitySystemComponent()->AddLooseGameplayTag(NFTag_Player::Player_State_Death);
+			//GetOwningAbilitySystemComponent()->AddLooseGameplayTag(NFTag_Player::Player_State_Death);
 			LethalDamageInstigatorPlayerState = Cast<APlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 			OnOutOfHealth.Broadcast();
 		}
@@ -154,7 +231,7 @@ void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackDa
 		if (GetHealth() > 0.0f && bIsOutOfHealth == true)
 		{
 			bIsOutOfHealth = false;
-			GetOwningAbilitySystemComponent()->RemoveLooseGameplayTag(NFTag_Player::Player_State_Death);
+			//GetOwningAbilitySystemComponent()->RemoveLooseGameplayTag(NFTag_Player::Player_State_Death);
 			//TODO 체력이 바뀜에 대한 브로드캐스트?
 		}
 	}
@@ -193,6 +270,10 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxHealth, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Health, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxDownedHealth, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, DownedHealth, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ReviveDuration, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ReviveProgress, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, InComingDamage, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Defence, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence, COND_None, REPNOTIFY_Always);
@@ -203,6 +284,7 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Shield, COND_None, REPNOTIFY_Always);
 	
 	DOREPLIFETIME(ThisClass, bIsOutOfHealth);
+	DOREPLIFETIME(ThisClass, bIsOutOfShield);
 }
 
 
@@ -215,6 +297,29 @@ void UNF_PlayerStatusAttribute::OnRep_MaxHealth(const FGameplayAttributeData& Ol
 void UNF_PlayerStatusAttribute::OnRep_Health(const FGameplayAttributeData& OldHealth)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, Health, OldHealth);
+}
+
+void UNF_PlayerStatusAttribute::OnRep_MaxDownedHealth(const FGameplayAttributeData& OldMaxDownedHealth)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, MaxDownedHealth, OldMaxDownedHealth);
+	
+}
+
+void UNF_PlayerStatusAttribute::OnRep_DownedHealth(const FGameplayAttributeData& OldDownedHealth)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, DownedHealth, OldDownedHealth);
+	
+}
+
+void UNF_PlayerStatusAttribute::OnRep_ReviveDuration(const FGameplayAttributeData& OldReviveDuration)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, ReviveDuration, OldReviveDuration);
+	
+}
+
+void UNF_PlayerStatusAttribute::OnRep_ReviveProgress(const FGameplayAttributeData& OldReviveProgress)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, ReviveProgress, OldReviveProgress);
 }
 
 void UNF_PlayerStatusAttribute::OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage)

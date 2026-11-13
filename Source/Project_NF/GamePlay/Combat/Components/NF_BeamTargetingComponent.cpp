@@ -1,5 +1,7 @@
 #include "GamePlay/Combat/Components/NF_BeamTargetingComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Math/RotationMatrix.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -104,80 +106,107 @@ void UNF_BeamTargetingComponent::ShowBeam(FVector Start, FVector End)
 		FVector(Delta.Size() / 100.0f, HalfWidth * 0.02f, HalfWidth * 0.02f)));
 	BeamMesh->SetVisibility(true);
 }
-void UNF_BeamTargetingComponent::UpdateImpactDecal(bool bSurfaceHit, FVector Location, FVector Normal)
+void UNF_BeamTargetingComponent::UpdateImpactDecal(bool bSurfaceHit, FVector Location, FVector Normal,
+    UPrimitiveComponent* HitComponent, FName BoneName, FVector BeamDirection)
 {
-	if (GetNetMode() == NM_DedicatedServer || !GetWorld()) { return; }
-	if (!bSurfaceHit || Location.ContainsNaN() || Normal.ContainsNaN() || Normal.IsNearlyZero())
-	{
-		bWasHittingSurface = false;
-		return;
-	}
-	if (ImpactDecalSize.ContainsNaN() || ImpactDecalSize.GetMin() <= 0.0f
-		|| ImpactDecalRotationRange.ContainsNaN() || ImpactDecalScaleRange.ContainsNaN() || ImpactDecalScaleRange.GetMin() <= 0.0f
-		|| !FMath::IsFinite(ImpactDecalLifetime) || ImpactDecalLifetime <= 0.0f
-		|| !FMath::IsFinite(ImpactDecalFadeInDuration) || ImpactDecalFadeInDuration < 0.0f
-		|| !FMath::IsFinite(ImpactDecalFadeDuration) || ImpactDecalFadeDuration < 0.0f
-		|| !FMath::IsFinite(ImpactDecalInterval) || ImpactDecalInterval <= 0.0f
-		|| !FMath::IsFinite(ImpactDecalSpacing) || ImpactDecalSpacing <= 0.0f || MaxImpactDecals <= 0) { return; }
-	const double Now = GetWorld()->GetTimeSeconds();
-	if (LastDecalTime >= 0.0 && Now - LastDecalTime < ImpactDecalInterval) { return; }
-	const FVector SurfaceNormal = Normal.GetSafeNormal();
-	const bool bMoved = FVector::DistSquared(Location, LastDecalLocation) >= FMath::Square(ImpactDecalSpacing);
-	const bool bChangedSurface = FVector::DotProduct(SurfaceNormal, LastDecalNormal) < 0.95f;
-	if (bWasHittingSurface && !bMoved && !bChangedSurface && Now - LastDecalTime < ImpactDecalLifetime) { return; }
-	const auto IsDecalMaterial = [](UMaterialInterface* Material)
-	{
-		return IsValid(Material) && Material->GetMaterial() && Material->GetMaterial()->MaterialDomain == MD_DeferredDecal;
-	};
-	UMaterialInterface* Material = ImpactDecalMaterial.Get();
-	if (!IsDecalMaterial(Material)) { return; }
-	const bool bUseVariants = ImpactDecalVariantCount > 1 && !ImpactDecalVariantParameter.IsNone();
-	const int32 VariantIndex = bUseVariants ? FMath::RandRange(0, ImpactDecalVariantCount - 1) : 0;
-	// 외형용 랜덤 값은 클라이언트별로 선택한다. 공격 판정과 복제된 충돌 위치는 유지한다.
-	const float Angle = FMath::FRandRange(FMath::Min(ImpactDecalRotationRange.X, ImpactDecalRotationRange.Y),
-		FMath::Max(ImpactDecalRotationRange.X, ImpactDecalRotationRange.Y));
-	const float Scale = FMath::FRandRange(FMath::Min(ImpactDecalScaleRange.X, ImpactDecalScaleRange.Y),
-		FMath::Max(ImpactDecalScaleRange.X, ImpactDecalScaleRange.Y));
-	const FVector DecalSize(ImpactDecalSize.X, ImpactDecalSize.Y * Scale, ImpactDecalSize.Z * Scale);
-	// 로컬 X(투영 축) 주위로 돌려 표면에 붙는 방향은 유지한다.
-	const FQuat Rotation = SurfaceNormal.Rotation().Quaternion() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angle));
-	ImpactDecals.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& Decal) { return !Decal.IsValid(); });
-	while (ImpactDecals.Num() >= MaxImpactDecals)
-	{
-		if (UDecalComponent* Oldest = ImpactDecals[0].Get()) { Oldest->DestroyComponent(); }
-		ImpactDecals.RemoveAt(0);
-	}
-	// 월드에 독립적으로 생성해 스킬 종료 후에도 수명이 끝날 때까지 흔적을 유지한다.
-	UDecalComponent* Decal = UGameplayStatics::SpawnDecalAtLocation(GetWorld(), Material,
-		DecalSize, Location, Rotation.Rotator(), ImpactDecalLifetime);
-	if (!Decal) { return; }
-	if (bUseVariants)
-	{
-		// 데칼마다 독립된 MID를 사용해 이미 생성한 흔적의 이미지가 함께 바뀌지 않게 한다.
-		UMaterialInstanceDynamic* Instance = Decal->CreateDynamicMaterialInstance();
-		if (!Instance) { Decal->DestroyComponent(); return; }
-		Instance->SetScalarParameterValue(ImpactDecalVariantParameter, static_cast<float>(VariantIndex));
-	}
-	const float FadeDuration = FMath::Min(ImpactDecalFadeDuration, ImpactDecalLifetime);
-	const float FadeInDuration = FMath::Min(ImpactDecalFadeInDuration, ImpactDecalLifetime);
-	if (FadeInDuration > 0.0f) { Decal->SetFadeIn(0.0f, FadeInDuration); }
-	if (FadeDuration > 0.0f) { Decal->SetFadeOut(ImpactDecalLifetime - FadeDuration, FadeDuration, false); }
-	ImpactDecals.Add(Decal);
-	LastDecalLocation = Location;
-	LastDecalNormal = SurfaceNormal;
-	LastDecalTime = Now;
-	bWasHittingSurface = true;
+    if (GetNetMode() == NM_DedicatedServer || !GetWorld()) { return; }
+    if (!bSurfaceHit || !IsValid(HitComponent) || !ImpactDecalMaterial || Location.ContainsNaN() || Normal.ContainsNaN()) { bWasHittingSurface = false; return; }
+    if (!ImpactDecalMaterial->GetMaterial() || ImpactDecalMaterial->GetMaterial()->MaterialDomain != MD_DeferredDecal
+        || ImpactDecalSize.ContainsNaN() || ImpactDecalSize.GetMin() <= 0.0f
+        || !FMath::IsFinite(ImpactDecalLifetime) || ImpactDecalLifetime <= 0.0f
+        || !FMath::IsFinite(ImpactDecalInterval) || ImpactDecalInterval <= 0.0f
+        || !FMath::IsFinite(ImpactDecalSpacing) || ImpactDecalSpacing <= 0.0f
+        || !FMath::IsFinite(MaxDecalConnectDistance) || MaxDecalConnectDistance <= 0.0f
+        || !FMath::IsFinite(PathRotationJitter) || PathRotationJitter < 0.0f
+        || !FMath::IsFinite(ImpactDecalFadeDuration) || ImpactDecalFadeDuration < 0.0f
+        || !FMath::IsFinite(ImpactDecalFadeInDuration) || ImpactDecalFadeInDuration < 0.0f
+        || ImpactDecalRotationRange.ContainsNaN() || ImpactDecalScaleRange.ContainsNaN()
+        || ImpactDecalScaleRange.GetMin() <= 0.0f || MaxImpactDecals <= 0) { bWasHittingSurface = false; return; }
+    // 캡슐에 맞으면 표시 메시의 Physics Asset을 추가 검사한다. CPU 스키닝은 사용하지 않는다.
+    if (!HitComponent->IsA<UStaticMeshComponent>() && (!HitComponent->IsA<USkeletalMeshComponent>() || !HitComponent->IsVisible()))
+    {
+        USkeletalMeshComponent* Visual = nullptr;
+        TArray<USkeletalMeshComponent*> Meshes;
+        HitComponent->GetOwner()->GetComponents(Meshes);
+        for (auto* Mesh : Meshes) { if (Mesh->GetFName() == CharacterDecalMeshName && Mesh->IsVisible()) { Visual = Mesh; break; } }
+        if (!Visual) { for (auto* Mesh : Meshes) { if (Mesh->IsVisible() && Mesh->GetSkinnedAsset()) { Visual = Mesh; break; } } }
+        FHitResult Hit;
+        const FVector Direction = BeamDirection.GetSafeNormal();
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(BeamDecalCharacter), true);
+        if (!Visual || Direction.IsNearlyZero() || !Visual->LineTraceComponent(Hit, Location - Direction * 100.0f, Location + Direction * 100.0f, Params)) { bWasHittingSurface = false; return; }
+        HitComponent = Visual; Location = Hit.ImpactPoint; Normal = Hit.ImpactNormal; BoneName = Hit.BoneName;
+    }
+    if (!HitComponent->bReceivesDecals || Normal.IsNearlyZero() || (HitComponent->IsA<USkeletalMeshComponent>() && BoneName.IsNone())) { bWasHittingSurface = false; return; }
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (LastDecalTime >= 0.0 && Now - LastDecalTime < ImpactDecalInterval) { return; }
+    const FVector N = Normal.GetSafeNormal();
+    const FTransform Anchor = HitComponent->GetSocketTransform(BoneName, RTS_World);
+    const bool bSame = bWasHittingSurface && LastDecalComponent.Get() == HitComponent && LastDecalBone == BoneName;
+    const FVector Previous = bSame ? Anchor.TransformPosition(LastDecalLocalPosition) : Location;
+    const float Distance = FVector::Distance(Previous, Location);
+    if (bSame && Distance < ImpactDecalSpacing && FVector::DotProduct(N, LastDecalNormal) > 0.95f && Now - LastDecalTime < ImpactDecalLifetime) { return; }
+    const bool bConnect = bSame && Distance <= MaxDecalConnectDistance && Now - LastDecalTime < 0.2 && FVector::DotProduct(N, LastDecalNormal) > 0.5f;
+    const int32 Count = bConnect ? FMath::Clamp(FMath::CeilToInt(Distance / ImpactDecalSpacing), 1, 16) : 1;
+    const FVector Movement = Location - Previous;
+    ImpactDecals.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& D) { return !D.IsValid(); });
+    bool bSpawned = false;
+    for (int32 I = 1; I <= Count; ++I)
+    {
+        FVector Point = bConnect ? FMath::Lerp(Previous, Location, static_cast<float>(I) / Count) : Location;
+        FVector SurfaceNormal = N;
+        if (bConnect)
+        {
+            FHitResult Hit;
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(BeamDecalProject), true);
+            const float Depth = FMath::Max(10.0f, ImpactDecalSize.X * 2.0f);
+            if (!HitComponent->LineTraceComponent(Hit, Point + N * Depth, Point - N * Depth, Params) || Hit.BoneName != BoneName) { continue; }
+            Point = Hit.ImpactPoint; SurfaceNormal = Hit.ImpactNormal.GetSafeNormal();
+        }
+        FVector Tangent = FVector::VectorPlaneProject(Movement, SurfaceNormal).GetSafeNormal();
+        if (Tangent.IsNearlyZero()) { Tangent = FVector::CrossProduct(SurfaceNormal, FVector::UpVector).GetSafeNormal(); }
+        if (Tangent.IsNearlyZero()) { Tangent = FVector::RightVector; }
+        const float Angle = bAlignDecalsToPath ? FMath::FRandRange(-PathRotationJitter, PathRotationJitter)
+            : FMath::FRandRange(FMath::Min(ImpactDecalRotationRange.X, ImpactDecalRotationRange.Y), FMath::Max(ImpactDecalRotationRange.X, ImpactDecalRotationRange.Y));
+        const FQuat Base = bAlignDecalsToPath ? FRotationMatrix::MakeFromXZ(SurfaceNormal, Tangent).ToQuat() : SurfaceNormal.Rotation().Quaternion();
+        const FQuat Rotation = Base * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angle));
+        const float Scale = FMath::FRandRange(FMath::Min(ImpactDecalScaleRange.X, ImpactDecalScaleRange.Y), FMath::Max(ImpactDecalScaleRange.X, ImpactDecalScaleRange.Y));
+        const FVector Size(ImpactDecalSize.X, ImpactDecalSize.Y * Scale, ImpactDecalSize.Z * Scale);
+        while (ImpactDecals.Num() >= MaxImpactDecals)
+        {
+            if (auto* Oldest = ImpactDecals[0].Get()) { Oldest->DestroyComponent(); }
+            ImpactDecals.RemoveAt(0);
+        }
+        UDecalComponent* Decal = UGameplayStatics::SpawnDecalAttached(ImpactDecalMaterial, Size, HitComponent, BoneName,
+            Point, Rotation.Rotator(), EAttachLocation::KeepWorldPosition, ImpactDecalLifetime);
+        if (!Decal) { continue; }
+        if (ImpactDecalVariantCount > 1 && !ImpactDecalVariantParameter.IsNone())
+        {
+            if (auto* MID = Decal->CreateDynamicMaterialInstance()) { MID->SetScalarParameterValue(ImpactDecalVariantParameter, FMath::RandRange(0, ImpactDecalVariantCount - 1)); }
+        }
+        const float FadeIn = FMath::Min(ImpactDecalFadeInDuration, ImpactDecalLifetime);
+        const float FadeOut = FMath::Min(ImpactDecalFadeDuration, ImpactDecalLifetime);
+        if (FadeIn > 0.0f) { Decal->SetFadeIn(0.0f, FadeIn); }
+        if (FadeOut > 0.0f) { Decal->SetFadeOut(ImpactDecalLifetime - FadeOut, FadeOut, false); }
+        ImpactDecals.Add(Decal); bSpawned = true;
+    }
+    if (bSpawned)
+    {
+        LastDecalComponent = HitComponent; LastDecalBone = BoneName;
+        LastDecalLocalPosition = Anchor.InverseTransformPosition(Location);
+        LastDecalLocation = Location; LastDecalNormal = N; LastDecalTime = Now; bWasHittingSurface = true;
+    }
 }
-
 void UNF_BeamTargetingComponent::HideBeam()
 {
-	bWasHittingSurface = false;
-	if (BeamMesh) { BeamMesh->SetVisibility(false); }
-	if (BeamNiagara) { BeamNiagara->DeactivateImmediate(); BeamNiagara->SetVisibility(false); }
+    bWasHittingSurface = false;
+    LastDecalComponent.Reset(); LastDecalBone = NAME_None;
+    if (BeamMesh) { BeamMesh->SetVisibility(false); }
+    if (BeamNiagara) { BeamNiagara->DeactivateImmediate(); BeamNiagara->SetVisibility(false); }
 }
 void UNF_BeamTargetingComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (BeamMesh) { BeamMesh->DestroyComponent(); BeamMesh = nullptr; }
-	if (BeamNiagara) { BeamNiagara->DestroyComponent(); BeamNiagara = nullptr; }
-	Super::EndPlay(Reason);
+    HideBeam();
+    if (BeamMesh) { BeamMesh->DestroyComponent(); BeamMesh = nullptr; }
+    if (BeamNiagara) { BeamNiagara->DestroyComponent(); BeamNiagara = nullptr; }
+    Super::EndPlay(Reason);
 }

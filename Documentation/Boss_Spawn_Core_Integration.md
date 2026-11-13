@@ -4,7 +4,9 @@
 
 1. 전투 레벨의 GameMode를 `ANF_GameMode` 파생 클래스로 설정한다.
 2. Persistent Level에 `ANF_BossSpawner`를 하나 배치한다. 액터 Transform이 출현 위치·회전·크기다.
-3. 스포너의 `BossClass`에 GAS 패턴과 StateTree가 설정된 실제 보스 BP를 지정한다.
+3. 스포너의 `BossClassCandidates`에 GAS 패턴과 StateTree가 설정된 보스 BP들을 넣는다.
+   출현 요청 시 서버가 그중 하나를 균등 확률로 무작위 선택한다(빈 항목 무시, 선택 결과는 `[BossSpawn] ... selected` 로그).
+   후보가 비어 있으면 기존 `BossClass` 하나를 생성한다.
 4. 같은 보스를 레벨에 미리 배치하거나 별도 BP에서 생성하지 않는다. 이미 활성 보스가 있으면 출현 요청은 실패한다.
 5. 파밍이 끝나기 전에 스포너의 BeginPlay가 실행되어야 한다. 늦게 스트리밍되는 레벨에 두지 않는다.
 

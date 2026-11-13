@@ -6,11 +6,11 @@
 #include "Engine/World.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
 #include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
+#include "GAS/Data/NF_DamageGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/Character/NF_Player.h"
@@ -29,6 +29,17 @@ UNFGA_BossPatternBase::UNFGA_BossPatternBase()
 ANF_BossBase* UNFGA_BossPatternBase::GetBoss() const
 {
 	return Cast<ANF_BossBase>(GetAvatarActorFromActorInfo());
+}
+
+void UNFGA_BossPatternBase::GetDamageDataTags(TArray<FGameplayTag>& OutTags) const
+{
+	if (DamageDataTag.IsValid()) OutTags.AddUnique(DamageDataTag);
+}
+
+float UNFGA_BossPatternBase::GetConfiguredDamage(const FGameplayTag Tag, const float FallbackDamage) const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	return Boss ? Boss->GetPatternDamage(Tag, FallbackDamage) : FMath::Max(FallbackDamage, 0.0f);
 }
 
 void UNFGA_BossPatternBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
@@ -55,6 +66,22 @@ TSubclassOf<UGameplayEffect> UNFGA_BossPatternBase::ResolveBossEffect(const TSub
 	return EffectClass;
 }
 
+TSubclassOf<UGameplayEffect> UNFGA_BossPatternBase::ResolveDamageEffect(const TSubclassOf<UGameplayEffect> Override) const
+{
+	if (Override)
+	{
+		return Override;
+	}
+	const TSubclassOf<UGameplayEffect> EffectClass =
+		UNF_GEManagerSubsystem::FindEffect(GetBoss(), &UNF_DamageGEDataAsset::CommonDamageEffectClass);
+	if (!EffectClass)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[BossGE] CommonDamageEffectClass is not set in DA_NF_DamageGE (GE Manager). GA=%s"),
+			*GetNameSafe(GetClass()));
+	}
+	return EffectClass;
+}
+
 FGameplayEffectSpecHandle UNFGA_BossPatternBase::MakeBossEffectSpec(
 	const TSubclassOf<UGameplayEffect> EffectClass, const FGameplayTag MagnitudeTag, const float Magnitude) const
 {
@@ -65,7 +92,11 @@ FGameplayEffectSpecHandle UNFGA_BossPatternBase::MakeBossEffectSpec(
 	// Existing pattern BPs may still serialize the old HP-only damage GE.
 	// Resolve those references to common damage without changing stun/airborne effects.
 	const TSubclassOf<UGameplayEffect> ResolvedClass = EffectClass->IsChildOf(UNFGE_BossDamageToPlayer::StaticClass())
-		? TSubclassOf<UGameplayEffect>(UNFGE_CommonDamage::StaticClass()) : EffectClass;
+		? ResolveDamageEffect() : EffectClass;
+	if (!ResolvedClass)
+	{
+		return FGameplayEffectSpecHandle();
+	}
 	FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(ResolvedClass, GetAbilityLevel());
 	if (Spec.IsValid() && MagnitudeTag.IsValid())
 	{
@@ -166,13 +197,22 @@ ANF_BossAreaProjectile* UNFGA_BossPatternBase::SpawnAreaProjectile(
 	const float Radius, const float Speed, const FGameplayEffectSpecHandle& DamageSpec,
 	const FGameplayTag ImpactCueTag) const
 {
+	const ANF_BossBase* Boss = GetBoss();
+	return Boss ? SpawnAreaProjectileFrom(ProjectileClass, Boss->GetActorLocation(), TargetGroundPoint, Radius,
+		Speed, DamageSpec, ImpactCueTag) : nullptr;
+}
+
+ANF_BossAreaProjectile* UNFGA_BossPatternBase::SpawnAreaProjectileFrom(
+	const TSubclassOf<ANF_BossAreaProjectile> ProjectileClass, const FVector& Origin,
+	const FVector& TargetGroundPoint, const float Radius, const float Speed,
+	const FGameplayEffectSpecHandle& DamageSpec, const FGameplayTag ImpactCueTag) const
+{
 	ANF_BossBase* Boss = GetBoss();
 	UWorld* World = GetWorld();
 	if (!Boss || !World || !Boss->HasAuthority() || !ProjectileClass)
 	{
 		return nullptr;
 	}
-	const FVector Origin = Boss->GetActorLocation();
 	const FTransform SpawnTransform((TargetGroundPoint - Origin).Rotation(), Origin);
 	ANF_BossAreaProjectile* Projectile = World->SpawnActorDeferred<ANF_BossAreaProjectile>(
 		ProjectileClass, SpawnTransform, Boss, nullptr,

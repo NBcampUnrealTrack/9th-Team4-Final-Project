@@ -7,8 +7,9 @@
 #include "UObject/Interface.h"
 #include "NF_BuildTypesInterface.generated.h"
 
-class UNF_BuildRules;
+class UNF_BuildRulesDataAsset;
 class UNF_BuildItemDefinitionDataAsset;
+class UTexture2D;
 
 UENUM(BlueprintType)
 enum class ENF_BuildResult : uint8
@@ -134,6 +135,12 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "NF|Build|Source")
 	bool GetBuildItemData(FNF_BuildItemData& OutData) const;
 	virtual bool GetBuildItemData_Implementation(FNF_BuildItemData& OutData) const;
+
+	// @Owner: 황준현 | 2026-11-12. 상점 툴팁 등 UI 표시 전용 정보. 서버 검증과 복제에는 쓰지 않는다.
+	// 설명 문구는 원본 DA에 직접 적고, 수치 줄은 DA에 이미 있는 값으로 만들어 설명과 실제 값이 어긋나지 않게 한다.
+	virtual FText GetBuildItemDescription() const { return FText::GetEmpty(); }
+	virtual void GetBuildItemStatLines(TArray<FText>& OutLines) const {}
+	virtual UTexture2D* GetBuildItemIcon() const { return nullptr; }
 };
 
 /** 빌드 슬롯 정책은 각 파트의 원본 데이터와 분리한다. */
@@ -207,7 +214,7 @@ struct PROJECT_NF_API FNF_BuildEquippedItem
 // 호출 중에만 사용하는 플레이어 상태 참조. 서브시스템에 저장하지 않는다.
 struct FNF_BuildQueryContext
 {
-	const UNF_BuildRules* Rules;
+	const UNF_BuildRulesDataAsset* Rules;
 	int32 CostLimit;
 	bool bInitialized;
 	const TArray<FNF_BuildSelection>& CurrentBuild;

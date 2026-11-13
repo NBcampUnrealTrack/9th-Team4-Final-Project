@@ -34,4 +34,7 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "Cosmetic|VisualMesh")
 	TMap<ENF_CustomVisualMeshType, TObjectPtr<UNF_CustomVisualMeshDataAsset>> CustomVisualMeshMap;
+	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Team", DisplayName = "TeamColorMap (팀 ID별 옷 색, 키는 1부터)")
+	TMap<int32, FLinearColor> TeamColorMap;
 };

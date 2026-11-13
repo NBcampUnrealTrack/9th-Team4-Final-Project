@@ -28,7 +28,8 @@
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GamePlay/ConsumableItems/NF_ConsumablePickup.h"
 #include "GamePlay/ConsumableItems/Data/NF_ConsumableItemDataAsset.h"
-
+#include "GAS/Data/NF_MonsterGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 
 ANF_Monster::ANF_Monster()
@@ -67,6 +68,13 @@ ANF_Monster::ANF_Monster()
 	MonsterStatusWidgetComponent->SetDrawSize(FVector2D(220.0f, 55.0f));
 	MonsterStatusWidgetComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	MonsterStatusWidgetComponent->SetIsReplicated(false);
+}
+
+void ANF_Monster::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
+{
+	Super::GetActorEyesViewPoint(OutLocation, OutRotation);
+	// 이동 목표가 바뀌어도 시야는 회전 중인 몸의 방향을 따라감
+	OutRotation.Yaw = GetActorRotation().Yaw;
 }
 
 UAbilitySystemComponent* ANF_Monster::GetAbilitySystemComponent() const
@@ -122,7 +130,20 @@ void ANF_Monster::BeginPlay()
 	this,
 	&ThisClass::HandleMonsterOutOfHealth);
 
-	if (HasAuthority() && DefaultAttributesEffect)
+	TSubclassOf<UGameplayEffect> InitialAttributesEffect;
+	if (HasAuthority())
+	{
+		InitialAttributesEffect = FindDefaultAttributesEffect();
+
+		if (!InitialAttributesEffect)
+		{
+			UE_LOG(LogTemp, Warning,
+				TEXT("Monster initial GE lookup failed | Monster=%s | Profile=%d"),
+				*GetName(),
+				static_cast<int32>(AttributeProfile));
+		}
+	}
+	if (InitialAttributesEffect)
 	{
 		FGameplayEffectContextHandle EffectContext =
 			MonsterASC->MakeEffectContext();
@@ -918,4 +939,41 @@ void ANF_Monster::GrantExperienceToKiller()
 		ExperienceReward);
 
 	KillerASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+}
+
+TSubclassOf<UGameplayEffect> ANF_Monster::FindDefaultAttributesEffect() const
+{
+	using FEffectMember =
+		TSubclassOf<UGameplayEffect> UNF_MonsterGEDataAsset::*;
+
+	FEffectMember EffectMember =
+		&UNF_MonsterGEDataAsset::DefaultAttributesEffectClass;
+
+	switch (AttributeProfile)
+	{
+	case ENF_MonsterAttributeProfile::WheelDrone:
+		EffectMember = &UNF_MonsterGEDataAsset::WheelDroneDefaultAttributesEffectClass;
+		break;
+		
+	case ENF_MonsterAttributeProfile::Guard:
+		EffectMember = &UNF_MonsterGEDataAsset::GuardDefaultAttributesEffectClass;
+		break;
+
+	case ENF_MonsterAttributeProfile::Beast:
+		EffectMember = &UNF_MonsterGEDataAsset::BeastDefaultAttributesEffectClass;
+		break;
+		
+	case ENF_MonsterAttributeProfile::Lobster:
+		EffectMember = &UNF_MonsterGEDataAsset::LobsterDefaultAttributesEffectClass;
+		break;
+
+	case ENF_MonsterAttributeProfile::Range:
+		EffectMember = &UNF_MonsterGEDataAsset::RangeDefaultAttributesEffectClass;
+		break;
+
+	case ENF_MonsterAttributeProfile::Default:
+		break;
+	}
+
+	return UNF_GEManagerSubsystem::FindEffect(this, EffectMember);
 }

@@ -51,6 +51,17 @@ struct FNF_MonsterDropEntry
 	int32 MaxQuantity = 1;
 };
 
+UENUM(BlueprintType)
+enum class ENF_MonsterAttributeProfile : uint8
+{
+	Default,
+	WheelDrone,
+	Guard,
+	Range,
+	Beast,
+	Lobster
+};
+
 UCLASS()
 class PROJECT_NF_API ANF_Monster : public ACharacter , public IAbilitySystemInterface
 {
@@ -60,9 +71,13 @@ public:
 	ANF_Monster();
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
-
-	/** Maximum target distance at which a basic-attack hit can be applied. */
+	virtual void GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
+	
 	float GetBasicAttackHitRange() const { return BasicAttackHitRange; }
+	float GetBasicAttackStartRange() const
+	{
+		return FMath::Max(BasicAttackHitRange - BasicAttackStartRangeMargin, 0.0f);
+	}
 	
 	void ApplyBasicAttackHit();
 	
@@ -141,6 +156,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
 		meta = (ClampMin = "0.0"))
 	float BasicAttackHitRange = 250.0f;
+
+	/** Distance kept in reserve between attack activation and the hit notify. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
+		meta = (ClampMin = "0.0", Units = "cm"))
+	float BasicAttackStartRangeMargin = 50.0f;
 	
 	//hit
 	UFUNCTION()
@@ -215,6 +235,10 @@ protected:
 		meta = (ClampMin = "0.0", Units = "cm"))
 	float DropScatterRadius = 80.0f;
 	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster|GAS")
+	ENF_MonsterAttributeProfile AttributeProfile =
+		ENF_MonsterAttributeProfile::Default;
+	
 private:
 	FVector HomeLocation;
 	FTimerHandle StatusVisibilityTimerHandle;
@@ -223,4 +247,6 @@ private:
 	void GrantExperienceToKiller();
 	void SpawnMonsterDrops();
 	bool FindMonsterDropLocation(FVector& OutDropLocation) const;
+	
+	TSubclassOf<UGameplayEffect> FindDefaultAttributesEffect() const;
 };

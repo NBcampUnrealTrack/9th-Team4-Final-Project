@@ -4,7 +4,9 @@
 #include "GameplayEffectExtension.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
-#include "GAS/Effects/NFGE_ThornsDamage.h"
+#include "GameplayEffect.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Data/NF_SkillGEDataAsset.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "Project_NF.h"
@@ -14,7 +16,7 @@ UNFGA_Thorns::UNFGA_Thorns()
 {
 	GetMutableSkillDefaults().SkillType = ENF_SkillType::Passive; GetMutableSkillDefaults().SkillCategory = ENF_SkillCategory::Utility;
 	GetMutableSkillDefaults().SkillActivationMethod = ENF_SkillActivationMethod::OnGranted; GetMutableSkillDefaults().BuildCost = 3;
-	GetMutablePassiveDefaults().bActivatePassiveOnGrant = false; ReflectionEffectClass = UNFGE_ThornsDamage::StaticClass();
+	GetMutablePassiveDefaults().bActivatePassiveOnGrant = false;
 	GetMutablePassiveDefaults().ActivationCueTag = NFTag_Skill::GameplayCue_Skill_Thorns_Activate;
 }
 float UNFGA_Thorns::CalculateReflectedDamage(float OldHealth, float NewHealth, float Ratio)
@@ -108,9 +110,8 @@ void UNFGA_Thorns::OnCooldownReductionRateChanged(const FOnAttributeChangeData& 
 void UNFGA_Thorns::HandleHealthChanged(const FOnAttributeChangeData& Data)
 {
 	// Mod callback data is only consumed synchronously, on the server. Replication/SetHealth alone is not a hit.
-	if (bReflecting || !HealthASC.IsValid() || !GetWorld() || !Data.GEModData || !ReflectionEffectClass
-		|| !FMath::IsFinite(InternalCooldown) || InternalCooldown < 0 || !FMath::IsFinite(ReflectionRatio)
-		|| ReflectionEffectClass->GetDefaultObject<UGameplayEffect>()->DurationPolicy != EGameplayEffectDurationType::Instant) { return; }
+	if (bReflecting || !HealthASC.IsValid() || !GetWorld() || !Data.GEModData
+		|| !FMath::IsFinite(InternalCooldown) || InternalCooldown < 0 || !FMath::IsFinite(ReflectionRatio)) { return; }
 	const auto& Incoming = Data.GEModData->EffectSpec;
 	FGameplayTagContainer Tags; Incoming.GetAllAssetTags(Tags);
 	if (Tags.HasTag(NFTag_Skill::Damage_Reflected)) { return; }
@@ -120,7 +121,9 @@ void UNFGA_Thorns::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	AActor* Attacker = AttackerASC ? AttackerASC->GetAvatarActor_Direct() : nullptr;
 	AActor* Victim = GetAvatarActorFromActorInfo();
 	if (!IsValid(Attacker) || Attacker->IsActorBeingDestroyed() || Attacker == Victim || AttackerASC == HealthASC.Get()) { return; }
-	const auto Spec = HealthASC->MakeOutgoingSpec(ReflectionEffectClass, GetAbilityLevel(), HealthASC->MakeEffectContext());
+	const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::ThornsDamageEffectClass);
+	if (!EffectClass || EffectClass->GetDefaultObject<UGameplayEffect>()->DurationPolicy != EGameplayEffectDurationType::Instant) { return; }
+	const auto Spec = HealthASC->MakeOutgoingSpec(EffectClass, GetAbilityLevel(), HealthASC->MakeEffectContext());
 	if (!Spec.IsValid()) { return; }
 	Spec.Data->AddDynamicAssetTag(NFTag_Skill::Damage_Reflected);
 	Spec.Data->SetSetByCallerMagnitude(NFTag_Skill::Data_Damage_Reflected, Damage);

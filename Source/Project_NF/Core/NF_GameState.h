@@ -7,6 +7,7 @@
 #include "Data/Enum/NF_BuildShopType.h"
 #include "Data/Struct/NF_EscapeState.h"
 #include "Data/Struct/NF_KeyPublicState.h"
+#include "Data/Struct/NF_PlayerRespawnState.h"
 
 #include "NF_GameState.generated.h"
 
@@ -15,6 +16,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyPublicStateChanged, const FNF_KeyPu
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnEscapeProgressChanged, const FNF_EscapeProgress&);
 DECLARE_MULTICAST_DELEGATE(FNF_OnTeamRosterChanged);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FNF_OnAnnouncementReceived, const FText&, float);
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyAcquiredAnnouncementReceived, int32);
 
 UCLASS()
 class PROJECT_NF_API ANF_GameState : public AGameState
@@ -27,10 +29,18 @@ public:
 	virtual void AddPlayerState(APlayerState* PlayerState) override;
 	virtual void RemovePlayerState(APlayerState* PlayerState) override;
 
-	// 서버와 클라이언트에서 현재 명단 또는 팀 ID가 변경된 후 알린다.
+	// 서버와 클라이언트에서 현재 명단 또는 팀 ID 변경 알림
 	FNF_OnTeamRosterChanged OnTeamRosterChanged;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	bool GetPlayerRespawnState(const APlayerState* PlayerState,FNF_PlayerRespawnState& OutState) const;
+
+	// 서버의 RespawnComponent에서 호출
+	bool AuthoritySetPlayerRespawnState(APlayerState* PlayerState,ENF_PlayerPawnState NewState,double RespawnEndServerTime = 0.0);
+
+	void AuthorityRemovePlayerRespawnState(const APlayerState* PlayerState);
+	void AuthorityClearPlayerRespawnStates();
 
 	UFUNCTION(BlueprintPure, Category = "NF|Match")
 	FNF_MatchState GetMatchState() const;
@@ -77,11 +87,20 @@ public:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastShowAnnouncement(const FText& Message, float Duration = 3.0f);
 
+	// 획득 당시의 팀 ID를 전달하여 각 로컬 ViewModel에서 문구를 선택한다.
+	FNF_OnKeyAcquiredAnnouncementReceived OnKeyAcquiredAnnouncementReceived;
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastShowKeyAcquiredAnnouncement(int32 AcquiredTeamId);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	void HandlePlayerTeamChanged();
+
+	UPROPERTY(Replicated)
+	TArray<FNF_PlayerRespawnState> PlayerRespawnStates;
 
 	UPROPERTY(ReplicatedUsing = OnRep_NFMatchState)
 	FNF_MatchState NF_MatchState;

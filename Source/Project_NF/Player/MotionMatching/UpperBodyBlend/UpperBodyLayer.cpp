@@ -83,6 +83,10 @@ void UUpperBodyLayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	if (IsValid(Character) == false) return;
 
 	const UUpperBodyLayer* DataAsset = FindCurrentDataAsset(Character);
+
+	// 보이는 메시가 읽을 현재 무기 DA 저장 (없으면 None)
+	CurrentDataAsset = DataAsset;
+
 	const int32 StateIndex = GetCurrentStateIndex(Character);
 	const bool bIsLocalCombat = UpdateCombatState(Character, DataAsset, StateIndex, DeltaSeconds);
 
@@ -557,6 +561,7 @@ void UUpperBodyLayerAnimInstance::UpdateLeftHandIK(const UUpperBodyLayer* DataAs
 	if (CurrentWeaponMesh->DoesSocketExist(DataAsset->LeftHandSocketName) == false) return;
 
 	LeftHandSocketName = DataAsset->LeftHandSocketName;
+	LeftHandDataAsset = DataAsset;
 	LeftHandIKLocation = CurrentWeaponMesh->GetSocketLocation(DataAsset->LeftHandSocketName);
 
 	float DisableCurveValue = 0.0f;
@@ -891,6 +896,10 @@ void UUpperBodyLayerHandIKAnimInstance::NativeUpdateAnimation(float DeltaSeconds
 
 	LeftHandIKAlpha = 0.0f;
 
+	// 매 프레임 팔꿈치 보정 초기화 (조건이 안 맞으면 보정 없음)
+	RightElbowIKAlpha = 0.0f;
+	RightElbowJointOffset = FVector::ZeroVector;
+
 	USkeletalMeshComponent* OwnerMeshComponent = GetSkelMeshComponent();
 	if (IsValid(OwnerMeshComponent) == false) return;
 
@@ -908,6 +917,19 @@ void UUpperBodyLayerHandIKAnimInstance::NativeUpdateAnimation(float DeltaSeconds
 	});
 
 	if (IsValid(UpperBodyInstance) == false) return;
+
+	// 조준 섞임만큼 현재 무기 DA의 이 ABP용 팔꿈치 오프셋 적용. 왼손 IK 조기 리턴보다 앞이라 한 손 무기(권총)도 동작
+	const UUpperBodyLayer* CurrentDataAsset = UpperBodyInstance->GetCurrentDataAsset();
+	if (IsValid(CurrentDataAsset) == true)
+	{
+		const FVector* ElbowOffset = CurrentDataAsset->AimRightElbowOffsetByVisualAnimClass.Find(GetClass());
+		if (ElbowOffset != nullptr)
+		{
+			RightElbowJointOffset = *ElbowOffset;
+			RightElbowIKAlpha = UpperBodyInstance->GetAimAlpha();
+		}
+	}
+
 	if (UpperBodyInstance->GetLeftHandIKTargetAlpha() <= 0.0f) return;
 
 	const UMeshComponent* CurrentWeaponMesh = UpperBodyInstance->GetWeaponMesh();
@@ -917,7 +939,22 @@ void UUpperBodyLayerHandIKAnimInstance::NativeUpdateAnimation(float DeltaSeconds
 
 	// 총은 오른손에 고정 → 오른손에서 본 소켓 위치는 항상 같음. 같은 프레임 값끼리 계산하므로 이동 중에도 밀리지 않음
 	const FTransform RightHandTransform = OwnerMeshComponent->GetSocketTransform(UpperBodyLayerHandIK::RightHandBoneName, RTS_World);
-	const FVector SocketLocation = CurrentWeaponMesh->GetSocketLocation(UpperBodyInstance->GetLeftHandSocketName());
-	LeftHandIKOffset = RightHandTransform.InverseTransformPosition(SocketLocation);
+
+	// 무기 DA의 표에서 이 ABP의 왼손 오프셋을 찾음. 표에 없으면 FindRef가 기본값(Identity = 보정 없음)을 돌려줌
+	FTransform LeftHandOffset = FTransform::Identity;
+	const UUpperBodyLayer* LeftHandDataAsset = UpperBodyInstance->GetLeftHandDataAsset();
+	if (IsValid(LeftHandDataAsset) == true)
+	{
+		LeftHandOffset = LeftHandDataAsset->LeftHandOffsetByVisualAnimClass.FindRef(GetClass());
+	}
+
+	// 오프셋을 소켓 기준으로 먼저 적용 → 조준·무기 회전을 따라 보정도 같이 돎
+	const FTransform SocketTransform = CurrentWeaponMesh->GetSocketTransform(UpperBodyInstance->GetLeftHandSocketName(), RTS_World);
+	const FTransform CorrectedSocketTransform = LeftHandOffset * SocketTransform;
+	LeftHandIKOffset = RightHandTransform.InverseTransformPosition(CorrectedSocketTransform.GetLocation());
+
+	// 보정된 소켓 회전을 왼손 회전 목표로 사용
+	LeftHandIKRotation = CorrectedSocketTransform.Rotator();
+
 	LeftHandIKAlpha = UpperBodyInstance->GetLeftHandIKTargetAlpha();
 }

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Data/Interface/NF_InteractionInterface.h"
+#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "NF_ConsumablePickup.generated.h"
 
 class UNF_ConsumableItemDataAsset;
@@ -12,7 +13,7 @@ class UStaticMeshComponent;
 // @Owner: 이정준 (구현: Codex) | 2026-10-27
 // 월드 픽업 전용. DA의 ItemClass(사용 효과 액터)와는 별도 클래스다.
 UCLASS(Blueprintable)
-class PROJECT_NF_API ANF_ConsumablePickup : public AActor, public INF_InteractionInterface
+class PROJECT_NF_API ANF_ConsumablePickup : public AActor, public INF_InteractionInterface, public INF_InteractionUIPopUpInterface
 {
 	GENERATED_BODY()
 public:
@@ -39,6 +40,8 @@ protected:
 	TObjectPtr<USphereComponent> Collision;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Consumable|Pickup")
 	TObjectPtr<UStaticMeshComponent> VisualMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|InteractionPopUp")
+	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "NF|Consumable|Pickup", meta = (ExposeOnSpawn = "true", ToolTip = "주우면 슬롯에 보관할 소모품 원본 DA입니다. 사용 효과는 이 DA의 ItemClass가 담당합니다."))
 	TObjectPtr<UNF_ConsumableItemDataAsset> ItemData;

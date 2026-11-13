@@ -42,11 +42,6 @@ void ANF_PlayerController::AcknowledgePossession(class APawn* P)
 	
 	if (IsLocalController() == true)
 	{
-		auto* BuildUISubSystem = ULocalPlayer::GetSubsystem<UNF_BuildUISubSystem>(GetLocalPlayer());
-		if (IsValid(BuildUISubSystem) == false) return;
-		
-		BuildUISubSystem->RefreshPawnBinding();
-		
 		RefreshViewModel();
 	}
 }

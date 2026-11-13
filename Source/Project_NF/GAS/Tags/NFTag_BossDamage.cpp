@@ -1,0 +1,20 @@
+#include "GAS/Tags/NFTag_BossDamage.h"
+
+namespace NFTag_BossDamage
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Root, "Boss.Damage", "Boss damage table keys (FNF_BossCombatDataRow::PatternDamage).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AreaVolley, "Boss.Damage.AreaVolley", "AreaVolley projectile impact damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ThreatVolley, "Boss.Damage.ThreatVolley", "ThreatVolley projectile impact damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GroundDamageZone, "Boss.Damage.GroundDamageZone", "GroundDamageZone damage per tick.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(HomingVolley, "Boss.Damage.HomingVolley", "HomingVolley (legacy Relocate) projectile damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(CenterBlast, "Boss.Damage.CenterBlast", "CenterBlast frontal strike damage per hit.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LineStrike, "Boss.Damage.LineStrike", "LineStrike line damage per strike.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LastGasp, "Boss.Damage.LastGasp", "LastGasp detonation damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RadialSlam_Circle, "Boss.Damage.RadialSlam.Circle", "RadialSlam circle hit damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RadialSlam_Line, "Boss.Damage.RadialSlam.Line", "RadialSlam radial line damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurrowBomber_Bomb, "Boss.Damage.BurrowBomber.Bomb", "BurrowBomber falling bomb impact damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpinLineStrike_Line, "Boss.Damage.SpinLineStrike.Line", "SpinLineStrike line damage per strike.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurstCombo_Front, "Boss.Damage.BurstCombo.Front", "BurstCombo circle in front of the boss (Attack4).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurstCombo_Center, "Boss.Damage.BurstCombo.Center", "BurstCombo circle centred on the boss (Attack5).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SlamBurst_Projectile, "Boss.Damage.SlamBurst.Projectile", "SlamBurst 8-way projectile damage per hit (HandWalker Attack3).");
+}
