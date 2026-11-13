@@ -1,0 +1,166 @@
+#include "GAS/Abilities/Monster/NFGA_MonsterLobsterRangedAttack.h"
+
+#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
+#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "AbilitySystemComponent.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GAS/Tags/NFTag_Monster.h"
+#include "GameplayEffect.h"
+#include "Monster/AI/NF_MonsterAIController.h"
+#include "Monster/NF_Monster.h"
+#include "Monster/NF_MonsterProjectile.h"
+
+UNFGA_MonsterLobsterRangedAttack::UNFGA_MonsterLobsterRangedAttack()
+{
+	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
+
+	FGameplayTagContainer AssetTags = GetAssetTags();
+	AssetTags.AddTag(NFTag_Monster::Ability_Monster_RangedAttack);
+	SetAssetTags(AssetTags);
+
+	ActivationOwnedTags.AddTag(NFTag_Monster::State_Monster_Attacking);
+	ActivationBlockedTags.AddTag(NFTag_Monster::State_Monster_Dead);
+	ActivationBlockedTags.AddTag(NFTag_Monster::State_Monster_Stunned);
+	ActivationBlockedTags.AddTag(NFTag_Monster::State_Monster_HitReact);
+	ActivationBlockedTags.AddTag(NFTag_Monster::State_Monster_Attacking);
+}
+
+AActor* UNFGA_MonsterLobsterRangedAttack::FindAttackTarget(const ANF_Monster& Monster) const
+{
+	const ANF_MonsterAIController* Controller = Cast<ANF_MonsterAIController>(Monster.GetController());
+	if (!IsValid(Controller))
+	{
+		return nullptr;
+	}
+
+	AActor* Target = Controller->GetCurrentTargetActor();
+	if (!IsValid(Target) || Target->IsActorBeingDestroyed()
+		|| FVector::DistSquared(Monster.GetActorLocation(), Target->GetActorLocation())
+			> FMath::Square(MaxAttackRange))
+	{
+		return nullptr;
+	}
+
+	return Target;
+}
+
+bool UNFGA_MonsterLobsterRangedAttack::CanActivateAbility(
+	FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayTagContainer* SourceTags,
+	const FGameplayTagContainer* TargetTags,
+	FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!ActorInfo || !ActorInfo->IsNetAuthority() || !AttackMontage || !ProjectileClass
+		|| !DamageEffect || ProjectileSpawnSocketName.IsNone()
+		|| !FMath::IsFinite(MaxAttackRange) || MaxAttackRange <= 0.0f
+		|| !Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
+	{
+		return false;
+	}
+
+	const ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
+	if (!IsValid(Monster) || !IsValid(Monster->GetMesh())
+		|| !Monster->GetMesh()->DoesSocketExist(ProjectileSpawnSocketName))
+	{
+		return false;
+	}
+
+	return FindAttackTarget(*Monster) != nullptr;
+}
+
+void UNFGA_MonsterLobsterRangedAttack::ActivateAbility(
+	FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo,
+	FGameplayAbilityActivationInfo ActivationInfo,
+	const FGameplayEventData* TriggerEventData)
+{
+	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+	bHasFired = false;
+	AttackTarget.Reset();
+
+	if (!ActorInfo || !ActorInfo->IsNetAuthority())
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	const ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
+	if (IsValid(Monster))
+	{
+		AttackTarget = FindAttackTarget(*Monster);
+	}
+
+	if (!AttackTarget.IsValid() || !CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	UAbilityTask_WaitGameplayEvent* FireTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+		this, NFTag_Monster::Event_Monster_RangedAttack_Fire, nullptr, true, true);
+	FireTask->EventReceived.AddDynamic(this, &ThisClass::HandleFireEvent);
+	FireTask->ReadyForActivation();
+
+	UAbilityTask_PlayMontageAndWait* MontageTask =
+		UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, AttackMontage);
+	MontageTask->OnCompleted.AddDynamic(this, &ThisClass::HandleMontageCompleted);
+	MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::HandleMontageCancelled);
+	MontageTask->OnCancelled.AddDynamic(this, &ThisClass::HandleMontageCancelled);
+	MontageTask->ReadyForActivation();
+}
+
+void UNFGA_MonsterLobsterRangedAttack::HandleFireEvent(FGameplayEventData Payload)
+{
+	if (bHasFired || !IsActive() || !CurrentActorInfo || !CurrentActorInfo->IsNetAuthority())
+	{
+		return;
+	}
+
+	ANF_Monster* Monster = Cast<ANF_Monster>(CurrentActorInfo->AvatarActor.Get());
+	UAbilitySystemComponent* MonsterASC = CurrentActorInfo->AbilitySystemComponent.Get();
+	AActor* Target = AttackTarget.Get();
+	if (!IsValid(Monster) || !IsValid(MonsterASC) || !IsValid(Target)
+		|| FindAttackTarget(*Monster) != Target
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Dead)
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned)
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_HitReact))
+	{
+		return;
+	}
+
+	const USkeletalMeshComponent* Mesh = Monster->GetMesh();
+	const UNF_MonsterAttributeSet* Attributes = MonsterASC->GetSet<UNF_MonsterAttributeSet>();
+	UWorld* World = Monster->GetWorld();
+	if (!IsValid(Mesh) || !Mesh->DoesSocketExist(ProjectileSpawnSocketName) || !Attributes || !World)
+	{
+		return;
+	}
+
+	const FVector SpawnLocation = Mesh->GetSocketLocation(ProjectileSpawnSocketName);
+	const FRotator SpawnRotation = (Target->GetActorLocation() - SpawnLocation).Rotation();
+	const FTransform SpawnTransform(SpawnRotation, SpawnLocation);
+	ANF_MonsterProjectile* Projectile = World->SpawnActorDeferred<ANF_MonsterProjectile>(
+		ProjectileClass, SpawnTransform, Monster, Monster,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (IsValid(Projectile))
+	{
+		bHasFired = true;
+		Projectile->InitializeProjectile(Attributes->GetAttackPower(), DamageEffect);
+		Projectile->FinishSpawning(SpawnTransform);
+	}
+}
+
+void UNFGA_MonsterLobsterRangedAttack::HandleMontageCompleted()
+{
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UNFGA_MonsterLobsterRangedAttack::HandleMontageCancelled()
+{
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+}

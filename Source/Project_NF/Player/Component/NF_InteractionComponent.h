@@ -29,7 +29,7 @@ protected:
 	
 	AActor* GetActorFromDotProduct();
 	
-	void FindInteractableActor();
+	void FindAndPopUpInteractableActor();
 
 	bool IsTeamPlayerWithDowned(AActor* OtherActor);
 	void RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp);

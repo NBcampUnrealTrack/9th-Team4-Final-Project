@@ -29,7 +29,7 @@ public:
 	float InteractionRange = 300.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (실제 상호작용 범위 각)")
-	float InteractionDotAngle = 180.0f;
+	float InteractionDotAngle = 200.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeAttackDamage(양수)")
 	float MeleeAttackDamage = 10.0f;
@@ -77,6 +77,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DownedMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> ReviveMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_01;

@@ -306,20 +306,28 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
+
 	void ANF_Player::TryStartFire()
 	{
+		if (IsEquippedToMainWeapon() == false) return;
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
+
 	void ANF_Player::TryStopFire()
 	{
+		if (IsEquippedToMainWeapon() == false) return;
+	
 		NF_WeaponComponent->StopFire();
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
 	}
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
-		if (NF_WeaponType == ENF_WeaponType::Dagger || NF_WeaponType == ENF_WeaponType::None) return;
+		if (IsEquippedToMainWeapon() == false) return;
+
+		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
@@ -340,6 +348,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
+		if (IsEquippedToMainWeapon() == false) return;
+	
 		NF_WeaponComponent->Reload();
 	}
 
@@ -421,14 +431,20 @@ void ANF_Player::InitAbilitySystem()
 
 	NF_PlayerState->InitAbilitySystem(this);
 	
-	auto* AbilitySystemComponent = GetAbilitySystemComponent();
-	if (IsValid(AbilitySystemComponent) == true)
-	{
-		FOnGameplayEffectTagCountChanged& DownedTagEvent = AbilitySystemComponent->RegisterGameplayTagEvent(
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return;
+	
+	FOnGameplayEffectTagCountChanged& DownedTagEvent = ASC->RegisterGameplayTagEvent(
 			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
-		DownedTagEvent.RemoveAll(this);
-		DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
-	}
+	DownedTagEvent.RemoveAll(this);
+	DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& ReloadTagEvent = ASC->RegisterGameplayTagEvent(
+		NFTag_Player::Player_State_Reload, EGameplayTagEventType::NewOrRemoved);
+	ReloadTagEvent.RemoveAll(this);
+	ReloadTagEvent.AddUObject(this, &ThisClass::OnReloadTagChanged);
+		
+	
 	
 	if (HasAuthority() == true)
 	{
@@ -483,6 +499,13 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
 	}
+}
+
+void ANF_Player::OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	NF_WeaponComponent->StopZoom();
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, false);
+	MotionMatchingComponent->SetForceWalk(false);
 }
 
 
@@ -558,6 +581,18 @@ void ANF_Player::OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon)
 
 		NF_WeaponType = NewWeapon->GetWeaponData()->WeaponType;
 	}
+}
+
+bool ANF_Player::IsEquippedToMainWeapon()
+{
+	if (NF_WeaponType == ENF_WeaponType::None || NF_WeaponType == ENF_WeaponType::Dagger || 
+		NF_WeaponType == ENF_WeaponType::Sword)
+	{
+		//UI 알림용 함수 작성
+		return false;
+	}
+	
+	return true;
 }
 
 
