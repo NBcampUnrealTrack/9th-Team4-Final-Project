@@ -1161,3 +1161,20 @@ bool UNF_BuildComponent::ApplyWeaponData(ANF_WeaponBase* Weapon, const FNF_Build
 	return Receiver && Receiver->ApplyBuildWeaponData(Data.WeaponData.Get()) &&
 		Weapon->GetWeaponData() == Data.WeaponData.Get();
 }
+
+
+int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer(ACharacter* Owner)
+{
+	auto* NF_Player = Cast<ANF_Player>(Owner);
+	if (IsValid(NF_Player) == false) return 0;
+	
+	UAbilitySystemComponent* ASC = NF_Player->GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return 0;
+	
+	auto* NF_PlayerLevelAttribute = ASC->GetSet<UNF_PlayerLevelAttribute>();
+	if (IsValid(NF_PlayerLevelAttribute) == false) return 0;
+	
+	int32 CurrentCost = NF_PlayerLevelAttribute->GetCurrentCost();
+	
+	return CurrentCost;
+}

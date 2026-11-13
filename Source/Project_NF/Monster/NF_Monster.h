@@ -74,6 +74,10 @@ public:
 	virtual void GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
 	
 	float GetBasicAttackHitRange() const { return BasicAttackHitRange; }
+	float GetBasicAttackStartRange() const
+	{
+		return FMath::Max(BasicAttackHitRange - BasicAttackStartRangeMargin, 0.0f);
+	}
 	
 	void ApplyBasicAttackHit();
 	
@@ -152,6 +156,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
 		meta = (ClampMin = "0.0"))
 	float BasicAttackHitRange = 250.0f;
+
+	/** Distance kept in reserve between attack activation and the hit notify. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
+		meta = (ClampMin = "0.0", Units = "cm"))
+	float BasicAttackStartRangeMargin = 50.0f;
 	
 	//hit
 	UFUNCTION()

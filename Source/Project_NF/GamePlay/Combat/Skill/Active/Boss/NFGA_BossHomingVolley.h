@@ -59,16 +59,27 @@ protected:
 	float ShotMontagePlayRate = 1.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing|Animation")
 	FName ShotMontageStartSection = NAME_None;
+	/** Animation seconds (at play rate 1) from ShotMontage start to the missile + launch Niagara.
+	 * With a ShotMontage, the next shot waits until the whole montage has played (at least ShotInterval). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing|Animation", meta = (ClampMin = "0.0", Units = "s"))
+	float LaunchDelay = 0.f;
 private:
 	void BeginRound();
 	void FireNextMissile();
+	void LaunchPendingMissile();
+	void ScheduleNextShot();
 	bool FireMissile(ANF_Player* Target);
+	void PlayShotMontage(ANF_BossBase* Boss);
+	float GetShotCycleTime() const;
 	void FinishRound();
 	void CheckProjectilesFinished();
 	TArray<TWeakObjectPtr<ANF_Player>> RoundTargets;
 	int32 StartedRounds = 0;
 	int32 NextTargetIndex = 0;
 	double LastShotTime = 0.;
+	double ShotStartTime = 0.;
+	double LastMontageEndTime = 0.;
+	TWeakObjectPtr<ANF_Player> PendingTarget;
 	bool bAllRoundsFinished = false;
 	TArray<TWeakObjectPtr<ANF_BossHomingProjectile>> Projectiles;
 	FTimerHandle SequenceTimer;
