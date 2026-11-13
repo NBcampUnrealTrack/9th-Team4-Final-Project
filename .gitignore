@@ -684,3 +684,13 @@ Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
 
 
 Content/ProjectNF/Dev/Resource/*
+
+!Content/ProjectNF/Dev/Resource/Material/
+Content/ProjectNF/Dev/Resource/Material/*
+!Content/ProjectNF/Dev/Resource/Material/Level/
+
+
+
+
+
+
