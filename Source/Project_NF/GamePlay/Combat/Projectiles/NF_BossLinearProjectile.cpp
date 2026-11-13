@@ -1,0 +1,172 @@
+#include "GamePlay/Combat/Projectiles/NF_BossLinearProjectile.h"
+
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
+#include "GAS/Tags/NFTag_LifeState.h"
+#include "Net/UnrealNetwork.h"
+#include "Player/Character/NF_Player.h"
+#include "UObject/ConstructorHelpers.h"
+
+ANF_BossLinearProjectile::ANF_BossLinearProjectile()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	// Clients extrapolate the straight path themselves from the replicated Velocity.
+	SetReplicateMovement(false);
+
+	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+	SetRootComponent(SceneRoot);
+
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	Mesh->SetupAttachment(SceneRoot);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (Sphere.Succeeded()) Mesh->SetStaticMesh(Sphere.Object);
+	Mesh->SetRelativeScale3D(FVector(0.4f));
+}
+
+void ANF_BossLinearProjectile::InitializeProjectile(const FVector& InDirection, const float InSpeed,
+	const float InMaxDistance, const float InHitRadius, const FGameplayEffectSpecHandle& InDamageSpec)
+{
+	if (!HasAuthority()) return;
+	Velocity = InDirection.GetSafeNormal() * FMath::Max(InSpeed, 1.0f);
+	MaxDistance = FMath::Max(InMaxDistance, 1.0f);
+	HitRadius = FMath::Max(InHitRadius, 1.0f);
+	DamageSpec = InDamageSpec;
+}
+
+void ANF_BossLinearProjectile::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!FVector(Velocity).IsNearlyZero())
+	{
+		SetActorRotation(FVector(Velocity).Rotation());
+	}
+	if (HasAuthority())
+	{
+		// Hard cap so a projectile can never outlive its range even if ticking stalls.
+		SetLifeSpan(MaxDistance / FMath::Max(FVector(Velocity).Size(), 1.0f) + 1.0f);
+	}
+}
+
+bool ANF_BossLinearProjectile::IsLivingPlayer(const ANF_Player* Player)
+{
+	if (!IsValid(Player)) return false;
+	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(
+		const_cast<ANF_Player*>(Player));
+	return !ASC || !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead);
+}
+
+void ANF_BossLinearProjectile::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bFinished) return;
+	if (HasAuthority())
+	{
+		ServerStep(DeltaSeconds);
+		return;
+	}
+	// Client: cosmetic straight-line extrapolation; the server destroys the actor.
+	if (!FVector(Velocity).IsNearlyZero())
+	{
+		SetActorLocation(GetActorLocation() + FVector(Velocity) * DeltaSeconds);
+	}
+}
+
+void ANF_BossLinearProjectile::ServerStep(const float DeltaSeconds)
+{
+	UWorld* World = GetWorld();
+	if (!World || FVector(Velocity).IsNearlyZero()) return;
+
+	const FVector Start = GetActorLocation();
+	const float StepLength = FMath::Min(FVector(Velocity).Size() * DeltaSeconds, MaxDistance - TravelledDistance);
+	FVector End = Start + FVector(Velocity).GetSafeNormal() * FMath::Max(StepLength, 0.0f);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(NFBossLinearProjectile), false, this);
+	Params.AddIgnoredActor(GetOwner());
+
+	// Walls cut the step short; the floor is ignored because this is a centre line, not a sphere.
+	bool bHitWall = false;
+	if (bStopOnWorldStatic)
+	{
+		FHitResult WallHit;
+		if (World->LineTraceSingleByObjectType(WallHit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+		{
+			End = WallHit.ImpactPoint;
+			bHitWall = true;
+		}
+	}
+
+	// Sweep the hit sphere over this step so fast projectiles cannot skip a player on a long frame.
+	TArray<FHitResult> Hits;
+	World->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(HitRadius), Params);
+	Hits.Sort([](const FHitResult& A, const FHitResult& B) { return A.Time < B.Time; });
+	for (const FHitResult& Hit : Hits)
+	{
+		ANF_Player* Player = Cast<ANF_Player>(Hit.GetActor());
+		if (!IsLivingPlayer(Player) || HitPlayers.Contains(Player)) continue;
+		const FVector HitLocation = FMath::Lerp(Start, End, Hit.Time);
+		HitPlayer(Player, HitLocation);
+		if (bDestroyOnPlayerHit || bFinished || IsActorBeingDestroyed())
+		{
+			if (!bFinished)
+			{
+				SetActorLocation(HitLocation);
+				FinishProjectile(true);
+			}
+			return;
+		}
+	}
+
+	TravelledDistance += FVector::Distance(Start, End);
+	SetActorLocation(End);
+	if (bHitWall)
+	{
+		FinishProjectile(true);
+	}
+	else if (TravelledDistance >= MaxDistance - KINDA_SMALL_NUMBER)
+	{
+		FinishProjectile(false);
+	}
+}
+
+void ANF_BossLinearProjectile::HitPlayer(ANF_Player* Player, const FVector& HitLocation)
+{
+	HitPlayers.Add(Player);
+	if (DamageSpec.IsValid())
+	{
+		if (UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Player))
+		{
+			FGameplayEffectSpec Copy(*DamageSpec.Data.Get());
+			FGameplayEffectContextHandle Context = Copy.GetContext().Duplicate();
+			Context.AddOrigin(HitLocation);
+			Copy.SetContext(Context);
+			ASC->ApplyGameplayEffectSpecToSelf(Copy);
+		}
+	}
+	OnLinearProjectileHit(Player, HitLocation);
+}
+
+void ANF_BossLinearProjectile::FinishProjectile(const bool bPlayHitEffect)
+{
+	if (bFinished || IsActorBeingDestroyed()) return;
+	bFinished = true;
+	if (bPlayHitEffect && HitNiagaraSystem)
+	{
+		ANF_BossNiagaraBurst::SpawnBurst(this, HitNiagaraSystem, GetActorLocation(), GetActorRotation(), HitNiagaraScale);
+	}
+	Destroy();
+}
+
+void ANF_BossLinearProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, Velocity, COND_InitialOnly);
+}

@@ -29,7 +29,7 @@ void ANF_TargetActorTrace::StartTargeting(UGameplayAbility* Ability)
 	MeleeSocket_Start = NF_PlayerDataAsset->MeleeSocket_Start;
 	MeleeSocket_End = NF_PlayerDataAsset->MeleeSocket_End;
 	
-	bIsDebugDraw = NF_PlayerDataAsset->bIsTest;
+	bIsDebugDraw = NF_PlayerDataAsset->bIsDebugTest;
 }
 
 

@@ -4,6 +4,7 @@
 #include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/PlayerState.h"
+#include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Armor.h"
@@ -80,8 +81,18 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 	
 	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
-		SetDownedHealth(GetDownedHealth()-GetInComingDamage());
-		SetInComingDamage(0.0f);
+		if (Data.EvaluatedData.Attribute == GetHealthAttribute())
+		{
+			IsOutOfHealth(Data);
+			return;
+		}
+
+		if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+		{
+			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
+			SetInComingDamage(0.0f);
+		}
+		
 		return;
 	}
 	
@@ -91,10 +102,10 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
 		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
-	}
 	
-	ApplyDamageAfterDefence(Data);
-	SetInComingDamage(0.0f);
+		ApplyDamageAfterDefence(Data);
+		SetInComingDamage(0.0f);
+	}
 	
 	IsOutOfHealth(Data);
 	IsOutOfShield(Data);
@@ -105,8 +116,8 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 
 void UNF_PlayerStatusAttribute::ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data)
 {
-	float DamageToHP = GetInComingDamage() - GetShield();
-	SetShield(GetShield()-GetInComingDamage());
+	float DamageToHP = (GetInComingDamage() * GetDamageReductionIfHasKey()) - GetShield();
+	SetShield(GetShield() - (GetInComingDamage() * GetDamageReductionIfHasKey()));
 	
 	if (DamageToHP > 0.0f)
 	{
@@ -197,6 +208,17 @@ void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCall
 		NF_ShieldRecoveryBlocked_GEClass,ShieldRecoveryBlockedDuration,NFTag_Player::Player_Data_ShieldRecoveryBlockedDuration);
 }
 
+float UNF_PlayerStatusAttribute::GetDamageReductionIfHasKey()
+{
+	float DamageReductionRate = 0.0f;
+	
+	const UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
+	if (IsValid(ASC) == false) return 0.0f;
+	
+	const float Rate = ASC->GetNumericAttribute(UNF_KeyHolderAttributeSet::GetDamageReductionRateAttribute());
+	
+	return DamageReductionRate = 1.0f - FMath::Clamp(Rate, 0.0f, 1.0f);
+}
 
 
 void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackData& Data)

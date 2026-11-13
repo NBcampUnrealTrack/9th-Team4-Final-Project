@@ -20,6 +20,7 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, CurrentExp);
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, TargetExp);
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, IncomingExp);
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, CurrentCost);
 	
 	UPROPERTY(BlueprintAssignable)
 	mutable FOnLevelUp OnLevelUp;
@@ -44,6 +45,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_IncomingExp, Category = "Player|Attribute")
 	FGameplayAttributeData IncomingExp = 0.0f;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_CurrentCost, Category = "Player|Attribute")
+	FGameplayAttributeData CurrentCost = 10.0f;
+	
 	UFUNCTION()
 	void OnRep_MaxLevel(const FGameplayAttributeData& OldMaxLevel);
 	
@@ -59,7 +63,11 @@ public:
 	UFUNCTION()
 	void OnRep_IncomingExp(const FGameplayAttributeData& OldIncomingExp);
 	
+	UFUNCTION()
+	void OnRep_CurrentCost(const FGameplayAttributeData& OldCurrentCost);
+	
 private:
 	//추가: 현재 레벨의 목표 경험치를 데이터 에셋 LevelInfos에서 읽음
 	float GetTargetExpFromLevel() const;
+	float GetMaxCostFromLevel() const;
 };

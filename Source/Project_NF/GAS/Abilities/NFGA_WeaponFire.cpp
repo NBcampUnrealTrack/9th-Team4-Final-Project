@@ -49,6 +49,12 @@ void UNFGA_WeaponFire::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 	bAutomatic = Weapon->GetWeaponData()->FireMode == ENF_FireMode::Automatic;
+	
+	//김명현 추가 start
+	bIsFirstShotPending = true;
+	SetCanBeCanceled(false);
+	//김명현 추가 end
+	
 	TryFire();
 }
 
@@ -61,14 +67,22 @@ void UNFGA_WeaponFire::TryFire()
 		FinishFire(); return;
 	}
 	
+	// 안전 검사, 첫 발 대기 중에도 무기가 없어지거나, 교체되거나, 발사 불가 상태가 되면 즉시 종료
 	if (WeaponComponent.IsValid() == false || Weapon.IsValid() == false ||
-		WeaponComponent->IsFireInputHeld() == false || WeaponComponent->GetEquippedWeapon() != Weapon.Get() ||
+		WeaponComponent->GetEquippedWeapon() != Weapon.Get() ||
 		Weapon->CanFire() == false)
 	{
 		FinishFire();
 		return;
 	}
 
+	// 입력 유지 검사, 첫 발 대기 중이면 버튼을 뗐어도 발사 준비
+	if (bIsFirstShotPending == false && WeaponComponent->IsFireInputHeld() == false)
+	{
+		FinishFire();
+		return;
+	}
+	
 	const float Remaining = Weapon->GetRemainingFireDelay();
 	if (Remaining > 0.f)
 	{
@@ -92,6 +106,10 @@ void UNFGA_WeaponFire::TryFire()
 
 	if (!IsActive() || !Weapon.IsValid()) return;
 
+	//김명현 추가
+	bIsFirstShotPending = false;
+	SetCanBeCanceled(true);
+	
 	PlayFireAnimation();
 	if (!IsActive() || !Weapon.IsValid()) return;
 	if (!CurrentActorInfo->IsLocallyControlled())
@@ -99,7 +117,8 @@ void UNFGA_WeaponFire::TryFire()
 		ClientPlayFireAnimation();
 	}
 
-	if (bAutomatic == false || Weapon->CanFire() == false)
+	//김명현 추가 (|| WeaponComponent->IsFireInputHeld() == false)
+	if (bAutomatic == false || Weapon->CanFire() == false || WeaponComponent->IsFireInputHeld() == false)
 	{
 		FinishFire();
 		return;
@@ -132,6 +151,11 @@ void UNFGA_WeaponFire::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
+	//김명현 추가 start
+	bIsFirstShotPending = false;
+	SetCanBeCanceled(true);
+	//김명현 추가 end
+	
 	Weapon.Reset();
 	WeaponComponent.Reset();
 	

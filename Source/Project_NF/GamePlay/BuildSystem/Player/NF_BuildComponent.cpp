@@ -18,6 +18,8 @@
 #include "GamePlay/Combat/Armor/NF_ArmorBase.h"
 #include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
+#include "Player/Character/NF_Player.h"
+#include "Player/Character/NF_PlayerLevelAttribute.h"
 
 void FNF_BuildDraft::Reset()
 {
@@ -1110,4 +1112,21 @@ bool UNF_BuildComponent::ApplyWeaponData(ANF_WeaponBase* Weapon, const FNF_Build
 	INF_BuildWeaponDataReceiver* Receiver = Cast<INF_BuildWeaponDataReceiver>(Weapon);
 	return Receiver && Receiver->ApplyBuildWeaponData(Data.WeaponData.Get()) &&
 		Weapon->GetWeaponData() == Data.WeaponData.Get();
+}
+
+
+int32 UNF_BuildComponent::GetCurrentCostToInteractedPlayer() const
+{
+	auto* NF_Player = Cast<ANF_Player>(GetOwner());
+	if (IsValid(NF_Player) == false) return 0;
+	
+	UAbilitySystemComponent* ASC = NF_Player->GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return 0;
+	
+	auto* NF_PlayerLevelAttribute = ASC->GetSet<UNF_PlayerLevelAttribute>();
+	if (IsValid(NF_PlayerLevelAttribute) == false) return 0;
+	
+	int32 CurrentCost = NF_PlayerLevelAttribute->GetCurrentCost();
+	
+	return CurrentCost;
 }

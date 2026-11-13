@@ -18,6 +18,9 @@ class PROJECT_NF_API ANF_MonsterAIController : public AAIController
 	
 public:
 	ANF_MonsterAIController();
+	virtual FPathFollowingRequestResult MoveTo(const FAIMoveRequest& MoveRequest,
+		FNavPathSharedPtr* OutPath = nullptr) override;
+	void SetPendingPatrolDestination(const FVector& Destination);
 	
 	AActor* GetCurrentTargetActor() const;
 	
@@ -40,6 +43,7 @@ public:
 	
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
+	virtual void OnUnPossess() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Monster|AI")
 	TObjectPtr<UAIPerceptionComponent> MonsterPerceptionComponent;
@@ -90,7 +94,19 @@ protected:
 		FAIStimulus Stimulus);
 	
 private:
-	bool IsValidPlayerTarget(AActor* TargetActor) const;
+	void HandleSightGained(AActor* TargetActor);
+	void HandleSightLost(AActor* TargetActor);
+	void UpdatePatrolSight();
+	bool CanSeePatrolTarget(const APawn& Monster, const AActor& Target,
+		const FVector& EyesLocation, const FVector& SightDirection, float SightRadius) const;
+
+	TOptional<FVector> PendingPatrolDestination;
+	FAIRequestID PatrolMoveId = FAIRequestID::InvalidRequest;
+	FTimerHandle PatrolSightTimer;
+	TWeakObjectPtr<AActor> PatrolSightTarget;
+	float LastPatrolYaw = 0.0f;
+
+	bool IsValidPlayerTarget(const AActor* TargetActor) const;
 
 	bool ShouldSwitchTarget(AActor* CandidateActor) const;
 

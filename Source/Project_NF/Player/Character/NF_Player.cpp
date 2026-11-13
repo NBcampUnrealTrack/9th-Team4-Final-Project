@@ -42,6 +42,11 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	bReplicates = true;
 	bAlwaysRelevant = true;
 	
+	InteractionPopUpUISceneComponent = CreateDefaultSubobject<USceneComponent>(TEXT("InteractionPopUpUISceneComponent"));
+	InteractionPopUpUISceneComponent->SetupAttachment(GetRootComponent());
+	DownedHPPopUpUISceneComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DownedHPPopUpUISceneComponent"));
+	DownedHPPopUpUISceneComponent->SetupAttachment(GetRootComponent());
+	
 	//VisualMesh
 	VisualMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("VisualMesh"));
 	if (IsValid(GetMesh()) == true)
@@ -99,7 +104,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
 	NF_DownedStatusComponent = CreateDefaultSubobject<UNF_DownedStatusComponent>(TEXT("NF_DownedStatusComponent"));
-	NF_DownedStatusComponent->SetupAttachment(GetRootComponent());
+	NF_DownedStatusComponent->SetupAttachment(DownedHPPopUpUISceneComponent);
 	
 	
 	//Consumable
@@ -109,12 +114,8 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
 	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
 	
-	PopUpUIOverlapComponent = CreateDefaultSubobject<USphereComponent>(TEXT("PopUpUIOverlapComponent"));
-	PopUpUIOverlapComponent->SetupAttachment(GetRootComponent());
-	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
-	
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
-	NF_InteractionPopUpComponent->SetupAttachment(GetRootComponent());
+	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
 }
 
 
@@ -149,9 +150,6 @@ void ANF_Player::OnRep_PlayerState()
 
 void ANF_Player::ConfigBindDelegate()
 {
-	PopUpUIOverlapComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_Player::OnBeginPopUpUIButton);
-	PopUpUIOverlapComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_Player::OnEndPopUpUIButton);
-	
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerAction, OnTryAction);
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerBindingSkill, OnSkillBind);
 	
@@ -160,69 +158,17 @@ void ANF_Player::ConfigBindDelegate()
 }
 
 
-void ANF_Player::OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+void ANF_Player::OnRep_NF_WeaponType()
 {
-	if (IsValid(OtherActor) == false) return;
-	if (OtherActor->IsA<ANF_Player>() == true)
+	if (IsValid(MeleeAttackMeshComponent) == false) return;
+	
+	FName SocketName = MeleeKeepSocket;
+	if (NF_WeaponType == ENF_WeaponType::Dagger)
 	{
-		if (IsTeamPlayerWithDowned(OtherActor) == false) return;
+		SocketName = MeleeAttackSocket;
 	}
 	
-	RequestInteractionPopUp(OtherActor, true);
-}
-
-void ANF_Player::OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
-{
-	if (IsValid(OtherActor) == false) return;
-	
-	RequestInteractionPopUp(OtherActor, false);
-}
-
-
-bool ANF_Player::IsTeamPlayerWithDowned(AActor* OtherActor)
-{
-	if (IsValid(OtherActor) == false) return false;
-	if (OtherActor == this) return false;
-	
-	auto* OtherPlayer = Cast<ANF_Player>(OtherActor);
-	if (IsValid(OtherPlayer) == false) return false;
-	
-	auto* NF_PlayerState_Other = Cast<ANF_PlayerState>(OtherPlayer->GetPlayerState());
-	if (IsValid(NF_PlayerState_Other) == false) return false;
-		
-	auto* NF_PlayerState_Local = Cast<ANF_PlayerState>(GetPlayerState());
-	if (IsValid(NF_PlayerState_Local) == false) return false;
-		
-	auto* ASC_Other = NF_PlayerState_Other->GetAbilitySystemComponent();
-	if (IsValid(ASC_Other) == false) return false;
-	
-	if (NF_PlayerState_Other == NF_PlayerState_Local) return false;
-	if (NF_PlayerState_Other->GetNFTeamID() == NF_PlayerState_Local->GetNFTeamID())
-	{
-		if (ASC_Other->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return false;
-		if (ASC_Other->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return false;
-		
-		if (ASC_Other->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return true;
-	}
-	
-	return false;
-}
-
-
-void ANF_Player::RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp)
-{
-	if (IsLocallyControlled() == true)
-	{
-		auto* NF_PlayerController = Cast<ANF_PlayerController>(this->GetController());
-		if (IsValid(NF_PlayerController) == false) return;
-		
-		auto* PopUpUIButtonActor = Cast<INF_InteractionUIPopUpInterface>(OtherActor);
-		if (PopUpUIButtonActor == nullptr) return;
-		
-		PopUpUIButtonActor->ShowInteractionPopUp(NF_PlayerController, bShowPopUp);
-	}
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
 }
 
 
@@ -240,11 +186,13 @@ void ANF_Player::ConfigData()
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
-	InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
+	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
 	
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
-	PopUpUIOverlapComponent->SetSphereRadius(InteractionRange);
-	
+	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
+	NF_InteractionComponent->SetIsDebugTest(bIsDebugTest);
 	
 	// 기절 중 기어가기 속도를 이동 컴포넌트에 전달 (서버: PossessedBy, 클라: OnRep_PlayerState 둘 다 여기를 지나감)
 	auto* NF_CharacterMovementComponent = Cast<UNF_CharacterMovementComponent>(GetCharacterMovement());
@@ -254,6 +202,14 @@ void ANF_Player::ConfigData()
 	}
 	
 	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeKeepSocket);
+	
+	//추가: 팀 값 변경(서버 SetNFTeamID / 클라 OnRep) 시 팀 색 재적용. ConfigData가 여러 번 불려도 중복 바인딩되지 않게 먼저 해제
+	if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == true)
+	{
+		NF_PlayerState->OnTeamIDChanged.RemoveAll(NF_PlayerVisualMeshCustomizedComponent.Get());
+		NF_PlayerState->OnTeamIDChanged.AddUObject(NF_PlayerVisualMeshCustomizedComponent.Get(), &UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor);
+		NF_PlayerVisualMeshCustomizedComponent->ApplyTeamColor();
+	}
 }
 
 
@@ -350,20 +306,28 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
+
 	void ANF_Player::TryStartFire()
 	{
+		if (IsEquippedToMainWeapon() == false) return;
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
+
 	void ANF_Player::TryStopFire()
 	{
+		if (IsEquippedToMainWeapon() == false) return;
+	
 		NF_WeaponComponent->StopFire();
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
 	}
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
-		if (NF_WeaponType == ENF_WeaponType::Dagger || NF_WeaponType == ENF_WeaponType::None) return;
+		if (IsEquippedToMainWeapon() == false) return;
+
+		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
@@ -384,6 +348,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
+		if (IsEquippedToMainWeapon() == false) return;
+	
 		NF_WeaponComponent->Reload();
 	}
 
@@ -465,14 +431,20 @@ void ANF_Player::InitAbilitySystem()
 
 	NF_PlayerState->InitAbilitySystem(this);
 	
-	auto* AbilitySystemComponent = GetAbilitySystemComponent();
-	if (IsValid(AbilitySystemComponent) == true)
-	{
-		FOnGameplayEffectTagCountChanged& DownedTagEvent = AbilitySystemComponent->RegisterGameplayTagEvent(
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return;
+	
+	FOnGameplayEffectTagCountChanged& DownedTagEvent = ASC->RegisterGameplayTagEvent(
 			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
-		DownedTagEvent.RemoveAll(this);
-		DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
-	}
+	DownedTagEvent.RemoveAll(this);
+	DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& ReloadTagEvent = ASC->RegisterGameplayTagEvent(
+		NFTag_Player::Player_State_Reload, EGameplayTagEventType::NewOrRemoved);
+	ReloadTagEvent.RemoveAll(this);
+	ReloadTagEvent.AddUObject(this, &ThisClass::OnReloadTagChanged);
+		
+	
 	
 	if (HasAuthority() == true)
 	{
@@ -527,21 +499,13 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
 	}
-	
-	if (IsLocallyControlled() == false)
-	{
-		auto* LocalPlayerController = GetWorld()->GetFirstPlayerController();
-		if (IsValid(LocalPlayerController) == false) return;
-		if (LocalPlayerController->IsLocalController() == false) return;
+}
 
-		auto* NF_Player_Local = Cast<ANF_Player>(LocalPlayerController->GetPawn());
-		if (IsValid(NF_Player_Local) == false) return;
-		if (NF_Player_Local->PopUpUIOverlapComponent->IsOverlappingActor(this) == false) return;
-
-		const bool bIsShowPopUp = NF_Player_Local->IsTeamPlayerWithDowned(this);
-		NF_Player_Local->RequestInteractionPopUp(this, bIsShowPopUp);
-	}
-	
+void ANF_Player::OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	NF_WeaponComponent->StopZoom();
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, false);
+	MotionMatchingComponent->SetForceWalk(false);
 }
 
 
@@ -560,9 +524,6 @@ void ANF_Player::OnOutOfHealthCpp()
 {
 	if (HasAuthority() == true)
 	{
-		//TODO이건 일단 코어가 완료되기전까지 임시용도이다.
-		//GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_PlayerDeath::StaticClass());
-		
 		NF_PlayerLifeComponent->HandleHealthReachedZero();
 		GainExpToKiller();
 	}
@@ -620,6 +581,18 @@ void ANF_Player::OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon)
 
 		NF_WeaponType = NewWeapon->GetWeaponData()->WeaponType;
 	}
+}
+
+bool ANF_Player::IsEquippedToMainWeapon()
+{
+	if (NF_WeaponType == ENF_WeaponType::None || NF_WeaponType == ENF_WeaponType::Dagger || 
+		NF_WeaponType == ENF_WeaponType::Sword)
+	{
+		//UI 알림용 함수 작성
+		return false;
+	}
+	
+	return true;
 }
 
 

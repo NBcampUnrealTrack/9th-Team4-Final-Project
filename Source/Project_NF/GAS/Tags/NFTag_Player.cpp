@@ -29,11 +29,16 @@ namespace  NFTag_Player
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_Event_DamagedCheck, "Player.Event.DamagedCheck", "해당 Event가 Send 되면 현재 받을 데미지 전송")
 	// @Owner: 명현 | 2026-10-23
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_Event_HitReact, "Player.Event.HitReact", "해당 Event가 Send 되면 히트 리액션 발동")
+	// @Owner: 명현 | 2026-11-11
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_Event_HitStop, "Player.Event.HitStop", "해당 Event가 Send 되면 히트 스톱 발동")
 	
 	// @Owner: 명현 | 2026-10-21
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Death, "Player.State.Death", "죽음 상태를 의미하며, 다른 GA들의 사용을 막음")
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Death, "Player.State.Death", "이 태그는 삭제 예정입니다. 현재 State_Life_Dead가 대체 중입니다.")
 	// @Owner: 명현 | 2026-10-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Attack, "Player.State.Attack", "플레이어가 공격중인 상태")
+	
+	// @Owner: 명현 | 2026-11-13
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_MeleeAttack, "Player.State.MeleeAttack", "플레이어가 근접 공격중인 상태")
 	
 	// @Owner: 용준 | 2026-10-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Reload, "Player.State.Reload", "리로드 시 공격 및 줌 기능이 금지 되게 하기 위함")
@@ -60,4 +65,7 @@ namespace  NFTag_Player
 		State_Interaction_Active, 
 		"State.Interaction.Active", 
 		"플레이어가 상호작용을 진행 중인 상태. 상호작용 UI 표시 여부 판단에 사용");
+	
+	// @Owner: 명현 | 2026-11-11
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitStop, "GameplayCue.Player.HitStop", "플레이어의 히트스톱을 각 클라에서 보이게 해주는 태그")
 }

@@ -32,4 +32,8 @@ namespace NFGameplayCueTags
 	"GameplayCue.Weapon.Fire", "무기 발사 성공 시 사운드, 머즐 플래시, 로컬 카메라 흔들림 등 이펙트 재생.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_ProjectileHit,
 		"GameplayCue.Weapon.ProjectileHit", "무기 투사체의 대상별 명중 파티클을 재생.");
+	
+	// @Owner: 용준 | 2026-11-13
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_Reload,
+		"GameplayCue.Weapon.Reload", "무기 재장전 동안 이펙트 재생.");
 }

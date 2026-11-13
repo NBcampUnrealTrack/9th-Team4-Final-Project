@@ -2,10 +2,12 @@
 #include "NF_PlayerState.h"
 
 #include "AbilitySystemComponent.h"
+#include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h" 
 #include "Player/Character/NF_PlayerStatusAttribute.h"
@@ -39,6 +41,10 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 	
 	if (HasAuthority() == true && IsValid(PlayerStatusAttribute) == true)
 	{
+		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_Death);
+		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
+		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
+		
 		const float MaxHealth = PlayerStatusAttribute->GetMaxHealth();
 		const float MaxShield = PlayerStatusAttribute->GetMaxShield();
 		const float MaxDownedHealth = PlayerStatusAttribute->GetMaxDownedHealth();

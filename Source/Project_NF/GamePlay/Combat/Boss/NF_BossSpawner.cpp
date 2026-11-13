@@ -18,11 +18,26 @@ void ANF_BossSpawner::BeginPlay()
 	if (!HasAuthority() || GetNetMode() == NM_Client) return;
 
 	Registry = GetWorld()->GetSubsystem<UNF_BossRegistrySubsystem>();
-	if (!BossClass || !Registry.IsValid() ||
+	if (!HasAnyBossClass() || !Registry.IsValid() ||
 		!Registry->RegisterBossSpawnHandler(FNF_RequestBossSpawn::CreateUObject(this, &ThisClass::SpawnBoss)))
 	{
-		UE_LOG(LogTemp, Error, TEXT("[BossSpawn] Core registration failed for %s. Check BossClass, GameMode and duplicate spawners."), *GetName());
+		UE_LOG(LogTemp, Error, TEXT("[BossSpawn] Core registration failed for %s. Check BossClass/BossClassCandidates, GameMode and duplicate spawners."), *GetName());
 	}
+}
+
+bool ANF_BossSpawner::HasAnyBossClass() const
+{
+	return BossClass || BossClassCandidates.ContainsByPredicate([](const TSubclassOf<ANF_BossBase>& Class) { return Class != nullptr; });
+}
+
+TSubclassOf<ANF_BossBase> ANF_BossSpawner::PickBossClass() const
+{
+	TArray<TSubclassOf<ANF_BossBase>> Valid;
+	for (const TSubclassOf<ANF_BossBase>& Class : BossClassCandidates)
+	{
+		if (Class) Valid.Add(Class);
+	}
+	return Valid.IsEmpty() ? BossClass : Valid[FMath::RandRange(0, Valid.Num() - 1)];
 }
 
 void ANF_BossSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -39,7 +54,7 @@ ANF_BossBase* ANF_BossSpawner::SpawnBoss()
 {
 	UWorld* World = GetWorld();
 	if (!HasAuthority() || GetNetMode() == NM_Client || !World || !World->HasBegunPlay() ||
-		IsActorBeingDestroyed() || bSpawnRequested || !BossClass || !Registry.IsValid()) return nullptr;
+		IsActorBeingDestroyed() || bSpawnRequested || !HasAnyBossClass() || !Registry.IsValid()) return nullptr;
 
 	// Set before SpawnActor: construction and BeginPlay can invoke external callbacks.
 	bSpawnRequested = true;
@@ -49,17 +64,52 @@ ANF_BossBase* ANF_BossSpawner::SpawnBoss()
 		return nullptr;
 	}
 
+	const TSubclassOf<ANF_BossBase> SelectedClass = PickBossClass();
+	UE_LOG(LogTemp, Display, TEXT("[BossSpawn] %s selected %s (%d candidate(s))"), *GetName(),
+		*GetPathNameSafe(SelectedClass.Get()), BossClassCandidates.Num());
+
 	FActorSpawnParameters Parameters;
-	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
-	ANF_BossBase* Boss = World->SpawnActor<ANF_BossBase>(BossClass, GetActorTransform(), Parameters);
+	// The boss root has no collision shape, so adjusting is impossible; a large mesh touching level
+	// geometry must not block the encounter boss from spawning.
+	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ANF_BossBase* Boss = World->SpawnActor<ANF_BossBase>(SelectedClass, GetActorTransform(), Parameters);
 	const ANF_GameState* GameState = World->GetGameState<ANF_GameState>();
 	// SpawnActor completes construction and BeginPlay synchronously in a running world.
 	if (!IsValid(Boss) || IsActorBeingDestroyed() || !Boss->IsReadyForEncounter() ||
 		!IsValid(GameState) || GameState->GetMatchPhase() != ENF_MatchPhase::Farming ||
 		!Registry.IsValid() || Registry->GetActiveBoss() != Boss)
 	{
+		TArray<FString> Reasons;
+		if (!IsValid(Boss))
+		{
+			Reasons.Add(FString::Printf(TEXT("SpawnActorFailed(BossClass=%s, blocked by collision or class failed to load)"),
+				*GetPathNameSafe(SelectedClass.Get())));
+		}
+		else if (!Boss->IsReadyForEncounter())
+		{
+			Reasons.Add(FString::Printf(TEXT("BossNotReady[%s]"), *Boss->GetEncounterNotReadyReason()));
+		}
+		if (IsActorBeingDestroyed()) Reasons.Add(TEXT("SpawnerBeingDestroyed"));
+		if (!IsValid(GameState))
+		{
+			Reasons.Add(TEXT("NoNF_GameState"));
+		}
+		else if (GameState->GetMatchPhase() != ENF_MatchPhase::Farming)
+		{
+			Reasons.Add(FString::Printf(TEXT("MatchPhaseNotFarming(%s)"),
+				*UEnum::GetValueAsString(GameState->GetMatchPhase())));
+		}
+		if (!Registry.IsValid())
+		{
+			Reasons.Add(TEXT("RegistryInvalid"));
+		}
+		else if (IsValid(Boss) && Registry->GetActiveBoss() != Boss)
+		{
+			Reasons.Add(FString::Printf(TEXT("RegistryActiveBossMismatch(Active=%s)"), *GetNameSafe(Registry->GetActiveBoss())));
+		}
+		UE_LOG(LogTemp, Error, TEXT("[BossSpawn] Spawn or GAS/AI initialization failed for %s. BossClass=%s Reasons: %s"),
+			*GetName(), *GetPathNameSafe(SelectedClass.Get()), *FString::Join(Reasons, TEXT(" | ")));
 		if (IsValid(Boss)) Boss->Destroy();
-		UE_LOG(LogTemp, Error, TEXT("[BossSpawn] Spawn or GAS/AI initialization failed for %s."), *GetName());
 		return nullptr;
 	}
 

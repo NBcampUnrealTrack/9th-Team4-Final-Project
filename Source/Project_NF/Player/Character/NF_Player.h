@@ -9,7 +9,6 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
-class USphereComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
@@ -65,6 +64,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
 	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|UI")
+	TObjectPtr<USceneComponent>  InteractionPopUpUISceneComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|UI")
+	TObjectPtr<USceneComponent>  DownedHPPopUpUISceneComponent;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|UI")
 	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;
 	
@@ -87,7 +92,7 @@ public:
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
-	UPROPERTY(EditAnywhere, Replicated)
+	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
@@ -109,9 +114,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
-	UPROPERTY(EditAnywhere, Category = "NF_Player|UI")
-	TObjectPtr<USphereComponent> PopUpUIOverlapComponent;
-	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
 	
@@ -121,12 +123,7 @@ protected:
 	
 private:
 	UFUNCTION()
-	void OnBeginPopUpUIButton(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
-	
-	UFUNCTION()
-	void OnEndPopUpUIButton(UPrimitiveComponent* OverlappedComp,
-	AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	void OnRep_NF_WeaponType();
 	
 	void TryChangeVisualMesh(int32 Index);
 	
@@ -140,18 +137,13 @@ private:
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	
-	bool IsTeamPlayerWithDowned(AActor* OtherActor);
-	void RequestInteractionPopUp(AActor* OtherActor, bool bShowPopUp);
-	
+	bool IsEquippedToMainWeapon();
 	
 	int32 TestCustomizedIndex = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName GunKeepSocket = "GunKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
-	
-	float InteractionRange = 300.0f;
-
 	
 #pragma region TryAction
 private:
@@ -163,8 +155,6 @@ private:
 	void TrySkillActionWithInputID(int32 InputID);
 	void TryInteraction(APlayerController* SendController);
 	void TryUseItem();
-	
-
 	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
@@ -181,8 +171,8 @@ private:
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
 	
-	// 기절 태그(State_Life_Downed)가 붙거나 떨어질 때 서버에서 호출. 점프·벽넘기·앉기·질주를 끄고 켬
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	
 	void InitAbilitySystem();
 #pragma endregion
