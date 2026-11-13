@@ -71,6 +71,7 @@ public:
 	ANF_Monster();
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	virtual void GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
 	
 	float GetBasicAttackHitRange() const { return BasicAttackHitRange; }
 	

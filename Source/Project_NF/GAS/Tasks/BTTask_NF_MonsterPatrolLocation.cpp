@@ -4,6 +4,7 @@
 #include "BehaviorTree/BlackboardComponent.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
 #include "Monster/NF_Monster.h"
+#include "Monster/AI/NF_MonsterAIController.h"
 #include "NavigationSystem.h"
 
 UBTTask_NF_MonsterPatrolLocation::
@@ -71,6 +72,11 @@ UBTTask_NF_MonsterPatrolLocation::ExecuteTask(
 	BlackboardComponent->SetValueAsVector(
 		PatrolLocationKey.SelectedKeyName,
 		PatrolLocation.Location);
+
+	if (ANF_MonsterAIController* Controller = Cast<ANF_MonsterAIController>(MonsterAIController))
+	{
+		Controller->SetPendingPatrolDestination(PatrolLocation.Location);
+	}
 
 	return EBTNodeResult::Succeeded;
 }
