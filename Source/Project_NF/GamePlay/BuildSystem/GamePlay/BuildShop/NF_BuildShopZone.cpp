@@ -59,6 +59,29 @@ void ANF_BuildShopZone::BeginPlay()
 	}
 }
 
+void ANF_BuildShopZone::ShowInteractionPopUp(APlayerController* ViewingController, bool bShow)
+{
+	if (!IsValid(ViewingController))
+	{
+		return;
+	}
+
+	bool bCanShow = bShow;
+	if (bCanShow && ShopType == ENF_BuildShopType::TeamBase)
+	{
+		const ANF_PlayerState* PlayerState =
+			ViewingController->GetPlayerState<ANF_PlayerState>();
+
+		bCanShow = IsValid(PlayerState) &&
+			OwnerTeamId != INDEX_NONE &&
+			PlayerState->NF_TeamID != INDEX_NONE &&
+			PlayerState->NF_TeamID == OwnerTeamId;
+	}
+
+	// 다른 팀의 표시 요청도 숨김으로 전달해 이전 팝업을 정리한다.
+	INF_InteractionUIPopUpInterface::ShowInteractionPopUp(ViewingController, bCanShow);
+}
+
 void ANF_BuildShopZone::NF_Interaction(
 	const APlayerController* InteractedController)
 {
