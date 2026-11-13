@@ -18,6 +18,7 @@ class PROJECT_NF_API UNF_DetonationComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	UNF_DetonationComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	bool HasValidSettings() const;
 	float GetPreviewTime() const;
 	// Ground travel reports obstacles explicitly; ordinary floor contacts must not detonate it.
@@ -29,6 +30,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "NF|Detonation")
 	FNF_Detonated OnDetonated;
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation")
 	ENF_DetonationMode Mode = ENF_DetonationMode::Fuse;
@@ -55,6 +57,11 @@ protected:
 private:
 	friend class FNF_DetonationStickyTest;
 	bool TryStick(UPrimitiveComponent* OtherComponent, const FHitResult& Hit);
+	UFUNCTION()
+	void OnRep_StuckWorldScale();
+	// 큰 부모의 역스케일을 복제하지 않고, 점착 직전 월드 크기를 직접 보존한다.
+	UPROPERTY(ReplicatedUsing = OnRep_StuckWorldScale)
+	FVector StuckWorldScale = FVector::ZeroVector;
 	UFUNCTION()
 	void HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
 		FVector NormalImpulse, const FHitResult& Hit);

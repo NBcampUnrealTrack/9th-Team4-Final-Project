@@ -1,6 +1,7 @@
 ﻿#include "NF_PlayerStatusAttribute.h"
 
 #include "GameplayEffectExtension.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/PlayerState.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
@@ -69,6 +70,13 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 	Super::PostGameplayEffectExecute(Data);
 	
 	if (GetIsDamagedByTeam(Data) == true) return;
+
+	// Weapon GE uses this meta attribute; common execution GE writes Health/Shield directly.
+	// Reduce only incoming damage here to avoid reducing common GE damage twice.
+	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	{
+		SetInComingDamage(GetInComingDamage() * NFGetSkillDamageMultiplier(GetOwningAbilitySystemComponent()));
+	}
 	
 	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{

@@ -119,6 +119,31 @@ bool FNF_DetonationStickyTest::RunTest(const FString& Parameters)
 	BoxDetonation->Disarm();
 	Box->SetBoxExtent(FVector(0, 20, 30));
 	TestFalse(TEXT("Flat box is rejected"), BoxBomb->ValidateComposition());
+	// 크게 확대한 바닥에 붙어도 복제할 상대 스케일이 0 근처로 작아지면 안 된다.
+	Target->SetActorScale3D(FVector(1000, 1000, 1));
+	auto* ScaleBomb = MakeBomb();
+	ScaleBomb->bStickOnImpact = true;
+	auto* ScaleRoot = ScaleBomb->GetOwner()->GetRootComponent();
+	ScaleRoot->SetWorldScale3D(FVector(1, 1, 0.5));
+	auto* ScaleMesh = NewObject<UStaticMeshComponent>(ScaleBomb->GetOwner());
+	ScaleBomb->GetOwner()->AddInstanceComponent(ScaleMesh); ScaleMesh->SetupAttachment(ScaleRoot);
+	ScaleMesh->SetRelativeScale3D(FVector(0.2)); ScaleMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); ScaleMesh->RegisterComponent();
+	const FVector OriginalScale = ScaleRoot->GetComponentScale();
+	const FVector OriginalMeshScale = ScaleMesh->GetComponentScale();
+	ScaleBomb->Arm(Cast<UPrimitiveComponent>(ScaleRoot));
+	Collide(ScaleBomb);
+	TestTrue(TEXT("Sticky root uses absolute scale"), ScaleRoot->IsUsingAbsoluteScale());
+	TestTrue(TEXT("Attachment replicates full bomb scale, not inverse floor scale"), ScaleRoot->GetRelativeScale3D().Equals(OriginalScale, 0.001f));
+	TestTrue(TEXT("Cube keeps original world size after attaching to large floor"), ScaleMesh->GetComponentScale().Equals(OriginalMeshScale, 0.001f));
+	Target->SetActorScale3D(FVector(2000, 500, 2));
+	TestTrue(TEXT("Parent scale changes do not squash sticky mesh"), ScaleMesh->GetComponentScale().Equals(OriginalMeshScale, 0.001f));
+	// 클라이언트에서 부착이 먼저 도착한 경우에도 OnRep가 크기를 복구한다.
+	ScaleRoot->SetAbsolute(false, false, false);
+	ScaleRoot->SetRelativeScale3D(FVector(0, 0, 0.5));
+	ScaleBomb->OnRep_StuckWorldScale();
+	TestTrue(TEXT("Replicated scale state restores root and child mesh size"), ScaleRoot->GetComponentScale().Equals(OriginalScale, 0.001f)
+		&& ScaleMesh->GetComponentScale().Equals(OriginalMeshScale, 0.001f));
+	ScaleBomb->Disarm();
 	GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
 	return true;
 }

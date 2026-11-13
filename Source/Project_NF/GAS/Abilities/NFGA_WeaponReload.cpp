@@ -3,9 +3,11 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 
 UNFGA_WeaponReload::UNFGA_WeaponReload()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Reload);
 	SetAssetTags(AssetTagContainer);

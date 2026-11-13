@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 #include "Engine/World.h"
 #include "AbilitySystemComponent.h"
 #include "GAS/Tags/NFTag_Skill.h"
@@ -10,9 +11,11 @@
 #include "GamePlay/Combat/Components/NF_GroundTargetingComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 
 UNFGA_ActiveSkillBase::UNFGA_ActiveSkillBase()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	InitializeNativeSkillDefaults(CreateDefaultSubobject<UNF_ActiveSkillDataAsset>(TEXT("NativeActiveSkillDefaults"), true));
 }
 
@@ -51,6 +54,45 @@ void UNFGA_ActiveSkillBase::CommitExecute(const FGameplayAbilitySpecHandle Handl
 	// All native active skills commit at effect execution, after targeting/cast delay checks.
 	// Do not wait for the animation or bind animation completion to EndAbility.
 	if (IsActive() && GetSkillType() == ENF_SkillType::Active) { PlayCastMontage(ActorInfo); }
+	if (IsActive() && GetSkillType() == ENF_SkillType::Active) { StartSkillVisual(); }
+}
+
+void UNFGA_ActiveSkillBase::StartSkillVisual()
+{
+	const auto* Info = GetCurrentActorInfo();
+	AActor* Avatar = GetAvatarActorFromActorInfo();
+	FNF_SkillVisualSettings Settings = GetActiveSettings().VisualSettings;
+	if (!IsActive() || bSkillVisualRequested || !Info || !Info->IsNetAuthority() || !IsValid(Avatar)
+		|| !Avatar->GetWorld() || !Settings.VisualActorClass || !Settings.IsValid()
+		|| Settings.VisualActorClass->HasAnyClassFlags(CLASS_Abstract)) { return; }
+	bSkillVisualRequested = true;
+	bSkillVisualInstant = GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant;
+	if (Settings.MeshName.IsNone() && Info->SkeletalMeshComponent.IsValid())
+	{
+		Settings.MeshName = Info->SkeletalMeshComponent->GetFName();
+	}
+	const FTransform Offset(Settings.RotationOffset, Settings.LocationOffset, Settings.Scale);
+	const FTransform SpawnTransform = Offset * Avatar->GetActorTransform();
+	auto* Visual = Avatar->GetWorld()->SpawnActorDeferred<ANF_SkillVisualActor>(Settings.VisualActorClass,
+		SpawnTransform, Avatar, Cast<APawn>(Avatar), ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!IsValid(Visual)) { return; }
+	// BP BeginPlay/VisualStarted가 동기적으로 GA를 취소해도 종료 경로가 이 액터를 찾는다.
+	ActiveSkillVisual = Visual;
+	if (!Visual->InitializeVisual(Avatar, Settings, bSkillVisualInstant))
+	{
+		ActiveSkillVisual = nullptr;
+		Visual->Destroy();
+		return;
+	}
+	Visual->FinishSpawning(SpawnTransform);
+	if (!IsActive() && IsValid(Visual)) { Visual->StopVisual(); }
+}
+
+void UNFGA_ActiveSkillBase::StopSkillVisual()
+{
+	auto* Visual = ActiveSkillVisual.Get();
+	ActiveSkillVisual = nullptr;
+	if (IsValid(Visual)) { Visual->StopVisual(); }
 }
 
 void UNFGA_ActiveSkillBase::StartChargeVisual()
@@ -137,6 +179,10 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 		Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 		return;
 	}
+	if (bWasCancelled || !bSkillVisualInstant) { StopSkillVisual(); }
+	else { ActiveSkillVisual = nullptr; } // Instant 연출은 자체 타이머로 종료한다.
+	bSkillVisualRequested = false;
+	bSkillVisualInstant = false;
 	bCastMontageRequested = false;
 	StopChargeVisual();
 	RuntimeExecutionDuration = -1.f;
@@ -439,6 +485,7 @@ bool UNFGA_ActiveSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle
 }
 void UNFGA_ActiveSkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	StopSkillVisual();
 	StopChargeVisual();
 	CancelLocalInput(); ClearConfirmedTargetData();
 	Super::OnRemoveAbility(ActorInfo, Spec);

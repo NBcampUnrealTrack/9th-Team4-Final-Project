@@ -11,8 +11,34 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Math/RotationMatrix.h"
 #include "GamePlay/Combat/Components/NF_ProjectileLaunchComponent.h"
+#include "Net/UnrealNetwork.h"
 
-UNF_DetonationComponent::UNF_DetonationComponent() { PrimaryComponentTick.bCanEverTick = false; }
+UNF_DetonationComponent::UNF_DetonationComponent()
+{
+	PrimaryComponentTick.bCanEverTick = false;
+	SetIsReplicatedByDefault(true);
+}
+
+void UNF_DetonationComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UNF_DetonationComponent, StuckWorldScale);
+}
+
+void UNF_DetonationComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	OnRep_StuckWorldScale();
+}
+
+void UNF_DetonationComponent::OnRep_StuckWorldScale()
+{
+	auto* Root = GetOwner() ? GetOwner()->GetRootComponent() : nullptr;
+	if (!Root || StuckWorldScale.ContainsNaN() || StuckWorldScale.GetAbsMin() <= SMALL_NUMBER) { return; }
+	// 위치/회전은 부모를 따르고, 크기만 월드 기준으로 유지한다.
+	Root->SetAbsolute(Root->IsUsingAbsoluteLocation(), Root->IsUsingAbsoluteRotation(), true);
+	Root->SetWorldScale3D(StuckWorldScale);
+}
 bool UNF_DetonationComponent::HasValidSettings() const
 {
 	return (Mode == ENF_DetonationMode::Fuse || Mode == ENF_DetonationMode::Impact || Mode == ENF_DetonationMode::FuseOrImpact)
@@ -28,6 +54,7 @@ bool UNF_DetonationComponent::Arm(UPrimitiveComponent* Collision, bool bListenFo
 		|| (bStickOnImpact && (!bListenForCollision || Collision != GetOwner()->GetRootComponent()
 			|| !GetOwner()->FindComponentByClass<UProjectileMovementComponent>()))) { return false; }
 	bArmed = true;
+	if (bStickOnImpact) { SetIsReplicated(true); }
 	bStuck = false;
 	BoundCollision = Collision;
 	if (bListenForCollision && Collision && (Mode != ENF_DetonationMode::Fuse || bStickOnImpact)) { Collision->OnComponentHit.AddDynamic(this, &UNF_DetonationComponent::HandleHit); }
@@ -74,9 +101,24 @@ bool UNF_DetonationComponent::TryStick(UPrimitiveComponent* OtherComponent, cons
 	}
 	const FName Bone = OtherComponent->IsA<USkeletalMeshComponent>() && OtherComponent->DoesSocketExist(Hit.BoneName)
 		? Hit.BoneName : NAME_None;
+	auto* Root = Owner->GetRootComponent();
+	if (!IsValid(Root)) { return false; }
+	const FVector WorldScale = Root->GetComponentScale();
+	if (WorldScale.ContainsNaN() || WorldScale.GetAbsMin() <= SMALL_NUMBER) { return false; }
+	const bool bWasAbsoluteScale = Root->IsUsingAbsoluteScale();
+	// 부착 전에 크기를 월드 기준으로 전환해 미세한 상대 스케일 생성을 방지한다.
+	Root->SetAbsolute(Root->IsUsingAbsoluteLocation(), Root->IsUsingAbsoluteRotation(), true);
+	Root->SetWorldScale3D(WorldScale);
 	// 위치는 충돌 직후의 월드 위치를 유지한다. 일반 액터 부착 복제로 클라이언트도 부모를 따라간다.
-	if (!Owner->AttachToComponent(OtherComponent, FAttachmentTransformRules::KeepWorldTransform, Bone)) { return false; }
+	if (!Owner->AttachToComponent(OtherComponent, FAttachmentTransformRules::KeepWorldTransform, Bone))
+	{
+		Root->SetAbsolute(Root->IsUsingAbsoluteLocation(), Root->IsUsingAbsoluteRotation(), bWasAbsoluteScale);
+		Root->SetWorldScale3D(WorldScale);
+		return false;
+	}
 	if (!IsValid(Owner) || Owner->IsActorBeingDestroyed() || !bArmed || !BoundCollision.IsValid()) { return false; }
+	StuckWorldScale = WorldScale;
+	OnRep_StuckWorldScale();
 	bStuck = true;
 	// 바운스 처리 도중 호출돼도 UpdatedComponent를 비워 이후의 이동/재충돌을 중단한다.
 	Movement->StopSimulating(Hit);

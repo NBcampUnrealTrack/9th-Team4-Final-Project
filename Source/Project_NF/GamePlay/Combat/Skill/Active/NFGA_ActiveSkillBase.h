@@ -7,6 +7,7 @@ class UAnimMontage;
 class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
 class ANF_SkillCastVisual;
+class ANF_SkillVisualActor;
 
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_ActiveSkillBase : public UNFGA_SkillBase
@@ -58,6 +59,11 @@ protected:
 	void StartChargeVisual();
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
 	void StopChargeVisual();
+	// 보통 CommitAbility가 자동 호출한다. 자체 Commit 경로를 쓰는 BP도 호출 가능하다.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Visual")
+	void StartSkillVisual();
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Visual")
+	void StopSkillVisual();
 	virtual void ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -78,6 +84,8 @@ private:
 	void FinishAutomaticExecution();
 	float RuntimeExecutionDuration = -1.f;
 	bool bCastMontageRequested = false;
+	bool bSkillVisualRequested = false;
+	bool bSkillVisualInstant = false;
 	bool bLocalInputHolding = false;
 	FTimerHandle LocalInputTimer;
 	FTimerHandle AutomaticCastTimer;
@@ -86,6 +94,8 @@ private:
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillVisualActor> ActiveSkillVisual;
 	UPROPERTY(Transient)
 	FGameplayAbilityTargetDataHandle ConfirmedTargetData;
 	UPROPERTY(Transient)
