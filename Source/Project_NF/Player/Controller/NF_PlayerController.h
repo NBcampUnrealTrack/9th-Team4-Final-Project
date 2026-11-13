@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Match/NF_MatchRules.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
@@ -42,6 +43,10 @@ protected:
 	virtual void SetupInputComponent() override;
 	
 private:
+	void SubmitPendingMatchTeams();
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
+	FTimerHandle MatchTeamSubmissionTimer;
 	void ConfigDataAsset();
 	
 

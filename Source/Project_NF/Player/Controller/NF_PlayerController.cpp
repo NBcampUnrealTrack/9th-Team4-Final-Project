@@ -1,6 +1,8 @@
 
 #include "NF_PlayerController.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
+#include "Core/Match/NF_DedicatedMatchSubsystem.h"
+#include "Core/NF_GameState.h"
 #include "Engine/GameInstance.h"
 
 
@@ -50,6 +52,12 @@ void ANF_PlayerController::AcknowledgePossession(class APawn* P)
 void ANF_PlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	if (IsLocalController() && GetNetMode() == NM_Client)
+	{
+		GetWorldTimerManager().SetTimer(MatchTeamSubmissionTimer, this,
+			&ThisClass::SubmitPendingMatchTeams, 1.0f, true);
+		SubmitPendingMatchTeams();
+	}
 	
 	ConfigDataAsset();
 	ConfigBindDelegate();
@@ -64,6 +72,31 @@ void ANF_PlayerController::ConfigDataAsset()
 	checkf(IsValid(NF_PlayerControllerDataAsset) == true, TEXT("[PlayerController]의 [NF_PlayerControllerDataAsset]가 삽입되지않았습니다."));
 	checkf(IsValid(NF_PlayerControllerDataAsset->GameHUDClass) == true, TEXT("[NF_PlayerControllerDataAsset]의 [GameHUDClass]가 삽입되지않았습니다."));
 	checkf(IsValid(NF_PlayerControllerDataAsset->OptionsWidgetClass) == true, TEXT("[NF_PlayerControllerDataAsset]의 [OptionsWidgetClass]가 삽입되지않았습니다."));
+}
+
+void ANF_PlayerController::SubmitPendingMatchTeams()
+{
+	const ANF_GameState* State = GetWorld()->GetGameState<ANF_GameState>();
+	if (State && State->GetMatchPhase() != ENF_MatchPhase::Waiting)
+	{
+		GetWorldTimerManager().ClearTimer(MatchTeamSubmissionTimer);
+		return;
+	}
+	if (!IsLocalController() || GetNetMode() != NM_Client || !PlayerState) return;
+	UNF_MatchmakingSubsystem* Match = GetGameInstance()->GetSubsystem<UNF_MatchmakingSubsystem>();
+	TArray<FNFMatchTeamAssignment> Teams;
+	if (!Match || !Match->HasDedicatedServerAllocation() || !Match->GetPendingMatchTeams(Teams)) return;
+	const FString PlayerId = Match->GetLocalMatchPlayerId();
+	if (!PlayerId.IsEmpty()) ServerSubmitMatchTeams(PlayerId, Teams);
+}
+
+void ANF_PlayerController::ServerSubmitMatchTeams_Implementation(
+	const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams)
+{
+	if (UNF_DedicatedMatchSubsystem* Match = GetGameInstance()->GetSubsystem<UNF_DedicatedMatchSubsystem>())
+	{
+		Match->SubmitTeamAssignments(this, ClaimedPlayerId, Teams);
+	}
 }
 
 
@@ -402,6 +435,7 @@ ANF_PlayerController::ANF_PlayerController()
 
 void ANF_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GetWorldTimerManager().ClearTimer(MatchTeamSubmissionTimer);
 	GetWorldTimerManager().ClearTimer(MinimapRevealTimer);
 	if (MinimapRevealRegistry) { MinimapRevealRegistry->Clear(); }
 	Super::EndPlay(EndPlayReason);

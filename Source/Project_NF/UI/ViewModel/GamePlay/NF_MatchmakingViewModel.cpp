@@ -5,6 +5,8 @@
 
 #include "OnlineSubsystem.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
+#include "Core/Match/NF_LocalMatchLobbyGameMode.h"
+#include "Engine/LocalPlayer.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 
 
@@ -141,6 +143,14 @@ void UNF_MatchmakingViewModel::RefreshElapsedTime()
 
 void UNF_MatchmakingViewModel::RefreshSteamStatus()
 {
+	if (ULocalPlayer* LocalPlayer = GetViewModelContext().LocalPlayer.Get())
+	{
+		if (Cast<ANF_LocalMatchLobbyPlayerController>(LocalPlayer->GetPlayerController(LocalPlayer->GetWorld())))
+		{
+			UpdateSteamStatus(ENFSteamConnectionState::Connected, FText::FromString(TEXT("로컬 테스트 서버")));
+			return;
+		}
+	}
 	IOnlineSubsystem* SteamSubsystem =IOnlineSubsystem::Get(FName(TEXT("STEAM")));
 
 	if (SteamSubsystem == nullptr)
