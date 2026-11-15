@@ -24,4 +24,6 @@ protected:
 
 private:
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;
+	
+	bool bIsSnipeZoomTagAdded = false;
 };
