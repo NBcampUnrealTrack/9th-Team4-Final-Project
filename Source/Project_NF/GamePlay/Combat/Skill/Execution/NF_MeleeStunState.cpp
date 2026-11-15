@@ -90,7 +90,7 @@ void ANF_MeleeStunState::EndPlay(EEndPlayReason::Type Reason)
    Movement->SetMovementMode(static_cast<EMovementMode>(PreviousMode), PreviousCustomMode);
  Super::EndPlay(Reason);
 }
-void ANF_MeleeStunState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void ANF_MeleeStunState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
- Super::GetLifetimeReplicatedProps(Out); DOREPLIFETIME(ANF_MeleeStunState, Victim);
+ Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(ANF_MeleeStunState, Victim);
 }

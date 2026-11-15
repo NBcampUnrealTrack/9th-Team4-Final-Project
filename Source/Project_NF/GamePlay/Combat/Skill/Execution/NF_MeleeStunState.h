@@ -17,7 +17,7 @@ public:
  ANF_MeleeStunState();
  static bool Apply(AActor* Source, ACharacter* Victim, TSubclassOf<UGameplayEffect> Effect, float Duration);
  virtual void Tick(float DeltaSeconds) override;
- virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+ virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
  virtual void EndPlay(EEndPlayReason::Type Reason) override;
 private:
