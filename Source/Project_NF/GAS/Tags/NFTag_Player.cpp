@@ -61,10 +61,10 @@ namespace  NFTag_Player
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "플레이어에게 경험치를 전달하는 태그")
 	
 	// @Owner: 지우 | 2026-11-11
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
-		State_Interaction_Active, 
-		"State.Interaction.Active", 
-		"플레이어가 상호작용을 진행 중인 상태. 상호작용 UI 표시 여부 판단에 사용");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Interaction_Active, "State.Interaction.Active", "플레이어가 상호작용을 진행 중인 상태. 상호작용 UI 표시 여부 판단에 사용");
+	
+	// @Owner: 지우 | 2026-11-11
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Snipe_ZoomIn, "State.Snipe.ZoomIn", "플레이어가 Snipe 무기를 들었고 줌 인을 하고 있는 상태");
 	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitStop, "GameplayCue.Player.HitStop", "플레이어의 히트스톱을 각 클라에서 보이게 해주는 태그")

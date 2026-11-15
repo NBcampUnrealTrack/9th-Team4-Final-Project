@@ -14,8 +14,11 @@ class PROJECT_NF_API UNF_PlayerControllerDataAsset : public UDataAsset
 	GENERATED_BODY()
 	
 public:
-	UPROPERTY(EditAnywhere, Category = "Test")
-	bool bIsTestMode = false;
+	UPROPERTY(EditAnywhere, Category = "PlayerController|Optional")
+	float MouseSensitive = 1.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerController|Optional")
+	float ZoomSensitive = 0.5f;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
 	TSubclassOf<UNF_GameHUDWidget> GameHUDClass;
@@ -61,6 +64,5 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> TestVisualMesh_Pre_Button;
-	
 
 };

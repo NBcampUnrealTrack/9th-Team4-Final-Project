@@ -76,7 +76,7 @@ void ANF_PlayerState::GiveDefaultAbility()
 	bIsGiveAbility = true;
 }
 
-class UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
+UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
 {
 	return PlayerASC;
 }
