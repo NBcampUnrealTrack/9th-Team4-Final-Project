@@ -36,7 +36,7 @@ void UNFGA_MeleeHitCheck::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 	
 	const auto& NF_SetDamage_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingDamage_GEClass);
 	
-	HitCheck(NF_SetDamage_GEClass, NF_PlayerDataAsset->MeleeAttackDamage);
+	HitCheck(NF_SetDamage_GEClass, NF_PlayerDataAsset->MeleeATK);
 	
 	UAbilityTask_WaitGameplayEvent* WaitGameplayEvent = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this, NFTag_Player::Player_Event_HitCheckEnd, nullptr, false, true);
