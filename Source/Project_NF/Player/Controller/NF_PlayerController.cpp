@@ -134,7 +134,7 @@ float ANF_PlayerController::GetMouseSensitive()
 	
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Snipe_ZoomIn) == true)
 	{
-		MouseSensitive = FMath::Clamp(NF_PlayerControllerDataAsset->ZoomSensitive, 0.1f, 10.0f);
+		MouseSensitive = FMath::Clamp(NF_PlayerControllerDataAsset->ZoomSensitive, 0.1f, 1.0f);
 		
 		return MouseSensitive;
 	}
