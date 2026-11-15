@@ -9,11 +9,13 @@
 #include "GamePlay/BuildSystem/Tests/NF_BuildTestItemSource.h"
 #include "Abilities/GameplayAbility.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
+#include "GamePlay/BuildSystem/Player/NF_BuildEquipmentApplier.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GAS/Tags/NFTag_Build.h"
+#include "GAS/Tags/NFTag_Player.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
@@ -253,6 +255,41 @@ bool FNF_BuildSlotTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// @Owner: 황준현 | 2026-11-13. 편집 객체가 확정 빌드와 다른 플레이어의 Draft를 변경하지 않는지 검사한다.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildDraftIsolationTest, "NF.Build.Draft.IsolationAndRevert",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FNF_BuildDraftIsolationTest::RunTest(const FString& Parameters)
+{
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
+	FNF_BuildDraft First;
+	FNF_BuildDraft Second;
+	const TArray<FNF_BuildSelection> Current = {Select(TEXT("Rifle")), Select(TEXT("Grenade"), 0)};
+	auto Resolve = [Rules](FName Id, FNF_BuildItemData& Data) { return Rules->ResolveItemData(Id, Data); };
+
+	TestTrue(TEXT("액티브 선택"), First.SelectItem(TEXT("Grenade"), Rules, Resolve));
+	TestTrue(TEXT("슬롯 선택 전에는 Draft에 배치하지 않는다"), First.Selections.IsEmpty());
+	TestFalse(TEXT("범위 밖 슬롯 거절"), First.AssignActiveSkill(2, Rules, Resolve));
+	TestTrue(TEXT("다른 슬롯에 배치"), First.AssignActiveSkill(1, Rules, Resolve));
+	TestTrue(TEXT("다시 선택한 장착 항목은 유료 선택으로 기록한다"), First.PickedItemIds.Contains(TEXT("Grenade")));
+	TestTrue(TEXT("원래 슬롯으로 복원"), First.RevertSlot(ENF_ItemType::ActiveSkill, 0, Current, Resolve));
+	TestEqual(TEXT("같은 스킬이 두 슬롯에 중복되지 않는다"), First.Selections.Num(), 1);
+	if (First.Selections.Num() != 1)
+		return false;
+	TestEqual(TEXT("확정 슬롯 복원"), First.Selections[0].SlotIndex, 0);
+	TestFalse(TEXT("복원 항목은 재구매로 처리하지 않는다"), First.PickedItemIds.Contains(TEXT("Grenade")));
+	TestEqual(TEXT("확정 빌드는 편집의 영향을 받지 않는다"), Current[1].SlotIndex, 0);
+	TestTrue(TEXT("다른 플레이어의 Draft는 독립적이다"), Second.Selections.IsEmpty());
+
+	TestTrue(TEXT("대기 스킬 선택"), First.SelectItem(TEXT("Dash"), Rules, Resolve));
+	TestTrue(TEXT("대기 선택 취소"), First.Revert(TEXT("Dash")));
+	TestTrue(TEXT("대기 상태 해제"), First.PendingActiveSkill.IsNone());
+	TestEqual(TEXT("대기 취소는 기존 슬롯을 보존한다"), First.Selections.Num(), 1);
+	First.Reset();
+	TestTrue(TEXT("새 방문은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildServerTest, "NF.Build.ServerApplication",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -413,6 +450,20 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	Player->SetActorLocation(FVector::ZeroVector);
 	TickWorld(1.f / 60.f);
 
+	// GAS 준비 뒤 장비 적용이 실패해도 이전 확정 빌드와 Ability가 유지되어야 한다.
+	MakeItem(Rules, TEXT("MissingEquipmentWeapon"), ENF_ItemType::Weapon, 0);
+	UNF_WeaponDataAsset* MissingEquipmentSource = NewObject<UNF_WeaponDataAsset>(Rules);
+	MissingEquipmentSource->ItemType = ENF_ItemType::Weapon;
+	MissingEquipmentSource->WeaponClass = ANF_WeaponBase::StaticClass();
+	Rules->ItemSources.Add(TEXT("MissingEquipmentWeapon"), MissingEquipmentSource);
+	const TArray<FNF_BuildSelection> EquipmentFailure = {Select(TEXT("MissingEquipmentWeapon")), Select(TEXT("Dash"))};
+	TestEqual(TEXT("장비 실패 테스트의 데이터 검증은 통과한다"), Build->PreviewBuild(EquipmentFailure).Result,
+	          ENF_BuildResult::Success);
+	Build->RequestApplyBuild(EquipmentFailure, Shop);
+	TestNotNull(TEXT("장비 실패 후 기존 Ability 핸들 유지"), ASC->FindAbilitySpecFromHandle(OriginalHandle));
+	TestEqual(TEXT("장비 실패 후 새로 준비한 Ability 회수"), ASC->GetActivatableAbilities().Num(), 1);
+	TestEqual(TEXT("장비 실패 후 확정 무기 유지"), Build->GetCurrentBuild()[0].ItemId, FName(TEXT("Rifle")));
+
 	// Temporarily make the engine's plain GE Infinite with an invalid modifier, then restore its CDO.
 	UGameplayEffect* Effect = GetMutableDefault<UGameplayEffect>();
 	const EGameplayEffectDurationType SavedDuration = Effect->DurationPolicy;
@@ -444,7 +495,11 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 		ShopTypeProperty->ContainerPtrToValuePtr<void>(OtherShop), static_cast<int64>(ENF_BuildShopType::Field));
 	UNF_BuildRulesDataAsset* OtherRules = MakeRules();
 	TestTrue(TEXT("다른 상점은 자신의 Rules를 설정한다"), OtherShop->ConfigureRules(OtherRules));
+	// 외부 시스템의 태그 기여분은 상점 전환/종료가 회수하면 안 된다.
+	ASC->AddLooseGameplayTag(NFTag_Player::State_Interaction_Active);
 	TestTrue(TEXT("다른 상점 연결"), Build->BeginBuildSession(OtherShop));
+	TestEqual(TEXT("상점 전환은 세션 태그를 중복 추가하지 않는다"),
+	          ASC->GetGameplayTagCount(NFTag_Player::State_Interaction_Active), 2);
 	TestTrue(TEXT("플레이어는 현재 상점의 Rules를 조회한다"), Build->GetRules() == OtherRules);
 	// 같은 ID에 다른 정의/원본을 연결한 상점은 기존 GAS를 잘못 재사용하지 못한다.
 	const TArray<FNF_BuildSelection> BeforeShopChange = Build->GetCurrentBuild();
@@ -453,6 +508,12 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	          Build->GetCurrentBuild()[1].SlotIndex, BeforeShopChange[1].SlotIndex);
 	TestTrue(TEXT("기존 상점으로 복귀"), Build->BeginBuildSession(Shop));
 	Build->CloseBuildSession();
+	TestEqual(TEXT("세션 종료는 자신의 태그 기여분만 회수한다"),
+	          ASC->GetGameplayTagCount(NFTag_Player::State_Interaction_Active), 1);
+	Build->CloseBuildSession();
+	TestEqual(TEXT("중복 종료는 외부 태그를 회수하지 않는다"),
+	          ASC->GetGameplayTagCount(NFTag_Player::State_Interaction_Active), 1);
+	ASC->RemoveLooseGameplayTag(NFTag_Player::State_Interaction_Active);
 	TestFalse(TEXT("닫힌 세션은 Tick하지 않는다"), Build->IsComponentTickEnabled());
 	TestNull(TEXT("상점을 닫으면 규칙 연결을 해제한다"), Build->GetRules());
 	TestNotNull(TEXT("상점을 닫아도 장착 항목 정의가 유지된다"), Build->FindItemDefinition(TEXT("Dash")));
@@ -465,7 +526,15 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	Player->SetActorLocation(FVector(2000.f, 0.f, 0.f));
 	TickWorld(0.25f);
 	TestNull(TEXT("Leaving distance closes session"), Build->GetCurrentShop());
+	TestEqual(TEXT("거리 이탈은 세션 태그를 정리한다"),
+	          ASC->GetGameplayTagCount(NFTag_Player::State_Interaction_Active), 0);
 
+	Player->SetActorLocation(FVector::ZeroVector);
+	TestTrue(TEXT("종료 정리 확인용 세션"), Build->BeginBuildSession(Shop));
+	Build->DestroyComponent();
+	TestEqual(TEXT("컴포넌트 종료는 열린 세션 태그를 정리한다"),
+	          ASC->GetGameplayTagCount(NFTag_Player::State_Interaction_Active), 0);
+	TestEqual(TEXT("컴포넌트 종료는 빌드 Ability를 정리한다"), ASC->GetActivatableAbilities().Num(), 0);
 
 	return true;
 }
@@ -693,9 +762,7 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Armor config property"), ConfigProperty)) return false;
 	ConfigProperty->SetObjectPropertyValue_InContainer(Armors, Config);
 	Armors->RegisterComponent();
-	UNF_BuildComponent* Build = NewObject<UNF_BuildComponent>(Player);
-	Player->AddInstanceComponent(Build);
-	Build->RegisterComponent();
+	FNF_BuildEquipmentApplier Equipment;
 
 	UNF_BuildRulesDataAsset* Rules = NewObject<UNF_BuildRulesDataAsset>();
 	auto MakeArmor = [&](FName Id, ENF_ArmorSlot Slot, float Defence)
@@ -730,17 +797,20 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 		Result.SlotIndex = Slot;
 		return Result;
 	};
-	TestTrue(TEXT("Equip initial two slots"), Build->ApplyEquipmentSelection(
-		         {Selection(TEXT("Head.T1")), Selection(TEXT("Body.T1"), 1)}, Data));
+	TestTrue(
+	    TEXT("Equip initial two slots"),
+	    Equipment.ApplyEquipmentSelection(Player, {Selection(TEXT("Head.T1")), Selection(TEXT("Body.T1"), 1)}, Data));
 	ANF_ArmorBase* Head = Armors->GetEquippedArmor(ENF_ArmorSlot::HeadArmor);
 	ANF_ArmorBase* Body = Armors->GetEquippedArmor(ENF_ArmorSlot::BodyArmor);
 	if (!TestNotNull(TEXT("Head equipped"), Head) || !TestNotNull(TEXT("Body equipped"), Body)) return false;
 	TestTrue(TEXT("Selected T1 applied"), Head->GetArmorData() == T1);
-	TestTrue(TEXT("Unchanged selection accepted"), Build->ApplyEquipmentSelection(
-		         {Selection(TEXT("Head.T1")), Selection(TEXT("Body.T1"), 1)}, Data));
+	TestTrue(
+	    TEXT("Unchanged selection accepted"),
+	    Equipment.ApplyEquipmentSelection(Player, {Selection(TEXT("Head.T1")), Selection(TEXT("Body.T1"), 1)}, Data));
 	TestTrue(TEXT("Unchanged actor retained"), Head == Armors->GetEquippedArmor(ENF_ArmorSlot::HeadArmor));
-	TestTrue(TEXT("Shared class tier replacement"), Build->ApplyEquipmentSelection(
-		         {Selection(TEXT("Head.T2")), Selection(TEXT("Body.T1"), 1)}, Data));
+	TestTrue(
+	    TEXT("Shared class tier replacement"),
+	    Equipment.ApplyEquipmentSelection(Player, {Selection(TEXT("Head.T2")), Selection(TEXT("Body.T1"), 1)}, Data));
 	Head = Armors->GetEquippedArmor(ENF_ArmorSlot::HeadArmor);
 	if (!TestNotNull(TEXT("T2 equipped"), Head)) return false;
 	TestTrue(TEXT("T2 uses chosen source"), Head->GetArmorData() == T2);
@@ -755,20 +825,20 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Exact weapon source retained"), WeaponData.WeaponData == WeaponSource);
 	Data.Add(TEXT("Weapon.T2"), WeaponData);
 	ANF_WeaponBase* Probe = World->SpawnActor<ANF_WeaponBase>();
-	TestFalse(
-		TEXT("No receiver cannot silently apply wrong tier"),
-		Build->ApplyWeaponData(Probe, WeaponData));
+	TestFalse(TEXT("No receiver cannot silently apply wrong tier"),
+	          FNF_BuildEquipmentApplier::ApplyWeaponData(Probe, WeaponData));
 	if (Probe) Probe->Destroy();
 	// No weapon component: failure occurs after replacing the head and removing the body.
-	TestFalse(TEXT("Weapon failure rejects equipment transaction"), Build->ApplyEquipmentSelection(
-		          {Selection(TEXT("Head.T1")), Selection(TEXT("Weapon.T2"))}, Data));
+	TestFalse(
+	    TEXT("Weapon failure rejects equipment transaction"),
+	    Equipment.ApplyEquipmentSelection(Player, {Selection(TEXT("Head.T1")), Selection(TEXT("Weapon.T2"))}, Data));
 	TestTrue(TEXT("Previous head actor restored"), Head == Armors->GetEquippedArmor(ENF_ArmorSlot::HeadArmor));
 	TestTrue(TEXT("Removed body restored"), Body == Armors->GetEquippedArmor(ENF_ArmorSlot::BodyArmor));
 	TestEqual(TEXT("Defence restored"), Armors->GetTotalBaseDefence(), 50.f);
-	TestTrue(TEXT("Remove one slot"), Build->ApplyEquipmentSelection({Selection(TEXT("Head.T2"))}, Data));
+	TestTrue(TEXT("Remove one slot"), Equipment.ApplyEquipmentSelection(Player, {Selection(TEXT("Head.T2"))}, Data));
 	TestNull(TEXT("Body unequipped"), Armors->GetEquippedArmor(ENF_ArmorSlot::BodyArmor));
 	TestTrue(TEXT("Head retained after body removal"), Head == Armors->GetEquippedArmor(ENF_ArmorSlot::HeadArmor));
-	Build->ReleaseBuildArmors();
+	Equipment.Release(Player);
 	TestNull(TEXT("Cleanup unequips owned armor"), Armors->GetEquippedArmor(ENF_ArmorSlot::HeadArmor));
 	return true;
 }
