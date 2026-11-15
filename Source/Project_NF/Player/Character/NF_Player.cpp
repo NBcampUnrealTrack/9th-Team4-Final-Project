@@ -606,10 +606,13 @@ void ANF_Player::OnOutOfShieldCpp()
 
 void ANF_Player::ConfigLevelAttribute()
 {
-	auto* PlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>(); 
-	if (IsValid(PlayerLevelAttribute) == true)
+	if (HasAuthority() == true)
 	{
-		PlayerLevelAttribute->OnLevelUp.AddUniqueDynamic(this, &ThisClass::OnLevelUpCpp);
+		auto* PlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>(); 
+		if (IsValid(PlayerLevelAttribute) == true)
+		{
+			PlayerLevelAttribute->OnLevelUp.AddUObject(this, &ThisClass::OnLevelUpCpp);
+		}
 	}
 }
 
