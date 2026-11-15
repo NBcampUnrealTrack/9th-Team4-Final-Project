@@ -41,8 +41,12 @@ protected:
 	
 	virtual void SetupInputComponent() override;
 	
+	virtual void AddYawInput(float Val) override;
+	virtual void AddPitchInput(float Val) override;
+	
 private:
 	void ConfigDataAsset();
+	float GetMouseSensitive();
 	
 
 	
