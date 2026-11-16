@@ -275,6 +275,7 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ReviveDuration, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ReviveProgress, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, InComingDamage, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDamageToBoss, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Defence, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence_Head, COND_None, REPNOTIFY_Always);
@@ -325,6 +326,12 @@ void UNF_PlayerStatusAttribute::OnRep_ReviveProgress(const FGameplayAttributeDat
 void UNF_PlayerStatusAttribute::OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, InComingDamage, OldInComingDamage);
+}
+
+void UNF_PlayerStatusAttribute::OnRep_AdditionalDamageToBoss(const FGameplayAttributeData& OldAdditionalDamageToBoss)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, AdditionalDamageToBoss, OldAdditionalDamageToBoss);
+	
 }
 
 
