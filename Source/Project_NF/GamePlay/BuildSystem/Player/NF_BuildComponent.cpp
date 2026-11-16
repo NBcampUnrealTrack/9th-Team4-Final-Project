@@ -166,10 +166,63 @@ bool UNF_BuildComponent::CanEditDraft() const
 	return Pawn && Pawn->IsLocallyControlled() && IsValid(CurrentShop) && !bAwaitingBuildResult;
 }
 
+bool UNF_BuildComponent::RejectOverCostPlacement(FName ItemId, TConstArrayView<int32> CandidateSlots)
+{
+	// 상한이 아직 정해지지 않았으면 판단하지 않는다(검증 단계에서 InvalidRules로 막힌다).
+	const UNF_BuildSystemSubsystem* Service = GetBuildService();
+	if (!bEntitlementsInitialized || !Service || CandidateSlots.IsEmpty())
+	{
+		return false;
+	}
+
+	int32 CheapestCost = MAX_int32;
+	for (const int32 SlotIndex : CandidateSlots)
+	{
+		const int32 SlotCost = Service->GetCostAfterPlacement(MakeQueryContext(), ItemId, SlotIndex);
+		if (SlotCost >= 0) CheapestCost = FMath::Min(CheapestCost, SlotCost);
+	}
+	if (CheapestCost == MAX_int32 || CheapestCost <= CostLimit)
+	{
+		return false;
+	}
+
+	FNF_BuildValidation Reason;
+	Reason.Result = ENF_BuildResult::CostLimitExceeded;
+	Reason.TotalCost = CheapestCost;
+	Reason.CostLimit = CostLimit;
+	Reason.Message = FText::FromString(TEXT("코스트를 초과했습니다"));
+	OnDraftSelectionRejected.Broadcast(Reason);
+	return true;
+}
+
 bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 {
 	if (!CanEditDraft())
 		return false;
+
+	// @Owner: 황준현 | 2026-11-16. 넣으면 코스트 상한을 넘는 항목은 Draft에 넣지 않는다.
+	// 액티브 스킬은 칸을 아직 고르지 않았으므로, 어느 칸에 놓아도 넘을 때만 막는다.
+	FNF_BuildItemData Data;
+	const UNF_BuildRulesDataAsset* Rules = GetRules();
+	if (IsValid(Rules) && ResolveItemData(ItemId, Data))
+	{
+		TArray<int32, TInlineAllocator<2>> CandidateSlots;
+		if (Data.ItemType == ENF_ItemType::ActiveSkill)
+		{
+			for (int32 SlotIndex = 0; SlotIndex < Rules->ActiveSkillSlots; ++SlotIndex)
+			{
+				CandidateSlots.Add(SlotIndex);
+			}
+		}
+		else
+		{
+			CandidateSlots.Add(FNF_BuildItemSlots::GetDefaultSlotIndex(Data));
+		}
+		if (RejectOverCostPlacement(ItemId, CandidateSlots))
+		{
+			return false;
+		}
+	}
 	const bool bChanged = Draft.SelectItem(
 	    ItemId, GetRules(), [this](FName Id, FNF_BuildItemData& Data) { return ResolveItemData(Id, Data); });
 	if (bChanged)
@@ -180,6 +233,10 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 bool UNF_BuildComponent::AssignSelectedActiveSkill(int32 SlotIndex)
 {
 	if (!CanEditDraft())
+		return false;
+	// 고른 칸에 놓으면 코스트 상한을 넘는 경우 칸 선택 대기를 유지한 채 거절한다.
+	const int32 TargetSlot[] = {SlotIndex};
+	if (!Draft.PendingActiveSkill.IsNone() && RejectOverCostPlacement(Draft.PendingActiveSkill, TargetSlot))
 		return false;
 	const bool bChanged = Draft.AssignActiveSkill(
 	    SlotIndex, GetRules(), [this](FName Id, FNF_BuildItemData& Data) { return ResolveItemData(Id, Data); });

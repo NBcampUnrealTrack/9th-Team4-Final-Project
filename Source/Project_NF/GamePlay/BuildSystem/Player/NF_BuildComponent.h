@@ -28,6 +28,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNF_OnBuildShopStateChanged, ENF_Bui
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNF_OnBuildRequestCompleted, const FNF_BuildValidation&, Validation);
 
+// @Owner: 황준현 | 2026-11-16. 코스트 상한을 넘어 Draft에 넣지 않은 선택. Reason.TotalCost는 넣었을 때의 코스트.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNF_OnDraftSelectionRejected, const FNF_BuildValidation&, Reason);
+
 /**
  * 플레이어 확정 빌드, 서버 승인/적용 순서, RPC/복제를 소유한다.
  * 편집·세션·장비·GAS 상태는 아래 전용 객체에 위임한다.
@@ -119,6 +122,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "NF|Build|Draft")
 	FNF_OnBuildChanged OnDraftChanged;
 
+	/** 코스트 상한 때문에 선택·칸 배치를 거절했을 때. UI는 경고를 띄운다. */
+	UPROPERTY(BlueprintAssignable, Category = "NF|Build|Draft")
+	FNF_OnDraftSelectionRejected OnDraftSelectionRejected;
+
 	UPROPERTY(BlueprintAssignable, Category = "NF|Build")
 	FNF_OnBuildEntitlementsChanged OnBuildEntitlementsChanged;
 
@@ -195,6 +202,8 @@ private:
 
 	UAbilitySystemComponent* ResolveAbilitySystem() const;
 	bool CanEditDraft() const;
+	// CandidateSlots 중 가장 싼 칸에 놓아도 코스트 상한을 넘으면 거절 알림을 보내고 true.
+	bool RejectOverCostPlacement(FName ItemId, TConstArrayView<int32> CandidateSlots);
 	void CompleteLocalBuildRequest(const FNF_BuildValidation& Validation);
 
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentShop)
