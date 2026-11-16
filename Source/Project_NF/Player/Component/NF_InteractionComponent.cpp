@@ -45,13 +45,17 @@ void UNF_InteractionComponent::FindAndPopUpInteractableActor()
 	UAbilitySystemComponent* ASC = OwnerPlayer->GetAbilitySystemComponent();
 	if (IsValid(ASC) == false) return;
 	
-	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return;
-	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
-	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
-	
 	if (OwnerPlayer->IsLocallyControlled() == true)
 	{
 		AActor* LookAtTargetActor = GetActorFromDotProduct();
+		
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true ||
+			ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true ||
+			ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
+		{
+			RequestInteractionPopUp(LookAtTargetActor, false);
+			return;	
+		}
 		
 		//UAbilitySystemComponent* ASC = OwnerPlayer->GetAbilitySystemComponent();
 		if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Interaction_Active) == true)
