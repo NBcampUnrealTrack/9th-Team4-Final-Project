@@ -188,7 +188,7 @@ void ANF_Player::ConfigData()
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
 	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
-	float ReviveInteractionRange = 100.0f; //TODO 지우님한테 Getter 받아야 됨
+	float ReviveInteractionRange = NF_PlayerLifeComponent->GetMaxReviveDistance();
 	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
 	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	
