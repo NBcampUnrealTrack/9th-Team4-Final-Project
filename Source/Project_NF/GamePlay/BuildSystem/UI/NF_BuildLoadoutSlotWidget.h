@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
+#include "UI/Data/NF_BuildShopSlotViewData.h"
 #include "NF_BuildLoadoutSlotWidget.generated.h"
 
 class UBorder;
