@@ -31,19 +31,15 @@ void UNFGA_MonsterBasicAttack::ActivateAbility(
     const FGameplayAbilityActivationInfo ActivationInfo,
     const FGameplayEventData* TriggerEventData)
 {     
-    TArray<UAnimMontage*> ValidMontages;
-    for (UAnimMontage* Montage : AttackMontages)
+    const auto ValidMontages = AttackMontages.FilterByPredicate([](const TObjectPtr<UAnimMontage>& Montage)
     {
-        if (IsValid(Montage))
-        {
-            ValidMontages.Add(Montage);
-        }
-    }
+        return IsValid(Montage.Get());
+    });
 
     UAnimMontage* SelectedMontage = AttackMontage;
     if (!ValidMontages.IsEmpty())
     {
-        SelectedMontage = ValidMontages[FMath::RandHelper(ValidMontages.Num())];
+        SelectedMontage = ValidMontages[FMath::RandHelper(ValidMontages.Num())].Get();
     }
     
     if (!SelectedMontage || !CommitAbility(
