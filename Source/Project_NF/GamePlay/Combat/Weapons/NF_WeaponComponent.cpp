@@ -17,6 +17,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "Player/Character/NF_Player.h"
+#include "UpperBodyBlend/UpperBodyLayer.h"
 
 UNF_WeaponComponent::UNF_WeaponComponent()
 {
@@ -408,10 +409,15 @@ void UNF_WeaponComponent::SetZoomActive(bool bActive)
 
 void UNF_WeaponComponent::OnRep_ZoomActive()
 {
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Cast<ACharacter>(GetOwner()), bZoomActive);
 	if (bZoomActive) bScopeExitAimPending = false;
-	else BeginScopeExitAimCorrection();
-	if (!bZoomActive) UpdateScopeCameraAttachment(false);
-	if (bZoomActive == false) UpdateScopedMeshes(false);
+	else
+	{
+		BeginScopeExitAimCorrection();
+		UpdateScopeCameraAttachment(false);
+		UpdateScopedMeshes(false);
+		bScopeViewActive = false;
+	}
 	SetComponentTickEnabled(true);
 	OnZoomActiveChanged.Broadcast(bZoomActive);
 }
@@ -590,6 +596,7 @@ void UNF_WeaponComponent::RestoreZoomCamera()
 	if (ZoomCamera.IsValid()) ZoomCamera->SetFieldOfView(UnzoomedFieldOfView);
 	ZoomCamera.Reset();
 	PresentedZoomWeapon.Reset();
+	bScopeViewActive = false;
 }
 
 void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -633,10 +640,14 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (ZoomCamera.IsValid())
 	{
 		if (ZoomData) ActiveZoomInterpSpeed = FMath::Max(0.f, ZoomData->ZoomInterpSpeed);
-		UpdateScopeCameraAttachment(ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope && ZoomData->bAttachScopeCameraToMuzzle);
+		const bool bUseScope = ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope;
+		const bool bShowScope = bUseScope && (bScopeViewActive ||
+			UUpperBodyLayerLibrary::IsUpperBodyAimReady(Cast<ACharacter>(GetOwner())));
+		UpdateScopeCameraAttachment(bShowScope && ZoomData->bAttachScopeCameraToMuzzle);
 		UpdateScopeExitAimCorrection(DeltaTime);
-		UpdateScopedMeshes(ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope && ZoomData->bHideMeshesWhileScoped);
-		const float TargetFOV = bApplyZoom
+		UpdateScopedMeshes(bShowScope && ZoomData->bHideMeshesWhileScoped);
+		bScopeViewActive = bShowScope;
+		const float TargetFOV = bApplyZoom && (!bUseScope || bShowScope)
 			? FMath::Min(UnzoomedFieldOfView, FMath::Clamp(ZoomData->ZoomFieldOfView, 5.f, 170.f))
 			: UnzoomedFieldOfView;
 		
