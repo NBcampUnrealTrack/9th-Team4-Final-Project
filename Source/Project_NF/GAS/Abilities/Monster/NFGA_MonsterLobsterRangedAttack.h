@@ -49,6 +49,7 @@ protected:
 
 private:
 	AActor* FindAttackTarget(const ANF_Monster& Monster) const;
+	FName ResolveProjectileSpawnPoint(const ANF_Monster& Monster) const;
 
 	UFUNCTION()
 	void HandleFireEvent(FGameplayEventData Payload);

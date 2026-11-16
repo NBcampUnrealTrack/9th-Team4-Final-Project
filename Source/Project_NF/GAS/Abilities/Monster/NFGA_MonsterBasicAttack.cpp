@@ -1,4 +1,7 @@
 #include "NFGA_MonsterBasicAttack.h"
+#include "AIController.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Monster/NF_Monster.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Animation/AnimMontage.h"
 #include "GAS/Tags/NFTag_Monster.h"
@@ -55,6 +58,18 @@ void UNFGA_MonsterBasicAttack::ActivateAbility(
             true);
 
         return;
+    }
+
+    if (ActorInfo->IsNetAuthority())
+    {
+        if (ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get()))
+        {
+            if (AAIController* Controller = Cast<AAIController>(Monster->GetController()))
+            {
+                Controller->StopMovement();
+            }
+            Monster->GetCharacterMovement()->StopMovementImmediately();
+        }
     }
 
     UAbilityTask_PlayMontageAndWait* MontageTask =

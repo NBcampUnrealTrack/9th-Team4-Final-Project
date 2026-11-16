@@ -1,6 +1,8 @@
 #include "Monster/AI/NF_MonsterAIController.h"
 
 #include "AIHelpers.h"
+#include "AbilitySystemComponent.h"
+#include "GAS/Tags/NFTag_Monster.h"
 #include "AISystem.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "BehaviorTree/BlackboardComponent.h"
@@ -85,6 +87,15 @@ FPathFollowingRequestResult ANF_MonsterAIController::MoveTo(
 		&& !MoveRequest.IsMoveToActorRequest()
 		&& MoveRequest.GetGoalLocation().Equals(PendingPatrolDestination.GetValue(), 1.0f);
 	PendingPatrolDestination.Reset();
+
+	if (const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn()))
+	{
+		const UAbilitySystemComponent* AbilitySystem = Monster->GetAbilitySystemComponent();
+		if (AbilitySystem && AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Attacking))
+		{
+			return FPathFollowingRequestResult();
+		}
+	}
 
 	const FPathFollowingRequestResult Result = Super::MoveTo(MoveRequest, OutPath);
 	if (HasAuthority() && bPatrolRequest && Result.Code == EPathFollowingRequestResult::RequestSuccessful)

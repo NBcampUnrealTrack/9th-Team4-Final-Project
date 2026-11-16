@@ -6,6 +6,7 @@
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
 #include "GAS/Tags/NFTag_Monster.h"
 #include "GameplayEffect.h"
@@ -48,6 +49,25 @@ AActor* UNFGA_MonsterLobsterRangedAttack::FindAttackTarget(const ANF_Monster& Mo
 	return Target;
 }
 
+FName UNFGA_MonsterLobsterRangedAttack::ResolveProjectileSpawnPoint(const ANF_Monster& Monster) const
+{
+	const USkeletalMeshComponent* Mesh = Monster.GetMesh();
+	if (!IsValid(Mesh)) { return NAME_None; }
+
+	if (!ProjectileSpawnSocketName.IsNone() && Mesh->DoesSocketExist(ProjectileSpawnSocketName))
+	{
+		return ProjectileSpawnSocketName;
+	}
+
+	static const FName HeadBone(TEXT("head"));
+	if (Mesh->GetBoneIndex(HeadBone) != INDEX_NONE)
+	{
+		return HeadBone;
+	}
+
+	return NAME_None;
+}
+
 bool UNFGA_MonsterLobsterRangedAttack::CanActivateAbility(
 	FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
@@ -56,7 +76,7 @@ bool UNFGA_MonsterLobsterRangedAttack::CanActivateAbility(
 	FGameplayTagContainer* OptionalRelevantTags) const
 {
 	if (!ActorInfo || !ActorInfo->IsNetAuthority() || !AttackMontage || !ProjectileClass
-		|| !DamageEffect || ProjectileSpawnSocketName.IsNone()
+		|| !DamageEffect
 		|| !FMath::IsFinite(MaxAttackRange) || MaxAttackRange <= 0.0f
 		|| !Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
 	{
@@ -64,8 +84,7 @@ bool UNFGA_MonsterLobsterRangedAttack::CanActivateAbility(
 	}
 
 	const ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
-	if (!IsValid(Monster) || !IsValid(Monster->GetMesh())
-		|| !Monster->GetMesh()->DoesSocketExist(ProjectileSpawnSocketName))
+	if (!IsValid(Monster) || ResolveProjectileSpawnPoint(*Monster).IsNone())
 	{
 		return false;
 	}
@@ -89,7 +108,7 @@ void UNFGA_MonsterLobsterRangedAttack::ActivateAbility(
 		return;
 	}
 
-	const ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
+	ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
 	if (IsValid(Monster))
 	{
 		AttackTarget = FindAttackTarget(*Monster);
@@ -100,6 +119,12 @@ void UNFGA_MonsterLobsterRangedAttack::ActivateAbility(
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
+
+	if (AAIController* Controller = Cast<AAIController>(Monster->GetController()))
+	{
+		Controller->StopMovement();
+	}
+	Monster->GetCharacterMovement()->StopMovementImmediately();
 
 	UAbilityTask_WaitGameplayEvent* FireTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this, NFTag_Monster::Event_Monster_RangedAttack_Fire, nullptr, true, true);
@@ -134,14 +159,15 @@ void UNFGA_MonsterLobsterRangedAttack::HandleFireEvent(FGameplayEventData Payloa
 	}
 
 	const USkeletalMeshComponent* Mesh = Monster->GetMesh();
+	const FName SpawnPoint = ResolveProjectileSpawnPoint(*Monster);
 	const UNF_MonsterAttributeSet* Attributes = MonsterASC->GetSet<UNF_MonsterAttributeSet>();
 	UWorld* World = Monster->GetWorld();
-	if (!IsValid(Mesh) || !Mesh->DoesSocketExist(ProjectileSpawnSocketName) || !Attributes || !World)
+	if (SpawnPoint.IsNone() || !Attributes || !World)
 	{
 		return;
 	}
 
-	const FVector SpawnLocation = Mesh->GetSocketLocation(ProjectileSpawnSocketName);
+	const FVector SpawnLocation = Mesh->GetSocketLocation(SpawnPoint);
 	const FRotator SpawnRotation = (Target->GetActorLocation() - SpawnLocation).Rotation();
 	const FTransform SpawnTransform(SpawnRotation, SpawnLocation);
 	ANF_MonsterProjectile* Projectile = World->SpawnActorDeferred<ANF_MonsterProjectile>(
