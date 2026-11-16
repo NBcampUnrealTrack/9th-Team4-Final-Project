@@ -42,12 +42,16 @@ protected:
 	
 	virtual void SetupInputComponent() override;
 	
+	virtual void AddYawInput(float Val) override;
+	virtual void AddPitchInput(float Val) override;
+	
 private:
 	void SubmitPendingMatchTeams();
 	UFUNCTION(Server, Reliable)
 	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
 	FTimerHandle MatchTeamSubmissionTimer;
 	void ConfigDataAsset();
+	float GetMouseSensitive();
 	
 
 	

@@ -27,6 +27,7 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveProgress);
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, InComingDamage)
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, AdditionalDamageToBoss)
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, Defence);
 	
@@ -74,6 +75,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_InComingDamage, Category = "Player|Attribute")
 	FGameplayAttributeData InComingDamage = 0.0f;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDamageToBoss, Category = "Player|Attribute")
+	FGameplayAttributeData AdditionalDamageToBoss = 0.0f;
+	
 	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_Defence, Category = "Player|Attribute")
 	FGameplayAttributeData Defence = 0.0f;
 	
@@ -118,6 +122,9 @@ protected:
 	
 	UFUNCTION()
 	void OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage);
+	
+	UFUNCTION()
+	void OnRep_AdditionalDamageToBoss(const FGameplayAttributeData& OldAdditionalDamageToBoss);
 	
 	UFUNCTION()
 	void OnRep_Defence(const FGameplayAttributeData& OldDefence);

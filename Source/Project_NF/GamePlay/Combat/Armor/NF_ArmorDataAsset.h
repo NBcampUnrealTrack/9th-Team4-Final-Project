@@ -18,6 +18,12 @@ public:
 
 	virtual bool GetBuildItemData_Implementation(FNF_BuildItemData& OutData) const override;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="UI", meta=(MultiLine=true))
+	FText Description;
+	
+	virtual FText GetBuildItemDescription() const override { return Description; }
+	virtual void GetBuildItemStatLines(TArray<FText>& OutLines) const override;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	int32 Cost = 0;
 	

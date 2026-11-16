@@ -29,6 +29,7 @@ public:
 	/** 서버 초기 설정용. 이미 지정된 규칙 교체는 허용하지 않는다. */
 	bool ConfigureRules(UNF_BuildRulesDataAsset* InRules);
 	virtual void NF_Interaction(const APlayerController* InteractedController) override;
+	virtual void ShowInteractionPopUp(APlayerController* ViewingController, bool bShow) override;
 
 	UFUNCTION(BlueprintPure, Category = "NF|BuildShop")
 	bool CanBuild(AActor* PlayerActor) const;

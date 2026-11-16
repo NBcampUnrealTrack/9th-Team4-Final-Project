@@ -14,6 +14,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Player/Character/NFGA_MeleeAttack.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
+#include "Player/Data/NF_PlayerLevelDataTable.h"
 
 ANF_PlayerState::ANF_PlayerState()
 {
@@ -39,19 +40,29 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 
 	GiveDefaultAbility();
 	
-	if (HasAuthority() == true && IsValid(PlayerStatusAttribute) == true)
+	if (HasAuthority() == true)
 	{
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_Death);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
 		
-		const float MaxHealth = PlayerStatusAttribute->GetMaxHealth();
-		const float MaxShield = PlayerStatusAttribute->GetMaxShield();
-		const float MaxDownedHealth = PlayerStatusAttribute->GetMaxDownedHealth();
+		if(IsValid(PlayerStatusAttribute) == true)
+		{
+			PlayerStatusAttribute->SetHealth(PlayerStatusAttribute->GetMaxHealth());
+			PlayerStatusAttribute->SetShield(PlayerStatusAttribute->GetMaxShield());
+			PlayerStatusAttribute->SetDownedHealth(PlayerStatusAttribute->GetMaxDownedHealth());
+		}
 		
-		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetHealthAttribute(), MaxHealth);
-		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetShieldAttribute(), MaxShield);
-		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetDownedHealthAttribute(), MaxDownedHealth);
+		if (IsValid(PlayerLevelAttribute) == true)
+		{
+			PlayerLevelAttribute->OnLevelUp.AddUObject(this, &ThisClass::OnLevelUpCpp);
+			
+			PlayerLevelAttribute->SetCurrentLevel(PlayerLevelAttribute->GetCurrentLevel());
+			PlayerLevelAttribute->SetMaxLevel(PlayerLevelAttribute->GetDatatableSizeFromPlayerLevel());
+			PlayerLevelAttribute->SetTargetExp(PlayerLevelAttribute->GetDatatableFromPlayerLevel().TargetExp);
+			PlayerLevelAttribute->SetCurrentCost(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxCost);
+		}
+		
 	}
 	
 	PlayerShieldRecovery();
@@ -76,7 +87,7 @@ void ANF_PlayerState::GiveDefaultAbility()
 	bIsGiveAbility = true;
 }
 
-class UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
+UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
 {
 	return PlayerASC;
 }
@@ -143,6 +154,14 @@ void ANF_PlayerState::PlayerShieldRecovery()
 		bIsApplyShieldRecovery = true;
 	}
 }
+
+
+void ANF_PlayerState::OnLevelUpCpp(int32 NewLevel)
+{
+	PlayerStatusAttribute->SetMaxHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
+	PlayerStatusAttribute->SetMaxShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+}
+
 
 void ANF_PlayerState::OnRep_NFTeamID()
 {

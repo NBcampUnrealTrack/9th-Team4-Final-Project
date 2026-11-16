@@ -6,8 +6,29 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
-#include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "Engine/Texture2D.h"
+#include "UI/Data/NF_BuildShopViewData.h"
+
+namespace
+{
+	void ReadSourceDisplay(
+		const UObject* Source,TObjectPtr<UTexture2D>& OutIcon,FText& OutDescription,TArray<FText>& OutStatLines)
+	{
+		OutIcon = nullptr;
+		OutDescription = FText::GetEmpty();
+		OutStatLines.Reset();
+
+		if (!IsValid(Source))return;
+
+		const INF_BuildItemSource* ItemSource =Cast<INF_BuildItemSource>(Source);
+
+		if (!ItemSource) return;
+
+		OutIcon = ItemSource->GetBuildItemIcon();
+		OutDescription = ItemSource->GetBuildItemDescription();
+		ItemSource->GetBuildItemStatLines(OutStatLines);
+	}
+}
 
 void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 {
@@ -17,22 +38,27 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 	WeaponSlots = NewData.WeaponSlots;
 	EquipmentSlots = NewData.EquipmentSlots;
 	CatalogItems = NewData.CatalogItems;
-
+	LoadoutSlots = NewData.LoadoutSlots;
+	
 	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(SkillSlots);
 	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(WeaponSlots);
 	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(EquipmentSlots);
 	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(CatalogItems);
-
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(LoadoutSlots);
+	
 	UE_MVVM_SET_PROPERTY_VALUE(CurrentCost, NewData.DraftValidation.TotalCost);
 	UE_MVVM_SET_PROPERTY_VALUE(MaxCost, NewData.DraftValidation.CostLimit);
 	UE_MVVM_SET_PROPERTY_VALUE(ValidationMessage, NewData.DraftValidation.Message);
 	UE_MVVM_SET_PROPERTY_VALUE(CurrentCost, NewData.DisplayCost);
+	UE_MVVM_SET_PROPERTY_VALUE(CostExceededMessage,GetCostMessage(NewData.bIsCostExceeded));
+	UE_MVVM_SET_PROPERTY_VALUE(bIsCostExceeded, NewData.bIsCostExceeded);
 	
 	bool bNewCanApplyBuild = false;
 
 	if (NewData.bIsShopOpen &&
 		!NewData.bIsAwaitingBuildResult &&
 		!NewData.bIsChoosingActiveSkillSlot &&
+		!NewData.bIsCostExceeded && 
 		NewData.DraftValidation.Result == ENF_BuildResult::Success)
 	{
 		bNewCanApplyBuild = true;
@@ -41,6 +67,17 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 	UE_MVVM_SET_PROPERTY_VALUE(bCanApplyBuild, bNewCanApplyBuild);
 	
 	UE_MVVM_SET_PROPERTY_VALUE(bIsShopOpen, NewData.bIsShopOpen);
+}
+
+FText UNF_BuildShopViewModel::GetCostMessage(bool IsExceeded)
+{
+	if (IsExceeded == true)
+	{
+		return FText::FromString(TEXT("코스트를 초과했습니다"));
+	}
+	
+	return FText::GetEmpty();
+	
 }
 
 void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
@@ -187,6 +224,29 @@ void UNF_BuildShopViewModel::ApplyBuild()
 	}
 }
 
+void UNF_BuildShopViewModel::ClickLoadoutSlot(int32 LoadoutIndex)
+{
+	UNF_BuildComponent* Source = Build.Get();
+	if (!Source || !LoadoutSlots.IsValidIndex(LoadoutIndex)) return;
+
+	const FNF_BuildShopSlotViewData& SlotData = LoadoutSlots[LoadoutIndex];
+	if (!SlotData.bCanInteract) return;
+
+	ClearApplyResult();
+	if (SlotData.bCanChooseSlot)
+	{
+		Source->AssignSelectedActiveSkill(SlotData.SlotIndex);              
+	}
+	else if (SlotData.Change != ENF_BuildSlotChange::Unchanged)
+	{
+		Source->RevertDraftSlot(SlotData.ItemType, SlotData.SlotIndex);
+	}
+	else if (!SlotData.ItemId.IsNone())
+	{
+		Source->RemoveDraftItem(SlotData.ItemId);
+	}
+}
+
 void UNF_BuildShopViewModel::RefreshFromModel()
 {
 	UNF_BuildComponent* Source = Build.Get();
@@ -207,7 +267,11 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	Data.DisplayCost = Preview.DisplayCost;
 	Data.DraftValidation = Preview.Validation;
 
-
+	const ENF_BuildResult DraftResult = Preview.Validation.Result;
+	Data.bIsCostExceeded = Data.bIsShopOpen &&
+		(DraftResult == ENF_BuildResult::CostLimitExceeded ||
+		 (DraftResult != ENF_BuildResult::InvalidRules && Preview.DisplayCost > Preview.Validation.CostLimit));
+	
 	// 이번 상점 방문에서 고른 항목.
 	const TSet<FName> PickedItemIds(Source->GetPickedItemIds());
 	TSet<FName> EquippedItemIds;
@@ -217,7 +281,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		EquippedItemIds.Add(Selection.ItemId);
 	}
 
-	auto AddSlot = [&Preview, &Data, bCanEdit](TArray<FNF_BuildShopSlotViewData>& Container,
+	auto AddSlot = [&Preview, &Data, bCanEdit, Source](TArray<FNF_BuildShopSlotViewData>& Container,
 	                                           ENF_ItemType ItemType, int32 SlotIndex, const TCHAR* SlotName)
 	{
 		FNF_BuildShopSlotViewData SlotData;
@@ -243,8 +307,60 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 				SlotData.ItemName = FText::FromName(SlotRow->Definition->ItemId);
 			}
 			SlotData.ItemCost = SlotRow->Data.Cost;
+			ReadSourceDisplay(SlotRow->Source, SlotData.Icon, SlotData.Description, SlotData.StatLines);
 		}
+		
+		// ① 확정 빌드에서 이 칸에 있던 아이템
+		if (const UNF_BuildItemDefinitionDataAsset* Equipped = Source->GetSlotItem(ItemType, SlotIndex, false))
+		{
+			SlotData.EquippedItemId = Equipped->ItemId;
+			SlotData.EquippedItemName = Equipped->DisplayName.IsEmpty()
+				? FText::FromName(Equipped->ItemId) : Equipped->DisplayName;
+		}
+
+		// ② 편집 중 vs 확정 비교
+		const bool bHasDraft = !SlotData.ItemId.IsNone();
+		const bool bHasEquipped = !SlotData.EquippedItemId.IsNone();
+		if (bHasDraft && !bHasEquipped)
+		{
+			SlotData.Change = ENF_BuildSlotChange::Equip;
+		}
+		else if (!bHasDraft && bHasEquipped)
+		{
+			SlotData.Change = ENF_BuildSlotChange::Unequip;
+			// 해제 예정 칸은 기존 장착 아이템의 아이콘을 흐리게 보여준다.
+			ReadSourceDisplay(
+				Source->GetItemSource(SlotData.EquippedItemId), SlotData.Icon, SlotData.Description, SlotData.StatLines);
+		}
+		else if (bHasDraft && SlotData.ItemId != SlotData.EquippedItemId)
+		{
+			SlotData.Change = ENF_BuildSlotChange::Replace;
+		}
+
+		// ③ 클릭 동작. 칸 선택 대기 중인 액티브 스킬이 있으면 그 칸에 배치하는 것이 우선이다.
+		if (bCanEdit)
+		{
+			if (SlotData.bCanChooseSlot)
+			{
+				SlotData.bCanInteract = true;
+				SlotData.ActionHint = FText::FromString(TEXT("클릭: 이 칸에 배치"));
+			}
+			else if (SlotData.Change != ENF_BuildSlotChange::Unchanged)
+			{
+				SlotData.bCanInteract = true;
+				SlotData.ActionHint = FText::FromString(SlotData.Change == ENF_BuildSlotChange::Equip
+					? TEXT("클릭: 선택 취소") : TEXT("클릭: 기존 장비로 되돌리기"));
+			}
+			else if (bHasDraft && ItemType != ENF_ItemType::Weapon)
+			{
+				// 주무기는 반드시 하나 있어야 하므로 칸에서 바로 해제하지 않는다.
+				SlotData.bCanInteract = true;
+				SlotData.ActionHint = FText::FromString(TEXT("클릭: 해제"));
+			}
+		}
+		
 		Container.Add(SlotData);
+		Data.LoadoutSlots.Add(SlotData);
 	};
 
 	AddSlot(Data.WeaponSlots, ENF_ItemType::Weapon, 0, TEXT("주무기"));
@@ -279,10 +395,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			ItemData.ItemCost = Row.Data.Cost;
 
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
-			if (const UNF_SkillDataAsset* SkillData = Cast<UNF_SkillDataAsset>(Row.Source))
-			{
-				ItemData.Icon = SkillData->GetSkillIcon();
-			}
+			ReadSourceDisplay(Row.Source, ItemData.Icon, ItemData.Description, ItemData.StatLines);
 
 			ItemData.DisplayName = Row.Definition->DisplayName;
 			if (ItemData.DisplayName.IsEmpty())
