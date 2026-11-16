@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/PlayerState.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "NF_PlayerState.generated.h"
 
+class UNF_BuildRulesDataAsset;
 class UNF_PlayerLevelAttribute;
 class UNF_KeyHolderAttributeSet;
 class UGameplayAbility;
@@ -66,12 +68,19 @@ public:
 
 	FNF_OnTeamIDChanged OnTeamIDChanged;
 	
+	//빌드쪽의 정보 저장 용도
+	void SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
+	const FNF_SavedPlayerBuild& GetSavedBuild() const { return SavedBuild; }
+	
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	
 private:
+	UPROPERTY(Transient)
+	FNF_SavedPlayerBuild SavedBuild;
+	
 	UFUNCTION()
 	void OnRep_NFTeamID();
 	
@@ -80,4 +89,5 @@ private:
 	
 	void OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel);
 	
+
 };

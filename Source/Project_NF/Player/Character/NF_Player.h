@@ -139,6 +139,8 @@ private:
 	
 	bool IsEquippedToMainWeapon();
 	
+	void RestoreSavedBuildOnPossesed();
+	
 	int32 TestCustomizedIndex = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
