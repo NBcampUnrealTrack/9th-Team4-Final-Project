@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
+#include "Engine/World.h"
 #include "Monster/AI/NF_MonsterAIController.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
 #include "GAS/Tags/NFTag_Monster.h"
@@ -127,9 +128,18 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
         * ProjectileSpawnForwardOffset
         + ProjectileSpawnOffset;
 
-    const FRotator SpawnRotation =
-        (TargetActor->GetActorLocation() - SpawnLocation)
-        .Rotation();
+    const FVector TargetLocation = TargetActor->GetActorLocation();
+    if (FVector::DistSquared(Monster->GetActorLocation(), TargetLocation)
+        > FMath::Square(ProjectileAttackRange)) { return false; }
+
+    // 피격으로 타깃을 잡았더라도 실제 발사 경로는 매 발 확인
+    FHitResult Obstruction;
+    FCollisionQueryParams ShotQuery(SCENE_QUERY_STAT(NFMonsterRangedShot), false, Monster);
+    if (GetWorld()->LineTraceSingleByChannel(
+        Obstruction, SpawnLocation, TargetLocation, ECC_Visibility, ShotQuery)
+        && Obstruction.GetActor() != TargetActor) { return false; }
+
+    const FRotator SpawnRotation = (TargetLocation - SpawnLocation).Rotation();
 
     const FTransform SpawnTransform(
         SpawnRotation,

@@ -30,6 +30,7 @@ public:
 	void ApplyDamageAggro(AActor* DamageSource);
 
 	bool HasPersistentDamageAggro() const { return bPersistentDamageAggro; }
+	void UpdateDamageAggro();
 
 	void SetGuardFocusActor(AActor* InGuardFocusActor);
 
@@ -88,6 +89,15 @@ protected:
 		meta = (ClampMin = "0.0", Units = "cm"))
 	float TargetSwitchDistanceMargin = 250.0f;
 
+	// 0이면 피격 어그로의 거리 기반 해제를 사용하지 않는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Targeting",
+		meta = (ClampMin = "0.0", Units = "cm"))
+	float DamageAggroReleaseDistance = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Targeting",
+		meta = (ClampMin = "0.0", Units = "s"))
+	float DamageAggroReleaseDelay = 4.0f;
+
 	UFUNCTION()
 	void HandleTargetPerceptionUpdated(
 		AActor* UpdatedActor,
@@ -118,6 +128,7 @@ private:
 
 	// A player that damages the monster remains its target until force-cleared.
 	bool bPersistentDamageAggro = false;
+	float LastDamageAggroTime = 0.0f;
 
 	TWeakObjectPtr<AActor> PersistentAggroTarget;
 };

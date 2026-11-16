@@ -469,6 +469,7 @@ void ANF_MonsterAIController::ApplyDamageAggro(AActor* DamageSource)
 
 	PersistentAggroTarget = DamageSource;
 	bPersistentDamageAggro = true;
+	LastDamageAggroTime = GetWorld()->GetTimeSeconds();
 
 	UE_LOG(
 		LogTemp,
@@ -637,6 +638,24 @@ void ANF_MonsterAIController::SetCurrentTargetActor(
 			NewTargetActor);
 
 		SetFocus(NewTargetActor);
+	}
+}
+
+void ANF_MonsterAIController::UpdateDamageAggro()
+{
+	if (!HasAuthority() || !bPersistentDamageAggro || DamageAggroReleaseDistance <= 0.0f) { return; }
+
+	const APawn* MonsterPawn = GetPawn();
+	const AActor* Target = PersistentAggroTarget.Get();
+	if (!IsValid(MonsterPawn)) { return; }
+
+	const bool bShouldRelease = !IsValidPlayerTarget(Target)
+		|| (GetWorld()->GetTimeSeconds() - LastDamageAggroTime >= DamageAggroReleaseDelay
+			&& FVector::DistSquared(MonsterPawn->GetActorLocation(), Target->GetActorLocation())
+				> FMath::Square(DamageAggroReleaseDistance));
+	if (bShouldRelease)
+	{
+		ClearCurrentTargetActor(true);
 	}
 }
 
