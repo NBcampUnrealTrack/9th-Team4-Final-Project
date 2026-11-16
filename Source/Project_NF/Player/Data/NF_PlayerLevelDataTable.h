@@ -13,6 +13,15 @@ struct FNF_PlayerLevelDataTable : public FTableRowBase
 	float TargetExp = 0.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float DropExpOnDeath = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float AdditionalDamageToBoss = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float AdditionalDefence = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 MaxCost = 0;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -21,6 +30,7 @@ struct FNF_PlayerLevelDataTable : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float MaxShield = 0.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	float AdditionalDamage = 0.0f;
+
+	
+
 };
