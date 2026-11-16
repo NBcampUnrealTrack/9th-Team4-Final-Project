@@ -10,6 +10,7 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/Controller/NF_PlayerController.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 
@@ -101,8 +102,16 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		
 		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
 	
+		const float OldHealth = GetHealth();
+		const float OldShield = GetShield();
+		
 		ApplyDamageAfterDefence(Data);
 		SetInComingDamage(0.0f);
+		
+		if (GetHealth() < OldHealth || GetShield() < OldShield)
+		{
+			NotifyAttackerTeam(Data);
+		}
 	}
 	
 	IsOutOfHealth(Data);
@@ -264,6 +273,17 @@ void UNF_PlayerStatusAttribute::IsOutOfShield(const FGameplayEffectModCallbackDa
 			//TODO 쉴드량이 바뀜에 대한 브로드캐스트?
 		}
 	}
+}
+
+void UNF_PlayerStatusAttribute::NotifyAttackerTeam(const FGameplayEffectModCallbackData& Data)
+{
+	auto* Attacker = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
+	if (IsValid(Attacker) == false) return;
+
+	auto* NF_AttackerController =Cast<ANF_PlayerController>(Attacker->GetOwner());
+	if (IsValid(NF_AttackerController) == false) return;
+
+	NF_AttackerController->AuthorityNotifyTeamHit(Cast<APawn>(Data.Target.GetAvatarActor()));
 }
 
 
