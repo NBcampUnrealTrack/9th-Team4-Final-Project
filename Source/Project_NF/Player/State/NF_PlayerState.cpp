@@ -48,6 +48,7 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 		
 		if(IsValid(PlayerStatusAttribute) == true)
 		{
+			PlayerStatusAttribute->SetInComingDamage(0.0f);
 			PlayerStatusAttribute->SetHealth(PlayerStatusAttribute->GetMaxHealth());
 			PlayerStatusAttribute->SetShield(PlayerStatusAttribute->GetMaxShield());
 			PlayerStatusAttribute->SetDownedHealth(PlayerStatusAttribute->GetMaxDownedHealth());
@@ -55,18 +56,18 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 		
 		if (IsValid(PlayerLevelAttribute) == true)
 		{
-			PlayerLevelAttribute->OnLevelUp.AddUObject(this, &ThisClass::OnLevelUpCpp);
+			PlayerLevelAttribute->OnLevelUp.AddUObject(this, &ThisClass::OnLevelUpRewardToPlayerStatusCpp);
 			
 			PlayerLevelAttribute->SetCurrentLevel(PlayerLevelAttribute->GetCurrentLevel());
 			PlayerLevelAttribute->SetMaxLevel(PlayerLevelAttribute->GetDatatableSizeFromPlayerLevel());
 			PlayerLevelAttribute->SetTargetExp(PlayerLevelAttribute->GetDatatableFromPlayerLevel().TargetExp);
 			PlayerLevelAttribute->SetCurrentCost(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxCost);
 		}
-		
 	}
 	
 	PlayerShieldRecovery();
 }
+
 
 void ANF_PlayerState::GiveDefaultAbility()
 {
@@ -87,10 +88,12 @@ void ANF_PlayerState::GiveDefaultAbility()
 	bIsGiveAbility = true;
 }
 
+
 UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
 {
 	return PlayerASC;
 }
+
 
 bool ANF_PlayerState::SetNFTeamID(int32 NewTeamID)
 {
@@ -105,6 +108,7 @@ bool ANF_PlayerState::SetNFTeamID(int32 NewTeamID)
 	ForceNetUpdate();
 	return true;
 }
+
 
 void ANF_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -129,11 +133,8 @@ void ANF_PlayerState::BeginPlay()
 void ANF_PlayerState::ConfigDataAsset()
 {
 	checkf(IsValid(NF_PlayerDataAsset) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]가  삽입되어있지않습니다."));
-	/*checkf(IsValid(NF_PlayerDataAsset->NF_IncomingDamage_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_IncomingDamage_GEClass]가  삽입되어있지않습니다."));
-	checkf(IsValid(NF_PlayerDataAsset->NF_IncomingExp_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_IncomingExp_GEClass]가  삽입되어있지않습니다."));
-	checkf(IsValid(NF_PlayerDataAsset->NF_ShieldRecovery_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_ShieldRecovery_GEClass]가  삽입되어있지않습니다."));
-	checkf(IsValid(NF_PlayerDataAsset->NF_ShieldRecoveryBlocked_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_ShieldRecoveryBlocked_GEClass]가  삽입되어있지않습니다."));*/
 }
+
 
 void ANF_PlayerState::PlayerShieldRecovery()
 {
@@ -156,10 +157,17 @@ void ANF_PlayerState::PlayerShieldRecovery()
 }
 
 
-void ANF_PlayerState::OnLevelUpCpp(int32 NewLevel)
+void ANF_PlayerState::OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel)
 {
-	PlayerStatusAttribute->SetMaxHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
-	PlayerStatusAttribute->SetMaxShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+	if (IsValid(PlayerStatusAttribute) == true && IsValid(PlayerLevelAttribute) == true)
+	{
+		PlayerStatusAttribute->SetMaxHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
+		PlayerStatusAttribute->SetHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
+		PlayerStatusAttribute->SetMaxShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+		PlayerStatusAttribute->SetShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+		PlayerStatusAttribute->SetDefence(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDefence);
+		PlayerStatusAttribute->SetAdditionalDamageToBoss(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDamageToBoss);
+	}
 }
 
 

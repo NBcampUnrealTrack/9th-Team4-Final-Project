@@ -68,4 +68,7 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-15
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Snipe_ZoomIn);
+	
+	// @Owner: 명현 | 2026-11-16
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_Invincible);
 };

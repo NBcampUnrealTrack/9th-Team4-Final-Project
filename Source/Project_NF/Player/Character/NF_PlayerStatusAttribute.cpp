@@ -69,7 +69,7 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	if (GetIsDamagedByTeam(Data) == true) return;
+	if (IsDamagedByTeam(Data) == true) return;
 	
 	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
@@ -81,6 +81,12 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 
 		if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
 		{
+			if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_Player::Player_State_Invincible) == true)
+			{
+				SetInComingDamage(0.0f);
+				return;
+			}
+			
 			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
 			SetInComingDamage(0.0f);
 		}
@@ -147,10 +153,12 @@ float UNF_PlayerStatusAttribute::GetTotalAdditionalDefence(const FGameplayEffect
 		RegionDefence = GetAdditionalDefence_Leg();
 	}
 	
-	return GetDefence() + GetAdditionalDefence() + RegionDefence;
+	float TotalDefence = GetDefence() + GetAdditionalDefence() + RegionDefence;
+	
+	return TotalDefence;
 }
 
-bool UNF_PlayerStatusAttribute::GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
+bool UNF_PlayerStatusAttribute::IsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
 {
 	auto* AttackerPlayerState = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 	auto* VictimPlayerState = Cast<ANF_PlayerState>(GetOwningActor());
@@ -199,6 +207,7 @@ void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCall
 	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(ASC, 
 		NF_ShieldRecoveryBlocked_GEClass,ShieldRecoveryBlockedDuration,NFTag_Player::Player_Data_ShieldRecoveryBlockedDuration);
 }
+
 
 float UNF_PlayerStatusAttribute::GetDamageReductionIfHasKey()
 {
@@ -283,9 +292,6 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence_Leg, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxShield, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Shield, COND_None, REPNOTIFY_Always);
-	
-	DOREPLIFETIME(ThisClass, bIsOutOfHealth);
-	DOREPLIFETIME(ThisClass, bIsOutOfShield);
 }
 
 

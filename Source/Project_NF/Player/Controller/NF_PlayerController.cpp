@@ -67,6 +67,9 @@ void ANF_PlayerController::ConfigDataAsset()
 	checkf(IsValid(NF_PlayerControllerDataAsset) == true, TEXT("[PlayerController]의 [NF_PlayerControllerDataAsset]가 삽입되지않았습니다."));
 	checkf(IsValid(NF_PlayerControllerDataAsset->GameHUDClass) == true, TEXT("[NF_PlayerControllerDataAsset]의 [GameHUDClass]가 삽입되지않았습니다."));
 	checkf(IsValid(NF_PlayerControllerDataAsset->OptionsWidgetClass) == true, TEXT("[NF_PlayerControllerDataAsset]의 [OptionsWidgetClass]가 삽입되지않았습니다."));
+	
+	MouseSensitive = NF_PlayerControllerDataAsset->MouseSensitive;
+	ZoomSensitive = NF_PlayerControllerDataAsset->ZoomSensitive;
 }
 
 
@@ -122,7 +125,6 @@ void ANF_PlayerController::AddPitchInput(float Val)
 float ANF_PlayerController::GetMouseSensitive()
 {
 	float DefaultMouseSensitive = 1.0f;
-	float MouseSensitive = 1.0f;
 	
 	if (IsValid(NF_PlayerControllerDataAsset) == false) return DefaultMouseSensitive;
 	
@@ -134,12 +136,12 @@ float ANF_PlayerController::GetMouseSensitive()
 	
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Snipe_ZoomIn) == true)
 	{
-		MouseSensitive = FMath::Clamp(NF_PlayerControllerDataAsset->ZoomSensitive, 0.1f, 1.0f);
+		ZoomSensitive = FMath::Clamp(ZoomSensitive, 0.1f, 1.0f);
 		
-		return MouseSensitive;
+		return ZoomSensitive;
 	}
 	
-	MouseSensitive = FMath::Clamp(NF_PlayerControllerDataAsset->MouseSensitive, 0.1f, 10.0f);
+	MouseSensitive = FMath::Clamp(MouseSensitive, 0.1f, 10.0f);
 	
 	return MouseSensitive;
 }
