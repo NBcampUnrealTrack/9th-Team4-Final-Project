@@ -187,10 +187,12 @@ void ANF_Player::ConfigData()
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
-	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	float ReviveInteractionRange = 100.0f; //TODO 지우님한테 Getter 받아야 됨
 	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
+	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	
+	NF_InteractionComponent->SetReviveInteractionRange(ReviveInteractionRange);
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
 	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
 	NF_InteractionComponent->SetIsDebugTest(bIsDebugTest);
@@ -495,10 +497,10 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
-		if (bIsFeatureEnabled == true && bIsStrafing == false)
+		/*if (bIsFeatureEnabled == true && bIsStrafing == false)
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
-		}
+		}*/
 	}
 }
 
