@@ -78,6 +78,6 @@ private:
 	void ConfigDataAsset();
 	void PlayerShieldRecovery();
 	
-	void OnLevelUpCpp(int32 NewLevel);
+	void OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel);
 	
 };

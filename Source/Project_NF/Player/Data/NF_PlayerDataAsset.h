@@ -32,13 +32,10 @@ public:
 	float InteractionDotAngle = 200.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
-	float MeleeATK = 10.0f;
+	float MeleeATK = 5.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
-	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "InComingEXPAmount(양수)")
-	float ExpByPlayerKill = 80.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryAmount(양수)")
 	float ShieldRecoveryAmount = 0.05f;

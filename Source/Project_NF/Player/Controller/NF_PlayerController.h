@@ -68,6 +68,9 @@ public:
 	bool bIsToggleZoom = false;
 	bool bIsZoomIn = false;
 	
+	float MouseSensitive = 1.0f;
+	float ZoomSensitive = 0.5f;
+	
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	
 	void InputConfig();

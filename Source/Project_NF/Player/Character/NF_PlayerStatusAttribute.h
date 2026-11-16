@@ -27,6 +27,7 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveProgress);
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, InComingDamage)
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, AdditionalDamageToBoss)
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, Defence);
 	
@@ -74,28 +75,31 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_InComingDamage, Category = "Player|Attribute")
 	FGameplayAttributeData InComingDamage = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_Defence, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDamageToBoss, Category = "Player|Attribute")
+	FGameplayAttributeData AdditionalDamageToBoss = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Defence, Category = "Player|Attribute")
 	FGameplayAttributeData Defence = 0.0f;
 	
 	
 	//방어구 담당이 만질 어트리뷰트 단락
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence_Head, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence_Head, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence_Head = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence_Body, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence_Body, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence_Body = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence_Leg, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence_Leg, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence_Leg = 0.0f;
 	
 	
-	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxShield, Category = "Player|Attribute")
+	UPROPERTY(BlueprintReadOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_MaxShield, Category = "Player|Attribute")
 	FGameplayAttributeData MaxShield = 100.0f;	
 	
-	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Shield, Category = "Player|Attribute")
+	UPROPERTY(BlueprintReadOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_Shield, Category = "Player|Attribute")
 	FGameplayAttributeData Shield;
 	
 	UFUNCTION()
@@ -120,6 +124,9 @@ protected:
 	void OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage);
 	
 	UFUNCTION()
+	void OnRep_AdditionalDamageToBoss(const FGameplayAttributeData& OldAdditionalDamageToBoss);
+	
+	UFUNCTION()
 	void OnRep_Defence(const FGameplayAttributeData& OldDefence);
 	
 	
@@ -141,9 +148,7 @@ protected:
 
 
 private:
-	UPROPERTY(Replicated)
 	bool bIsOutOfHealth = false;
-	UPROPERTY(Replicated)
 	bool bIsOutOfShield = false;
 	
 	//킬러를 의미
@@ -153,7 +158,7 @@ private:
 	
 	float GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data);
 	
-	bool GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
+	bool IsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
 	
 	void BlockShieldRecovery(const FGameplayEffectModCallbackData& Data);
 	
