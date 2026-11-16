@@ -40,6 +40,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-13
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_MeleeAttack, "Player.State.MeleeAttack", "플레이어가 근접 공격중인 상태")
 	
+	// @Owner: 명현 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_DownedDeath, "Player.State.DownedDeath", "기절 중 기절 체력이 0이 되어 사망하는 상태. Death GA가 기절용 사망 몽타주를 고르는 데 사용")
+	
 	// @Owner: 용준 | 2026-10-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Reload, "Player.State.Reload", "리로드 시 공격 및 줌 기능이 금지 되게 하기 위함")
 	

@@ -72,6 +72,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;
 	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "DownedDeathMontage (기절 중 사망 몽타주)")
+	TObjectPtr<UAnimMontage> DownedDeathMontage;
+	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DownedMontage;
 	

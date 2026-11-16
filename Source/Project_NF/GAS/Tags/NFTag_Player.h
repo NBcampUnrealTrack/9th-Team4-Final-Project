@@ -42,6 +42,9 @@ namespace NFTag_Player
 	// @Owner: 명현 | 2026-11-13
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_MeleeAttack);
 	
+	// @Owner: 명현 | 2026-11-17
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_DownedDeath);
+	
 	// @Owner: 용준 | 2026-10-21
     PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_Reload);
 	
