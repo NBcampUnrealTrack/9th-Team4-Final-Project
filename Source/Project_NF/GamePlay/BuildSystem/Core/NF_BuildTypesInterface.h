@@ -229,3 +229,15 @@ enum class ENF_BuildFallbackAction : uint8
 	KeepCurrent,
 	Apply
 };
+
+USTRUCT()
+struct FNF_SavedPlayerBuild
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UNF_BuildRulesDataAsset> Rules;
+
+	UPROPERTY()
+	TArray<FNF_BuildSelection> Selections;
+};
