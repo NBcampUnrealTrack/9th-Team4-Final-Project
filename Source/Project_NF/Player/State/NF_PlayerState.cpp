@@ -3,6 +3,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
@@ -116,6 +117,16 @@ void ANF_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(ThisClass, NF_TeamID);
 }
 
+
+void ANF_PlayerState::SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections)
+{
+	if (HasAuthority() == true)
+	{
+		if (IsValid(Rules) == false) return;
+		SavedBuild.Rules = const_cast<UNF_BuildRulesDataAsset*>(Rules);
+		SavedBuild.Selections = Selections;
+	}
+}
 
 void ANF_PlayerState::BeginPlay()
 {

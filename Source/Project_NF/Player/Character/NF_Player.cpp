@@ -133,8 +133,8 @@ void ANF_Player::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 	
 	InitAbilitySystem();
-	
 	ConfigData();
+	RestoreSavedBuildOnPossesed();
 }
 
 
@@ -598,6 +598,17 @@ bool ANF_Player::IsEquippedToMainWeapon()
 	}
 	
 	return true;
+}
+
+void ANF_Player::RestoreSavedBuildOnPossesed()
+{
+	if (IsValid(NF_BuildComponent) == false) return;
+	
+	bool bIsRestoreSavedBuild = NF_BuildComponent->RestoreSavedBuild();
+	if (bIsRestoreSavedBuild == false)
+	{
+		UE_LOG(LogTemp,Error,TEXT("Player build restoration failed: %s"),*GetName());
+	}
 }
 
 
