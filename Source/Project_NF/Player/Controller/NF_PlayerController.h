@@ -71,7 +71,7 @@ public:
 	bool bIsZoomIn = false;
 	
 	float MouseSensitive = 1.0f;
-	float ZoomSensitive = 0.5f;
+	float SR_ZoomSensitive = 0.5f;
 	
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	

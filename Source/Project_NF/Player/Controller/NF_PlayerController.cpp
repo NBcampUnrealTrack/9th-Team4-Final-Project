@@ -82,7 +82,7 @@ void ANF_PlayerController::ConfigDataAsset()
 	checkf(IsValid(NF_PlayerControllerDataAsset->OptionsWidgetClass) == true, TEXT("[NF_PlayerControllerDataAsset]의 [OptionsWidgetClass]가 삽입되지않았습니다."));
 	
 	MouseSensitive = NF_PlayerControllerDataAsset->MouseSensitive;
-	ZoomSensitive = NF_PlayerControllerDataAsset->ZoomSensitive;
+	SR_ZoomSensitive = NF_PlayerControllerDataAsset->SR_ZoomSensitive;
 }
 
 
@@ -149,9 +149,9 @@ float ANF_PlayerController::GetMouseSensitive()
 	
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Snipe_ZoomIn) == true)
 	{
-		ZoomSensitive = FMath::Clamp(ZoomSensitive, 0.1f, 1.0f);
+		SR_ZoomSensitive = FMath::Clamp(SR_ZoomSensitive, 0.1f, 1.0f);
 		
-		return ZoomSensitive;
+		return SR_ZoomSensitive;
 	}
 	
 	MouseSensitive = FMath::Clamp(MouseSensitive, 0.1f, 10.0f);
