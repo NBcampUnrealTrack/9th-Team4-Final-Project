@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Character/NF_Player.h"
+#include "Player/State/NF_PlayerState.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
 
 UNF_BuildComponent::UNF_BuildComponent()
@@ -436,9 +437,38 @@ void UNF_BuildComponent::MarkBuildReady()
 	}
 }
 
+bool UNF_BuildComponent::RestoreSavedBuild()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!IsValid(Pawn) || !Pawn->HasAuthority()) return false;
+	const ANF_PlayerState* PlayerState = Pawn->GetPlayerState<ANF_PlayerState>();
+	if (!IsValid(PlayerState)) return false;
+	// 새 Pawn마다 한 번 적용한다. 이미 확정된 빌드가 있으면 재빙의해도 다시 부여하지 않는다.
+	if (!CurrentBuild.IsEmpty()) return true;
+	const FNF_SavedPlayerBuild Snapshot = PlayerState->GetSavedBuild();
+	if (!IsValid(Snapshot.Rules)) return true; // 최초 스폰은 기존 기본 빌드 경로에서 처리한다.
+	return RestoreConfirmedBuild(Snapshot.Rules, Snapshot.Selections);
+}
+
+bool UNF_BuildComponent::RestoreConfirmedBuild(const UNF_BuildRulesDataAsset* Rules,
+	const TArray<FNF_BuildSelection>& Selections)
+{
+	if (!GetOwner()->HasAuthority() || !InitializeAbilitySystem(ResolveAbilitySystem())) return false;
+	const FNF_BuildValidation Result = CommitBuildOnServer(Selections, Rules, {}, true);
+	if (Result.Result != ENF_BuildResult::Success)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Build restore failed: %s"), *Result.Message.ToString());
+		return false;
+	}
+	Draft.Reset();
+	Draft.Selections = CurrentBuild;
+	OnDraftChanged.Broadcast();
+	return true;
+}
+
 FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections,
                                                             const UNF_BuildRulesDataAsset* Rules,
-                                                            const TArray<FName>& PaidItemIds)
+                                                            const TArray<FName>& PaidItemIds, bool bRestoring)
 {
 	FNF_BuildValidation Validation;
 	auto Fail = [&Validation](ENF_BuildResult Result, const TCHAR* Message) {
@@ -481,10 +511,13 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 	{
 		return PreviewBuild(Selections);
 	}
-	const UNF_BuildSystemSubsystem* Service = GetBuildService();
+	UNF_BuildSystemSubsystem* Service = GetBuildService();
 	if (!Service)
 		return Fail(ENF_BuildResult::InvalidRules, TEXT("빌드 서브시스템이 준비되지 않았습니다."));
-	Validation = Service->ValidateBuild(Rules, CostLimit, Selections, CurrentBuild, PaidItemIds, &SelectedData);
+	// 확정 장비 복원은 재구매 비용을 부과하지 않고 슬롯과 원본의 유효성을 검사한다.
+	Validation = bRestoring
+		? Service->ValidateSelections(Rules, CostLimit, Selections, &SelectedData, &Selections)
+		: Service->ValidateBuild(Rules, CostLimit, Selections, CurrentBuild, PaidItemIds, &SelectedData);
 	if (Validation.Result != ENF_BuildResult::Success)
 	{
 		return Validation;
@@ -528,6 +561,13 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 		Item.ItemData = Grants.GetItemDataChecked(Selection.ItemId);
 	}
 	CurrentBuild = Selections;
+	if (const APawn* Pawn = Cast<APawn>(GetOwner()))
+	{
+		if (ANF_PlayerState* PlayerState = Pawn->GetPlayerState<ANF_PlayerState>())
+		{
+			PlayerState->SaveConfirmedBuild(Rules, CurrentBuild);
+		}
+	}
 	GetOwner()->ForceNetUpdate();
 	MarkBuildReady();
 	OnRep_CurrentBuild();

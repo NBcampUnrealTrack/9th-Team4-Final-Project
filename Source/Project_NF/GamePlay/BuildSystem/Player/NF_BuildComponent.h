@@ -52,6 +52,8 @@ public:
 
 	/** @Owner: 황준현 | 2026-10-19. Core 연동 객체에서만 호출하는 서버 기본 적용 경로. RPC가 아니다. */
 	bool ApplyFallbackBuildForMatchStart(ANF_BuildShopZone* Shop);
+	bool RestoreSavedBuild();
+	bool RestoreConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
 
 	/** Called only from an authorized server interaction. */
 	bool BeginBuildSession(ANF_BuildShopZone* Shop);
@@ -223,7 +225,7 @@ private:
 	// @Owner: 황준현 | 2026-10-19
 	// 접근 승인을 마친 요청의 코스트·슬롯 검증과 실제 적용을 담당한다.
 	FNF_BuildValidation CommitBuildOnServer(const TArray<FNF_BuildSelection>& Selections,
-	                                        const UNF_BuildRulesDataAsset* Rules, const TArray<FName>& PaidItemIds);
+	                                        const UNF_BuildRulesDataAsset* Rules, const TArray<FName>& PaidItemIds, bool bRestoring = false);
 
 	FNF_BuildEquipmentApplier Equipment;
 
