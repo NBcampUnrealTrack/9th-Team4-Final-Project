@@ -689,7 +689,11 @@ Content/ProjectNF/Dev/Resource/*
 Content/ProjectNF/Dev/Resource/Material/*
 !Content/ProjectNF/Dev/Resource/Material/Level/
 
-
+!Content/ProjectNF/Dev/Resource/Anim/
+Content/ProjectNF/Dev/Resource/Anim/*
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/
+Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/*
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/Combat/
 
 
 
