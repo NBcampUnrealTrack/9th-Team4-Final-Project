@@ -92,6 +92,13 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 			SetInComingDamage(0.0f);
 		}
 		
+		//기절 체력이 0 이하면 기절 중 사망 태그 부착 (피격·출혈 GE 모두 여기를 지나감)
+		if (GetDownedHealth() <= 0.0f)
+		{
+			GetOwningAbilitySystemComponent()->SetLooseGameplayTagCount(
+				NFTag_Player::Player_State_DownedDeath, 1, EGameplayTagReplicationState::TagAndCountToAll);
+		}
+		
 		return;
 	}
 	
