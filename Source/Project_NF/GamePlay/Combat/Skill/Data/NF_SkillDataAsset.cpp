@@ -25,6 +25,35 @@ UNF_PassiveSkillDataAsset::UNF_PassiveSkillDataAsset()
 	SkillActivationMethod = ENF_SkillActivationMethod::OnGranted;
 }
 
+void UNF_SkillDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
+{
+	float DisplayCooldown = CooldownDuration;
+	bool bHasCooldown = bUseSharedCooldown && HasValidCooldownSettings();
+	if (!bUseSharedCooldown && AbilityClass)
+	{
+		const UNFGA_SkillBase* Ability = AbilityClass->GetDefaultObject<UNFGA_SkillBase>();
+		FGameplayTag Cooldown;
+		bHasCooldown = Ability &&
+			Ability->ReadLegacyCooldown(AbilityLevel, DisplayCooldown, Cooldown);
+	}
+	if (bHasCooldown && FMath::IsFinite(DisplayCooldown) && DisplayCooldown > 0.f)
+	{
+		OutLines.Add(FText::Format(FText::FromString(TEXT("쿨타임 {0}초")), FText::AsNumber(DisplayCooldown)));
+	}
+
+	if (const UNF_ActiveSkillDataAsset* Active = Cast<UNF_ActiveSkillDataAsset>(this))
+	{
+		if (Active->CastTime > 0.f)
+		{
+			OutLines.Add(FText::Format(FText::FromString(TEXT("시전 시간 {0}초")), FText::AsNumber(Active->CastTime)));
+		}
+		if (Active->ExecutionMode == ENF_SkillExecutionMode::Timed && Active->ExecutionDuration > 0.f)
+		{
+			OutLines.Add(FText::Format(FText::FromString(TEXT("지속 시간 {0}초")), FText::AsNumber(Active->ExecutionDuration)));
+		}
+	}
+}
+
 bool UNF_SkillDataAsset::HasValidSettings() const
 {
 	if (!AbilityClass || AbilityClass->HasAnyClassFlags(CLASS_Abstract) || AbilityLevel < 1 || BuildCost < 0 || !HasValidCooldownSettings()) { return false; }

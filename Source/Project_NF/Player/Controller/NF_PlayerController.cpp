@@ -1,5 +1,7 @@
 
 #include "NF_PlayerController.h"
+
+#include "AbilitySystemComponent.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
 #include "Engine/GameInstance.h"
 
@@ -14,9 +16,10 @@
 #include "TimerManager.h"
 #include "Component/MotionMatchingComponent.h"
 #include "Engine/World.h"
-#include "GamePlay/BuildSystem/UI/NF_BuildUISubsystem.h"
+#include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Component/NF_MatchResultPresenterComponent.h"
+#include "Player/State/NF_PlayerState.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Widget/NF_GameHUDWidget.h"
@@ -105,6 +108,41 @@ void ANF_PlayerController::SetupInputComponent()
 	BindInputButton();
 }
 
+void ANF_PlayerController::AddYawInput(float Val)
+{
+	Super::AddYawInput(Val * GetMouseSensitive());
+}
+
+void ANF_PlayerController::AddPitchInput(float Val)
+{
+	Super::AddPitchInput(Val * GetMouseSensitive());
+}
+
+
+float ANF_PlayerController::GetMouseSensitive()
+{
+	float DefaultMouseSensitive = 1.0f;
+	float MouseSensitive = 1.0f;
+	
+	if (IsValid(NF_PlayerControllerDataAsset) == false) return DefaultMouseSensitive;
+	
+	auto* NF_PlayerState = GetPlayerState<ANF_PlayerState>();
+	if (IsValid(NF_PlayerState) == false) return DefaultMouseSensitive;
+	
+	UAbilitySystemComponent* ASC = NF_PlayerState->GetAbilitySystemComponent();
+	if (ASC == nullptr) return DefaultMouseSensitive;
+	
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Snipe_ZoomIn) == true)
+	{
+		MouseSensitive = FMath::Clamp(NF_PlayerControllerDataAsset->ZoomSensitive, 0.1f, 1.0f);
+		
+		return MouseSensitive;
+	}
+	
+	MouseSensitive = FMath::Clamp(NF_PlayerControllerDataAsset->MouseSensitive, 0.1f, 10.0f);
+	
+	return MouseSensitive;
+}
 
 
 void ANF_PlayerController::BindInputButton()
@@ -139,30 +177,19 @@ void ANF_PlayerController::BindInputButton()
 	//Zoom
 	EIC->BindAction(NF_PlayerControllerDataAsset->ZoomButton, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::ZoomIn);
-	
-	if (NF_PlayerControllerDataAsset->bIsTestMode == false)
-	{
-		EIC->BindAction(NF_PlayerControllerDataAsset->ZoomButton, ETriggerEvent::Completed, this, 
+	EIC->BindAction(NF_PlayerControllerDataAsset->ZoomButton, ETriggerEvent::Completed, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::ZoomOut);
-		EIC->BindAction(NF_PlayerControllerDataAsset->ZoomButton, ETriggerEvent::Canceled, this, 
-			&ThisClass::TryAction, ENF_PlayerActionType::ZoomOut);
-	}
+	EIC->BindAction(NF_PlayerControllerDataAsset->ZoomButton, ETriggerEvent::Canceled, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::ZoomOut);
+		
 	
 	
 	//Skill
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_A, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillA);
-	/*EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_A, ETriggerEvent::Completed, this, 
-		&ThisClass::TryAction, ENF_PlayerActionType::SkillA);
-	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_A, ETriggerEvent::Canceled, this, 
-		&ThisClass::TryAction, ENF_PlayerActionType::SkillA);*/
 	
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_B, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillB);
-	/*EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_B, ETriggerEvent::Completed, this, 
-		&ThisClass::TryAction, ENF_PlayerActionType::SkillB);
-	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_B, ETriggerEvent::Canceled, this, 
-		&ThisClass::TryAction, ENF_PlayerActionType::SkillB);*/
 	
 	
 	//상호작용

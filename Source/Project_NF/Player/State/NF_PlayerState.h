@@ -72,9 +72,12 @@ protected:
 
 	
 private:
+	UFUNCTION()
+	void OnRep_NFTeamID();
+	
 	void ConfigDataAsset();
 	void PlayerShieldRecovery();
 	
-	UFUNCTION()
-	void OnRep_NFTeamID();
+	void OnLevelUpCpp(int32 NewLevel);
+	
 };
