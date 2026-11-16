@@ -136,6 +136,8 @@ private:
 	// 서버에서만 생존 상태를 변경하는 내부 함수
 	bool ChangeLifeState(ENFPlayerLifeState NewState);
 	
+	void CheckDownedTeammateOnTeamWipe();
+	
 	FActiveGameplayEffectHandle PausedDownedDrainHandle;
 	
 	TWeakObjectPtr<APawn> DownedDrainReviver;
