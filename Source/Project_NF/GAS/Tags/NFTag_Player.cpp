@@ -72,6 +72,12 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitStop, "GameplayCue.Player.HitStop", "플레이어의 히트스톱을 각 클라에서 보이게 해주는 태그")
 	
+	// @Owner: 명현 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitScreen, "GameplayCue.Player.HitScreen", "맞은 플레이어의 로컬 화면에 피격 효과(비네트, 카메라 떨림) 재생");
+	
+	// @Owner: 명현 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LowHealth, "GameplayCue.Player.LowHealth", "HP 30% 이하인 동안 붙어 있는 큐. 로컬 플레이어 카메라 비네트 켜기/끄기");
+	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Invincible, "Player.State.Invincible", "플레이어가 잠시 무적 상태에 접어들때 쓰는 태그")
 }

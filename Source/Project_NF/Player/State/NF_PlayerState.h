@@ -68,6 +68,7 @@ public:
 
 	FNF_OnTeamIDChanged OnTeamIDChanged;
 	
+	
 	//빌드쪽의 정보 저장 용도
 	void SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
 	const FNF_SavedPlayerBuild& GetSavedBuild() const { return SavedBuild; }

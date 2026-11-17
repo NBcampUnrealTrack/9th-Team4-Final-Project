@@ -76,7 +76,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->CameraLagSpeed = 10.0f;
 	SpringArmComponent->bDoCollisionTest = false;
 	
-	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
 	CameraComponent->SetFieldOfView(100.0f);
 	CameraComponent->bUsePawnControlRotation = false;
@@ -274,6 +274,15 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TrySkillActionWithInputID(SkillButtonB_InputID);
 		return;
 	}
+	
+	if (ActionType == ENF_PlayerActionType::SkillC)
+	{
+		bool bIsActiveSkillC_UnLocked = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>()->bIsActiveSkillC_UnLocked;
+		if (bIsActiveSkillC_UnLocked == false) return;
+		
+		TrySkillActionWithInputID(SkillButtonC_InputID);
+		return;
+	}
 			
 	if (ActionType == ENF_PlayerActionType::Interaction)
 	{
@@ -360,7 +369,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		UKismetSystemLibrary::PrintString(this,
 			FString::Printf(TEXT("%d 번 스킬을 사용 합니다."), InputID + 1));
-			
+	
 		GetAbilitySystemComponent()->AbilityLocalInputPressed(InputID);
 	}
 
@@ -492,6 +501,10 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 	
 	if (IsLocallyControlled() == true)
 	{
+		// 조종 클라도 태그가 바뀐 순간 같은 스위치를 적용 (서버 프로퍼티 복제를 기다리면 이동 예측이 서버와 어긋나 러버밴딩 발생)
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Sprint, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Aim, bIsFeatureEnabled);
+		
 		const bool bIsStrafing = MotionMatchingComponent->GetCharacterInputState().bIsWantsToStrafe;
 		if (bIsFeatureEnabled == false && bIsStrafing == true)
 		{
