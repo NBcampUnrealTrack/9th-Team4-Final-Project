@@ -310,12 +310,6 @@ bool ANF_WeaponBase::FireProjectile()
 			RTS_World);
 	const FVector Forward = GetFireDirection(MuzzleTransform);
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = GetOwner();
-	SpawnParams.Instigator = GetInstigator();
-	SpawnParams.SpawnCollisionHandlingOverride =
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
 	const int32 PelletCount = WeaponData->ProjectilesPerShot;
 	AActor* Shooter = IsValid(GetInstigator()) ? GetInstigator() : GetOwner();
 	const bool bLastRound = CurrentAmmo == 1;
@@ -334,6 +328,7 @@ bool ANF_WeaponBase::FireProjectile()
 		BaseSpreadDegrees
 		+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
 	TArray<ANF_WeaponProjectile*, TInlineAllocator<64>> SpawnedProjectiles;
+	TArray<FVector_NetQuantizeNormal> ShotDirections;
 
 	for (int32 Index = 0; Index < PelletCount; ++Index)
 	{
@@ -344,8 +339,9 @@ bool ANF_WeaponBase::FireProjectile()
 			SpawnTransform.SetRotation(FMath::VRandCone(Forward, SpreadRadians).ToOrientationQuat());
 		}
 
-		ANF_WeaponProjectile* Projectile = GetWorld()->SpawnActor<ANF_WeaponProjectile>(
-			WeaponData->ProjectileClass, SpawnTransform, SpawnParams);
+		ANF_WeaponProjectile* Projectile = GetWorld()->SpawnActorDeferred<ANF_WeaponProjectile>(
+			WeaponData->ProjectileClass, SpawnTransform, GetOwner(), GetInstigator(),
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (IsValid(Projectile) == false)
 			continue;
 
@@ -356,7 +352,9 @@ bool ANF_WeaponBase::FireProjectile()
 		}
 
 		Projectile->InitializeProjectile(WeaponData->ProjectileSpeed, ShotDamage, WeaponData);
+		Projectile->FinishSpawning(SpawnTransform);
 		SpawnedProjectiles.Add(Projectile);
+		ShotDirections.Emplace(SpawnTransform.GetRotation().GetForwardVector());
 		
 		// 발사체를 Spawn한 직후, 생성된 발사체의 실제 위치 표시
 		DrawDebugSphere(
@@ -366,6 +364,8 @@ bool ANF_WeaponBase::FireProjectile()
 
 	if (SpawnedProjectiles.IsEmpty())
 		return false;
+
+	MulticastPlayProjectiles(WeaponData, MuzzleTransform, ShotDirections, WeaponData->ProjectileSpeed);
 
 	LastFireTime = GetWorld()->GetTimeSeconds();
 
@@ -395,6 +395,25 @@ bool ANF_WeaponBase::FireProjectile()
 		}
 	}
 	return true;
+}
+
+void ANF_WeaponBase::MulticastPlayProjectiles_Implementation(UNF_WeaponDataAsset* ShotData,
+	const FTransform& MuzzleTransform, const TArray<FVector_NetQuantizeNormal>& Directions, float ShotSpeed)
+{
+	if (GetNetMode() == NM_DedicatedServer || !IsValid(ShotData) || !ShotData->ProjectileClass)
+		return;
+
+	for (const FVector_NetQuantizeNormal& Direction : Directions)
+	{
+		FTransform SpawnTransform = MuzzleTransform;
+		SpawnTransform.SetRotation(FVector(Direction).ToOrientationQuat());
+		auto* Projectile = GetWorld()->SpawnActorDeferred<ANF_WeaponProjectile>(
+			ShotData->ProjectileClass, SpawnTransform, GetOwner(), GetInstigator(),
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!IsValid(Projectile)) continue;
+		Projectile->InitializeCosmeticProjectile(ShotSpeed);
+		Projectile->FinishSpawning(SpawnTransform);
+	}
 }
 
 void ANF_WeaponBase::Reload()
