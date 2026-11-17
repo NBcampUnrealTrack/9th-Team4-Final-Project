@@ -70,10 +70,10 @@ namespace  NFTag_Player
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Snipe_ZoomIn, "State.Snipe.ZoomIn", "플레이어가 Snipe 무기를 들었고 줌 인을 하고 있는 상태");
 	
 	// @Owner: 명현 | 2026-11-11
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitStop, "GameplayCue.Player.HitStop", "플레이어의 히트스톱을 각 클라에서 보이게 해주는 태그")
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitVFX, "GameplayCue.Player.HitVFX", "플레이어의 히트스톱을 각 클라에서 보이게 해주는 태그")
 	
 	// @Owner: 명현 | 2026-11-17
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitScreen, "GameplayCue.Player.HitScreen", "맞은 플레이어의 로컬 화면에 피격 효과(비네트, 카메라 떨림) 재생");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitReactSound, "GameplayCue.Player.HitReactSound", "피격 시 히트 리액션과 함께 재생되는 큐 (사운드, 피, 카메라 흔들림)");
 	
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LowHealth, "GameplayCue.Player.LowHealth", "HP 30% 이하인 동안 붙어 있는 큐. 로컬 플레이어 카메라 비네트 켜기/끄기");
