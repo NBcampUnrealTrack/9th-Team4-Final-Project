@@ -15,6 +15,10 @@ class UNF_MinimapWidget;
 class UNF_TeamPanelWidget;
 class UNF_WeaponStatusWidget;
 class UNF_CrosshairPanelWidget;
+class UNF_BossStatusWidget;
+class UNF_PhaseNotifyWidget;
+class UNF_MatchStatusWidget;
+class UNF_EscapeNoticeWidget;
 
 class UNF_TeamPanelViewModel;
 class UNF_WeaponStatusViewModel;
@@ -59,9 +63,6 @@ protected:
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlot;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> MatchStatusWidget;
-
-	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
 	
 	UPROPERTY(meta = (BindWidget))
@@ -75,7 +76,19 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_CrosshairPanelWidget> CrosshairPanelWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_BossStatusWidget> BossStatusWidget;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_PhaseNotifyWidget> PhaseNotifyWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_MatchStatusWidget> MatchStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_EscapeNoticeWidget> EscapeNoticeWidget;
+	
 private:
 	void InitializeHUDViewModels();
 	void ReleaseHUDViewModels();
