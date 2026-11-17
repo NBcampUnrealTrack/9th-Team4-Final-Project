@@ -27,8 +27,11 @@ void UNF_BuildCostWarningPopup::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 	if (IsValid(ViewModel))
 	{
 		static const TCHAR* const Fields[] = {
-			TEXT("bIsCostExceeded"), TEXT("CostExceededMessage"), TEXT("CurrentCost"), TEXT("MaxCost")
+			TEXT("bIsCostExceeded"), TEXT("CostExceededMessage"), TEXT("CurrentCost"), TEXT("MaxCost"),
+			TEXT("CostWarningSerial")
 		};
+		WarningSerialField = ViewModel->GetFieldNotificationDescriptor().GetField(
+			ViewModel->GetClass(), TEXT("CostWarningSerial"));
 		for (const TCHAR* FieldName : Fields)
 		{
 			const UE::FieldNotification::FFieldId Field = ViewModel->GetFieldNotificationDescriptor().GetField(
@@ -42,6 +45,7 @@ void UNF_BuildCostWarningPopup::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 	}
 
 	// 상점을 열자마자 이미 초과 상태라면 연출 없이 바로 보여준다.
+	RejectedRemaining = 0.f;
 	Refresh(false);
 }
 
@@ -56,14 +60,40 @@ void UNF_BuildCostWarningPopup::UnbindViewModel()
 
 void UNF_BuildCostWarningPopup::HandleFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
 {
+	if (FieldId == WarningSerialField)
+	{
+		// 새 거절: 잠시 보여준다. 이미 떠 있으면 다시 튀어나오게 해서 눌렀다는 반응을 준다.
+		RejectedRemaining = RejectedHoldDuration;
+		if (bShown)
+		{
+			Fade = FMath::Min(Fade, 0.4f);
+		}
+	}
 	Refresh(true);
 }
 
 void UNF_BuildCostWarningPopup::Refresh(bool bAnimate)
 {
 	const bool bExceeded = IsValid(ViewModel) && ViewModel->IsCostExceeded();
+	const bool bRejected = IsValid(ViewModel) && RejectedRemaining > 0.f;
+	const bool bShouldShow = bExceeded || bRejected;
 
-	if (bExceeded)
+	if (bRejected && !bExceeded)
+	{
+		// Draft는 상한 안이지만 방금 고른 항목이 거절된 경우: 그 항목을 넣었을 때의 코스트를 보여준다.
+		if (Text_Message && !ViewModel->GetRejectedMessage().IsEmpty())
+		{
+			Text_Message->SetText(ViewModel->GetRejectedMessage());
+		}
+		if (Text_Detail)
+		{
+			const int32 Rejected = ViewModel->GetRejectedCost();
+			const int32 Max = ViewModel->GetMaxCost();
+			Text_Detail->SetText(FText::Format(RejectedDetailFormat,
+				FText::AsNumber(Rejected), FText::AsNumber(Max), FText::AsNumber(FMath::Max(0, Rejected - Max))));
+		}
+	}
+	else if (bExceeded)
 	{
 		if (Text_Message)
 		{
@@ -82,7 +112,7 @@ void UNF_BuildCostWarningPopup::Refresh(bool bAnimate)
 		}
 	}
 
-	if (bExceeded == bShown)
+	if (bShouldShow == bShown)
 	{
 		if (!bAnimate)
 		{
@@ -92,7 +122,7 @@ void UNF_BuildCostWarningPopup::Refresh(bool bAnimate)
 		return;
 	}
 
-	bShown = bExceeded;
+	bShown = bShouldShow;
 	if (!bAnimate)
 	{
 		Fade = bShown ? 1.f : 0.f;
@@ -112,6 +142,15 @@ void UNF_BuildCostWarningPopup::Refresh(bool bAnimate)
 void UNF_BuildCostWarningPopup::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	if (RejectedRemaining > 0.f)
+	{
+		RejectedRemaining = FMath::Max(0.f, RejectedRemaining - InDeltaTime);
+		if (RejectedRemaining <= 0.f)
+		{
+			Refresh(true);
+		}
+	}
 
 	const float Target = bShown ? 1.f : 0.f;
 	if (FMath::IsNearlyEqual(Fade, Target)) return;

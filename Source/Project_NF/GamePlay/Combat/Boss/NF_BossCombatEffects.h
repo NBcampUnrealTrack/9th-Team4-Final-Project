@@ -20,6 +20,9 @@ class PROJECT_NF_API UNFExecCalc_PlayerDamageToBoss : public UGameplayEffectExec
 {
 	GENERATED_BODY()
 
+public:
+	UNFExecCalc_PlayerDamageToBoss();
+
 protected:
 	virtual void Execute_Implementation(const FGameplayEffectCustomExecutionParameters& ExecutionParams,
 		FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const override;

@@ -124,6 +124,7 @@ private:
 	bool EnsureZoomAbility();
 	void SetZoomActive(bool bActive);
 	void RestoreZoomCamera();
+	bool bScopeViewActive = false;
 	void UpdateScopeCameraAttachment(bool bAttach);
 	void BeginScopeExitAimCorrection();
 	void UpdateScopeExitAimCorrection(float DeltaTime);

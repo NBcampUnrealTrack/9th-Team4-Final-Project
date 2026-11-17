@@ -12,6 +12,8 @@
 #include "NF_PlayerController.generated.h"
 
 
+class UNF_EnemyStatusWidgetComponent;
+class UNF_EnemyStatusDisplayComponent;
 class UNF_MatchResultPresenterComponent;
 enum class ENF_PlayerActionType : uint8;
 enum class ENF_PlayerInteractTypeEnum : uint8;
@@ -73,6 +75,9 @@ public:
 	bool bIsToggleZoom = false;
 	bool bIsZoomIn = false;
 	
+	float MouseSensitive = 1.0f;
+	float SR_ZoomSensitive = 0.5f;
+	
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	
 	void InputConfig();
@@ -104,7 +109,7 @@ protected:
 	UPROPERTY(Replicated)
 	ENF_BuildShopUIState CurrentBuildShopType = ENF_BuildShopUIState::None;
 	
-	UFUNCTION(BlueprintCallable, Category = "NF|UI")
+	UFUNCTION(BlueprintCallable, Category = "PlayerController|UI")
 	void ReleaseGameplayInputForUI();
 	
 	void OnInteractBuildShop(APlayerController* SendController, ENF_BuildShopUIState BuildShopType);
@@ -112,6 +117,18 @@ protected:
 	
 	
 #pragma region UI
+public:
+	UPROPERTY(EditAnywhere, Category = "PlayerController|UI")
+	TObjectPtr<UNF_EnemyStatusDisplayComponent> NF_EnemyStatusDisplayComponent;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerController|UI")
+	TObjectPtr<UNF_EnemyStatusWidgetComponent > NF_EnemyStatusWidgetComponent;
+	
+	void AuthorityNotifyTeamHit(APawn* TargetPawn);
+
+	UFUNCTION(Client, Unreliable)
+	void ClientRPC_NotifyTeamHit(APawn* TargetPawn, double HitServerTime);
+	
 private:
 	void CreateGameHUD();
 	void RefreshViewModel();
@@ -124,7 +141,7 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientHandleMatchCompleted(const FNF_MatchResult& Result);
 
-	UFUNCTION(BlueprintCallable, Category = "NF|Minimap|Reveal")
+	UFUNCTION(BlueprintCallable, Category = "PlayerController|Minimap|Reveal")
 	UNF_MinimapRevealRegistry* GetMinimapRevealRegistry();
 	
 private:

@@ -10,6 +10,7 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/Controller/NF_PlayerController.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 
@@ -69,7 +70,7 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	if (GetIsDamagedByTeam(Data) == true) return;
+	if (IsDamagedByTeam(Data) == true) return;
 	
 	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
@@ -81,8 +82,21 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 
 		if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
 		{
+			if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_Player::Player_State_Invincible) == true)
+			{
+				SetInComingDamage(0.0f);
+				return;
+			}
+			
 			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
 			SetInComingDamage(0.0f);
+		}
+		
+		//기절 체력이 0 이하면 기절 중 사망 태그 부착 (피격·출혈 GE 모두 여기를 지나감)
+		if (GetDownedHealth() <= 0.0f)
+		{
+			GetOwningAbilitySystemComponent()->SetLooseGameplayTagCount(
+				NFTag_Player::Player_State_DownedDeath, 1, EGameplayTagReplicationState::TagAndCountToAll);
 		}
 		
 		return;
@@ -95,8 +109,16 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		
 		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
 	
+		const float OldHealth = GetHealth();
+		const float OldShield = GetShield();
+		
 		ApplyDamageAfterDefence(Data);
 		SetInComingDamage(0.0f);
+		
+		if (GetHealth() < OldHealth || GetShield() < OldShield)
+		{
+			NotifyAttackerTeam(Data);
+		}
 	}
 	
 	IsOutOfHealth(Data);
@@ -147,10 +169,12 @@ float UNF_PlayerStatusAttribute::GetTotalAdditionalDefence(const FGameplayEffect
 		RegionDefence = GetAdditionalDefence_Leg();
 	}
 	
-	return GetDefence() + GetAdditionalDefence() + RegionDefence;
+	float TotalDefence = GetDefence() + GetAdditionalDefence() + RegionDefence;
+	
+	return TotalDefence;
 }
 
-bool UNF_PlayerStatusAttribute::GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
+bool UNF_PlayerStatusAttribute::IsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
 {
 	auto* AttackerPlayerState = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 	auto* VictimPlayerState = Cast<ANF_PlayerState>(GetOwningActor());
@@ -199,6 +223,7 @@ void UNF_PlayerStatusAttribute::BlockShieldRecovery(const FGameplayEffectModCall
 	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(ASC, 
 		NF_ShieldRecoveryBlocked_GEClass,ShieldRecoveryBlockedDuration,NFTag_Player::Player_Data_ShieldRecoveryBlockedDuration);
 }
+
 
 float UNF_PlayerStatusAttribute::GetDamageReductionIfHasKey()
 {
@@ -257,6 +282,17 @@ void UNF_PlayerStatusAttribute::IsOutOfShield(const FGameplayEffectModCallbackDa
 	}
 }
 
+void UNF_PlayerStatusAttribute::NotifyAttackerTeam(const FGameplayEffectModCallbackData& Data)
+{
+	auto* Attacker = Cast<ANF_PlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
+	if (IsValid(Attacker) == false) return;
+
+	auto* NF_AttackerController =Cast<ANF_PlayerController>(Attacker->GetOwner());
+	if (IsValid(NF_AttackerController) == false) return;
+
+	NF_AttackerController->AuthorityNotifyTeamHit(Cast<APawn>(Data.Target.GetAvatarActor()));
+}
+
 
 APlayerState* UNF_PlayerStatusAttribute::GetLethalDamageInstigatorPlayerState() const
 {
@@ -283,9 +319,6 @@ void UNF_PlayerStatusAttribute::GetLifetimeReplicatedProps(TArray<class FLifetim
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, AdditionalDefence_Leg, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxShield, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Shield, COND_None, REPNOTIFY_Always);
-	
-	DOREPLIFETIME(ThisClass, bIsOutOfHealth);
-	DOREPLIFETIME(ThisClass, bIsOutOfShield);
 }
 
 

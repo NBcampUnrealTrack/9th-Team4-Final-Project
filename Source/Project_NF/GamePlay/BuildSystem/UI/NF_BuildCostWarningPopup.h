@@ -42,6 +42,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
 	FText DetailFormat = FText::FromString(TEXT("현재 {0} / 상한 {1}  (+{2})"));
 
+	// {0} = 선택했을 때의 코스트, {1} = 상한, {2} = 초과량. 거절 경고에 쓴다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
+	FText RejectedDetailFormat = FText::FromString(TEXT("선택 시 {0} / 상한 {1}  (+{2})"));
+
+	// @Owner: 황준현 | 2026-11-16. 코스트 초과로 선택이 거절됐을 때 팝업을 보여주는 시간(초).
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI", meta = (ClampMin = "0"))
+	float RejectedHoldDuration = 1.8f;
+
 	// 나타날 때/사라질 때 페이드 시간(초).
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI", meta = (ClampMin = "0"))
 	float FadeInDuration = 0.15f;
@@ -69,6 +77,9 @@ private:
 	TObjectPtr<UNF_BuildShopViewModel> ViewModel;
 
 	bool bShown = false;
+	// 거절 경고가 남은 시간. 0보다 크면 Draft가 상한 안이어도 팝업을 보여준다.
+	float RejectedRemaining = 0.f;
+	UE::FieldNotification::FFieldId WarningSerialField;
 	// 0=숨김, 1=완전히 보임.
 	float Fade = 0.f;
 };

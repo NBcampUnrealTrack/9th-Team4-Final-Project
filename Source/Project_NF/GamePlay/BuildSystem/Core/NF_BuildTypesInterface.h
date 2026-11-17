@@ -185,6 +185,8 @@ struct FNF_BuildPreviewItem : FNF_BuildCatalogItem
 
 	int32 SlotIndex = INDEX_NONE;
 	int32 CostAfterSelection = INDEX_NONE;
+	// @Owner: 황준현 | 2026-11-16. 고르면 코스트 상한을 넘는 항목. 이미 Draft에 있는 항목은 빼는 동작이라 false.
+	bool bExceedsCostLimit = false;
 };
 
 struct FNF_BuildShopPreview
@@ -228,4 +230,16 @@ enum class ENF_BuildFallbackAction : uint8
 	Reject,
 	KeepCurrent,
 	Apply
+};
+
+USTRUCT()
+struct FNF_SavedPlayerBuild
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UNF_BuildRulesDataAsset> Rules;
+
+	UPROPERTY()
+	TArray<FNF_BuildSelection> Selections;
 };
