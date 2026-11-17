@@ -25,4 +25,7 @@ namespace NFGameplayCueTags
 	
 	// @Owner: 용준 | 2026-11-13
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Weapon_Reload);
+	
+	// @Owner: 지우 | 2026-11-17
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Reward_KeyHolder);
 }
