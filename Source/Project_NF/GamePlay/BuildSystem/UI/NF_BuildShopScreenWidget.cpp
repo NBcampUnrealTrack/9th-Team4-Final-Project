@@ -1,13 +1,13 @@
-#include "NF_BuildShopScreen.h"
+#include "NF_BuildShopScreenWidget.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
 #include "INotifyFieldValueChanged.h"
 #include "InputCoreTypes.h"
 #include "MVVMSubsystem.h"
 #include "View/MVVMView.h"
 #include "Engine/World.h"
-#include "GamePlay/BuildSystem/UI/NF_BuildLoadoutPanel.h"
-#include "GamePlay/BuildSystem/UI/NF_BuildCostWarningPopup.h"
-#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltip.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildLoadoutPanelWidget.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildCostWarningPopupWidget.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltipWidget.h"
 #include "Components/Button.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -18,7 +18,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "TimerManager.h"
 
-bool UNF_BuildShopScreen::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
+bool UNF_BuildShopScreenWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 {
 	// 이전 ViewModel에 걸어 둔 카탈로그 변경 알림과 패널 연결을 먼저 정리한다.
 	if (IsValid(ShopViewModel))
@@ -85,7 +85,7 @@ bool UNF_BuildShopScreen::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 	return true;
 }
 
-void UNF_BuildShopScreen::UpdateApplyButton()
+void UNF_BuildShopScreenWidget::UpdateApplyButton()
 {
 	if (IsValid(BTN_ApplyBuild))
 	{
@@ -93,7 +93,7 @@ void UNF_BuildShopScreen::UpdateApplyButton()
 	}
 }
 
-void UNF_BuildShopScreen::NativeOnInitialized()
+void UNF_BuildShopScreenWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	ApplyLoadoutLayout();
@@ -102,7 +102,7 @@ void UNF_BuildShopScreen::NativeOnInitialized()
 }
 
 // @Owner: 황준현 | 2026-11-12. 코스트 초과 팝업을 상점 화면 맨 위 레이어에 띄운다.
-void UNF_BuildShopScreen::ApplyCostWarningLayout()
+void UNF_BuildShopScreenWidget::ApplyCostWarningLayout()
 {
 	// 디자이너에서 팝업을 직접 배치했다면 배치는 WBP에 맡긴다.
 	if (IsValid(CostWarningPopup) || !WidgetTree) return;
@@ -119,7 +119,7 @@ void UNF_BuildShopScreen::ApplyCostWarningLayout()
 		return;
 	}
 
-	CostWarningPopup = WidgetTree->ConstructWidget<UNF_BuildCostWarningPopup>(CostWarningPopupClass, TEXT("CostWarningPopup_Auto"));
+	CostWarningPopup = WidgetTree->ConstructWidget<UNF_BuildCostWarningPopupWidget>(CostWarningPopupClass, TEXT("CostWarningPopup_Auto"));
 	UCanvasPanelSlot* PopupSlot = CostWarningPopup ? Canvas->AddChildToCanvas(CostWarningPopup) : nullptr;
 	if (!PopupSlot) return;
 
@@ -160,14 +160,14 @@ void UNF_BuildShopScreen::ApplyCostWarningLayout()
 	CostWarningPopup->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 }
 
-void UNF_BuildShopScreen::NativeConstruct()
+void UNF_BuildShopScreenWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	RequestApplyEntryHeight();
 }
 
 // @Owner: 황준현 | 2026-11-10. 카탈로그를 화면 위 CatalogHeightRatio까지로 줄이고 그 아래에 장착 현황 패널을 둔다.
-void UNF_BuildShopScreen::ApplyLoadoutLayout()
+void UNF_BuildShopScreenWidget::ApplyLoadoutLayout()
 {
 	UWidget* Catalog = GetWidgetFromName(CatalogWidgetName);
 	MakeCatalogScrollable(Catalog);
@@ -214,7 +214,7 @@ void UNF_BuildShopScreen::ApplyLoadoutLayout()
 	CatalogSlot->SetOffsets(CatalogOffsets);
 	CatalogSlot->SetAlignment(FVector2D(OldAlignment.X, 0.f));
 
-	LoadoutPanel = WidgetTree->ConstructWidget<UNF_BuildLoadoutPanel>(LoadoutPanelClass, TEXT("LoadoutPanel_Auto"));
+	LoadoutPanel = WidgetTree->ConstructWidget<UNF_BuildLoadoutPanelWidget>(LoadoutPanelClass, TEXT("LoadoutPanel_Auto"));
 	UCanvasPanelSlot* PanelSlot = LoadoutPanel ? Canvas->AddChildToCanvas(LoadoutPanel) : nullptr;
 	if (!PanelSlot) return;
 
@@ -236,7 +236,7 @@ void UNF_BuildShopScreen::ApplyLoadoutLayout()
 
 // @Owner: 황준현 | 2026-11-10. 카탈로그 각 열의 ScrollBox가 내용만큼 늘어나지 않고
 // 남은 높이만 차지하게 해서, 넘치는 엔트리는 마우스 휠로 스크롤하도록 만든다.
-void UNF_BuildShopScreen::MakeCatalogScrollable(UWidget* CatalogRoot)
+void UNF_BuildShopScreenWidget::MakeCatalogScrollable(UWidget* CatalogRoot)
 {
 	if (!CatalogRoot) return;
 
@@ -274,7 +274,7 @@ void UNF_BuildShopScreen::MakeCatalogScrollable(UWidget* CatalogRoot)
 	}
 }
 
-void UNF_BuildShopScreen::RequestApplyEntryHeight()
+void UNF_BuildShopScreenWidget::RequestApplyEntryHeight()
 {
 	if (CatalogEntryHeight <= 0.f && !ItemTooltipClass && OverCostEntryColor == FLinearColor::White) return;
 	if (UWorld* World = GetWorld())
@@ -284,7 +284,7 @@ void UNF_BuildShopScreen::RequestApplyEntryHeight()
 	}
 }
 
-void UNF_BuildShopScreen::ApplyEntryHeight()
+void UNF_BuildShopScreenWidget::ApplyEntryHeight()
 {
 	ApplyEntryTooltips();
 	if (CatalogEntryHeight <= 0.f || !WidgetTree) return;
@@ -309,14 +309,14 @@ void UNF_BuildShopScreen::ApplyEntryHeight()
 
 // @Owner: 황준현 | 2026-11-12. 카탈로그 엔트리마다 아이템 툴팁을 붙인다.
 // 엔트리 WBP는 C++ 부모가 없어서, 엔트리의 ItemData 변수를 이름으로 읽는다.
-void UNF_BuildShopScreen::ApplyEntryTooltips()
+void UNF_BuildShopScreenWidget::ApplyEntryTooltips()
 {
 	if (!WidgetTree) return;
 
 	UWidget* CatalogRoot = GetWidgetFromName(CatalogWidgetName);
 	if (!CatalogRoot) return;
 
-	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltip>> Kept;
+	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltipWidget>> Kept;
 	UWidgetTree::ForWidgetAndChildren(CatalogRoot, [this, &Kept](UWidget* Widget)
 	{
 		UUserWidget* Entry = Cast<UUserWidget>(Widget);
@@ -331,10 +331,10 @@ void UNF_BuildShopScreen::ApplyEntryTooltips()
 		Entry->SetColorAndOpacity(Item->bExceedsCostLimit ? OverCostEntryColor : FLinearColor::White);
 
 		if (!ItemTooltipClass) return;
-		TObjectPtr<UNF_BuildItemTooltip> Tooltip = EntryTooltips.FindRef(Entry);
+		TObjectPtr<UNF_BuildItemTooltipWidget> Tooltip = EntryTooltips.FindRef(Entry);
 		if (!Tooltip)
 		{
-			Tooltip = CreateWidget<UNF_BuildItemTooltip>(this, ItemTooltipClass);
+			Tooltip = CreateWidget<UNF_BuildItemTooltipWidget>(this, ItemTooltipClass);
 		}
 		if (!Tooltip) return;
 
@@ -345,7 +345,7 @@ void UNF_BuildShopScreen::ApplyEntryTooltips()
 	EntryTooltips = MoveTemp(Kept);
 }
 
-FReply UNF_BuildShopScreen::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+FReply UNF_BuildShopScreenWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
 	if (Event.GetKey() == EKeys::Escape && IsValid(ShopViewModel.Get()))
 	{

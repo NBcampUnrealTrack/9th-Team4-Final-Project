@@ -3,18 +3,18 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/TimerHandle.h"
-#include "NF_BuildShopScreen.generated.h"
+#include "NF_BuildShopScreenWidget.generated.h"
 
 class UNF_BuildShopViewModel;
-class UNF_BuildLoadoutPanel;
-class UNF_BuildCostWarningPopup;
+class UNF_BuildLoadoutPanelWidget;
+class UNF_BuildCostWarningPopupWidget;
 class UButton;
-class UNF_BuildItemTooltip;
+class UNF_BuildItemTooltipWidget;
 class UUserWidget;
 
 // @Owner: 황준현 | 2026-10-29. Model을 탐색하지 않는 빌드 상점 View.
 UCLASS()
-class PROJECT_NF_API UNF_BuildShopScreen : public UUserWidget
+class PROJECT_NF_API UNF_BuildShopScreenWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
@@ -37,7 +37,7 @@ protected:
 
 	// @Owner: 황준현 | 2026-11-10. 디자이너에 직접 배치했다면 그 패널을 쓰고, 없으면 자동으로 만든다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
-	TObjectPtr<UNF_BuildLoadoutPanel> LoadoutPanel;
+	TObjectPtr<UNF_BuildLoadoutPanelWidget> LoadoutPanel;
 
 	// 카탈로그를 화면 위쪽 비율만큼만 쓰고, 아래에 장착 현황 패널을 자동 배치한다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
@@ -45,7 +45,7 @@ protected:
 
 	// 자동 배치할 패널 WBP(WBP_BuildLoadoutPanel). 비어 있으면 패널을 만들지 않는다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
-	TSubclassOf<UNF_BuildLoadoutPanel> LoadoutPanelClass;
+	TSubclassOf<UNF_BuildLoadoutPanelWidget> LoadoutPanelClass;
 
 	// 카탈로그 영역이 끝나는 화면 세로 비율(0~1). 3/5 = 0.6.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout", meta = (ClampMin = "0.2", ClampMax = "0.95"))
@@ -69,7 +69,7 @@ protected:
 
 	// @Owner: 황준현 | 2026-11-12. 카탈로그 엔트리에 붙일 아이템 툴팁(WBP_BuildItemTooltip). 비어 있으면 툴팁 없음.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
-	TSubclassOf<UNF_BuildItemTooltip> ItemTooltipClass;
+	TSubclassOf<UNF_BuildItemTooltipWidget> ItemTooltipClass;
 
 	// 엔트리 WBP에서 아이템 데이터(FNF_BuildShopItemViewData)를 담은 변수 이름.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
@@ -85,11 +85,11 @@ protected:
 
 	// 코스트 초과 팝업. 디자이너에 직접 배치했다면 그 위젯을 쓰고, 없으면 CostWarningPopupClass로 만든다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
-	TObjectPtr<UNF_BuildCostWarningPopup> CostWarningPopup;
+	TObjectPtr<UNF_BuildCostWarningPopupWidget> CostWarningPopup;
 
 	// 자동 배치할 팝업 WBP(WBP_BuildCostWarningPopup). 비어 있으면 팝업을 만들지 않는다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
-	TSubclassOf<UNF_BuildCostWarningPopup> CostWarningPopupClass;
+	TSubclassOf<UNF_BuildCostWarningPopupWidget> CostWarningPopupClass;
 
 	// 장착 현황 패널이 있으면 팝업을 카탈로그와 패널 사이(패널 바로 위)에 놓아 카탈로그를 가리지 않게 한다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
@@ -116,5 +116,5 @@ private:
 
 	// 엔트리별 툴팁. 엔트리가 다시 만들어지면 다음 갱신 때 정리된다.
 	UPROPERTY(Transient)
-	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltip>> EntryTooltips;
+	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltipWidget>> EntryTooltips;
 };

@@ -1,12 +1,12 @@
-// NF_BuildLoadoutPanel.cpp
+// NF_BuildLoadoutPanelWidget.cpp
 
-#include "GamePlay/BuildSystem/UI/NF_BuildLoadoutPanel.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildLoadoutPanelWidget.h"
 
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutSlotWidget.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
 #include "UI/Data/NF_BuildShopSlotViewData.h"
 
-void UNF_BuildLoadoutPanel::NativeOnInitialized()
+void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
@@ -31,13 +31,13 @@ void UNF_BuildLoadoutPanel::NativeOnInitialized()
 	Refresh();
 }
 
-void UNF_BuildLoadoutPanel::NativeDestruct()
+void UNF_BuildLoadoutPanelWidget::NativeDestruct()
 {
 	UnbindViewModel();
 	Super::NativeDestruct();
 }
 
-TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> UNF_BuildLoadoutPanel::GetSlotWidgets() const
+TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> UNF_BuildLoadoutPanelWidget::GetSlotWidgets() const
 {
 	return {
 		Slot_Weapon.Get(), Slot_Head.Get(), Slot_Top.Get(), Slot_Bottom.Get(),
@@ -45,7 +45,7 @@ TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> UNF_BuildLoadoutPanel::
 	};
 }
 
-void UNF_BuildLoadoutPanel::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
+void UNF_BuildLoadoutPanelWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 {
 	if (ViewModel == InViewModel) return;
 
@@ -66,7 +66,7 @@ void UNF_BuildLoadoutPanel::SetShopViewModel(UNF_BuildShopViewModel* InViewModel
 	Refresh();
 }
 
-void UNF_BuildLoadoutPanel::UnbindViewModel()
+void UNF_BuildLoadoutPanelWidget::UnbindViewModel()
 {
 	if (IsValid(ViewModel))
 	{
@@ -75,12 +75,12 @@ void UNF_BuildLoadoutPanel::UnbindViewModel()
 	ViewModel = nullptr;
 }
 
-void UNF_BuildLoadoutPanel::HandleLoadoutChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+void UNF_BuildLoadoutPanelWidget::HandleLoadoutChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
 {
 	Refresh();
 }
 
-void UNF_BuildLoadoutPanel::Refresh()
+void UNF_BuildLoadoutPanelWidget::Refresh()
 {
 	static const TArray<FNF_BuildShopSlotViewData> Empty;
 	const TArray<FNF_BuildShopSlotViewData>& Data = IsValid(ViewModel) ? ViewModel->GetLoadoutSlots() : Empty;
@@ -98,7 +98,7 @@ void UNF_BuildLoadoutPanel::Refresh()
 	bHasShownOnce = Data.Num() > 0;
 }
 
-void UNF_BuildLoadoutPanel::HandleSlotClicked(UNF_BuildLoadoutSlotWidget* ClickedSlot)
+void UNF_BuildLoadoutPanelWidget::HandleSlotClicked(UNF_BuildLoadoutSlotWidget* ClickedSlot)
 {
 	if (!IsValid(ViewModel)) return;
 
