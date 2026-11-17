@@ -685,6 +685,10 @@ Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
 
 Content/ProjectNF/Dev/Resource/*
 
+!Content/ProjectNF/Dev/Resource/VFX/
+Content/ProjectNF/Dev/Resource/VFX/*
+!Content/ProjectNF/Dev/Resource/VFX/Test/
+
 !Content/ProjectNF/Dev/Resource/Material/
 Content/ProjectNF/Dev/Resource/Material/*
 !Content/ProjectNF/Dev/Resource/Material/Level/
@@ -694,6 +698,8 @@ Content/ProjectNF/Dev/Resource/Anim/*
 !Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/
 Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/*
 !Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/Combat/
+
+_개인 백업/*
 
 
 
