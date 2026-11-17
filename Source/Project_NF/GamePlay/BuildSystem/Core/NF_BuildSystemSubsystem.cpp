@@ -219,7 +219,24 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	{
 		if (!IsValid(Item.Definition) || Item.Data.Cost < 0) continue;
 		FNF_BuildPreviewItem& Row = Preview.Catalog.Emplace_GetRef(Item);
-		if (Item.Data.ItemType == ENF_ItemType::ActiveSkill) continue;
+		const FName CatalogItemId = Item.Definition->ItemId;
+		// 이미 Draft에 있는 항목을 누르면 선택 취소이므로 코스트 제한 대상이 아니다.
+		const bool bInDraft = Preview.Draft.ContainsByPredicate([CatalogItemId](const FNF_BuildPreviewItem& Existing)
+		{
+			return Existing.Definition->ItemId == CatalogItemId;
+		});
+		if (Item.Data.ItemType == ENF_ItemType::ActiveSkill)
+		{
+			// 칸을 아직 고르지 않았으므로 가장 싸게 놓을 수 있는 칸 기준으로 판단한다.
+			int32 CheapestCost = MAX_int32;
+			for (int32 ActiveSlot = 0; IsValid(Rules) && ActiveSlot < Rules->ActiveSkillSlots; ++ActiveSlot)
+			{
+				const int32 SlotCost = GetCostAfterPlacement(Context, CatalogItemId, ActiveSlot);
+				if (SlotCost >= 0) CheapestCost = FMath::Min(CheapestCost, SlotCost);
+			}
+			Row.bExceedsCostLimit = !bInDraft && CheapestCost != MAX_int32 && CheapestCost > Context.CostLimit;
+			continue;
+		}
 
 		Row.SlotIndex = FNF_BuildItemSlots::GetDefaultSlotIndex(Item.Data);
 		int64 CandidateCost = Total + Item.Data.Cost;
@@ -233,8 +250,40 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 			}
 		}
 		Row.CostAfterSelection = static_cast<int32>(FMath::Min<int64>(CandidateCost, MAX_int32));
+		Row.bExceedsCostLimit = !bInDraft && Row.CostAfterSelection > Context.CostLimit;
 	}
 	return Preview;
+}
+
+int32 UNF_BuildSystemSubsystem::GetCostAfterPlacement(const FNF_BuildQueryContext& Context, FName ItemId, int32 SlotIndex) const
+{
+	FNF_BuildItemData NewData;
+	if (!ResolveItemData(Context, ItemId, NewData) || NewData.Cost < 0)
+	{
+		return INDEX_NONE;
+	}
+
+	// 새 항목은 이번 방문에 고른 것이 되므로 코스트를 낸다. 나머지는 GetShopPreview와 같은 무료 규칙을 쓴다.
+	TSet<FName> Picked = Context.PickedItemIds;
+	Picked.Add(ItemId);
+	TSet<FName> FreeIds;
+	for (const FNF_BuildSelection& Selection : GetFreeSelections(Context.CurrentBuild, Picked.Array()))
+	{
+		FreeIds.Add(Selection.ItemId);
+	}
+
+	int64 Total = NewData.Cost;
+	for (const FNF_BuildSelection& Selection : Context.DraftBuild)
+	{
+		if (Selection.ItemId == ItemId) continue;
+
+		FNF_BuildItemData Data;
+		if (!ResolveItemData(Context, Selection.ItemId, Data) || Data.Cost < 0) continue;
+		// 같은 칸에 있던 항목은 교체되어 빠진다.
+		if (Data.ItemType == NewData.ItemType && Selection.SlotIndex == SlotIndex) continue;
+		if (!FreeIds.Contains(Selection.ItemId)) Total += Data.Cost;
+	}
+	return static_cast<int32>(FMath::Min<int64>(Total, MAX_int32));
 }
 
 UDataAsset* UNF_BuildSystemSubsystem::GetItemSource(const FNF_BuildQueryContext& Context, FName ItemId) const

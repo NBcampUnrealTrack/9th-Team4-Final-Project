@@ -16,13 +16,26 @@
 #include "TimerManager.h"
 #include "Component/MotionMatchingComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Component/NF_MatchResultPresenterComponent.h"
 #include "Player/State/NF_PlayerState.h"
+#include "UI/Component/NF_EnemyStatusDisplayComponent.h"
+#include "UI/Component/NF_EnemyStatusWidgetComponent.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Widget/NF_GameHUDWidget.h"
+
+
+
+
+ANF_PlayerController::ANF_PlayerController()
+{
+	NF_MatchResultPresenterComponent = CreateDefaultSubobject<UNF_MatchResultPresenterComponent>("NF_MatchResultPresenterComponent");
+	NF_EnemyStatusDisplayComponent = CreateDefaultSubobject<UNF_EnemyStatusDisplayComponent>("NF_EnemyStatusDisplayComponent");
+	NF_EnemyStatusWidgetComponent = CreateDefaultSubobject<UNF_EnemyStatusWidgetComponent>("NF_EnemyStatusWidgetComponent");
+}
 
 
 void ANF_PlayerController::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -69,7 +82,7 @@ void ANF_PlayerController::ConfigDataAsset()
 	checkf(IsValid(NF_PlayerControllerDataAsset->OptionsWidgetClass) == true, TEXT("[NF_PlayerControllerDataAsset]의 [OptionsWidgetClass]가 삽입되지않았습니다."));
 	
 	MouseSensitive = NF_PlayerControllerDataAsset->MouseSensitive;
-	ZoomSensitive = NF_PlayerControllerDataAsset->ZoomSensitive;
+	SR_ZoomSensitive = NF_PlayerControllerDataAsset->SR_ZoomSensitive;
 }
 
 
@@ -136,9 +149,9 @@ float ANF_PlayerController::GetMouseSensitive()
 	
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Snipe_ZoomIn) == true)
 	{
-		ZoomSensitive = FMath::Clamp(ZoomSensitive, 0.1f, 1.0f);
+		SR_ZoomSensitive = FMath::Clamp(SR_ZoomSensitive, 0.1f, 1.0f);
 		
-		return ZoomSensitive;
+		return SR_ZoomSensitive;
 	}
 	
 	MouseSensitive = FMath::Clamp(MouseSensitive, 0.1f, 10.0f);
@@ -185,13 +198,15 @@ void ANF_PlayerController::BindInputButton()
 		&ThisClass::TryAction, ENF_PlayerActionType::ZoomOut);
 		
 	
-	
 	//Skill
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_A, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillA);
 	
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_B, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillB);
+	
+	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_C, ETriggerEvent::Started, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::SkillC);
 	
 	
 	//상호작용
@@ -357,6 +372,33 @@ void ANF_PlayerController::ReleaseGameplayInputForUI()
 
 
 #pragma region UI
+
+void ANF_PlayerController::AuthorityNotifyTeamHit(APawn* TargetPawn)
+{
+	const int32 TeamID =GetPlayerState<ANF_PlayerState>()->GetNFTeamID();
+
+	// 자신팀 피해 제외
+	if (TeamID == TargetPawn->GetPlayerState<ANF_PlayerState>()->GetNFTeamID()) return;
+
+	const double HitTime = GetWorld()->GetGameState()->GetServerWorldTimeSeconds();
+
+	for (FConstPlayerControllerIterator It =GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		auto* Member =Cast<ANF_PlayerController>(It->Get());
+		if (IsValid(Member) == false) continue;
+
+		if (Member->GetPlayerState<ANF_PlayerState>()->GetNFTeamID() == TeamID)
+		{
+			Member->ClientRPC_NotifyTeamHit(TargetPawn, HitTime); //클라RPC 호출
+		}
+	}
+}
+
+void ANF_PlayerController::ClientRPC_NotifyTeamHit_Implementation(APawn* TargetPawn,double HitServerTime)
+{
+	NF_EnemyStatusDisplayComponent->NotifyTeamHit(TargetPawn,HitServerTime);
+}
+
 void ANF_PlayerController::CreateGameHUD()
 {
 	if (NF_PlayerControllerDataAsset->GameHUDClass == nullptr) return;
@@ -420,12 +462,6 @@ void ANF_PlayerController::UpdateMinimapReveals()
 void ANF_PlayerController::ClientReceiveMinimapReveals_Implementation(const TArray<FNF_MinimapRevealMarker>& Markers)
 {
 	GetMinimapRevealRegistry()->ReceiveSnapshot(Markers, 1.0f);
-}
-
-
-ANF_PlayerController::ANF_PlayerController()
-{
-	NF_MatchResultPresenterComponent = CreateDefaultSubobject<UNF_MatchResultPresenterComponent>("NF_MatchResultPresenterComponent");
 }
 
 

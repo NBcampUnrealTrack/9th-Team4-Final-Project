@@ -94,6 +94,7 @@ void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
 		Source->OnBuildChanged.AddUniqueDynamic(this, &ThisClass::RefreshFromModel);
 		Source->OnBuildShopStateChanged.AddUniqueDynamic(this, &ThisClass::HandleShopStateChanged);
 		Source->OnBuildRequestCompleted.AddUniqueDynamic(this, &ThisClass::HandleBuildResult);
+		Source->OnDraftSelectionRejected.AddUniqueDynamic(this, &ThisClass::HandleSelectionRejected);
 	}
 
 	RefreshFromModel();
@@ -108,6 +109,7 @@ void UNF_BuildShopViewModel::UnbindBuild()
 		Source->OnBuildChanged.RemoveDynamic(this, &ThisClass::RefreshFromModel);
 		Source->OnBuildShopStateChanged.RemoveDynamic(this, &ThisClass::HandleShopStateChanged);
 		Source->OnBuildRequestCompleted.RemoveDynamic(this, &ThisClass::HandleBuildResult);
+		Source->OnDraftSelectionRejected.RemoveDynamic(this, &ThisClass::HandleSelectionRejected);
 	}
 	Build.Reset();
 }
@@ -161,6 +163,13 @@ void UNF_BuildShopViewModel::HandleBuildResult(const FNF_BuildValidation& Valida
 		return;
 	}
 	UE_MVVM_SET_PROPERTY_VALUE(ApplyResultMessage, Validation.Message);
+}
+
+void UNF_BuildShopViewModel::HandleSelectionRejected(const FNF_BuildValidation& Reason)
+{
+	UE_MVVM_SET_PROPERTY_VALUE(RejectedCost, Reason.TotalCost);
+	UE_MVVM_SET_PROPERTY_VALUE(RejectedMessage, Reason.Message);
+	UE_MVVM_SET_PROPERTY_VALUE(CostWarningSerial, CostWarningSerial + 1);
 }
 
 void UNF_BuildShopViewModel::RequestClose()
@@ -404,10 +413,17 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			}
 			ItemData.bIsEquipped = EquippedItemIds.Contains(ItemData.ItemId);
 			ItemData.bIsSelected = DraftItemIds.Contains(ItemData.ItemId) && PickedItemIds.Contains(ItemData.ItemId);
+			
 			ItemData.bCanSelect = bCanEdit;
 			if (!bCanEdit)
 			{
 				ItemData.CannotSelectReason = FText::FromString(TEXT("현재 빌드를 편집할 수 없습니다."));
+			}
+			
+			ItemData.bExceedsCostLimit = bCanEdit && Row.bExceedsCostLimit;
+			if (ItemData.bExceedsCostLimit)
+			{
+				ItemData.CannotSelectReason = FText::FromString(TEXT("코스트가 부족합니다."));
 			}
 			
 			ItemData.TargetSlotIndex = Row.SlotIndex;

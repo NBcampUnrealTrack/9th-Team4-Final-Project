@@ -76,7 +76,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->CameraLagSpeed = 10.0f;
 	SpringArmComponent->bDoCollisionTest = false;
 	
-	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
 	CameraComponent->SetFieldOfView(100.0f);
 	CameraComponent->bUsePawnControlRotation = false;
@@ -133,8 +133,8 @@ void ANF_Player::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 	
 	InitAbilitySystem();
-	
 	ConfigData();
+	RestoreSavedBuildOnPossesed();
 }
 
 
@@ -187,10 +187,12 @@ void ANF_Player::ConfigData()
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
-	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	float ReviveInteractionRange = NF_PlayerLifeComponent->GetMaxReviveDistance();
 	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
+	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	
+	NF_InteractionComponent->SetReviveInteractionRange(ReviveInteractionRange);
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
 	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
 	NF_InteractionComponent->SetIsDebugTest(bIsDebugTest);
@@ -270,6 +272,15 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	if (ActionType == ENF_PlayerActionType::SkillB)
 	{
 		TrySkillActionWithInputID(SkillButtonB_InputID);
+		return;
+	}
+	
+	if (ActionType == ENF_PlayerActionType::SkillC)
+	{
+		bool bIsActiveSkillC_UnLocked = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>()->bIsActiveSkillC_UnLocked;
+		if (bIsActiveSkillC_UnLocked == false) return;
+		
+		TrySkillActionWithInputID(SkillButtonC_InputID);
 		return;
 	}
 			
@@ -358,7 +369,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		UKismetSystemLibrary::PrintString(this,
 			FString::Printf(TEXT("%d 번 스킬을 사용 합니다."), InputID + 1));
-			
+	
 		GetAbilitySystemComponent()->AbilityLocalInputPressed(InputID);
 	}
 
@@ -490,15 +501,19 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 	
 	if (IsLocallyControlled() == true)
 	{
+		// 조종 클라도 태그가 바뀐 순간 같은 스위치를 적용 (서버 프로퍼티 복제를 기다리면 이동 예측이 서버와 어긋나 러버밴딩 발생)
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Sprint, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Aim, bIsFeatureEnabled);
+		
 		const bool bIsStrafing = MotionMatchingComponent->GetCharacterInputState().bIsWantsToStrafe;
 		if (bIsFeatureEnabled == false && bIsStrafing == true)
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
-		if (bIsFeatureEnabled == true && bIsStrafing == false)
+		/*if (bIsFeatureEnabled == true && bIsStrafing == false)
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
-		}
+		}*/
 	}
 }
 
@@ -598,6 +613,17 @@ bool ANF_Player::IsEquippedToMainWeapon()
 	}
 	
 	return true;
+}
+
+void ANF_Player::RestoreSavedBuildOnPossesed()
+{
+	if (IsValid(NF_BuildComponent) == false) return;
+	
+	bool bIsRestoreSavedBuild = NF_BuildComponent->RestoreSavedBuild();
+	if (bIsRestoreSavedBuild == false)
+	{
+		UE_LOG(LogTemp,Error,TEXT("Player build restoration failed: %s"),*GetName());
+	}
 }
 
 

@@ -18,7 +18,7 @@ public:
 	float MouseSensitive = 1.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "PlayerController|Optional")
-	float ZoomSensitive = 0.5f;
+	float SR_ZoomSensitive = 0.5f;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
 	TSubclassOf<UNF_GameHUDWidget> GameHUDClass;
@@ -55,6 +55,9 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> SkillButton_B;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
+	TObjectPtr<UInputAction> SkillButton_C;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> ZoomToggleSettingButton;

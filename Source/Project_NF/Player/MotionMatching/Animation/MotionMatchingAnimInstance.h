@@ -61,4 +61,8 @@ protected:
 	// 기절(State_Life_Downed) 태그 여부. ABP에서 기어가기 포즈로 전환할 때 사용
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "MotionMatching|Animation")
 	bool bIsOwnerDowned = false;
+
+	// 사망(State_Life_Dead) 태그 여부. ABP에서 사망 몽타주 중 Stride Warping / Foot Placement / Leg IK를 끌 때 사용
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "MotionMatching|Animation")
+	bool bIsOwnerDead = false;
 };

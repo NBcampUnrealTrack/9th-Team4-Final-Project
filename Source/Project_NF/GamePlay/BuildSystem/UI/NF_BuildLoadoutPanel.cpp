@@ -4,6 +4,7 @@
 
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutSlotWidget.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
+#include "UI/Data/NF_BuildShopSlotViewData.h"
 
 void UNF_BuildLoadoutPanel::NativeOnInitialized()
 {

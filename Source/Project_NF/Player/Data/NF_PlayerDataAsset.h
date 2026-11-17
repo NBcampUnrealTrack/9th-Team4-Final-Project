@@ -46,6 +46,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "DownedHealthDecreaseAmount(양수)")
 	float DownedHPDecreaseAmount = 0.03f;
 	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ActiveSkillC_Limit")
+	int32 ActiveSkillC_Limit = 8;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ActiveSkillC_Limit")
+	int32 PassiveSkillB_Limit = 3;
+	
 	
 	UPROPERTY(EditAnywhere, Category = "Weapon", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
@@ -71,6 +77,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "DownedDeathMontage (기절 중 사망 몽타주)")
+	TObjectPtr<UAnimMontage> DownedDeathMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DownedMontage;

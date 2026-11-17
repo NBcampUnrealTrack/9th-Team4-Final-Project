@@ -1,7 +1,7 @@
 // NF_BuildLoadoutSlotWidget.cpp
 
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutSlotWidget.h"
-
+#include "UI/Data/NF_BuildShopSlotViewData.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildItemTooltip.h"
 #include "Components/Border.h"
 #include "Components/Image.h"

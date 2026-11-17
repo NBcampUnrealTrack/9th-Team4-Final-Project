@@ -726,6 +726,29 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("재선택 비용의 상한 초과 검증"), Service->GetShopPreview(Reselected).Validation.Result,
 	          ENF_BuildResult::CostLimitExceeded);
 
+	// @Owner: 황준현 | 2026-11-16. 넣으면 상한을 넘는 항목 판단(표시 코스트 1, 상한 3).
+	const FNF_BuildQueryContext Tight = {FirstRules, 3, true, Current, Draft, Picked, Equipped};
+	TestEqual(TEXT("빈 칸에 넣으면 현재 코스트에 더한다"), Service->GetCostAfterPlacement(Tight, TEXT("Dash"), 0), 5);
+	TestEqual(TEXT("상한과 같으면 넣을 수 있다"), Service->GetCostAfterPlacement(Tight, TEXT("Grenade"), 0), 3);
+	const FNF_BuildShopPreview TightPreview = Service->GetShopPreview(Tight);
+	auto ExceedsInTight = [&TightPreview](const TCHAR* ItemId)
+	{
+		const FNF_BuildPreviewItem* Row = TightPreview.Catalog.FindByPredicate([ItemId](const FNF_BuildPreviewItem& Item)
+		{
+			return Item.Definition && Item.Definition->ItemId == FName(ItemId);
+		});
+		return Row && Row->bExceedsCostLimit;
+	};
+	TestTrue(TEXT("상한을 넘는 액티브 스킬은 선택 불가 표시"), ExceedsInTight(TEXT("Dash")));
+	TestFalse(TEXT("상한 안의 액티브 스킬은 선택 가능"), ExceedsInTight(TEXT("Grenade")));
+	TestFalse(TEXT("이미 Draft에 있는 항목은 취소할 수 있어야 한다"), ExceedsInTight(TEXT("HealthUp")));
+
+	const TArray<FNF_BuildSelection> WithGrenade = {Select(TEXT("Rifle")), Select(TEXT("HealthUp")), Select(TEXT("Grenade"), 0)};
+	const TSet<FName> PickedWithGrenade = {FName(TEXT("HealthUp")), FName(TEXT("Grenade"))};
+	const FNF_BuildQueryContext Replace = {FirstRules, 8, true, Current, WithGrenade, PickedWithGrenade, Equipped};
+	TestEqual(TEXT("같은 칸의 기존 항목은 교체되어 빠진다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 0), 5);
+	TestEqual(TEXT("다른 칸에 넣으면 기존 항목이 남는다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 1), 7);
+
 	FNF_BuildEquippedItem Snapshot;
 	Snapshot.Definition = FirstRules->Catalog[0];
 	Snapshot.Source = FirstRules->ItemSources.FindRef(TEXT("Rifle"));

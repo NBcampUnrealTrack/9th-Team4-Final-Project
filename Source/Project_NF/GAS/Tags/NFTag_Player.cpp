@@ -40,6 +40,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-13
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_MeleeAttack, "Player.State.MeleeAttack", "플레이어가 근접 공격중인 상태")
 	
+	// @Owner: 명현 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_DownedDeath, "Player.State.DownedDeath", "기절 중 기절 체력이 0이 되어 사망하는 상태. Death GA가 기절용 사망 몽타주를 고르는 데 사용")
+	
 	// @Owner: 용준 | 2026-10-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Reload, "Player.State.Reload", "리로드 시 공격 및 줌 기능이 금지 되게 하기 위함")
 	
@@ -68,6 +71,12 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitStop, "GameplayCue.Player.HitStop", "플레이어의 히트스톱을 각 클라에서 보이게 해주는 태그")
+	
+	// @Owner: 명현 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitScreen, "GameplayCue.Player.HitScreen", "맞은 플레이어의 로컬 화면에 피격 효과(비네트, 카메라 떨림) 재생");
+	
+	// @Owner: 명현 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LowHealth, "GameplayCue.Player.LowHealth", "HP 30% 이하인 동안 붙어 있는 큐. 로컬 플레이어 카메라 비네트 켜기/끄기");
 	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Invincible, "Player.State.Invincible", "플레이어가 잠시 무적 상태에 접어들때 쓰는 태그")

@@ -5,6 +5,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "GAS/Tags/NFTag_Player.h"
 
 void UMotionMatchingAnimInstance::NativeInitializeAnimation()
 {
@@ -33,6 +34,22 @@ void UMotionMatchingAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	if (IsValid(AbilitySystemComponent) == true && AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
 		bIsOwnerDowned = true;
+	}
+	
+	// 기절 중 사망(DownedDeath + Dead)이면 사망 몽타주 밑의 기본 포즈도 크롤로 유지해 선 자세가 섞이지 않게 함
+	if (IsValid(AbilitySystemComponent) == true && AbilitySystemComponent->HasMatchingGameplayTag(NFTag_Player::Player_State_DownedDeath) == true)
+	{
+		if (AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
+		{
+			bIsOwnerDowned = true;
+		}
+	}
+	
+	// 사망 중이면 ABP에서 IK 계열(Stride Warping / Foot Placement / Leg IK)을 끔
+	bIsOwnerDead = false;
+	if (IsValid(AbilitySystemComponent) == true && AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
+	{
+		bIsOwnerDead = true;
 	}
 }
 

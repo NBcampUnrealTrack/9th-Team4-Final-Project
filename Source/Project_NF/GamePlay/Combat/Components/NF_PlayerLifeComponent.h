@@ -68,6 +68,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Life")
 	bool Revive();
 	
+	float GetMaxReviveDistance() const;
+	
 	// 소생 GA에서 호출할 구조자 조건 검증 함수
 	bool CanReviveFrom(APawn* ReviverPawn) const;
 	

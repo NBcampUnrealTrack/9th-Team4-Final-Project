@@ -276,7 +276,7 @@ void UNF_BuildShopScreen::MakeCatalogScrollable(UWidget* CatalogRoot)
 
 void UNF_BuildShopScreen::RequestApplyEntryHeight()
 {
-	if (CatalogEntryHeight <= 0.f && !ItemTooltipClass) return;
+	if (CatalogEntryHeight <= 0.f && !ItemTooltipClass && OverCostEntryColor == FLinearColor::White) return;
 	if (UWorld* World = GetWorld())
 	{
 		EntryHeightTimer = World->GetTimerManager().SetTimerForNextTick(
@@ -311,7 +311,7 @@ void UNF_BuildShopScreen::ApplyEntryHeight()
 // 엔트리 WBP는 C++ 부모가 없어서, 엔트리의 ItemData 변수를 이름으로 읽는다.
 void UNF_BuildShopScreen::ApplyEntryTooltips()
 {
-	if (!ItemTooltipClass || !WidgetTree) return;
+	if (!WidgetTree) return;
 
 	UWidget* CatalogRoot = GetWidgetFromName(CatalogWidgetName);
 	if (!CatalogRoot) return;
@@ -327,6 +327,10 @@ void UNF_BuildShopScreen::ApplyEntryTooltips()
 		const FNF_BuildShopItemViewData* Item = Prop->ContainerPtrToValuePtr<FNF_BuildShopItemViewData>(Entry);
 		if (!Item || Item->ItemId.IsNone()) return;
 
+		// 코스트 상한을 넘는 항목은 고를 수 없는 색으로 표시한다(누를 수는 있고, 누르면 경고가 뜬다).
+		Entry->SetColorAndOpacity(Item->bExceedsCostLimit ? OverCostEntryColor : FLinearColor::White);
+
+		if (!ItemTooltipClass) return;
 		TObjectPtr<UNF_BuildItemTooltip> Tooltip = EntryTooltips.FindRef(Entry);
 		if (!Tooltip)
 		{

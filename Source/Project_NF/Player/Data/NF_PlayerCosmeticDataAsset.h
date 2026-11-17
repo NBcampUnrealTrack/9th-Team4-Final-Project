@@ -32,6 +32,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CameraCollisionFarSpeed (벽에서 벗어나 멀어질 때 빠르기)")
 	float CameraCollisionFarSpeed = 5.0f;
 	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CameraVignetteCurve (비네트 페이드 커브, X = 초, Y = 세기 비율 0~1)")
+	TObjectPtr<UCurveFloat> CameraVignetteCurve;
+	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CameraVignettePulseCurve (켜져 있는 동안 반복할 두근거림 커브, X = 한 박자 초, Y = 세기 비율)")
+	TObjectPtr<UCurveFloat> CameraVignettePulseCurve;
+	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "LowHealthVignetteRatio (비네트가 켜지는 HP 비율, 0~1)", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LowHealthVignetteRatio = 0.3f;
+	
 	UPROPERTY(EditAnywhere, Category = "Cosmetic|VisualMesh")
 	TMap<ENF_CustomVisualMeshType, TObjectPtr<UNF_CustomVisualMeshDataAsset>> CustomVisualMeshMap;
 	

@@ -51,6 +51,11 @@ public:
 	void OnTryAction(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	void OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
+	TObjectPtr<USpringArmComponent> SpringArmComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
+	TObjectPtr<UCameraComponent> CameraComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<USkeletalMeshComponent> VisualMesh;
@@ -108,11 +113,7 @@ protected:
 	virtual void OnRep_PlayerState() override;
 	
 	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	TObjectPtr<USpringArmComponent> SpringArmComponent;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	TObjectPtr<UCameraComponent> CameraComponent;
+
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
@@ -139,7 +140,10 @@ private:
 	
 	bool IsEquippedToMainWeapon();
 	
+	void RestoreSavedBuildOnPossesed();
+	
 	int32 TestCustomizedIndex = 0;
+	int32 SkillC_Limit = 0;
 	
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName GunKeepSocket = "GunKeepSocket";
@@ -158,6 +162,7 @@ private:
 	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
+	static constexpr int32 SkillButtonC_InputID = 2;
 #pragma endregion
 	
 	
