@@ -10,10 +10,9 @@ class UGameplayAbility;
 class UGameplayEffect;
 class UAnimMontage; 
 class UDataTable;
-/**
- * 
- */
-UCLASS()
+class UNiagaraSystem;
+
+UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_PlayerDataAsset : public UDataAsset
 {
 	GENERATED_BODY()
@@ -34,6 +33,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
 	float MeleeATK = 5.0f;
 	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
+	float MeleeTraceRadius = 20.0f;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
 	
@@ -52,24 +54,47 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ActiveSkillC_Limit")
 	int32 PassiveSkillB_Limit = 3;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "HitStopTime")
+	float HitStopTime = 0.02f;
 	
-	UPROPERTY(EditAnywhere, Category = "Weapon", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
-	float MeleeTraceRadius = 20.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName GunKeepSocket = "GunKeepSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName SwordKeepSocket = "SwordKeepSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName SwordAttackSocket = "SwordAttackSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName MeleeSocket_Start = "MeleeSocket_Start";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName MeleeSocket_End = "MeleeSocket_End";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName HitStopSocket_GC = "HitStopSocket_GC";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
+	TObjectPtr<UNiagaraSystem> HitVFX_Dagger;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
+	float HitVFXScale_Dagger = 0.12f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
+	TObjectPtr<UNiagaraSystem> HitVFX_Sword;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
+	float HitVFXScale_Sword = 0.12f;
 	
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
