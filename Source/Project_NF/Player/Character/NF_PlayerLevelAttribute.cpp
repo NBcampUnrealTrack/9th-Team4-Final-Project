@@ -38,18 +38,38 @@ void UNF_PlayerLevelAttribute::PostGameplayEffectExecute(const FGameplayEffectMo
 		
 		SetCurrentExp(GetCurrentExp() + ReceivedExp);
 		
-		//레벨업 조건 충족 시
-		if (GetCurrentExp() >= GetTargetExp() && GetCurrentLevel() < GetMaxLevel())
-		{
-			SetCurrentExp(GetCurrentExp() - GetTargetExp());   //목표치만큼 빼고 남은 경험치는 이월
-			SetCurrentLevel(GetCurrentLevel() + 1.0f);         //1레벨 업
-			SetCurrentCost(GetDatatableFromPlayerLevel().MaxCost);
-			SetTargetExp(GetDatatableFromPlayerLevel().TargetExp);
-			
-			OnLevelUp.Broadcast(FMath::FloorToInt32(GetCurrentLevel())); //레벨은 소수점 내림으로 정수 유지
-		}
+		IsLevelUpCondition();
 		
 		UKismetSystemLibrary::PrintString(this,FString::Printf(TEXT("현재 코스트: %f"), GetCurrentCost()));
+	}
+}
+
+
+void UNF_PlayerLevelAttribute::IsLevelUpCondition()
+{
+	//레벨업 조건 충족 시
+	if (GetCurrentExp() >= GetTargetExp() && GetCurrentLevel() < GetMaxLevel())
+	{
+		SetCurrentExp(GetCurrentExp() - GetTargetExp());   //목표치만큼 빼고 남은 경험치는 이월
+		SetCurrentLevel(GetCurrentLevel() + 1.0f);         //1레벨 업
+		SetCurrentCost(GetDatatableFromPlayerLevel().MaxCost);
+		SetTargetExp(GetDatatableFromPlayerLevel().TargetExp);
+		
+		auto* NF_PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+		if (IsValid(NF_PlayerState) == false) return;
+		if (IsValid(NF_PlayerState->NF_PlayerDataAsset) == false) return;
+		
+		if (GetCurrentLevel() >= NF_PlayerState->NF_PlayerDataAsset->ActiveSkillC_Limit)
+		{
+			bIsActiveSkillC_UnLocked = true;
+		}
+		
+		if (GetCurrentLevel() >= NF_PlayerState->NF_PlayerDataAsset->PassiveSkillB_Limit)
+		{
+			bIsPassiveSkillB_UnLocked = true;
+		}
+		
+		OnLevelUp.Broadcast(FMath::FloorToInt32(GetCurrentLevel())); //레벨은 소수점 내림으로 정수 유지
 	}
 }
 
@@ -92,6 +112,7 @@ int32 UNF_PlayerLevelAttribute::GetDatatableSizeFromPlayerLevel() const
 }
 
 
+
 void UNF_PlayerLevelAttribute::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -102,6 +123,9 @@ void UNF_PlayerLevelAttribute::GetLifetimeReplicatedProps(TArray<class FLifetime
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, TargetExp, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, IncomingExp, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, CurrentCost, COND_None, REPNOTIFY_Always);
+	
+	DOREPLIFETIME(ThisClass, bIsActiveSkillC_UnLocked);
+	DOREPLIFETIME(ThisClass, bIsPassiveSkillB_UnLocked);
 }
 
 

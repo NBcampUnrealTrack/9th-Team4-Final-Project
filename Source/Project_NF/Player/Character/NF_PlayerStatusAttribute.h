@@ -44,6 +44,9 @@ public:
 	
 	APlayerState* GetLethalDamageInstigatorPlayerState() const;
 	
+	//Health 변경 델리게이트에 연결해서 저체력 비네트 큐 켜기/끄기 (서버, NF_PlayerState::InitAbilitySystem에서 연결)
+	void UpdateLowHealthVignetteCue(const FOnAttributeChangeData& Data);
+	
 	UPROPERTY(BlueprintAssignable)
 	mutable FOnOutOfHealth OnOutOfHealth;	
 	
@@ -148,7 +151,7 @@ protected:
 
 
 private:
-	bool bIsOutOfHealth = false;
+	//bool bIsOutOfHealth = false;
 	bool bIsOutOfShield = false;
 	
 	//킬러를 의미

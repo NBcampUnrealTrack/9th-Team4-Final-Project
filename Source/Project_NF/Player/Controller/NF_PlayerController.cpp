@@ -198,13 +198,15 @@ void ANF_PlayerController::BindInputButton()
 		&ThisClass::TryAction, ENF_PlayerActionType::ZoomOut);
 		
 	
-	
 	//Skill
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_A, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillA);
 	
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_B, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillB);
+	
+	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_C, ETriggerEvent::Started, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::SkillC);
 	
 	
 	//상호작용

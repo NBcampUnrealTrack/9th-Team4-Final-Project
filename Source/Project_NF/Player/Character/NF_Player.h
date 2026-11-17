@@ -54,7 +54,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<USpringArmComponent> SpringArmComponent;
 	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
@@ -62,6 +62,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<UStaticMeshComponent> MeleeAttackMeshComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
+	TObjectPtr<UStaticMeshComponent> SwordMeshComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
@@ -100,6 +103,7 @@ public:
 	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
+	UFUNCTION(BlueprintCallable)
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
 	void SetNF_WeaponType(ENF_WeaponType NewWeaponType) { NF_WeaponType = NewWeaponType; }
 	
@@ -143,9 +147,12 @@ private:
 	void RestoreSavedBuildOnPossesed();
 	
 	int32 TestCustomizedIndex = 0;
+	int32 SkillC_Limit = 0;
 	
-	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName GunKeepSocket = "GunKeepSocket";
+	FName SwordKeepSocket = "SwordKeepSocket";
+	FName SwordAttackSocket = "SwordAttackSocket";
+	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
 #pragma region TryAction
@@ -161,6 +168,7 @@ private:
 	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
+	static constexpr int32 SkillButtonC_InputID = 2;
 #pragma endregion
 	
 	

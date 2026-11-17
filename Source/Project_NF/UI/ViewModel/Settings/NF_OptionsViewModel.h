@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "MVVMViewModelBase.h"
+#include "Engine/TimerHandle.h"
 #include "NF_OptionsViewModel.generated.h"
 
 UCLASS(BlueprintType)
@@ -40,8 +41,6 @@ private:
 	void UpdateAvailability();
 	TWeakObjectPtr<UWorld> World;
 	TArray<float> FrameRateChoices;
-	FIntPoint PreviousResolution;
-	int32 PreviousWindowMode = 0;
 	FTimerHandle RevertTimer;
 	bool bInitialized = false;
 };
