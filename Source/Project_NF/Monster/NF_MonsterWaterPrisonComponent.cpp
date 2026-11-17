@@ -149,6 +149,14 @@ void UNF_MonsterWaterPrisonComponent::Resolve(APlayerState* Killer, bool bTimedO
 {
 	if (Phase != ENF_MonsterWaterPrisonPhase::Active) { return; }
 
+	if (bTimedOut)
+	{
+		ResolveReason = ENF_MonsterWaterPrisonResolveReason::TimedOut;
+	}
+	else
+	{
+		ResolveReason = ENF_MonsterWaterPrisonResolveReason::Broken;
+	}
 	Phase = ENF_MonsterWaterPrisonPhase::Resolved;
 	OnRep_Phase();
 	GetWorld()->GetTimerManager().ClearTimer(WaterPrisonTimerHandle);
@@ -204,4 +212,5 @@ void UNF_MonsterWaterPrisonComponent::GetLifetimeReplicatedProps(
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UNF_MonsterWaterPrisonComponent, WaterPrisonHealth);
 	DOREPLIFETIME(UNF_MonsterWaterPrisonComponent, Phase);
+	DOREPLIFETIME(UNF_MonsterWaterPrisonComponent, ResolveReason);
 }
