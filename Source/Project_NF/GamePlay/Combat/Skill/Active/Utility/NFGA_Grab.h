@@ -14,6 +14,7 @@ class PROJECT_NF_API UNFGA_Grab : public UNFGA_ActiveSkillBase
 	GENERATED_BODY()
 public:
 	UNFGA_Grab();
+	virtual bool BuildConfirmedTargetData_Implementation(FGameplayAbilityTargetDataHandle& OutTargetData) const override;
 	// Server AI sets this on the granted ability instance before activation; events can pass Target instead.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Grab")
 	void SetGrabTarget(AActor* Target);

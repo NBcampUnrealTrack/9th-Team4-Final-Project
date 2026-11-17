@@ -4,6 +4,10 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Player/State/NF_PlayerState.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
+#include "GamePlay/Combat/Skill/Execution/NF_TacticalTargeting.h"
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 공개 사유를 서버에서 합산하고 클라이언트에는 허용된 좌표 스냅샷만 보관한다.
@@ -59,6 +63,9 @@ void UNF_MinimapRevealRegistry::BuildServerSnapshot(TArray<FNF_MinimapRevealMark
 	});
 	for (const FReveal& Reveal : Reveals)
 	{
+		const auto* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Reveal.Target.Get());
+		if (TargetASC && TargetASC->HasMatchingGameplayTag(NFTacticalTags::Stealth)
+			&& NFIsTacticalEnemy(Recipient->GetPawn(), Reveal.Target.Get())) { continue; }
 		const FVector Location = Reveal.Target->GetActorLocation();
 		if (Location.ContainsNaN()) { continue; }
 		FNF_MinimapRevealMarker* Marker = Out.FindByPredicate([&](const FNF_MinimapRevealMarker& Existing) { return Existing.TargetId == Reveal.TargetId; });

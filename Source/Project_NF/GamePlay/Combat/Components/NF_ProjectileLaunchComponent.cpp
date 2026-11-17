@@ -1,23 +1,132 @@
 #include "GamePlay/Combat/Components/NF_ProjectileLaunchComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "Net/UnrealNetwork.h"
 
-UNF_ProjectileLaunchComponent::UNF_ProjectileLaunchComponent() { PrimaryComponentTick.bCanEverTick = false; }
+UNF_ProjectileLaunchComponent::UNF_ProjectileLaunchComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
+	PrimaryComponentTick.TickGroup = TG_PostPhysics;
+	SetIsReplicatedByDefault(true);
+}
+
+void UNF_ProjectileLaunchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UNF_ProjectileLaunchComponent, FlightRotationState);
+}
+
+double UNF_ProjectileLaunchComponent::GetFlightRotationTime() const
+{
+	if (!GetWorld()) { return 0.f; }
+	const auto* State = GetWorld()->GetGameState();
+	return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+bool UNF_ProjectileLaunchComponent::ResolveFlightRotationMesh()
+{
+	if (FlightRotationMesh.IsValid()) { return true; }
+	AActor* Owner = GetOwner();
+	if (!Owner) { return false; }
+	TArray<USceneComponent*> Components;
+	Owner->GetComponents(Components);
+	for (auto* Component : Components)
+	{
+		if (!IsValid(Component) || Component == Owner->GetRootComponent()) { continue; }
+		const bool bMatches = FlightRotationMeshName.IsNone() ? Component->IsA<UStaticMeshComponent>() : Component->GetFName() == FlightRotationMeshName;
+		if (bMatches)
+		{
+			FlightRotationMesh = Component;
+			InitialMeshRotation = Component->GetRelativeRotation().Quaternion();
+			return true;
+		}
+	}
+	return false;
+}
+
+void UNF_ProjectileLaunchComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (bRotateDuringFlight && GetNetMode() != NM_DedicatedServer) { ResolveFlightRotationMesh(); }
+	OnRep_FlightRotation();
+}
+
+void UNF_ProjectileLaunchComponent::OnRep_FlightRotation()
+{
+	if (GetNetMode() == NM_DedicatedServer) { return; }
+	const bool bSpin = bRotateDuringFlight && FlightRotationState.bActive && ResolveFlightRotationMesh();
+	SetComponentTickEnabled(bSpin);
+	if (!bSpin && FlightRotationMesh.IsValid()) { FlightRotationMesh->SetRelativeRotation(InitialMeshRotation); }
+}
+
+void UNF_ProjectileLaunchComponent::StartFlightRotation()
+{
+	if (!bRotateDuringFlight || !GetOwner() || !GetOwner()->HasAuthority()) { return; }
+	FlightRotationState.bActive = true;
+	FlightRotationState.StartServerTime = GetFlightRotationTime();
+	OnRep_FlightRotation();
+	GetOwner()->ForceNetUpdate();
+}
+
+void UNF_ProjectileLaunchComponent::StopFlightRotation()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) { return; }
+	FlightRotationState.bActive = false;
+	OnRep_FlightRotation();
+	GetOwner()->FlushNetDormancy();
+	GetOwner()->ForceNetUpdate();
+}
+
+void UNF_ProjectileLaunchComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!FlightRotationState.bActive || !FlightRotationMesh.IsValid()) { SetComponentTickEnabled(false); return; }
+	const double Elapsed = FMath::Max(0.0, GetFlightRotationTime() - FlightRotationState.StartServerTime);
+	const FVector Degrees(FMath::Fmod(FlightRotationRate.X * Elapsed, 360.0),
+		FMath::Fmod(FlightRotationRate.Y * Elapsed, 360.0), FMath::Fmod(FlightRotationRate.Z * Elapsed, 360.0));
+	FlightRotationMesh->SetRelativeRotation(InitialMeshRotation * FRotator(Degrees.Y, Degrees.Z, Degrees.X).Quaternion());
+}
 
 bool UNF_ProjectileLaunchComponent::HasValidSettings() const
 {
 	return FMath::IsFinite(ThrowSpeed) && ThrowSpeed > 0.0f && FMath::IsFinite(ThrowAngleOffset)
-		&& FMath::Abs(ThrowAngleOffset) <= 80.0f && FMath::IsFinite(AimDistance) && AimDistance > 0.0f && !SpawnOffset.ContainsNaN();
+		&& FMath::Abs(ThrowAngleOffset) <= 80.0f && FMath::IsFinite(AimDistance) && AimDistance > 0.0f && !SpawnOffset.ContainsNaN()
+		&& (!bUseLaunchRotationOffset || !LaunchRotationOffset.ContainsNaN())
+		&& (!bRotateDuringFlight || !FlightRotationRate.ContainsNaN());
+}
+
+float UNF_ProjectileLaunchComponent::GetCollisionRadius(const UShapeComponent* Shape, bool bTemplate)
+{
+	if (!Shape) { return 0.f; }
+	if (const auto* Sphere = Cast<USphereComponent>(Shape))
+	{
+		return bTemplate ? Sphere->GetUnscaledSphereRadius() * Sphere->GetRelativeScale3D().GetAbsMin() : Sphere->GetScaledSphereRadius();
+	}
+	if (const auto* Box = Cast<UBoxComponent>(Shape))
+	{
+		const FVector Extent = bTemplate ? Box->GetUnscaledBoxExtent() * Box->GetRelativeScale3D().GetAbs() : Box->GetScaledBoxExtent();
+		return !Extent.ContainsNaN() && Extent.GetMin() > 0.f ? static_cast<float>(Extent.Size()) : 0.f;
+	}
+	return 0.f;
 }
 
 bool UNF_ProjectileLaunchComponent::ConfigureComponents()
 {
 	AActor* Owner = GetOwner();
 	if (!Owner) { return false; }
-	Collision = Owner->FindComponentByClass<USphereComponent>();
+	TArray<UShapeComponent*> Shapes;
+	Owner->GetComponents(Shapes);
+	if (Shapes.Num() != 1) { return false; }
+	const float Radius = GetCollisionRadius(Shapes[0]);
+	if (!FMath::IsFinite(Radius) || Radius <= 0.f) { return false; }
+	Collision = Shapes[0];
 	Movement = Owner->FindComponentByClass<UProjectileMovementComponent>();
 	if (!Collision.IsValid() || !Movement.IsValid()) { return false; }
 	Movement->Deactivate();
@@ -35,7 +144,7 @@ bool UNF_ProjectileLaunchComponent::ConfigureComponents()
 	TArray<UStaticMeshComponent*> Meshes;
 	Owner->GetComponents(Meshes);
 	for (auto* Mesh : Meshes) { Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
-	// 부모의 SceneRoot를 유지하면서 Sphere를 실제 이동 루트로 승격한다.
+	// 부모의 SceneRoot를 유지하면서 Sphere/Box를 실제 이동 루트로 승격한다.
 	USceneComponent* OldRoot = Owner->GetRootComponent();
 	if (OldRoot != Collision.Get())
 	{
@@ -79,8 +188,10 @@ bool UNF_ProjectileLaunchComponent::PrepareLaunch(AActor* Avatar, FVector AimDir
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !Collision.IsValid() || !Movement.IsValid()) { return false; }
 	FVector Location;
-	if (!CalculateLaunch(Avatar, AimDirection, Collision->GetScaledSphereRadius(), Movement->MaxSpeed, Location, InitialVelocity)) { return false; }
-	GetOwner()->SetActorLocationAndRotation(Location, InitialVelocity.Rotation());
+	if (!CalculateLaunch(Avatar, AimDirection, GetCollisionRadius(Collision.Get()), Movement->MaxSpeed, Location, InitialVelocity)) { return false; }
+	const FQuat Rotation = InitialVelocity.Rotation().Quaternion()
+		* (bUseLaunchRotationOffset ? LaunchRotationOffset.Quaternion() : FQuat::Identity);
+	GetOwner()->SetActorLocationAndRotation(Location, Rotation);
 	bPrepared = true;
 	return true;
 }
@@ -91,14 +202,17 @@ bool UNF_ProjectileLaunchComponent::Launch(AActor* Avatar)
 	if (IsValid(Avatar)) { Collision->IgnoreActorWhenMoving(Avatar, true); }
 	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Movement->SetUpdatedComponent(Collision.Get());
+	if (bUseLaunchRotationOffset) { Movement->bRotationFollowsVelocity = false; }
 	Movement->Velocity = InitialVelocity;
 	Movement->UpdateComponentVelocity();
 	Movement->Activate(true);
+	StartFlightRotation();
 	return true;
 }
 
 void UNF_ProjectileLaunchComponent::StopProjectile()
 {
+	StopFlightRotation();
 	if (Movement.IsValid())
 	{
 		Movement->StopMovementImmediately();
