@@ -23,6 +23,13 @@ void UNF_UIManagerSubsystem::PlayerControllerChanged(APlayerController* NewPlaye
 	TGuardValue<bool> Guard(bChangingUI, true);
 	ResetUI();
 	Super::PlayerControllerChanged(NewPlayerController);
+	
+	if (IsValid(NewPlayerController) == false) return;
+	if (NewPlayerController->IsLocalController() == false) return;
+	
+	NewPlayerController->bShowMouseCursor = false;
+	NewPlayerController->SetInputMode(FInputModeGameOnly());
+
 }
 
 bool UNF_UIManagerSubsystem::EnsureRoot()
