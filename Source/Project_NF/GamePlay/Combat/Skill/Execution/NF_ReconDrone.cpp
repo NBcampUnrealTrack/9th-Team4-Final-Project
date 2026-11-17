@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Execution/NF_ReconDrone.h"
+#include "Project_NF.h"
 #include "AbilitySystemComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -35,9 +36,18 @@ void ANF_ReconDrone::BeginPlay()
 }
 bool ANF_ReconDrone::HasValidSettings() const
 {
- return FMath::IsFinite(DetectionRadius) && DetectionRadius > 0 && FMath::IsFinite(DetectionDepth) && DetectionDepth > 0
+ const bool bValid = FMath::IsFinite(DetectionRadius) && DetectionRadius > 0 && FMath::IsFinite(DetectionDepth) && DetectionDepth > 0
   && FMath::IsFinite(ScanInterval) && ScanInterval >= .05f && SilhouetteMaterial && SilhouetteMaterial->GetMaterial()
   && SilhouetteMaterial->GetMaterial()->MaterialDomain == MD_PostProcess && SilhouetteStyle.IsValid();
+ if (!bValid)
+ {
+  const UMaterial* Material = SilhouetteMaterial ? SilhouetteMaterial->GetMaterial() : nullptr;
+  UE_LOG(LogProject_NF, Warning, TEXT("[DroneSettings] Invalid Class=%s Radius=%.2f (>0) Depth=%.2f (>0) ScanInterval=%.3f (>=0.05) Material=%s Domain=%d (PostProcess=%d) StyleValid=%d Fill=%.2f Outline=%.2f Width=%.2f Bias=%.2f"),
+   *GetClass()->GetPathName(), DetectionRadius, DetectionDepth, ScanInterval, *GetPathNameSafe(SilhouetteMaterial.Get()),
+   Material ? static_cast<int32>(Material->MaterialDomain) : -1, static_cast<int32>(MD_PostProcess),
+   SilhouetteStyle.IsValid(), SilhouetteStyle.FillOpacity, SilhouetteStyle.OutlineOpacity, SilhouetteStyle.OutlineWidth, SilhouetteStyle.DepthBias);
+ }
+ return bValid;
 }
 bool ANF_ReconDrone::InitializeDrone(AActor* Source, APlayerController* Recipient, float Duration)
 {

@@ -5,6 +5,7 @@
 #include "NF_AbilitySystemComponent.generated.h"
 
 struct FOnAttributeChangeData;
+class UNFGA_ActiveSkillBase;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class PROJECT_NF_API UNF_AbilitySystemComponent : public UAbilitySystemComponent
@@ -15,7 +16,23 @@ public:
 	UNF_AbilitySystemComponent();
 	virtual void AbilityLocalInputPressed(int32 InputID) override;
 	virtual void AbilityLocalInputReleased(int32 InputID) override;
-	// true이면 두 번 누르기 스킬로 처리한 입력이다(발동 성공을 의미하지 않는다).
+	// Input routing only: callers do not need to know whether a skill needs targeting.
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Input")
+	bool PressSkillInput(int32 InputID);
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Input")
+	void ReleaseSkillInputByInputID(int32 InputID);
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Input")
+	void CancelSkillInput(int32 InputID);
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Input")
+	void CancelAllSkillInputs();
+	// true means a pending aim consumed this click, even if target confirmation failed.
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Input")
+	bool ConfirmPendingSkillInput();
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Input")
+	bool CancelPendingSkillInput();
+	virtual void InitAbilityActorInfo(AActor* InOwnerActor, AActor* InAvatarActor) override;
+	virtual void ClearActorInfo() override;
+	// 기존 호출부 호환: GA 입력 처리로 전달한다. 두 번째 키로 확정하지 않는다.
 	bool HandleSkillConfirmPress(FGameplayAbilitySpecHandle Handle);
 
 	// @Owner: 스킬 담당 (구현: Codex) | 2026-10-13
@@ -26,6 +43,18 @@ public:
 	void ReleaseSkillInput(FGameplayAbilitySpecHandle Handle);
 
 private:
+	struct FSkillInputState
+	{
+		FGameplayAbilitySpecHandle Handle;
+		TWeakObjectPtr<UNFGA_ActiveSkillBase> Ability;
+		TWeakObjectPtr<AActor> Avatar;
+	};
+	TMap<int32, FSkillInputState> SkillInputs;
+	FGameplayAbilitySpecHandle FindSkillInputHandle(int32 InputID) const;
+	bool IsSkillInputCurrent(int32 InputID, const FSkillInputState& State) const;
+	bool ActivateSkillInputTarget(const FSkillInputState& State, const FGameplayAbilityTargetDataHandle& TargetData);
+	bool ConfirmSkillInput(int32 InputID);
+	virtual void OnRemoveAbility(FGameplayAbilitySpec& AbilitySpec) override;
 	UFUNCTION(Server, Reliable)
 	void ServerReleaseSkillInput(FGameplayAbilitySpecHandle Handle);
 	UFUNCTION(Server, Reliable)

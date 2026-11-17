@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Utility/NFGA_TacticalSkills.h"
+#include "Project_NF.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Engine/World.h"
@@ -11,6 +12,7 @@
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
 #include "GamePlay/Combat/Skill/Execution/NF_MeleeStunState.h"
 #include "GamePlay/Combat/Skill/Execution/NF_ReconDrone.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GamePlay/Combat/Skill/Execution/NF_TacticalTargeting.h"
 #include "TimerManager.h"
 
@@ -68,9 +70,36 @@ bool UNFGA_TacticalSkillBase::HasValidSettings(const UObject* Context) const
 bool UNFGA_TacticalSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
  const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* RelevantTags) const
 {
- return Info && Info->AvatarActor.IsValid() && Info->AbilitySystemComponent.IsValid()
-  && (Mode != ENF_TacticalSkill::Drone || Info->PlayerController.IsValid()) && HasValidSettings(Info->AvatarActor.Get())
-  && Super::CanActivateAbility(Handle, Info, SourceTags, TargetTags, RelevantTags);
+ // Preserve the original gate order; diagnostics do not bypass or relax activation checks.
+ const TCHAR* FailedStage = nullptr;
+ if (!Info || !Info->AvatarActor.IsValid() || !Info->AbilitySystemComponent.IsValid()) { FailedStage = TEXT("ActorInfo/Avatar/ASC missing"); }
+ else if (Mode == ENF_TacticalSkill::Drone && !Info->PlayerController.IsValid()) { FailedStage = TEXT("PlayerController missing"); }
+ else if (!HasValidSettings(Info->AvatarActor.Get())) { FailedStage = TEXT("TacticalSettings invalid"); }
+ else
+ {
+  FGameplayTagContainer LocalFailureTags;
+  FGameplayTagContainer* FailureTags = RelevantTags ? RelevantTags : &LocalFailureTags;
+  if (Super::CanActivateAbility(Handle, Info, SourceTags, TargetTags, FailureTags)) { return true; }
+  FailedStage = TEXT("ParentConditions: DA/state/cooldown/cost/tags");
+  if (Mode == ENF_TacticalSkill::Drone)
+  {
+   FGameplayTagContainer OwnedTags;
+   Info->AbilitySystemComponent->GetOwnedGameplayTags(OwnedTags);
+   const auto* Data = GetSkillData();
+   UE_LOG(LogProject_NF, Warning, TEXT("[DroneActivation] Parent rejected DA=%s DAValid=%d FailureTags=[%s] OwnedTags=[%s]"),
+    *GetPathNameSafe(Data), Data && Data->HasValidSettings(), *FailureTags->ToStringSimple(), *OwnedTags.ToStringSimple());
+  }
+ }
+ if (Mode == ENF_TacticalSkill::Drone)
+ {
+  UE_LOG(LogProject_NF, Warning, TEXT("[DroneActivation] Rejected Stage=%s GA=%s Authority=%d Avatar=%s Controller=%s DroneClass=%s ExecutionActor=%s RequiresTarget=%d Mode=%d (Timed=%d) Duration=%.2f CastTime=%.2f NetPolicy=%d (ServerOnly=%d) Offset=%s"),
+   FailedStage, *GetName(), Info && Info->IsNetAuthority(), *GetNameSafe(Info ? Info->AvatarActor.Get() : nullptr),
+   *GetNameSafe(Info ? Info->PlayerController.Get() : nullptr), *GetPathNameSafe(DroneClass.Get()),
+   *GetPathNameSafe(GetActiveSettings().ExecutionActorClass.Get()), GetActiveSettings().bRequiresConfirmedTargetData,
+   static_cast<int32>(GetSkillExecutionMode()), static_cast<int32>(ENF_SkillExecutionMode::Timed), GetExecutionDuration(), GetCastTime(),
+   static_cast<int32>(NetExecutionPolicy), static_cast<int32>(EGameplayAbilityNetExecutionPolicy::ServerOnly), *DroneOffset.ToString());
+ }
+ return false;
 }
 void UNFGA_TacticalSkillBase::ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
  FGameplayAbilityActivationInfo Activation, const FGameplayEventData* Event)

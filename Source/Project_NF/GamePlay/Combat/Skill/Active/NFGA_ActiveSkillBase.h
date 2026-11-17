@@ -8,6 +8,11 @@ class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
 class ANF_SkillCastVisual;
 class ANF_SkillVisualActor;
+class UEnhancedInputComponent;
+class UInputMappingContext;
+class UInputAction;
+class UEnhancedInputLocalPlayerSubsystem;
+class APlayerController;
 
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_ActiveSkillBase : public UNFGA_SkillBase
@@ -21,7 +26,10 @@ public:
 	virtual bool ConfirmLocalInput(FGameplayAbilityTargetDataHandle& OutTargetData) override;
 	virtual void CancelLocalInput() override;
 	virtual bool IsLocalInputHolding() const override { return bLocalInputHolding; }
-	virtual bool ShouldActivateOnInputRelease() const override { return GetActiveSettings().bActivateOnInputRelease; }
+	virtual bool ShouldActivateOnInputRelease() const override { return false; }
+	bool HandleLocalSkillPressed();
+	bool ConfirmLocalSkillClick();
+	bool RequiresMouseConfirmation() const { return GetActiveSettings().bActivateOnInputRelease; }
 	virtual bool ShouldEndOnInputRelease() const override;
 	virtual void ReleaseSkillInput() override;
 	virtual bool PrepareConfirmedTargetData(const FGameplayAbilityTargetDataHandle& TargetData) override;
@@ -73,6 +81,21 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill|Input")
 	void LocalInputCanceled();
 private:
+	bool RequestLocalSkillExecution(const FGameplayAbilityTargetDataHandle& TargetData);
+	bool InstallMouseConfirmationInput();
+	void RemoveMouseConfirmationInput();
+	void OnConfirmMouseInput();
+	void OnCancelMouseInput();
+	UPROPERTY(Transient)
+	TObjectPtr<UEnhancedInputComponent> ConfirmationInput;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> ConfirmationMapping;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ConfirmMouseAction;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> CancelMouseAction;
+	TWeakObjectPtr<APlayerController> ConfirmationController;
+	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> ConfirmationSubsystem;
 	friend class FNF_SkillCastMontageTest;
 	friend class FNF_SkillChargeVisualTest;
 	friend class FNF_EMPTest;
@@ -94,6 +117,10 @@ private:
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCastVisual> ActiveChargeMontageVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCastVisual> ActiveCastMontageVisual;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillVisualActor> ActiveSkillVisual;
 	UPROPERTY(Transient)

@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Components/NF_BeamTargetingComponent.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Math/RotationMatrix.h"
@@ -30,11 +31,15 @@ bool UNF_BeamTargetingComponent::CalculateBeam(AActor* Avatar, FVector& Start, F
 	FRotator Aim;
 	Avatar->GetActorEyesViewPoint(Eyes, Aim);
 	Start = Eyes + Aim.RotateVector(ViewOffset);
+	// Select the local crosshair target from the camera, but keep the beam's origin on the avatar.
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	NFGetSkillViewPoint(Avatar, ViewLocation, ViewRotation);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_BeamTarget), false, Avatar);
 	Params.AddIgnoredActor(GetOwner());
 	FHitResult Hit;
-	const FVector AimEnd = Eyes + Aim.Vector() * Range;
-	const bool bAimHit = GetWorld()->LineTraceSingleByChannel(Hit, Eyes, AimEnd, TraceChannel, Params);
+	const FVector AimEnd = ViewLocation + ViewRotation.Vector() * Range;
+	const bool bAimHit = GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, AimEnd, TraceChannel, Params);
 	End = bAimHit ? Hit.ImpactPoint : AimEnd;
 	const FHitResult AimHit = Hit;
 	// 눈과 발사 위치가 다를 때 발사 위치 앞의 벽도 검사한다.

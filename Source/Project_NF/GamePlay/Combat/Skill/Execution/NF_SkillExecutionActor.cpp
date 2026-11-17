@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Components/SceneComponent.h"
@@ -26,6 +27,9 @@
 #include "Project_NF.h"
 #include "DrawDebugHelpers.h"
 #include "GamePlay/Combat/Skill/NF_SkillComposition.h"
+#include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
+#include "GameFramework/Pawn.h"
+#include "Player/State/NF_PlayerState.h"
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
 #endif
@@ -361,13 +365,37 @@ void ANF_SkillExecutionActor::ApplyAttack(int32 Index)
 		Transform = FTransform(Delta.Rotation(), (Frame.Start + DamageEnd) * 0.5f);
 	}
 	const FNF_AreaDamageTargetFilter Filter;
+	// Beam attacks must not submit effects to teammates. Other compositions may intentionally buff allies.
+	const bool bBeamAttack = FindComponentByClass<UNF_BeamTargetingComponent>() != nullptr;
+	const auto IsBeamTeammate = [this, bBeamAttack](const FNF_TargetQueryResult& Result)
+	{
+		if (!bBeamAttack) { return false; }
+		const APawn* SourcePawn = Cast<APawn>(SourceAvatar);
+		const APawn* TargetPawn = Cast<APawn>(Result.Target.Get());
+		const auto* SourceState = SourcePawn ? SourcePawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+		const auto* TargetState = TargetPawn ? TargetPawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+		return SourceState && TargetState && SourceState->NF_TeamID >= 1
+			&& SourceState->NF_TeamID == TargetState->NF_TeamID;
+	};
 	if (Apply || Query)
 	{
 		TArray<FNF_TargetQueryResult> Targets;
 		if (Query) { Query->FindTargetsWithShape(Transform, Shape, SourceAvatar, Targets); }
 		else { Area->FindAreaTargets(Transform, Shape, SourceAvatar, Filter, Targets); }
+		Targets.RemoveAll(IsBeamTeammate);
 		// 탐색 이벤트에서 스킬을 종료한 경우 후속 GE를 적용하지 않는다.
 		if (Frame.bActive && !bStopping && Apply) { Apply->ApplyToTargets(Targets, Transform.GetLocation()); }
+	}
+	else if (bBeamAttack)
+	{
+		TArray<FNF_TargetQueryResult> Targets;
+		Area->FindAreaTargets(Transform, Shape, SourceAvatar, Filter, Targets);
+		Targets.RemoveAll(IsBeamTeammate);
+		for (const FNF_TargetQueryResult& Target : Targets)
+		{
+			if (!Frame.bActive || bStopping) { break; }
+			UNF_DamageLibrary::SubmitDamageSpec(this, Target.Target, DamageSpec, Transform.GetLocation(), Target.Hit);
+		}
 	}
 	else { Area->SubmitAreaDamage(Transform, Shape, DamageSpec, SourceAvatar, Filter); }
 }
@@ -524,7 +552,7 @@ bool ANF_SkillExecutionActor::GetProjectilePreviewData(AActor* Avatar, FNF_Skill
 		|| (Detonations.IsEmpty() && Hits.Num() != 1) || Movements.Num() != 1 || Shapes.Num() != 1) { return false; }
 	FVector Eyes;
 	FRotator Rotation;
-	Avatar->GetActorEyesViewPoint(Eyes, Rotation);
+	NFGetSkillViewPoint(Avatar, Eyes, Rotation);
 	Data = FNF_SkillPreviewData();
 	Data.ProjectileRadius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shapes[0], HasAnyFlags(RF_ClassDefaultObject));
 	if ((!Detonations.IsEmpty() && !Detonations[0]->HasValidSettings()) || !Launches[0]->CalculateLaunch(Avatar, Rotation.Vector(), Data.ProjectileRadius, Movements[0]->MaxSpeed,

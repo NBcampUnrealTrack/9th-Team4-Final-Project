@@ -6,14 +6,14 @@
 
 class ACharacter;
 
-// 위치 지정 → 같은 버튼으로 확정 → 선택적 시전 대기 → 서버 순간이동.
+// DA가 지정한 마우스 확정 또는 즉시 실행 → 선택적 시전 대기 → 서버 순간이동.
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_Teleport : public UNFGA_ActiveSkillBase
 {
 	GENERATED_BODY()
 public:
 	UNFGA_Teleport();
-	virtual bool ShouldActivateOnSecondPress() const override { return true; }
+	virtual bool ShouldActivateOnSecondPress() const override { return false; }
 	virtual bool ShouldActivateOnInputRelease() const override { return false; }
 	virtual bool ShouldEndOnInputRelease() const override { return false; }
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,

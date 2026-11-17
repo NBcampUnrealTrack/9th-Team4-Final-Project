@@ -2,6 +2,7 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Curves/CurveFloat.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -22,7 +23,8 @@ ANF_SkillCastVisual::ANF_SkillCastVisual()
 }
 
 ANF_SkillCastVisual* ANF_SkillCastVisual::SpawnForCast(AActor* Avatar, FName InMeshName,
-	UAnimMontage* InMontage, float InPlayRate, FName StartSection, FName InAnimInstanceTag)
+	UAnimMontage* InMontage, float InPlayRate, FName StartSection, FName InAnimInstanceTag, bool bInLoopUntilStopped, bool bInStopOnEnd,
+	UCurveFloat* InPlayRateCurve)
 {
 	if (!IsValid(Avatar) || !Avatar->HasAuthority() || !Avatar->GetWorld() || !IsValid(InMontage)) { return nullptr; }
 	const int32 SectionIndex = StartSection.IsNone() ? INDEX_NONE : InMontage->GetSectionIndex(StartSection);
@@ -41,6 +43,9 @@ ANF_SkillCastVisual* ANF_SkillCastVisual::SpawnForCast(AActor* Avatar, FName InM
 	Visual->MeshName = InMeshName;
 	Visual->AnimInstanceTag = InAnimInstanceTag;
 	Visual->PlayRate = InPlayRate;
+	Visual->PlayRateCurve = InPlayRateCurve;
+	Visual->bLoopUntilStopped = bInLoopUntilStopped;
+	Visual->bStopMontageOnEnd = bInLoopUntilStopped || bInStopOnEnd;
 	if (SectionIndex != INDEX_NONE)
 	{
 		float SectionEndTime = 0.f;
@@ -49,7 +54,19 @@ ANF_SkillCastVisual* ANF_SkillCastVisual::SpawnForCast(AActor* Avatar, FName InM
 	const auto* GameState = Avatar->GetWorld()->GetGameState();
 	Visual->bHasSynchronizedTime = IsValid(GameState);
 	Visual->ServerStartTime = GameState ? GameState->GetServerWorldTimeSeconds() : Avatar->GetWorld()->GetTimeSeconds();
-	Visual->SetLifeSpan(FMath::Max(2.f, (InMontage->GetPlayLength() - Visual->StartPosition) / InPlayRate + 1.f));
+	if (!bInLoopUntilStopped)
+	{
+		float DurationBound = (InMontage->GetPlayLength() - Visual->StartPosition) / InPlayRate;
+		if (InPlayRateCurve)
+		{
+			float MinTime, MaxTime;
+			InPlayRateCurve->GetTimeRange(MinTime, MaxTime);
+			// After the final key speed stays constant. This bound cannot cut slow curves short.
+			DurationBound = FMath::Max(0.f, MaxTime)
+				+ (InMontage->GetPlayLength() - Visual->StartPosition) / Visual->EvaluatePlayRate(MaxTime);
+		}
+		Visual->SetLifeSpan(FMath::Max(2.f, DurationBound + 1.f));
+	}
 	Visual->FinishSpawning(Transform);
 	return Visual;
 }
@@ -167,7 +184,18 @@ void ANF_SkillCastVisual::TryPlay()
 	const auto* GameState = GetWorld()->GetGameState();
 	const double Elapsed = bHasSynchronizedTime && GameState
 		? FMath::Max(0.0, GameState->GetServerWorldTimeSeconds() - ServerStartTime) : 0.0;
-	const float Position = StartPosition + static_cast<float>(Elapsed) * PlayRate;
+	const float LoopLength = Montage->GetPlayLength() - StartPosition;
+	float Travel = static_cast<float>(Elapsed) * PlayRate;
+	if (PlayRateCurve && Elapsed > 0.0)
+	{
+		// Integrate speed over elapsed server time so delayed clients start at the matching pose.
+		Travel = 0.f;
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(Elapsed * 120.0), 1, 4096);
+		const float Step = static_cast<float>(Elapsed) / Steps;
+		for (int32 Index = 0; Index < Steps; ++Index) { Travel += EvaluatePlayRate((Index + 0.5f) * Step) * Step; }
+	}
+	const float Position = StartPosition + (bLoopUntilStopped && LoopLength > 0.f ? FMath::Fmod(Travel, LoopLength) : Travel);
+	const float InitialRate = EvaluatePlayRate(static_cast<float>(Elapsed));
 	// An old cast becoming relevant must not restart from its first frame.
 	if (Position >= Montage->GetPlayLength())
 	{
@@ -175,16 +203,65 @@ void ANF_SkillCastVisual::TryPlay()
 			*GetNameSafe(Avatar), *GetNameSafe(Montage), Position);
 		return;
 	}
-	if (AnimInstance->Montage_Play(Montage, PlayRate, EMontagePlayReturnType::MontageLength, Position) <= 0.f)
+	if (AnimInstance->Montage_Play(Montage, InitialRate, EMontagePlayReturnType::MontageLength, Position) <= 0.f)
 	{
 		UE_LOG(LogProject_NF, Warning, TEXT("[SkillAnimation] 몽타주 재생 실패: 스켈레톤/슬롯 설정 확인. 캐릭터=%s | 몽타주=%s"),
 			*GetNameSafe(Avatar), *GetNameSafe(Montage));
 	}
 	else
 	{
+		if (bLoopUntilStopped)
+		{
+			// Runtime links leave the shared montage asset unchanged. Repeat from the requested section.
+			const int32 FirstSection = Montage->GetSectionIndexFromPosition(StartPosition);
+			for (int32 Index = FirstSection; FirstSection != INDEX_NONE && Index < Montage->CompositeSections.Num(); ++Index)
+			{
+				const int32 Next = Index + 1 < Montage->CompositeSections.Num() ? Index + 1 : FirstSection;
+				AnimInstance->Montage_SetNextSection(Montage->GetSectionName(Index), Montage->GetSectionName(Next), Montage);
+			}
+		}
+		if (bStopMontageOnEnd || PlayRateCurve)
+		{
+			PlayingAnimInstance = AnimInstance;
+			if (const auto* Instance = AnimInstance->GetActiveInstanceForMontage(Montage))
+			{
+				PlayingMontageInstanceID = Instance->GetInstanceID();
+			}
+		}
+		if (PlayRateCurve)
+		{
+			InitialPlaybackElapsed = static_cast<float>(Elapsed);
+			LocalPlaybackStartTime = GetWorld()->GetTimeSeconds();
+			GetWorld()->GetTimerManager().SetTimer(PlayRateTimer, this, &ThisClass::UpdateMontagePlayRate, 1.f / 60.f, true);
+		}
 		UE_LOG(LogProject_NF, Display, TEXT("[SkillAnimation] Montage_Play succeeded Avatar=%s Montage=%s Mesh=%s NetMode=%d Position=%.2f Rate=%.2f"),
-			*GetNameSafe(Avatar), *GetNameSafe(Montage), *GetNameSafe(Mesh), static_cast<int32>(GetNetMode()), Position, PlayRate);
+			*GetNameSafe(Avatar), *GetNameSafe(Montage), *GetNameSafe(Mesh), static_cast<int32>(GetNetMode()), Position, InitialRate);
 	}
+}
+
+float ANF_SkillCastVisual::EvaluatePlayRate(float Elapsed) const
+{
+	if (!PlayRateCurve) { return PlayRate; }
+	float MinTime, MaxTime;
+	PlayRateCurve->GetTimeRange(MinTime, MaxTime);
+	const float Rate = PlayRateCurve->GetFloatValue(FMath::Clamp(Elapsed, MinTime, MaxTime));
+	return FMath::IsFinite(Rate) ? FMath::Clamp(Rate, 0.01f, 100.f) : PlayRate;
+}
+
+void ANF_SkillCastVisual::UpdateMontagePlayRate()
+{
+	UAnimInstance* AnimInstance = PlayingAnimInstance.Get();
+	const auto* Instance = AnimInstance ? AnimInstance->GetActiveInstanceForMontage(Montage) : nullptr;
+	if (!Instance || Instance->GetInstanceID() != PlayingMontageInstanceID)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(PlayRateTimer);
+		return;
+	}
+	const auto* GameState = GetWorld()->GetGameState();
+	const float Elapsed = bHasSynchronizedTime && GameState
+		? static_cast<float>(FMath::Max(0.0, GameState->GetServerWorldTimeSeconds() - ServerStartTime))
+		: InitialPlaybackElapsed + static_cast<float>(GetWorld()->GetTimeSeconds() - LocalPlaybackStartTime);
+	AnimInstance->Montage_SetPlayRate(Montage, EvaluatePlayRate(Elapsed));
 }
 
 void ANF_SkillCastVisual::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -192,10 +269,19 @@ void ANF_SkillCastVisual::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(RetryTimer);
+		GetWorld()->GetTimerManager().ClearTimer(PlayRateTimer);
 		GetWorld()->GetTimerManager().ClearTimer(ChargeEndTimer);
 	}
 	StopCharge();
-	// This relay never stops montages: a newer cast/weapon montage may already own the slot.
+	if (bStopMontageOnEnd && PlayingAnimInstance.IsValid())
+	{
+		const auto* Instance = PlayingAnimInstance->GetActiveInstanceForMontage(Montage);
+		// Never stop a newer playback, even if it uses the same montage asset.
+		if (Instance && Instance->GetInstanceID() == PlayingMontageInstanceID)
+		{
+			PlayingAnimInstance->Montage_Stop(0.15f, Montage);
+		}
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -206,9 +292,12 @@ void ANF_SkillCastVisual::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ChargeSettings, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ChargeDuration, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, Montage, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bLoopUntilStopped, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bStopMontageOnEnd, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, MeshName, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, AnimInstanceTag, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, PlayRate, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, PlayRateCurve, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, StartPosition, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ServerStartTime, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bHasSynchronizedTime, COND_InitialOnly);

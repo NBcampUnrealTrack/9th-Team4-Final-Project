@@ -71,7 +71,7 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	if (GetIsDamagedByTeam(Data) == true) return;
+	if (IsDamagedByTeam(Data)) return;
 
 	// Weapon GE uses this meta attribute; common execution GE writes Health/Shield directly.
 	// Reduce only incoming damage here to avoid reducing common GE damage twice.

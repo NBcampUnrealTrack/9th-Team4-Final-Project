@@ -129,79 +129,19 @@ void UNF_SkillTestComponent::RefreshTestInput()
 void UNF_SkillTestComponent::BeginTestSkillAim(int32 SlotIndex)
 {
 	if (!SlotStates.IsValidIndex(SlotIndex)) { return; }
-	UE_LOG(LogProject_NF, Log, TEXT("[SkillTest] %s pressed | Owner=%s | GA=%s | Authority=%s"),
-		*NF_TestSkillKey(SlotIndex).ToString(), *GetNameSafe(GetOwner()), *GetNameSafe(GetTestSkillClass(SlotIndex).Get()),
-		GetOwner() && GetOwner()->HasAuthority() ? TEXT("true") : TEXT("false"));
-	FGameplayAbilitySpec* Spec = FindTestSkillSpec(SlotIndex);
-	UNFGA_SkillBase* Ability = Spec ? Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()) : nullptr;
-	if (!Ability)
-	{
-		UE_LOG(LogProject_NF, Warning, TEXT("[SkillTest] %s skill not assigned or granted instance is not ready."), *NF_TestSkillKey(SlotIndex).ToString());
-		return;
-	}
-	if (Ability->ShouldActivateOnSecondPress())
-	{
-		SlotStates[SlotIndex].bPressed = true;
-		HandleSkillConfirmPress(Spec->Handle);
-		return;
-	}
-	CancelTestSkillAim(SlotIndex);
-	Spec = FindTestSkillSpec(SlotIndex);
-	Ability = Spec ? Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()) : nullptr;
-	if (!Ability) { return; }
-	SlotStates[SlotIndex].bPressed = true;
-	if (!Ability->ShouldActivateOnInputRelease()) { ActivateTestSkill(SlotIndex); return; }
-	if (!Ability->BeginLocalInput())
-	{
-		UE_LOG(LogProject_NF, Warning, TEXT("[SkillTest] Input rejected. Check skill availability, tags, cost and cooldown."));
-		return;
-	}
-	SlotStates[SlotIndex].PendingReleaseAbility = Ability;
-	SlotStates[SlotIndex].bWaitingForRelease = true;
+	PressSkillInput(FirstTestInputID + SlotIndex);
 }
 
 void UNF_SkillTestComponent::ReleaseTestSkillAim(int32 SlotIndex)
 {
-	if (!SlotStates.IsValidIndex(SlotIndex) || !SlotStates[SlotIndex].bPressed) { return; }
-	FNF_TestSkillSlotState& State = SlotStates[SlotIndex];
-	State.bPressed = false;
-	if (!State.bWaitingForRelease)
-	{
-		if (FGameplayAbilitySpec* Spec = FindTestSkillSpec(SlotIndex)) { ReleaseSkillInput(Spec->Handle); }
-		return;
-	}
-	UNFGA_SkillBase* Ability = State.PendingReleaseAbility.Get();
-	State.bWaitingForRelease = false;
-	State.PendingReleaseAbility.Reset();
-	FGameplayAbilityTargetDataHandle TargetData;
-	if (!Ability || !Ability->ConfirmLocalInput(TargetData))
-	{
-		UE_LOG(LogProject_NF, Log, TEXT("[SkillTest] Release ignored: input canceled or target invalid."));
-		return;
-	}
-	FGameplayAbilitySpec* Spec = FindTestSkillSpec(SlotIndex);
-	const bool bRequested = Spec && (TargetData.Num() > 0
-		? RequestSkillActivationWithTarget(Spec->Handle, TargetData) : TryActivateAbility(Spec->Handle));
-	UE_LOG(LogProject_NF, Log, TEXT("[SkillTest] %s released | Activation request=%s"),
-		*NF_TestSkillKey(SlotIndex).ToString(), bRequested ? TEXT("true") : TEXT("false"));
+	if (!SlotStates.IsValidIndex(SlotIndex)) { return; }
+	ReleaseSkillInputByInputID(FirstTestInputID + SlotIndex);
 }
 
 void UNF_SkillTestComponent::CancelTestSkillAim(int32 SlotIndex)
 {
 	if (!SlotStates.IsValidIndex(SlotIndex)) { return; }
-	FNF_TestSkillSlotState& State = SlotStates[SlotIndex];
-	const bool bReleaseActive = State.bPressed && !State.bWaitingForRelease;
-	UNFGA_SkillBase* Pending = State.PendingReleaseAbility.Get();
-	State.bPressed = false; State.bWaitingForRelease = false; State.PendingReleaseAbility.Reset();
-	if (Pending) { Pending->CancelLocalInput(); }
-	if (const FGameplayAbilitySpec* Spec = FindTestSkillSpec(SlotIndex))
-	{
-		if (auto* Skill = Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()); Skill && Skill->ShouldActivateOnSecondPress()) { Skill->CancelLocalInput(); }
-	}
-	if (bReleaseActive)
-	{
-		if (FGameplayAbilitySpec* Spec = FindTestSkillSpec(SlotIndex)) { ReleaseSkillInput(Spec->Handle); }
-	}
+	CancelSkillInput(FirstTestInputID + SlotIndex);
 }
 
 void UNF_SkillTestComponent::ActivateTestSkill(int32 SlotIndex)

@@ -6,10 +6,12 @@
 #include "NF_SkillCastVisual.generated.h"
 
 class UAnimMontage;
+class UAnimInstance;
 class UNiagaraComponent;
+class UCurveFloat;
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-28
-// 서버 확정 시전 연출을 클라이언트에 전달한다. 몽타주는 독립 재생, 차징 Niagara는 시전 수명에 종속된다.
+// 서버 시전 연출을 전달한다. 반복 몽타주는 GA 종료, 차징 몽타주는 차징 종료에 맞춰 정지한다.
 UCLASS(NotBlueprintable, Transient)
 class PROJECT_NF_API ANF_SkillCastVisual : public AActor
 {
@@ -17,7 +19,8 @@ class PROJECT_NF_API ANF_SkillCastVisual : public AActor
 public:
 	ANF_SkillCastVisual();
 	static ANF_SkillCastVisual* SpawnForCast(AActor* Avatar, FName MeshName, UAnimMontage* Montage,
-		float PlayRate, FName StartSection, FName AnimInstanceTag = NAME_None);
+		float PlayRate, FName StartSection, FName AnimInstanceTag = NAME_None, bool bLoopUntilStopped = false, bool bStopOnEnd = false,
+		UCurveFloat* PlayRateCurve = nullptr);
 	static ANF_SkillCastVisual* SpawnForCharge(AActor* Avatar, const FNF_SkillChargeVisualSettings& Settings, float Duration);
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
@@ -27,6 +30,13 @@ private:
 	void TryPlay();
 	void TryPlayCharge();
 	void StopCharge();
+	float EvaluatePlayRate(float Elapsed) const;
+	void UpdateMontagePlayRate();
+	FTimerHandle PlayRateTimer;
+	double LocalPlaybackStartTime = 0.0;
+	float InitialPlaybackElapsed = 0.f;
+	UPROPERTY(Replicated)
+	TObjectPtr<UCurveFloat> PlayRateCurve;
 	UPROPERTY(Replicated)
 	bool bChargeVisual = false;
 	UPROPERTY(Replicated)
@@ -53,4 +63,10 @@ private:
 	FTimerHandle RetryTimer;
 	int32 RetryCount = 0;
 	bool bPlayed = false;
+	UPROPERTY(Replicated)
+	bool bLoopUntilStopped = false;
+	UPROPERTY(Replicated)
+	bool bStopMontageOnEnd = false;
+	TWeakObjectPtr<UAnimInstance> PlayingAnimInstance;
+	int32 PlayingMontageInstanceID = INDEX_NONE;
 };

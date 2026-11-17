@@ -1,7 +1,8 @@
-﻿#include "NF_AbilitySystemComponent.h"
+#include "NF_AbilitySystemComponent.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_Cooldown.h"
 #include "GamePlay/Combat/Skill/NFGA_SkillBase.h"
+#include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
 #include "Project_NF.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GameplayEffectTypes.h"
@@ -138,6 +139,7 @@ void UNF_AbilitySystemComponent::OnCooldownReductionRateChanged(const FOnAttribu
 
 void UNF_AbilitySystemComponent::AbilityLocalInputPressed(int32 InputID)
 {
+	if (FindSkillInputHandle(InputID).IsValid()) { PressSkillInput(InputID); return; }
 	FGameplayAbilitySpecHandle ConfirmHandle;
 	TArray<FGameplayAbilitySpecHandle> CancelHandles;
 	for (const auto& Spec : GetActivatableAbilities())
@@ -159,6 +161,11 @@ void UNF_AbilitySystemComponent::AbilityLocalInputPressed(int32 InputID)
 
 void UNF_AbilitySystemComponent::AbilityLocalInputReleased(int32 InputID)
 {
+	if (SkillInputs.Contains(InputID) || FindSkillInputHandle(InputID).IsValid())
+	{
+		ReleaseSkillInputByInputID(InputID);
+		return;
+	}
 	for (const auto& Spec : GetActivatableAbilities())
 	{
 		const auto* Skill = Cast<UNFGA_SkillBase>(Spec.GetPrimaryInstance());
@@ -167,21 +174,131 @@ void UNF_AbilitySystemComponent::AbilityLocalInputReleased(int32 InputID)
 	Super::AbilityLocalInputReleased(InputID);
 }
 
+FGameplayAbilitySpecHandle UNF_AbilitySystemComponent::FindSkillInputHandle(int32 InputID) const
+{
+	for (const auto& Spec : GetActivatableAbilities())
+	{
+		if (Spec.InputID == InputID && Cast<UNFGA_ActiveSkillBase>(Spec.GetPrimaryInstance())) { return Spec.Handle; }
+	}
+	return FGameplayAbilitySpecHandle();
+}
+
+bool UNF_AbilitySystemComponent::IsSkillInputCurrent(int32 InputID, const FSkillInputState& State) const
+{
+	const auto* Spec = FindAbilitySpecFromHandle(State.Handle);
+	return State.Ability.IsValid() && Spec && Spec->InputID == InputID
+		&& Spec->GetPrimaryInstance() == State.Ability.Get() && AbilityActorInfo.IsValid()
+		&& AbilityActorInfo->IsLocallyControlled() && State.Avatar.Get() == GetAvatarActor();
+}
+
+bool UNF_AbilitySystemComponent::ActivateSkillInputTarget(const FSkillInputState& State, const FGameplayAbilityTargetDataHandle& TargetData)
+{
+	return TargetData.Num() > 0 ? RequestSkillActivationWithTarget(State.Handle, TargetData) : TryActivateAbility(State.Handle);
+}
+
+bool UNF_AbilitySystemComponent::PressSkillInput(int32 InputID)
+{
+	if (!AbilityActorInfo.IsValid() || !AbilityActorInfo->IsLocallyControlled()) { return false; }
+	const auto Handle = FindSkillInputHandle(InputID);
+	const auto* Spec = FindAbilitySpecFromHandle(Handle);
+	auto* Ability = Spec ? Cast<UNFGA_ActiveSkillBase>(Spec->GetPrimaryInstance()) : nullptr;
+	if (!Ability) { return false; }
+	if (const auto* Existing = SkillInputs.Find(InputID); Existing && Existing->Handle != Handle) { CancelSkillInput(InputID); }
+	FSkillInputState State;
+	State.Handle = Handle; State.Ability = Ability; State.Avatar = GetAvatarActor();
+	SkillInputs.Add(InputID, State);
+	// GA owns the DA switch, local mouse input, target generation and execution request.
+	const bool bHandled = Ability->HandleLocalSkillPressed();
+	if (!bHandled && !Ability->IsActive() && !Ability->IsLocalInputHolding()) { SkillInputs.Remove(InputID); }
+	return bHandled;
+}
+
+bool UNF_AbilitySystemComponent::ConfirmSkillInput(int32 InputID)
+{
+	const auto* State = SkillInputs.Find(InputID);
+	if (!State || !IsSkillInputCurrent(InputID, *State)) { CancelSkillInput(InputID); return false; }
+	TWeakObjectPtr<UNFGA_ActiveSkillBase> Ability = State->Ability;
+	return Ability.IsValid() && Ability->ConfirmLocalSkillClick();
+}
+
+void UNF_AbilitySystemComponent::ReleaseSkillInputByInputID(int32 InputID)
+{
+	const auto* State = SkillInputs.Find(InputID);
+	if (!State) { return; }
+	if (!IsSkillInputCurrent(InputID, *State)) { CancelSkillInput(InputID); return; }
+	if (State->Ability->IsLocalInputHolding()) { return; } // Mouse confirmation survives key release.
+	const auto Handle = State->Handle;
+	SkillInputs.Remove(InputID);
+	ReleaseSkillInput(Handle);
+}
+
+void UNF_AbilitySystemComponent::CancelSkillInput(int32 InputID)
+{
+	FSkillInputState State;
+	if (!SkillInputs.RemoveAndCopyValue(InputID, State)) { return; }
+	const bool bWasAiming = State.Ability.IsValid() && State.Ability->IsLocalInputHolding();
+	if (State.Ability.IsValid()) { State.Ability->CancelLocalInput(); }
+	const auto* Spec = FindAbilitySpecFromHandle(State.Handle);
+	if (!bWasAiming && Spec && State.Ability.IsValid() && Spec->GetPrimaryInstance() == State.Ability.Get()) { ReleaseSkillInput(State.Handle); }
+}
+
+void UNF_AbilitySystemComponent::CancelAllSkillInputs()
+{
+	TArray<int32> Keys;
+	SkillInputs.GetKeys(Keys);
+	for (int32 Key : Keys) { CancelSkillInput(Key); }
+}
+
+bool UNF_AbilitySystemComponent::ConfirmPendingSkillInput()
+{
+	for (const auto& Pair : SkillInputs)
+	{
+		if (IsSkillInputCurrent(Pair.Key, Pair.Value) && Pair.Value.Ability->IsLocalInputHolding())
+		{
+			const int32 Key = Pair.Key;
+			ConfirmSkillInput(Key);
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UNF_AbilitySystemComponent::CancelPendingSkillInput()
+{
+	TArray<int32> Keys;
+	for (const auto& Pair : SkillInputs)
+	{
+		if (Pair.Value.Ability.IsValid() && Pair.Value.Ability->IsLocalInputHolding()) { Keys.Add(Pair.Key); }
+	}
+	for (int32 Key : Keys) { CancelSkillInput(Key); }
+	return !Keys.IsEmpty();
+}
+
+void UNF_AbilitySystemComponent::InitAbilityActorInfo(AActor* InOwnerActor, AActor* InAvatarActor)
+{
+	if (GetAvatarActor() != InAvatarActor || GetOwnerActor() != InOwnerActor) { CancelAllSkillInputs(); }
+	Super::InitAbilityActorInfo(InOwnerActor, InAvatarActor);
+}
+
+void UNF_AbilitySystemComponent::ClearActorInfo()
+{
+	CancelAllSkillInputs();
+	Super::ClearActorInfo();
+}
+
+void UNF_AbilitySystemComponent::OnRemoveAbility(FGameplayAbilitySpec& AbilitySpec)
+{
+	TArray<int32> Keys;
+	for (const auto& Pair : SkillInputs) { if (Pair.Value.Handle == AbilitySpec.Handle) { Keys.Add(Pair.Key); } }
+	for (int32 Key : Keys) { CancelSkillInput(Key); }
+	Super::OnRemoveAbility(AbilitySpec);
+}
+
 bool UNF_AbilitySystemComponent::HandleSkillConfirmPress(FGameplayAbilitySpecHandle Handle)
 {
 	const auto* Spec = FindAbilitySpecFromHandle(Handle);
-	auto* Skill = Spec ? Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()) : nullptr;
-	if (!Skill || !Skill->ShouldActivateOnSecondPress()) { return false; }
-	if (!AbilityActorInfo.IsValid() || !AbilityActorInfo->IsLocallyControlled() || Spec->IsActive()) { return true; }
-	if (!Skill->IsLocalInputHolding())
-	{
-		if (!Skill->BeginLocalInput()) { UE_LOG(LogProject_NF, Warning, TEXT("[Skill] 위치 지정 시작 거부: %s"), *GetNameSafe(Skill)); }
-		return true;
-	}
-	FGameplayAbilityTargetDataHandle TargetData;
-	if (Skill->ConfirmLocalInput(TargetData)) { RequestSkillActivationWithTarget(Handle, TargetData); }
-	else { UE_LOG(LogProject_NF, Log, TEXT("[Skill] 위치 확정 실패: 유효한 도착 지점을 선택하세요.")); }
-	return true;
+	auto* Ability = Spec ? Cast<UNFGA_ActiveSkillBase>(Spec->GetPrimaryInstance()) : nullptr;
+	return Ability ? PressSkillInput(Spec->InputID) : false;
 }
 
 bool UNF_AbilitySystemComponent::RequestSkillActivationWithTarget(FGameplayAbilitySpecHandle Handle,

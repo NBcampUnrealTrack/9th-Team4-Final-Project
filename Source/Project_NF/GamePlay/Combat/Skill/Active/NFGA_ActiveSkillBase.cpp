@@ -1,4 +1,13 @@
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
+#include "GAS/Foundation/NF_AbilitySystemComponent.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputCoreTypes.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "Engine/World.h"
 #include "AbilitySystemComponent.h"
@@ -99,8 +108,21 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 {
 	const auto* Info = GetCurrentActorInfo();
 	const auto& Settings = GetActiveSettings();
-	if (!IsActive() || !Info || !Info->IsNetAuthority() || !Settings.ChargeVisual.NiagaraSystem
-		|| !FMath::IsFinite(GetCastTime()) || GetCastTime() <= 0.f || IsValid(ActiveChargeVisual)) { return; }
+	if (!IsActive() || !Info || !Info->IsNetAuthority()
+		|| !FMath::IsFinite(GetCastTime()) || GetCastTime() <= 0.f) { return; }
+	if (Settings.ChargeMontage && !IsValid(ActiveChargeMontageVisual) && Info->SkeletalMeshComponent.IsValid())
+	{
+		auto* Visual = ANF_SkillCastVisual::SpawnForCast(GetAvatarActorFromActorInfo(), Info->SkeletalMeshComponent->GetFName(),
+			Settings.ChargeMontage, Settings.ChargeMontagePlayRate, Settings.ChargeMontageStartSection,
+			Info->AffectedAnimInstanceTag, Settings.bLoopChargeMontage, true, Settings.ChargeMontagePlayRateCurve);
+		ActiveChargeMontageVisual = Visual;
+		if (IsValid(Visual))
+		{
+			Visual->SetLifeSpan(GetCastTime());
+			if (!IsActive()) { Visual->Destroy(); ActiveChargeMontageVisual = nullptr; }
+		}
+	}
+	if (!IsActive() || !Settings.ChargeVisual.NiagaraSystem || IsValid(ActiveChargeVisual)) { return; }
 	FNF_SkillChargeVisualSettings VisualSettings = Settings.ChargeVisual;
 	if (VisualSettings.MeshName.IsNone() && Info->SkeletalMeshComponent.IsValid())
 	{
@@ -113,6 +135,8 @@ void UNFGA_ActiveSkillBase::StopChargeVisual()
 {
 	if (IsValid(ActiveChargeVisual)) { ActiveChargeVisual->Destroy(); }
 	ActiveChargeVisual = nullptr;
+	if (IsValid(ActiveChargeMontageVisual)) { ActiveChargeMontageVisual->Destroy(); }
+	ActiveChargeMontageVisual = nullptr;
 }
 
 void UNFGA_ActiveSkillBase::PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo)
@@ -127,8 +151,14 @@ void UNFGA_ActiveSkillBase::PlayCastMontage(const FGameplayAbilityActorInfo* Act
 		UE_LOG(LogProject_NF, Warning, TEXT("[SkillAnimation] 시전 모션 생략: ASC의 애니메이션 메시가 없습니다. GA=%s"), *GetName());
 		return;
 	}
-	ANF_SkillCastVisual::SpawnForCast(Avatar, Mesh->GetFName(), GetActiveSettings().CastMontage, GetActiveSettings().CastMontagePlayRate,
-		GetActiveSettings().CastMontageStartSection, ActorInfo->AffectedAnimInstanceTag);
+	const bool bLoop = GetActiveSettings().bLoopCastMontage;
+	auto* Visual = ANF_SkillCastVisual::SpawnForCast(Avatar, Mesh->GetFName(), GetActiveSettings().CastMontage, GetActiveSettings().CastMontagePlayRate,
+		GetActiveSettings().CastMontageStartSection, ActorInfo->AffectedAnimInstanceTag, bLoop, false, GetActiveSettings().CastMontagePlayRateCurve);
+	if (bLoop)
+	{
+		ActiveCastMontageVisual = Visual;
+		if (!IsActive() && IsValid(Visual)) { Visual->Destroy(); ActiveCastMontageVisual = nullptr; }
+	}
 }
 
 void UNFGA_ActiveSkillBase::EndLocalPreview()
@@ -184,6 +214,8 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 	bSkillVisualRequested = false;
 	bSkillVisualInstant = false;
 	bCastMontageRequested = false;
+	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->Destroy(); }
+	ActiveCastMontageVisual = nullptr;
 	StopChargeVisual();
 	RuntimeExecutionDuration = -1.f;
 	CancelLocalInput();
@@ -203,6 +235,92 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 	}
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
+
+bool UNFGA_ActiveSkillBase::RequestLocalSkillExecution(const FGameplayAbilityTargetDataHandle& TargetData)
+{
+	auto* ASC = Cast<UNF_AbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+	const auto* Info = GetCurrentActorInfo();
+	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(CurrentSpecHandle) : nullptr;
+	if (!ASC || !Info || !Info->IsLocallyControlled() || !Spec || Spec->GetPrimaryInstance() != this) { return false; }
+	return TargetData.Num() > 0 ? ASC->RequestSkillActivationWithTarget(CurrentSpecHandle, TargetData)
+		: ASC->TryActivateAbility(CurrentSpecHandle);
+}
+
+bool UNFGA_ActiveSkillBase::HandleLocalSkillPressed()
+{
+	const auto* Info = GetCurrentActorInfo();
+	if (!Info || !Info->IsLocallyControlled() || IsActive()) { return false; }
+	if (IsLocalInputHolding()) { return true; } // A second skill-key press does not confirm.
+	if (RequiresMouseConfirmation())
+	{
+		if (!BeginLocalInput()) { return false; }
+		if (!InstallMouseConfirmationInput()) { CancelLocalInput(); return false; }
+		return true;
+	}
+	if (auto* ASC = Cast<UNF_AbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo())) { ASC->CancelPendingSkillInput(); }
+	FGameplayAbilityTargetDataHandle TargetData;
+	return CanActivateAbility(CurrentSpecHandle, Info) && BuildConfirmedTargetData(TargetData)
+		&& RequestLocalSkillExecution(TargetData);
+}
+
+bool UNFGA_ActiveSkillBase::ConfirmLocalSkillClick()
+{
+	FGameplayAbilityTargetDataHandle TargetData;
+	if (!ConfirmLocalInput(TargetData))
+	{
+		UE_LOG(LogProject_NF, Log, TEXT("[Skill] Mouse confirmation failed: target invalid or aim canceled. GA=%s"), *GetName());
+		return false;
+	}
+	return RequestLocalSkillExecution(TargetData);
+}
+
+bool UNFGA_ActiveSkillBase::InstallMouseConfirmationInput()
+{
+	const auto* Info = GetCurrentActorInfo();
+	auto* PC = Info ? Info->PlayerController.Get() : nullptr;
+	auto* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	auto* Subsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	if (!PC || !PC->IsLocalController() || !Subsystem) { return false; }
+	ConfirmationMapping = NewObject<UInputMappingContext>(this);
+	ConfirmationInput = NewObject<UEnhancedInputComponent>(PC);
+	ConfirmationInput->RegisterComponent();
+	ConfirmMouseAction = NewObject<UInputAction>(this);
+	CancelMouseAction = NewObject<UInputAction>(this);
+	ConfirmMouseAction->ValueType = EInputActionValueType::Boolean;
+	CancelMouseAction->ValueType = EInputActionValueType::Boolean;
+	ConfirmMouseAction->bConsumeInput = true;
+	CancelMouseAction->bConsumeInput = true;
+	ConfirmationMapping->MapKey(ConfirmMouseAction, EKeys::LeftMouseButton);
+	ConfirmationMapping->MapKey(CancelMouseAction, EKeys::RightMouseButton);
+	ConfirmationInput->BindAction(ConfirmMouseAction, ETriggerEvent::Started, this, &ThisClass::OnConfirmMouseInput);
+	ConfirmationInput->BindAction(CancelMouseAction, ETriggerEvent::Started, this, &ThisClass::OnCancelMouseInput);
+	ConfirmationController = PC; ConfirmationSubsystem = Subsystem;
+	PC->PushInputComponent(ConfirmationInput);
+	// Only reserve mouse buttons during aiming; movement and other key mappings stay available.
+	FModifyContextOptions Options;
+	Options.bIgnoreAllPressedKeysUntilRelease = true;
+	Options.bForceImmediately = true;
+	Subsystem->AddMappingContext(ConfirmationMapping, 10000, Options);
+	return true;
+}
+
+void UNFGA_ActiveSkillBase::RemoveMouseConfirmationInput()
+{
+	if (auto* Subsystem = ConfirmationSubsystem.Get(); Subsystem && ConfirmationMapping)
+	{
+		FModifyContextOptions Options;
+		Options.bIgnoreAllPressedKeysUntilRelease = true;
+		Subsystem->RemoveMappingContext(ConfirmationMapping, Options);
+	}
+	if (auto* PC = ConfirmationController.Get(); PC && ConfirmationInput) { PC->PopInputComponent(ConfirmationInput); }
+	if (ConfirmationInput) { ConfirmationInput->DestroyComponent(); }
+	ConfirmationInput = nullptr; ConfirmationMapping = nullptr;
+	ConfirmMouseAction = nullptr; CancelMouseAction = nullptr;
+	ConfirmationController.Reset(); ConfirmationSubsystem.Reset();
+}
+
+void UNFGA_ActiveSkillBase::OnConfirmMouseInput() { ConfirmLocalSkillClick(); }
+void UNFGA_ActiveSkillBase::OnCancelMouseInput() { CancelLocalInput(); }
 
 bool UNFGA_ActiveSkillBase::BeginLocalInput()
 {
@@ -261,6 +379,7 @@ void UNFGA_ActiveSkillBase::CancelLocalInput()
 {
 	const bool bWasHolding = bLocalInputHolding;
 	bLocalInputHolding = false;
+	RemoveMouseConfirmationInput();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(LocalInputTimer);
@@ -276,6 +395,7 @@ void UNFGA_ActiveSkillBase::CheckLocalInputValidity()
 {
 	const FGameplayAbilityActorInfo* Info = GetCurrentActorInfo();
 	if (bLocalInputHolding && (!Info || !Info->IsLocallyControlled()
+		|| (ConfirmationInput && Info->PlayerController.Get() != ConfirmationController.Get())
 		|| !IsValid(GetAvatarActorFromActorInfo()) || IsActive() || !CanContinueSkillExecution()
 		|| !CanActivateAbility(CurrentSpecHandle, Info)))
 	{
@@ -296,7 +416,7 @@ bool UNFGA_ActiveSkillBase::BuildConfirmedTargetData_Implementation(FGameplayAbi
 		if (!IsValid(Avatar)) { return false; }
 		FVector Eyes;
 		FRotator Aim;
-		Avatar->GetActorEyesViewPoint(Eyes, Aim);
+		NFGetSkillViewPoint(Avatar, Eyes, Aim);
 		OutTargetData = MakeSkillTargetData(ENF_SkillTargetKind::Direction, FVector::ZeroVector, Aim.Vector());
 		return true;
 	}
@@ -337,7 +457,7 @@ bool UNFGA_ActiveSkillBase::ValidateConfirmedTargetData_Implementation(const FGa
 
 bool UNFGA_ActiveSkillBase::ShouldEndOnInputRelease() const
 {
-	return GetActiveSettings().ExecutionActorClass && GetSkillExecutionMode() == ENF_SkillExecutionMode::Continuous && !ShouldActivateOnInputRelease();
+	return GetActiveSettings().ExecutionActorClass && GetSkillExecutionMode() == ENF_SkillExecutionMode::Continuous && !RequiresMouseConfirmation();
 }
 
 void UNFGA_ActiveSkillBase::ReleaseSkillInput()

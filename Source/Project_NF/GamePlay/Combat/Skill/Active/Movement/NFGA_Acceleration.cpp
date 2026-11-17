@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Acceleration.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillMovementCleanup.h"
 
 #include "Component/MotionMatchingComponent.h"
 #include "Component/MotionMatchingCharacterMovementComponent.h"
@@ -159,6 +160,17 @@ void UNFGA_Acceleration::EndAbility(const FGameplayAbilitySpecHandle Handle, con
 			if (FMath::IsFinite(Current) && ActorInfo && ActorInfo->IsNetAuthority())
 			{
 				Movement->SetMovementSpeedMultiplier(Current / AppliedMultiplier);
+				if (ACharacter* Character = Cast<ACharacter>(OriginalAvatar.Get()))
+				{
+					auto* CharacterMovement = Character->GetCharacterMovement();
+					if (CharacterMovement)
+					{
+						// Refresh now: MotionMatching normally updates these limits on its next tick.
+						CharacterMovement->MaxWalkSpeed = Movement->CalculateMaxSpeed();
+						CharacterMovement->MaxWalkSpeedCrouched = Movement->CalculateMaxCrouchSpeed();
+						NFClampSkillHorizontalVelocity(CharacterMovement, CharacterMovement->GetMaxSpeed());
+					}
+				}
 				if (AActor* Owner = Movement->GetOwner()) { Owner->ForceNetUpdate(); }
 			}
 		}

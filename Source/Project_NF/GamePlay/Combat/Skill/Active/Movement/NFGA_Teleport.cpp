@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Teleport.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -90,7 +91,7 @@ bool UNFGA_Teleport::BuildConfirmedTargetData_Implementation(FGameplayAbilityTar
 	if (!GetTeleportPreview(Ground, Arrival)) { return false; }
 	FVector Eyes;
 	FRotator Aim;
-	GetAvatarActorFromActorInfo()->GetActorEyesViewPoint(Eyes, Aim);
+	NFGetSkillViewPoint(GetAvatarActorFromActorInfo(), Eyes, Aim);
 	OutData = MakeSkillTargetData(ENF_SkillTargetKind::GroundPoint, Ground, Aim.Vector());
 	return true;
 }
