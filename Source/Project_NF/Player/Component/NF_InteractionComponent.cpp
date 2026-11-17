@@ -45,13 +45,17 @@ void UNF_InteractionComponent::FindAndPopUpInteractableActor()
 	UAbilitySystemComponent* ASC = OwnerPlayer->GetAbilitySystemComponent();
 	if (IsValid(ASC) == false) return;
 	
-	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return;
-	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
-	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
-	
 	if (OwnerPlayer->IsLocallyControlled() == true)
 	{
 		AActor* LookAtTargetActor = GetActorFromDotProduct();
+		
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true ||
+			ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true ||
+			ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
+		{
+			RequestInteractionPopUp(LookAtTargetActor, false);
+			return;	
+		}
 		
 		//UAbilitySystemComponent* ASC = OwnerPlayer->GetAbilitySystemComponent();
 		if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Interaction_Active) == true)
@@ -113,8 +117,14 @@ AActor* UNF_InteractionComponent::GetActorFromDotProduct()
 	
 	TArray<AActor*> OverlapActors;
 	
+	float SearchRange = InteractionRange;
+	if (ReviveInteractionRange > InteractionRange)
+	{
+		SearchRange = ReviveInteractionRange;
+	}
+	
 	UKismetSystemLibrary::SphereOverlapActors(
-		this, OwnerLocation, InteractionRange, TargetObjectTypes, 
+		this, OwnerLocation, SearchRange, TargetObjectTypes, 
 		nullptr, ActorsToIgnore, OverlapActors);
 	
 
@@ -122,15 +132,20 @@ AActor* UNF_InteractionComponent::GetActorFromDotProduct()
 	const float MinimumDot = FMath::Cos(ViewAngle);
 	
 	AActor* ClosestActor = nullptr;
-	float ClosestDistance = InteractionRange;
+	float ClosestDistance = SearchRange;
 	
 	for (AActor* TargetActor : OverlapActors)
 	{
 		if (Cast<INF_InteractionUIPopUpInterface>(TargetActor) == nullptr) continue;
 		
+		float TargetRange = InteractionRange;
+		
 		if (TargetActor->IsA<ANF_Player>() == true)
 		{
 			if (IsTeamPlayerWithDowned(TargetActor) == false) continue;
+			
+			//플레이어면 소생 범위로 교체
+			TargetRange = ReviveInteractionRange;
 		}
 		
 		const FVector OwnerToTarget  = TargetActor->GetActorLocation() - OwnerLocation;
@@ -140,6 +155,9 @@ AActor* UNF_InteractionComponent::GetActorFromDotProduct()
 		
 		//타겟까지의 거리 cm
 		const float DistanceToTarget = OwnerToTarget.Size();
+		
+		//대상별 범위 밖이면 제외
+		if (DistanceToTarget > TargetRange) continue;
 		
 		if (DistanceToTarget < ClosestDistance)
 		{

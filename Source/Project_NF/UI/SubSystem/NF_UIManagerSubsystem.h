@@ -110,11 +110,13 @@ private:
 	void AddToLayer(UOverlay* Layer, UUserWidget* Widget);
 	bool RemoveWidgetInternal(UUserWidget* Widget);
 	void RefreshPresentation();
-	void ApplyInputMode();
 	void ClearOverlayTimer(FNF_OverlayEntry& Entry);
 	void ClearTransientUIInternal();
 	void ResetUI();
-
+	
+	void ApplyInputMode();
+	void ApplyInputMode(APlayerController* Controller);
+	
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_UIRootWidget> RootWidget;
 

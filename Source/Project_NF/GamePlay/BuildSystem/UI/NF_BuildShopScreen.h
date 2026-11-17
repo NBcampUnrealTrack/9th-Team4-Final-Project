@@ -75,6 +75,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
 	FName CatalogEntryItemDataName = TEXT("ItemData");
 
+	// @Owner: 황준현 | 2026-11-16. 고르면 코스트 상한을 넘는 엔트리에 곱할 색. 누르면 경고 팝업이 뜬다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
+	FLinearColor OverCostEntryColor = FLinearColor(1.f, 0.45f, 0.45f, 0.55f);
+
 	// @Owner: 황준현 | 2026-11-12. 적용 버튼. ViewModel의 bCanApplyBuild에 맞춰 활성/비활성된다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UButton> BTN_ApplyBuild;

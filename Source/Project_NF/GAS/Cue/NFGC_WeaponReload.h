@@ -4,9 +4,7 @@
 #include "GameplayCueNotify_Actor.h"
 #include "NFGC_WeaponReload.generated.h"
 
-class UAudioComponent;
-
-/** Add for reload start, remove on both completion and cancellation. */
+/** 자식 GC BP에서 GameplayCue.Weapon.Reload 태그를 지정한다. 실행별 상태를 저장하지 않는다. */
 UCLASS(Blueprintable)
 class PROJECT_NF_API ANFGC_WeaponReload : public AGameplayCueNotify_Actor
 {
@@ -24,5 +22,5 @@ private:
 	void StopReloadSound();
 	bool bPlaybackStarted = false;
 	UPROPERTY(Transient)
-	TObjectPtr<UAudioComponent> ReloadAudioComponent;
+	TObjectPtr<class UAudioComponent> ReloadAudioComponent;
 };

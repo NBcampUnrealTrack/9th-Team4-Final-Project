@@ -15,6 +15,7 @@ public:
 	
 	void TryInteraction(APlayerController* SendController);
 	
+	void SetReviveInteractionRange(float NewValue) {ReviveInteractionRange = NewValue;}
 	void SetInteractionRange(float NewValue) {InteractionRange = NewValue;}
 	void SetInteractionDotAngle(float NewValue) {InteractionDotAngle = NewValue;}
 	
@@ -41,7 +42,8 @@ private:
 	FTimerHandle FindActorTimerHandle;
 	float FindActorTimeRate = 0.1f;
 
-	//PlayerDataAsset에 의해서 정해지는 값들임
+	//DataAsset에 의해서 정해지는 값들임
+	float ReviveInteractionRange = 0.0f;
 	float InteractionRange = 0.0f;
 	float InteractionDotAngle = 0.0f;
 	bool bIsDebugTest = false;

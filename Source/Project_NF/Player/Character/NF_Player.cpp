@@ -32,6 +32,7 @@
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/Data/NF_PlayerLevelDataTable.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
 
@@ -132,8 +133,8 @@ void ANF_Player::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 	
 	InitAbilitySystem();
-	
 	ConfigData();
+	RestoreSavedBuildOnPossesed();
 }
 
 
@@ -186,10 +187,12 @@ void ANF_Player::ConfigData()
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
-	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	float ReviveInteractionRange = NF_PlayerLifeComponent->GetMaxReviveDistance();
 	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
+	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	
+	NF_InteractionComponent->SetReviveInteractionRange(ReviveInteractionRange);
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
 	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
 	NF_InteractionComponent->SetIsDebugTest(bIsDebugTest);
@@ -494,10 +497,10 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
-		if (bIsFeatureEnabled == true && bIsStrafing == false)
+		/*if (bIsFeatureEnabled == true && bIsStrafing == false)
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
-		}
+		}*/
 	}
 }
 
@@ -534,6 +537,9 @@ void ANF_Player::GainExpToKiller()
 {
 	auto* VictimPlayerStatusAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerStatusAttribute>();
 	if (IsValid(VictimPlayerStatusAttribute) == false) return;
+	
+	auto* VictimPlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>();
+	if (IsValid(VictimPlayerLevelAttribute) == false) return;
 		
 	auto* NF_KillerPlayerState = Cast<ANF_PlayerState>(VictimPlayerStatusAttribute->GetLethalDamageInstigatorPlayerState());
 	if (IsValid(NF_KillerPlayerState) == true)
@@ -543,10 +549,11 @@ void ANF_Player::GainExpToKiller()
 		auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
 		const auto& NF_IncomingExp_GEClass = 
 			UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
-		float PlayerKillExp = NF_KillerPlayerState->NF_PlayerDataAsset->ExpByPlayerKill;
+		
+		float VictimPlayerDropExpOnDeath = VictimPlayerLevelAttribute->GetDatatableFromPlayerLevel().DropExpOnDeath;
 		
 		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-			NF_KillerPlayerASC, NF_IncomingExp_GEClass, PlayerKillExp,NFTag_Player::Data_InComingEXP);
+			NF_KillerPlayerASC, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath,NFTag_Player::Data_InComingEXP);
 		
 		
 		#pragma region 명우님 요청으로 주석
@@ -595,12 +602,21 @@ bool ANF_Player::IsEquippedToMainWeapon()
 	return true;
 }
 
+void ANF_Player::RestoreSavedBuildOnPossesed()
+{
+	if (IsValid(NF_BuildComponent) == false) return;
+	
+	bool bIsRestoreSavedBuild = NF_BuildComponent->RestoreSavedBuild();
+	if (bIsRestoreSavedBuild == false)
+	{
+		UE_LOG(LogTemp,Error,TEXT("Player build restoration failed: %s"),*GetName());
+	}
+}
+
 
 void ANF_Player::OnOutOfShieldCpp()
 {
-	UKismetSystemLibrary::PrintString(this,
-										  (TEXT("쉴드가 깨짐에 대한 로직 실행 예정")),
-										  true, true, FColor::Magenta, 10.0f);
+	
 }
 
 
