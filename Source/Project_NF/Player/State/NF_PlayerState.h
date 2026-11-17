@@ -90,5 +90,6 @@ private:
 	
 	void OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel);
 	
-
+	float GetAdditionalHP();
+	float GetAdditionalShield();
 };
