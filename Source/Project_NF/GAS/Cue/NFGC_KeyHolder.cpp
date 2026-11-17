@@ -68,6 +68,7 @@ bool ANFGC_KeyHolder::StartKeyHolderVFX(AActor* MyTarget)
 	
 	SpawnedVFXComponent->SetRelativeScale3D(RelativeScale);
 	SpawnedVFXComponent->SetVariableBool(FName(TEXT("User.ShowThroughWalls")), bShowThroughWalls);
+	SpawnedVFXComponent->SetVariableBool(FName(TEXT("User.ShowNormal")), !bShowThroughWalls);
 	SpawnedVFXComponent->Activate(true);
 	
 	return true;
