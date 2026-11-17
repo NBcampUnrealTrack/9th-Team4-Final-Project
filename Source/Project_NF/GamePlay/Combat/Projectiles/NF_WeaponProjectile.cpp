@@ -27,8 +27,8 @@
 ANF_WeaponProjectile::ANF_WeaponProjectile()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	bReplicates = true;
-	SetReplicateMovement(true);
+	bReplicates = false;
+	SetReplicateMovement(false);
 
 	CapsuleComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("CapsuleComponent"));
 	SetRootComponent(CapsuleComponent);
@@ -65,7 +65,12 @@ void ANF_WeaponProjectile::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (HasAuthority() == false)
+	if (!bCosmeticProjectile)
+	{
+		SetActorHiddenInGame(true);
+	}
+
+	if (HasAuthority() == false && !bCosmeticProjectile)
 	{
 		CapsuleComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		ProjectileMovementComponent->Deactivate();
@@ -91,6 +96,9 @@ void ANF_WeaponProjectile::BeginPlay()
 
 void ANF_WeaponProjectile::InitializeProjectile(float InSpeed, float InDamage, UNF_WeaponDataAsset* InWeaponData)
 {
+	// BP 기본값이 복제를 켜더라도 판정/연출 액터는 네트워크로 보내지 않는다.
+	SetReplicates(false);
+	SetReplicateMovement(false);
 	ShotWeaponData = InWeaponData;
 	ImpactDamage = FMath::Max(0.f, InDamage);
 
@@ -100,9 +108,16 @@ void ANF_WeaponProjectile::InitializeProjectile(float InSpeed, float InDamage, U
 
 		ProjectileMovementComponent->InitialSpeed = ProjectileSpeed;
 		ProjectileMovementComponent->MaxSpeed = ProjectileSpeed;
+		ProjectileMovementComponent->bInitialVelocityInLocalSpace = false;
 		ProjectileMovementComponent->Velocity =
 			GetActorForwardVector() * ProjectileSpeed;
 	}
+}
+
+void ANF_WeaponProjectile::InitializeCosmeticProjectile(float InSpeed)
+{
+	bCosmeticProjectile = true;
+	InitializeProjectile(InSpeed, 0.f);
 }
 
 void ANF_WeaponProjectile::IgnoreProjectile(ANF_WeaponProjectile* OtherProjectile)
@@ -116,7 +131,7 @@ void ANF_WeaponProjectile::IgnoreProjectile(ANF_WeaponProjectile* OtherProjectil
 void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
 {
-	if (HasAuthority() == false || bHitProcessed)
+	if ((!HasAuthority() && !bCosmeticProjectile) || bHitProcessed)
 		return;
 
 	// 투사체가 발사한 캐릭터, 총과 Hit 한 경우 무시
@@ -124,6 +139,15 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 		return;
 
 	bHitProcessed = true;
+	if (bCosmeticProjectile)
+	{
+		ProjectileMovementComponent->StopMovementImmediately();
+		ProjectileMovementComponent->Deactivate();
+		CapsuleComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// 근거리에서 첫 이동 틱에 충돌해도 최소한 짧게 화면에 남긴다.
+		SetLifeSpan(FMath::Max(1.f / 30.f - GetGameTimeSinceCreation(), 0.001f));
+		return;
+	}
 
 	// 부위 피격 디버그 로그
 	const UNF_ArmorComponent* ArmorComponent = OtherActor->FindComponentByClass<UNF_ArmorComponent>();
