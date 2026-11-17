@@ -82,13 +82,25 @@ protected:
 	// X=최소, Y=최대. (1, 1)이면 기존 크기를 그대로 사용한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.01"))
 	FVector2D ImpactDecalScaleRange = FVector2D(0.7f, 1.3f);
-	// X=투영 깊이, Y/Z=표면 위 크기(cm).
+	// X=투영 깊이, Y/Z=표면 위 반크기(cm). 경로 길이 자동 모드에서는 길이 축을 코드가 결정한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.1", Units = "cm"))
 	FVector ImpactDecalSize = FVector(2.0f, 1.5f, 3.0f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
 	bool bAlignDecalsToPath = true;
+	// 경로의 짧은 구간 중앙에 배치하고 실제 이동 거리에 맞춰 길이를 조절한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
+	bool bFitDecalLengthToPath = true;
+	// 기본은 기존 경로 정렬과 같은 Z축. 머티리얼의 선 방향이 반대 축이면 켠다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
+	bool bDecalLengthAlongY = false;
+	// 텍스처 전체 길이 중 실제 흰 선의 비율. 양끝 여백이 각각 10%이면 0.8.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float DecalTextureLengthFraction = 0.8f;
+	// 구간 연결부의 작은 틈을 가리는 길이 중첩 비율.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.0", ClampMax = "0.1"))
+	float DecalSegmentOverlap = 0.05f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.0", Units = "deg"))
-	float PathRotationJitter = 5.0f;
+	float PathRotationJitter = 0.0f;
 	// 큰 이동/표면 전환 시 중간을 잇지 않는다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "1.0", Units = "cm"))
 	float MaxDecalConnectDistance = 50.0f;
@@ -102,8 +114,10 @@ protected:
 	float ImpactDecalFadeInDuration = 0.1f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.0", Units = "s"))
 	float ImpactDecalFadeDuration = 2.0f;
+	// 고정 크기 데칼 모드의 생성 간격. 경로 길이 자동 모드는 전달된 위치를 매번 처리한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.01", Units = "s"))
 	float ImpactDecalInterval = 0.033f;
+	// 경로 길이 자동 모드의 최대 구간 길이(2cm 이하). 작을수록 데칼 수와 표면 검사 비용이 증가한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "0.1", Units = "cm"))
 	float ImpactDecalSpacing = 2.0f;
 	// 실행 액터 하나가 남길 수 있는 살아 있는 데칼 수. 초과 시 가장 오래된 것부터 제거한다.

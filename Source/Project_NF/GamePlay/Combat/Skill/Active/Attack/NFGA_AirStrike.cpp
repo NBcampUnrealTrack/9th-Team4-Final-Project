@@ -80,6 +80,7 @@ void UNFGA_AirStrike::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 	ConfirmedCenter = Target->Location;
 	ConfirmedDirection = FVector(Target->AimDirection).GetSafeNormal2D();
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f)
 	{
 		UAbilityTask_WaitDelay* Delay = UAbilityTask_WaitDelay::WaitDelay(this, GetCastTime());

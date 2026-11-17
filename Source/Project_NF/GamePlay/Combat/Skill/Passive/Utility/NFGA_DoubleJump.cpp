@@ -1,8 +1,7 @@
 #include "GamePlay/Combat/Skill/Passive/Utility/NFGA_DoubleJump.h"
 #include "GamePlay/Combat/Skill/Execution/NF_JumpCountEffect.h"
-#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Data/NF_SkillGEDataAsset.h"
-#include "GameplayEffect.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "GameFramework/Character.h"
 #include "Project_NF.h"
@@ -22,14 +21,14 @@ UNFGA_DoubleJump::UNFGA_DoubleJump()
 TArray<TSubclassOf<UGameplayEffect>> UNFGA_DoubleJump::GetPassiveEffectClasses() const
 {
 	auto Effects = Super::GetPassiveEffectClasses();
-	// 구형 DA/BP에 남은 더블 점프 효과만 교체하고 다른 장착 효과는 유지한다.
-	Effects.RemoveAll([](const TSubclassOf<UGameplayEffect>& Effect)
+	// 기존 BP/DA가 이단 점프 태그 GE를 명시했다면 중복 적용하지 않는다.
+	for (const auto& Effect : Effects)
 	{
-		return Effect && Effect->GetDefaultObject<UGameplayEffect>()->GetGrantedTags().HasTag(NFTag_Skill::State_DoubleJumpEnabled);
-	});
+		if (Effect && Effect->GetDefaultObject<UGameplayEffect>()->GetGrantedTags().HasTag(NFTag_Skill::State_DoubleJumpEnabled)) { return Effects; }
+	}
 	const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::DoubleJumpEffectClass);
 	if (EffectClass) { Effects.AddUnique(EffectClass); }
-	else { UE_LOG(LogProject_NF, Warning, TEXT("[DoubleJump] Manager DoubleJumpEffectClass is missing.")); }
+	else { UE_LOG(LogProject_NF, Error, TEXT("[DoubleJump] DA_NF_SkillGE.DoubleJumpEffectClass 조회 실패")); }
 	return Effects;
 }
 

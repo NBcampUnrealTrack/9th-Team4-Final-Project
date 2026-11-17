@@ -58,6 +58,7 @@ void UNFGA_Acceleration::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 		UE_LOG(LogProject_NF, Warning, TEXT("[Acceleration] %s uses standard movement with an added MotionMatchingComponent. Remove the extra component: its tick overwrites MaxWalkSpeed."), *Avatar->GetName());
 	}
 	Avatar->OnDestroyed.AddDynamic(this, &ThisClass::HandleAvatarDestroyed);
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(CastTimer, this, &ThisClass::StartAcceleration, GetCastTime(), false); }
 	else { StartAcceleration(); }
 }

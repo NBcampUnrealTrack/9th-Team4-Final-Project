@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "NF_SkillCastVisual.generated.h"
 
 class UAnimMontage;
+class UNiagaraComponent;
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-28
-// 서버 확정 시전의 일회성 연출. GA 종료와 독립적으로 소유 클라이언트와 관전자에게 재생한다.
+// 서버 확정 시전 연출을 클라이언트에 전달한다. 몽타주는 독립 재생, 차징 Niagara는 시전 수명에 종속된다.
 UCLASS(NotBlueprintable, Transient)
 class PROJECT_NF_API ANF_SkillCastVisual : public AActor
 {
@@ -16,12 +18,24 @@ public:
 	ANF_SkillCastVisual();
 	static ANF_SkillCastVisual* SpawnForCast(AActor* Avatar, FName MeshName, UAnimMontage* Montage,
 		float PlayRate, FName StartSection, FName AnimInstanceTag = NAME_None);
+	static ANF_SkillCastVisual* SpawnForCharge(AActor* Avatar, const FNF_SkillChargeVisualSettings& Settings, float Duration);
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
 	void TryPlay();
+	void TryPlayCharge();
+	void StopCharge();
+	UPROPERTY(Replicated)
+	bool bChargeVisual = false;
+	UPROPERTY(Replicated)
+	FNF_SkillChargeVisualSettings ChargeSettings;
+	UPROPERTY(Replicated)
+	float ChargeDuration = 0.f;
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ChargeComponent;
+	FTimerHandle ChargeEndTimer;
 	UPROPERTY(Replicated)
 	TObjectPtr<UAnimMontage> Montage;
 	UPROPERTY(Replicated)

@@ -60,6 +60,7 @@ void UNFGA_Grenade::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 	ConfirmedAimDirection = Target->AimDirection;
 
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f)
 	{
 		UAbilityTask_WaitDelay* Delay = UAbilityTask_WaitDelay::WaitDelay(this, GetCastTime());

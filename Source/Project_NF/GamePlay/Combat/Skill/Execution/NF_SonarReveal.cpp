@@ -55,6 +55,13 @@ void ANF_SonarReveal::RefreshLocalView()
 
 void ANF_SonarReveal::OnRep_Frame() { RefreshLocalView(); }
 
+void ANF_SonarReveal::UpdateTargets(const TArray<TObjectPtr<ACharacter>>& Targets)
+{
+	if (!HasAuthority() || !Frame.bActive || Frame.Targets == Targets) { return; }
+	Frame.Targets = Targets;
+	RefreshLocalView(); ForceNetUpdate();
+}
+
 void ANF_SonarReveal::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
