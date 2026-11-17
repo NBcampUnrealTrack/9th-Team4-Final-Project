@@ -1,5 +1,6 @@
 ﻿#include "NF_PlayerCameraCosmeticComponent.h"
 
+#include "Camera/CameraComponent.h"
 #include "Component/MotionMatchingComponent.h"
 #include "Curves/CurveFloat.h"
 #include "GameFramework/Character.h"
@@ -23,6 +24,7 @@ void UNF_PlayerCameraCosmeticComponent::BeginPlay()
 	
 	SpringArmComponent = GetOwner()->FindComponentByClass<USpringArmComponent>();
 	MotionMatchingComponent = GetOwner()->FindComponentByClass<UMotionMatchingComponent>();
+	CameraComponent = GetOwner()->FindComponentByClass<UCameraComponent>();
 	
 	if (IsValid(SpringArmComponent) == true)
 	{
@@ -30,6 +32,14 @@ void UNF_PlayerCameraCosmeticComponent::BeginPlay()
 		CameraCollisionArmLength = DefaultCameraArmLength;
 		//BP에 넣어 둔 Target Offset 원래 값 (앉기 높이 보정은 이 위에 더함)
 		DefaultTargetOffset = SpringArmComponent->TargetOffset;
+	}
+	
+	//BP 카메라의 비네트 세기를 최종값으로 저장하고, 시작할 때는 꺼 둠
+	if (IsValid(CameraComponent) == true)
+	{
+		DefaultCameraVignetteIntensity = CameraComponent->PostProcessSettings.VignetteIntensity;
+		CameraComponent->PostProcessSettings.bOverride_VignetteIntensity = true;
+		CameraComponent->PostProcessSettings.VignetteIntensity = 0.0f;
 	}
 	
 	//앉을 때 캡슐이 내려가는 높이 계산 + 이동 컴포넌트(앉기 처리)가 끝난 뒤에 이 컴포넌트가 돌도록 순서 지정
@@ -67,6 +77,7 @@ void UNF_PlayerCameraCosmeticComponent::TickComponent(float DeltaTime, ELevelTic
 			UpdateCrouchCameraArmOffset(DeltaTime);
 		}
 		UpdateCameraArmLength(DeltaTime);
+		UpdateCameraVignette(DeltaTime);
 	}
 }
 
@@ -89,6 +100,13 @@ void UNF_PlayerCameraCosmeticComponent::ConfigData()
 	
 	SprintCameraArmCurve = NF_PlayerCosmeticDataAsset->SprintCameraFarCurve;
 	CrouchCameraArmCurve = NF_PlayerCosmeticDataAsset->CrouchCameraCloserCurve;
+	
+	checkf(IsValid(NF_PlayerCosmeticDataAsset->CameraVignetteCurve) == true, TEXT("[%s]의 [NF_PlayerCameraCosmeticComponent]의 [NF_PlayerCosmeticDataAsset]의 [CameraVignetteCurve]가 삽입되어있지않습니다."), *GetNameSafe(GetOwner()));
+	CameraVignetteCurve = NF_PlayerCosmeticDataAsset->CameraVignetteCurve;
+	
+	checkf(IsValid(NF_PlayerCosmeticDataAsset->CameraVignettePulseCurve) == true, TEXT("[%s]의 [NF_PlayerCameraCosmeticComponent]의 [NF_PlayerCosmeticDataAsset]의 [CameraVignettePulseCurve]가 삽입되어있지않습니다."), *GetNameSafe(GetOwner()));
+	CameraVignettePulseCurve = NF_PlayerCosmeticDataAsset->CameraVignettePulseCurve;
+	
 	CameraCollisionNearSpeed = NF_PlayerCosmeticDataAsset->CameraCollisionNearSpeed;
 	CameraCollisionFarSpeed = NF_PlayerCosmeticDataAsset->CameraCollisionFarSpeed;
 }
@@ -192,4 +210,58 @@ void UNF_PlayerCameraCosmeticComponent::UpdateCameraArmLength(float DeltaTime)
 	const float FinalCameraArmLength = DefaultCameraArmLength + SprintCameraArmOffset - CrouchCameraArmOffset;
 	
 	SpringArmComponent->TargetArmLength = FinalCameraArmLength;
+}
+
+
+//켜기/끄기 상태만 바꿈. 실제 페이드는 UpdateCameraVignette가 Tick에서 진행
+void UNF_PlayerCameraCosmeticComponent::SetCameraVignette(bool bIsVignetteOn)
+{
+	bIsCameraVignetteOn = bIsVignetteOn;
+}
+
+
+void UNF_PlayerCameraCosmeticComponent::UpdateCameraVignette(float DeltaTime)
+{
+	if (IsValid(CameraComponent) == false) return;
+	if (IsValid(CameraVignetteCurve) == false) return;
+	if (IsValid(CameraVignettePulseCurve) == false) return;
+	
+	float CameraVignetteCurveMinTime = 0.0f;
+	float CameraVignetteCurveMaxTime = 0.0f;
+	CameraVignetteCurve->GetTimeRange(CameraVignetteCurveMinTime, CameraVignetteCurveMaxTime);
+	
+	//켜짐이면 시간 증가(페이드 인), 꺼짐이면 감소(같은 커브를 거꾸로 타고 페이드 아웃)
+	if (bIsCameraVignetteOn == true)
+	{
+		CameraVignetteElapsedTime += DeltaTime;
+	}
+	else
+	{
+		CameraVignetteElapsedTime -= DeltaTime;
+	}
+	
+	if (CameraVignetteElapsedTime > CameraVignetteCurveMaxTime)
+	{
+		CameraVignetteElapsedTime = CameraVignetteCurveMaxTime;
+	}
+	if (CameraVignetteElapsedTime < CameraVignetteCurveMinTime)
+	{
+		CameraVignetteElapsedTime = CameraVignetteCurveMinTime;
+	}
+	
+	//두근거림 시간을 펄스 커브 길이 안에서 반복 (끝까지 가면 처음으로)
+	float CameraVignettePulseCurveMinTime = 0.0f;
+	float CameraVignettePulseCurveMaxTime = 0.0f;
+	CameraVignettePulseCurve->GetTimeRange(CameraVignettePulseCurveMinTime, CameraVignettePulseCurveMaxTime);
+	
+	CameraVignettePulseElapsedTime += DeltaTime;
+	if (CameraVignettePulseElapsedTime > CameraVignettePulseCurveMaxTime)
+	{
+		CameraVignettePulseElapsedTime = CameraVignettePulseCurveMinTime;
+	}
+	
+	//BP 카메라 비네트 세기 × 페이드 커브(켜짐/꺼짐 전환) × 펄스 커브(켜진 동안 두근거림)
+	const float CameraVignetteFadeRatio = CameraVignetteCurve->GetFloatValue(CameraVignetteElapsedTime);
+	const float CameraVignettePulseRatio = CameraVignettePulseCurve->GetFloatValue(CameraVignettePulseElapsedTime);
+	CameraComponent->PostProcessSettings.VignetteIntensity = DefaultCameraVignetteIntensity * CameraVignetteFadeRatio * CameraVignettePulseRatio;
 }

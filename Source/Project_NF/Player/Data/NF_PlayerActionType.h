@@ -18,6 +18,7 @@ enum class ENF_PlayerActionType : uint8
 	UseItem UMETA(DisplayName = "UseItem"),
 	SkillA UMETA(DisplayName = "SkillA"),
 	SkillB UMETA(DisplayName = "SkillB"),
+	SkillC UMETA(DisplayName = "SkillC"),
 	TestMeshSwap_Pre UMETA(DisplayName = "SkillB"),
 	TestMeshSwap_Next UMETA(DisplayName = "SkillB"),
 	ToggleSettingButton UMETA(DisplayName = "ToggleSettingButton")

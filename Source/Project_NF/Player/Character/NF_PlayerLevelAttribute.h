@@ -68,4 +68,13 @@ public:
 	
 	FNF_PlayerLevelDataTable GetDatatableFromPlayerLevel() const;
 	int32 GetDatatableSizeFromPlayerLevel() const;
+	
+	UPROPERTY(Replicated)
+	bool bIsActiveSkillC_UnLocked = false;
+	
+	UPROPERTY(Replicated)
+	bool bIsPassiveSkillB_UnLocked = false;
+	
+private:
+	void IsLevelUpCondition();
 };
