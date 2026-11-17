@@ -7,9 +7,11 @@
 
 class AActor;
 class APawn;
+class ANF_Monster;
 class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class UBehaviorTree;
+class UGameplayEffect;
 
 UCLASS()
 class PROJECT_NF_API ANF_MonsterAIController : public AAIController
@@ -45,6 +47,14 @@ public:
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
+	virtual void OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Recovery")
+	bool bRecoverFromStuckChase = true;
+
+	// Instant GE: Health Add / Set By Caller / Data.Consumable.HealthRestore
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Recovery")
+	TSubclassOf<UGameplayEffect> ReturnHealEffect;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Monster|AI")
 	TObjectPtr<UAIPerceptionComponent> MonsterPerceptionComponent;
@@ -104,6 +114,23 @@ protected:
 		FAIStimulus Stimulus);
 	
 private:
+	void UpdateChaseRecovery();
+	void BeginReturnHome();
+	void FinishReturnHome(bool bTryTeleport);
+	void ApplyReturnHeal(ANF_Monster& Monster) const;
+
+	FTimerHandle ChaseRecoveryTimer;
+	FAIRequestID ChaseMoveId = FAIRequestID::InvalidRequest;
+	FAIRequestID ReturnMoveId = FAIRequestID::InvalidRequest;
+	TWeakObjectPtr<AActor> RecoveryTarget;
+	FVector ChaseSampleLocation = FVector::ZeroVector;
+	FVector ReturnSampleLocation = FVector::ZeroVector;
+	float ChaseSampleTime = 0.0f;
+	float ReturnDeadline = 0.0f;
+	bool bChaseBlocked = false;
+	bool bRetriedChase = false;
+	bool bReturningHome = false;
+
 	void HandleSightGained(AActor* TargetActor);
 	void HandleSightLost(AActor* TargetActor);
 	void UpdatePatrolSight();
