@@ -2,6 +2,10 @@
 
 namespace NFTag_Skill
 {
+	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_BlockMovement, "State.Skill.BlockMovement",
+		"스킬 시전 중 플레이어 이동 차단을 요청하는 상태 태그. 실제 차단 로직은 별도로 구현한다.");
+	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_BlockAttack, "State.Skill.BlockAttack",
+		"스킬 시전 중 플레이어 공격 차단을 요청하는 상태 태그. 실제 차단 로직은 별도로 구현한다.");
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Thorns_Activate, "GameplayCue.Skill.Thorns.Activate", "가시갑옷 반사 성공 순간 연출. RawMagnitude는 반사 GE에 전달한 피해량.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Berserker_Activate, "GameplayCue.Skill.Berserker.Activate", "버서커 새 중첩 연출. RawMagnitude는 현재 중첩 수.");

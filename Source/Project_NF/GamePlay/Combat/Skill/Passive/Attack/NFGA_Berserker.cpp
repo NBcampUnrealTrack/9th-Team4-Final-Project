@@ -41,6 +41,7 @@ void UNFGA_Berserker::ResetStacks()
 }
 void UNFGA_Berserker::UnbindHealth()
 {
+	IncomingDamageObserver.Unbind();
 	if (HealthASC.IsValid())
 	{
 		HealthASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).Remove(HealthDelegate);
@@ -71,6 +72,7 @@ void UNFGA_Berserker::BindHealth()
 		UE_LOG(LogProject_NF, Warning, TEXT("[Berserker] Player Health and offense attributes are required: %s"), *GetNameSafe(Avatar)); return;
 	}
 	HealthASC = ASC; BonusASC = OwnASC; ObservedAvatar = Avatar;
+	IncomingDamageObserver.Bind(this, ASC, [this](const FOnAttributeChangeData& Data) { HandleHealthChanged(Data); });
 	HealthDelegate = ASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute())
 		.AddUObject(this, &ThisClass::HandleHealthChanged);
 	HealthDeathDelegate = ASC->RegisterGameplayTagEvent(NFTag_Player::Player_State_Death)

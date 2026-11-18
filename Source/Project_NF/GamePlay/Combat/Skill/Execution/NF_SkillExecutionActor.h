@@ -11,6 +11,8 @@
 class UNFGA_SkillBase;
 class UGameplayEffect;
 class UPrimitiveComponent;
+class UCharacterMovementComponent;
+class ACharacter;
 
 USTRUCT()
 struct FNF_SkillExecutionFrame
@@ -89,6 +91,9 @@ protected:
 	float DamageMagnitude = 50.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill Execution")
 	bool bFollowSource = false;
+	// Beam executions can face the view without changing weapon zoom or player input state.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill Execution|Aim")
+	bool bFaceViewWhileBeamActive = true;
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill Execution")
 	void ExecutionStarted();
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill Execution")
@@ -114,6 +119,9 @@ private:
 	UFUNCTION()
 	void OnRep_Frame();
 	bool UpdateTarget();
+	void UpdateBeamSourceFacing();
+	void ClearBeamFacingPrerequisite();
+	void ReleaseBeamAimPose();
 	void UpdateVisuals();
 	void NotifyCosmeticStarted();
 	UPROPERTY(Replicated)
@@ -123,6 +131,8 @@ private:
 	UPROPERTY(Transient)
 	FGameplayEffectSpecHandle DamageSpec;
 	TWeakObjectPtr<UNFGA_SkillBase> SourceAbility;
+	TWeakObjectPtr<UCharacterMovementComponent> FacingMovement;
+	TWeakObjectPtr<ACharacter> BeamAimCharacter;
 	FNF_SkillPreviewData PreviewData;
 	FVector ConfirmedLaunchDirection = FVector::ForwardVector;
 	bool bHasLaunchDirection = false;
@@ -131,4 +141,5 @@ private:
 	bool bStopping = false;
 	bool bPrepared = false;
 	bool bEndedNotified = false;
+	bool bFacingDiagnosticLogged = false;
 };

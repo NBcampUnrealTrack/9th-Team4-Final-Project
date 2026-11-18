@@ -14,12 +14,13 @@ void UNFExec_ThornsDamage::Execute_Implementation(const FGameplayEffectCustomExe
 	const float Damage = Parameters.GetOwningSpec().GetSetByCallerMagnitude(NFTag_Skill::Data_Damage_Reflected, false, 0);
 	if (!ASC || !FMath::IsFinite(Damage) || Damage <= 0) { return; }
 	FGameplayAttribute Attribute;
-	float Sign = -1;
-	if (ASC->GetSet<UNF_PlayerStatusAttribute>()) { Attribute = UNF_PlayerStatusAttribute::GetHealthAttribute(); }
-	else if (ASC->GetSet<UNF_BossAttributeSet>()) { Attribute = UNF_BossAttributeSet::GetHealthAttribute(); }
-	else if (ASC->GetSet<UNF_MonsterAttributeSet>()) { Attribute = UNF_MonsterAttributeSet::GetIncomingDamageAttribute(); Sign = 1; }
-	else if (ASC->GetSet<UNF_DeployableHealthAttribute>()) { Attribute = UNF_DeployableHealthAttribute::GetIncomingDamageAttribute(); Sign = 1; }
-	if (Attribute.IsValid()) { Output.AddOutputModifier(FGameplayModifierEvaluatedData(Attribute, EGameplayModOp::AddBase, Damage * Sign * NFGetSkillDamageMultiplier(ASC))); }
+	float Multiplier = NFGetSkillDamageMultiplier(ASC);
+	// Player IncomingDamage applies skill protection in its AttributeSet; do not reduce twice.
+	if (ASC->GetSet<UNF_PlayerStatusAttribute>()) { Attribute = UNF_PlayerStatusAttribute::GetInComingDamageAttribute(); Multiplier = 1.f; }
+	else if (ASC->GetSet<UNF_BossAttributeSet>()) { Attribute = UNF_BossAttributeSet::GetIncomingDamageAttribute(); }
+	else if (ASC->GetSet<UNF_MonsterAttributeSet>()) { Attribute = UNF_MonsterAttributeSet::GetIncomingDamageAttribute(); }
+	else if (ASC->GetSet<UNF_DeployableHealthAttribute>()) { Attribute = UNF_DeployableHealthAttribute::GetIncomingDamageAttribute(); }
+	if (Attribute.IsValid()) { Output.AddOutputModifier(FGameplayModifierEvaluatedData(Attribute, EGameplayModOp::AddBase, Damage * Multiplier)); }
 }
 
 UNFGE_ThornsDamage::UNFGE_ThornsDamage()
