@@ -26,6 +26,10 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.GroundDamageZone.End", "보스 지속 피해 장판이 사라질 때 재생하는 연출.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurrowBomber_Impact,
 		"GameplayCue.Boss.BurrowBomber.Impact", "BurrowBomber 패턴 폭탄이 바닥에 떨어져 폭발할 때 재생하는 연출.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_AreaVolley_Launch,
+		"GameplayCue.Boss.AreaVolley.Launch", "AreaVolley 패턴 투사체 발사 순간(ProjectileLaunchDelay)에 재생하는 발사음.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Sound,
+		"GameplayCue.Sound", "서버 전용 코드의 사운드를 모든 클라이언트에서 재생. SourceObject = 사운드 에셋 (PlaySoundForAll).");
 	
 	// @Owner: 용준 | 2026-10-29
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_Fire,
