@@ -373,6 +373,11 @@ void ANF_PlayerController::ReleaseGameplayInputForUI()
 
 #pragma region UI
 
+void ANF_PlayerController::ClientRPC_NotifyWeaponHitConfirmed_Implementation()
+{
+	NF_BROADCAST_TO_PLAYER_DELEGATE(OnWeaponHitConfirmed);
+}
+
 void ANF_PlayerController::AuthorityNotifyTeamHit(APawn* TargetPawn)
 {
 	const int32 TeamID =GetPlayerState<ANF_PlayerState>()->GetNFTeamID();
