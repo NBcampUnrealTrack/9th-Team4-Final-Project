@@ -101,7 +101,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom")
 	ENF_ZoomMode ZoomMode = ENF_ZoomMode::None;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="5.0", ClampMax="180.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="90.0", ClampMax="180.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
 	float ZoomFieldOfView = 180.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="0.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
@@ -119,7 +119,7 @@ public:
 
 	// 스프링 암 기준 오프셋. Y는 좌우, Z는 높이를 조절한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(Units="cm", EditCondition="ZoomMode == ENF_ZoomMode::Aim && bOverrideZoomSpringArm"))
-	FVector ZoomSocketOffset = FVector(50.f, 30.f, -10.f);
+	FVector ZoomSocketOffset = FVector(120.f, 40.f, -15.f);
 
 	// 스코프 시 캐릭터, 무기 메시 숨김 여부
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(EditCondition="ZoomMode == ENF_ZoomMode::Scope"))

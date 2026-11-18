@@ -79,7 +79,7 @@ public:
 	bool IsZooming() const { return bZoomActive; }
 
 	// 줌 해제 후 원래 위치로 돌아오는 동안에도 카메라 거리 제어를 유지한다.
-	bool IsControllingZoomSpringArm() const { return ZoomSpringArm.IsValid(); }
+	bool IsControllingZoomSpringArm() const;
 
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool CanZoom() const;
@@ -152,11 +152,18 @@ private:
 	float ActiveZoomInterpSpeed = 12.f;
 	TWeakObjectPtr<UAbilitySystemComponent> ZoomASC;
 	FGameplayAbilitySpecHandle ZoomAbilityHandle;
-	TWeakObjectPtr<UCameraComponent> ZoomCamera;
+	// 참조는 유지하고 줌/복귀 진행 상태만 별도로 관리한다.
+	bool bControllingZoomCamera = false;
+	bool bControllingZoomSpringArm = false;
 	float UnzoomedFieldOfView = 100.f;
-	TWeakObjectPtr<USpringArmComponent> ZoomSpringArm;
 	float UnzoomedTargetArmLength = 0.f;
 	FVector UnzoomedSocketOffset = FVector::ZeroVector;
+
+	UPROPERTY()
+	TObjectPtr<USpringArmComponent> ZoomSpringArmComponent;
+
+	UPROPERTY()
+	TObjectPtr<UCameraComponent> ZoomCameraComponent;
 
 	UPROPERTY(ReplicatedUsing=OnRep_ZoomActive)
 	bool bZoomActive = false;
