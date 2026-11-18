@@ -7,6 +7,7 @@
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "Engine/Texture2D.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "UI/Data/NF_BuildShopViewData.h"
 
 namespace
@@ -403,6 +404,9 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			ItemData.ItemType = Row.Data.ItemType;
 			ItemData.ItemCost = Row.Data.Cost;
 
+			ItemData.WeaponType = Row.Data.WeaponData ? Row.Data.WeaponData->WeaponType : ENF_WeaponType::None;
+			ItemData.ArmorSlot = Row.Data.ItemType == ENF_ItemType::Armor ? Row.Data.ArmorSlot : ENF_ArmorSlot::None;
+			
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
 			ReadSourceDisplay(Row.Source, ItemData.Icon, ItemData.Description, ItemData.StatLines);
 

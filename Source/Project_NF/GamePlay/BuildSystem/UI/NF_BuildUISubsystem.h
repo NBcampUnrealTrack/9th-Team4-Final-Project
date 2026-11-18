@@ -5,7 +5,7 @@
 #include "NF_BuildUISubsystem.generated.h"
 
 class UNF_BuildShopViewModel;
-class UNF_BuildShopScreen;
+class UNF_BuildShopScreenWidget;
 class UNF_BuildComponent;
 class UWorld;
 
@@ -17,7 +17,7 @@ class PROJECT_NF_API UNF_BuildUISubSystem : public ULocalPlayerSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
-	void ConfigureScreen(TSubclassOf<UNF_BuildShopScreen> InScreenClass);
+	void ConfigureScreen(TSubclassOf<UNF_BuildShopScreenWidget> InScreenClass);
 
 	virtual void Deinitialize() override;
 
@@ -35,9 +35,9 @@ private:
 	TObjectPtr<UNF_BuildShopViewModel> ShopViewModel;
 
 	UPROPERTY(Transient)
-	TSubclassOf<UNF_BuildShopScreen> ScreenClass;
+	TSubclassOf<UNF_BuildShopScreenWidget> ScreenClass;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UNF_BuildShopScreen> Screen;
+	TObjectPtr<UNF_BuildShopScreenWidget> Screen;
 
 };

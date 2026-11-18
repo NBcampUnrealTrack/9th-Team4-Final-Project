@@ -9,6 +9,7 @@ class ANF_BossAreaProjectile;
 class UGameplayEffect;
 class UMaterialInterface;
 class UNF_BossGEDataAsset;
+class USoundBase;
 
 /** Shared server-authoritative GAS helpers for boss pattern abilities. */
 UCLASS(Abstract, Blueprintable)
@@ -60,6 +61,10 @@ protected:
 		const FVector& Origin, const FVector& TargetGroundPoint, float Radius, float Speed,
 		const FGameplayEffectSpecHandle& DamageSpec, FGameplayTag ImpactCueTag) const;
 	void StartAbilityTimer(FTimerHandle& TimerHandle, float Delay, TFunction<void()> Callback);
+	/** Server only. Executes CueTag (a UNFGC_Sound child, e.g. GC_Boss_RadialSlam_Impact) on every client with Sound,
+	 * packed like UNF_SoundLibrary::PlaySoundForAll. Sound may be empty when the GC Blueprint plays its own sound.
+	 * Invalid CueTag falls back to PlaySoundForAll (GameplayCue.Sound). */
+	void ExecuteBossSoundCue(const FGameplayTag& CueTag, USoundBase* Sound, const FVector& Location) const;
 
 private:
 	bool bLastExecutionCancelled = false;

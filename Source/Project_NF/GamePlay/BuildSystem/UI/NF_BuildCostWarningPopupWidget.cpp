@@ -1,23 +1,23 @@
-// NF_BuildCostWarningPopup.cpp
+// NF_BuildCostWarningPopupWidget.cpp
 
-#include "GamePlay/BuildSystem/UI/NF_BuildCostWarningPopup.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildCostWarningPopupWidget.h"
 
 #include "Components/TextBlock.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
 
-void UNF_BuildCostWarningPopup::NativeOnInitialized()
+void UNF_BuildCostWarningPopupWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	Refresh(false);
 }
 
-void UNF_BuildCostWarningPopup::NativeDestruct()
+void UNF_BuildCostWarningPopupWidget::NativeDestruct()
 {
 	UnbindViewModel();
 	Super::NativeDestruct();
 }
 
-void UNF_BuildCostWarningPopup::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
+void UNF_BuildCostWarningPopupWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
 {
 	if (ViewModel == InViewModel) return;
 
@@ -49,7 +49,7 @@ void UNF_BuildCostWarningPopup::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 	Refresh(false);
 }
 
-void UNF_BuildCostWarningPopup::UnbindViewModel()
+void UNF_BuildCostWarningPopupWidget::UnbindViewModel()
 {
 	if (IsValid(ViewModel))
 	{
@@ -58,7 +58,7 @@ void UNF_BuildCostWarningPopup::UnbindViewModel()
 	ViewModel = nullptr;
 }
 
-void UNF_BuildCostWarningPopup::HandleFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+void UNF_BuildCostWarningPopupWidget::HandleFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
 {
 	if (FieldId == WarningSerialField)
 	{
@@ -72,7 +72,7 @@ void UNF_BuildCostWarningPopup::HandleFieldChanged(UObject* Object, UE::FieldNot
 	Refresh(true);
 }
 
-void UNF_BuildCostWarningPopup::Refresh(bool bAnimate)
+void UNF_BuildCostWarningPopupWidget::Refresh(bool bAnimate)
 {
 	const bool bExceeded = IsValid(ViewModel) && ViewModel->IsCostExceeded();
 	const bool bRejected = IsValid(ViewModel) && RejectedRemaining > 0.f;
@@ -139,7 +139,7 @@ void UNF_BuildCostWarningPopup::Refresh(bool bAnimate)
 	}
 }
 
-void UNF_BuildCostWarningPopup::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+void UNF_BuildCostWarningPopupWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
@@ -161,7 +161,7 @@ void UNF_BuildCostWarningPopup::NativeTick(const FGeometry& MyGeometry, float In
 	ApplyFade();
 }
 
-void UNF_BuildCostWarningPopup::ApplyFade()
+void UNF_BuildCostWarningPopupWidget::ApplyFade()
 {
 	// 숨김 상태에서는 Collapsed로 두고, 보일 때도 클릭은 아래 상점 화면으로 통과시킨다.
 	SetVisibility(Fade > 0.f || bShown ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

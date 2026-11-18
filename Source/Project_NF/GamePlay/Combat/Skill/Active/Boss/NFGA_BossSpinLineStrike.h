@@ -10,10 +10,12 @@ class UAnimMontage;
 class UGameplayEffect;
 class UMaterialInterface;
 class UNiagaraSystem;
+class USoundBase;
 
 /**
  * Spin line strike. Repeats RepeatCount times:
- *   1) turn to a random yaw (TurnDuration)
+ *   1) pick a living player (random, or nearest with bTargetNearestPlayer) and turn so the strike direction
+ *      points at them (TurnDuration). The direction is locked when the warning appears, so the player can dodge.
  *   2) line warning from the boss toward the strike direction (actor yaw + StrikeYawOffset), then StrikeMontage
  *   3) StrikeDelay after the montage starts: line damage + explosion chain, warning removed
  *   4) wait for the montage to finish, then the next repetition
@@ -45,15 +47,58 @@ protected:
 	void PlayStrikeNiagara(int32 RepeatIndex, FVector Start, FVector End);
 	virtual void PlayStrikeNiagara_Implementation(int32 RepeatIndex, FVector Start, FVector End);
 
+	/**
+	 * Server event when a repetition's strike montage starts (right after PlayStrikeMontage).
+	 * Parent implementation executes WindupCueTag (GC_Boss_SpinLineStrike_Windup) with WindupSound on every client.
+	 * Callable from Blueprint too; Location zero = WindupSoundSocket on the boss mesh, else the boss location.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "NF|Boss|Spin Line Strike|Sound")
+	void PlayStrikeWindupSound(int32 RepeatIndex, FVector Location);
+	virtual void PlayStrikeWindupSound_Implementation(int32 RepeatIndex, FVector Location);
+
+	/**
+	 * Server event at the moment the head hits the ground (StrikeDelay after the montage starts).
+	 * Parent implementation executes ImpactCueTag (GC_Boss_SpinLineStrike_Impact) with ImpactSound on every client.
+	 * Called with the line's far end (where the head lands). Callable from Blueprint; Location zero = boss location.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "NF|Boss|Spin Line Strike|Sound")
+	void PlayStrikeImpactSound(int32 RepeatIndex, FVector Location);
+	virtual void PlayStrikeImpactSound_Implementation(int32 RepeatIndex, FVector Location);
+
+	// ---- Sound
+	/** Played when each repetition's strike montage starts. Empty = none (the GC Blueprint may still play its own). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Sound")
+	TObjectPtr<USoundBase> WindupSound;
+
+	/** Played when the head hits the ground, at the line's far end. Empty = none. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Sound")
+	TObjectPtr<USoundBase> ImpactSound;
+
+	/** Boss mesh socket used as the wind-up sound location. Empty/missing = boss location. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Sound")
+	FName WindupSoundSocket;
+
+	/** Cue that receives WindupSound. Its GC (UNFGC_Sound child) can override Play Cue Sound for custom logic. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WindupCueTag;
+
+	/** Cue that receives ImpactSound. Its GC (UNFGC_Sound child) can override Play Cue Sound for custom logic. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ImpactCueTag;
+
 	// ---- Repetition / facing
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike", meta = (ClampMin = "1", ClampMax = "20"))
 	int32 RepeatCount = 8;
 
-	/** Time to turn to each random yaw, and to turn back to the starting yaw at the end. */
+	/** Time to turn toward each target, and to turn back to the starting yaw at the end. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike", meta = (ClampMin = "0.0", Units = "s"))
 	float TurnDuration = 0.4f;
 
-	/** A new random yaw differs from the current one by at least this much, so every strike visibly moves. */
+	/** true = every strike aims at the nearest living player; false = a random living player per strike. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike")
+	bool bTargetNearestPlayer = false;
+
+	/** Fallback only (no living player to aim at): a random yaw at least this far from the current facing. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike", meta = (ClampMin = "0.0", ClampMax = "180.0", Units = "deg"))
 	float MinTurnAngle = 30.0f;
 
@@ -137,6 +182,7 @@ private:
 	FVector ProjectToGround(const FVector& Location) const;
 	float ToGameTime(float AnimTime) const;
 	static bool IsLivingPlayer(ANF_Player* Player);
+	ANF_Player* PickTargetPlayer() const;
 
 	int32 CurrentRepeatIndex = 0;
 	float StartYaw = 0.0f;
