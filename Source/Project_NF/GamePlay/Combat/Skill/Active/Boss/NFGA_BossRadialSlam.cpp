@@ -14,7 +14,9 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
+#include "Sound/SoundBase.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraSystem.h"
@@ -27,6 +29,9 @@ UNFGA_BossRadialSlam::UNFGA_BossRadialSlam()
 	DamageDataTag = NFTag_BossDamage::RadialSlam_Circle;
 	LineDamageDataTag = NFTag_BossDamage::RadialSlam_Line;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+	WindupCueTag = NFGameplayCueTags::GameplayCue_Boss_RadialSlam_Windup;
+	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_RadialSlam_Impact;
+	LineCueTag = NFGameplayCueTags::GameplayCue_Boss_RadialSlam_Line;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
 	CircleWarningMaterial = CircleTelegraph.Object;
@@ -46,6 +51,19 @@ bool UNFGA_BossRadialSlam::IsLivingPlayer(ANF_Player* Player)
 	if (!IsValid(Player)) return false;
 	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Player);
 	return !ASC || !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead);
+}
+
+FVector UNFGA_BossRadialSlam::GetMeshForward2D() const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss)) return FVector::ForwardVector;
+	FVector Forward = Boss->GetActorForwardVector();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh) && !MeshForwardAxis.IsNearlyZero())
+	{
+		Forward = Mesh->GetComponentTransform().TransformVectorNoScale(MeshForwardAxis);
+	}
+	Forward.Z = 0.0f;
+	return Forward.IsNearlyZero() ? FVector::ForwardVector : Forward.GetSafeNormal();
 }
 
 FVector UNFGA_BossRadialSlam::ProjectToGround(const FVector& Location) const
@@ -88,13 +106,13 @@ void UNFGA_BossRadialSlam::BeginRepetition()
 		return;
 	}
 	// Snapshot the circle from the boss's facing at this repetition.
-	const FVector Forward = FRotator(0.0f, Boss->GetActorRotation().Yaw, 0.0f).Vector();
+	const FVector Forward = GetMeshForward2D();
 	CircleCenter = ProjectToGround(Boss->GetActorLocation() + Forward * CircleForwardOffset);
 	// The circle decal fills and disappears exactly at the circle hit.
 	const float CircleLifetime = FMath::Max(CircleWarningDuration, 0.01f) + FMath::Max(StrikeDelay, 0.0f);
 	ShowTelegraph(CircleCenter, CircleRadius, CircleLifetime, false, CircleLifetime, CircleWarningMaterial.Get());
 	UE_LOG(LogTemp, Display, TEXT("[BossRadialSlam] Repeat %d/%d Circle=%s Yaw=%.1f"),
-		CurrentRepeatIndex + 1, FMath::Max(RepeatCount, 1), *CircleCenter.ToString(), Boss->GetActorRotation().Yaw);
+		CurrentRepeatIndex + 1, FMath::Max(RepeatCount, 1), *CircleCenter.ToString(), Forward.Rotation().Yaw);
 	GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &ThisClass::BeginWindup,
 		FMath::Max(CircleWarningDuration, 0.01f), false);
 }
@@ -109,6 +127,8 @@ void UNFGA_BossRadialSlam::BeginWindup()
 		return;
 	}
 	PlaySlamMontage(CurrentRepeatIndex);
+	if (!IsActive()) return;
+	PlaySlamWindupSound(CurrentRepeatIndex, FVector::ZeroVector);
 	if (!IsActive()) return;
 	if (StrikeDelay > 0.0f)
 	{
@@ -130,6 +150,8 @@ void UNFGA_BossRadialSlam::StrikeCircle()
 
 	PlayCircleNiagara(CurrentRepeatIndex, CircleCenter, CircleRadius);
 	if (!IsActive()) return;
+	PlaySlamImpactSound(CurrentRepeatIndex, CircleCenter);
+	if (!IsActive()) return;
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, CircleDamage));
 	int32 HitCount = 0;
@@ -148,7 +170,7 @@ void UNFGA_BossRadialSlam::StrikeCircle()
 	// Lines start at the circle centre, at fixed angles from the boss facing (player positions are ignored).
 	DestroyLineWarnings();
 	LineAreas.Reset();
-	const float BaseYaw = Boss->GetActorRotation().Yaw;
+	const float BaseYaw = GetMeshForward2D().Rotation().Yaw;
 	const float Length = FMath::Max(LineLength, 1.0f);
 	const FVector Extent(Length * 0.5f, FMath::Max(LineWidth, 1.0f) * 0.5f, FMath::Max(HitHalfHeight, 1.0f));
 	for (const float Angle : LineAngles)
@@ -188,6 +210,8 @@ void UNFGA_BossRadialSlam::StrikeLines()
 		PlayLineNiagara(CurrentRepeatIndex, Index, Areas[Index].Start, Areas[Index].End);
 		if (!IsActive()) return;
 	}
+	// One sound for all lines; the GC Blueprint picks the sound in Play Cue Sound.
+	if (!Areas.IsEmpty() && LineCueTag.IsValid()) ExecuteBossSoundCue(LineCueTag, nullptr, Areas[0].Start);
 	// All three lines hit at once; a player overlapping several lines is hit once.
 	TSet<ANF_Player*> Victims;
 	for (const FLineArea& Area : Areas)
@@ -311,6 +335,29 @@ void UNFGA_BossRadialSlam::PlayLineNiagara_Implementation(int32 InRepeatIndex, i
 	Params.Interval = FMath::Max(LineChainInterval, 0.0f);
 	Params.Scale = LineChainScale;
 	ANF_BossLineExplosionChain::SpawnChain(Boss, Params);
+}
+
+void UNFGA_BossRadialSlam::PlaySlamWindupSound_Implementation(int32 InRepeatIndex, FVector Location)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority()) return;
+	if (Location.IsZero())
+	{
+		Location = Boss->GetActorLocation();
+		if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+			IsValid(Mesh) && !WindupSoundSocket.IsNone() && Mesh->DoesSocketExist(WindupSoundSocket))
+		{
+			Location = Mesh->GetSocketLocation(WindupSoundSocket);
+		}
+	}
+	ExecuteBossSoundCue(WindupCueTag, WindupSound, Location);
+}
+
+void UNFGA_BossRadialSlam::PlaySlamImpactSound_Implementation(int32 InRepeatIndex, FVector Location)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority()) return;
+	ExecuteBossSoundCue(ImpactCueTag, ImpactSound, Location.IsZero() ? Boss->GetActorLocation() : Location);
 }
 
 void UNFGA_BossRadialSlam::EndAbility(const FGameplayAbilitySpecHandle Handle,
