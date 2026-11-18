@@ -3,9 +3,12 @@
 #include "Engine/LocalPlayer.h"
 #include "MVVMSubsystem.h"
 #include "MVVMViewModelBase.h"
+#include "NF_BossStatusWidget.h"
+#include "NF_EscapeNoticeWidget.h"
+#include "NF_MatchStatusWidget.h"
+#include "NF_PhaseNotifyWidget.h"
 #include "View/MVVMView.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Minimap/NF_MinimapWidget.h"
 #include "UI/Widget/NF_PlayerStatusWidget.h"
@@ -21,6 +24,7 @@
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
 #include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
+#include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 
@@ -94,12 +98,20 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	
 	// 각 자식 WBP에 이름이 ViewModel인 Manual MVVM 슬롯 필요
 	bool bAllAssigned = true;
+
+	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel()))
+	{
+		bAllAssigned = false;
+	}
+
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotOne.Get(), ActiveSkillOneVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotTwo.Get(), ActiveSkillTwoVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PassiveSkillSlot.Get(), PassiveSkillVM)){bAllAssigned = false;}
+	if (!AssignViewModel(PhaseNotifyWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MatchStatusWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(DeathStatusWidget.Get(), DeathStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}
@@ -192,6 +204,7 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(CrosshairPanelWidget.Get(), nullptr);
 	AssignViewModel(WeaponStatusWidget.Get(), nullptr);
 	AssignViewModel(BuffDebuffWidget.Get(), nullptr);
+	AssignViewModel(BossStatusWidget.Get(), nullptr);
 }
 
 void UNF_GameHUDWidget::ReleaseHUDViewModels()

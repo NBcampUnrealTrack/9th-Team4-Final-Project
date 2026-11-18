@@ -10,6 +10,7 @@
 #include "UI/Widget/NF_MatchResultWidget.h"
 #include "UI/Widget/NF_OptionsWidget.h"
 #include "Core/NF_GameState.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildShopScreen.h"
 
 void UNF_UIManagerSubsystem::Deinitialize()
 {
@@ -25,6 +26,21 @@ void UNF_UIManagerSubsystem::PlayerControllerChanged(APlayerController* NewPlaye
 	Super::PlayerControllerChanged(NewPlayerController);
 	
 	ApplyInputMode(NewPlayerController);
+}
+
+bool UNF_UIManagerSubsystem::IsCrosshairBlockingScreenOpen() const
+{
+	for (const FNF_ScreenEntry& Entry : ScreenStack)
+	{
+		if (DoesScreenBlockCrosshair(Entry.Widget.Get())) {return true;}
+	}
+
+	for (const TObjectPtr<UUserWidget>& Widget : ModalStack)
+	{
+		if (DoesScreenBlockCrosshair(Widget.Get())) {return true;}
+	}
+
+	return false;
 }
 
 bool UNF_UIManagerSubsystem::EnsureRoot()
@@ -298,6 +314,7 @@ void UNF_UIManagerSubsystem::RefreshPresentation()
 	}
 	RootWidget->GetScreenLayer()->SetVisibility(ScreenVisibility);
 	ApplyInputMode();
+	OnInteractiveScreensChanged.Broadcast();
 }
 
 void UNF_UIManagerSubsystem::ApplyInputMode()
@@ -387,4 +404,11 @@ void UNF_UIManagerSubsystem::ResetUI()
 	}
 	OwningController.Reset();
 	TimerWorld.Reset();
+}
+
+bool UNF_UIManagerSubsystem::DoesScreenBlockCrosshair(const UUserWidget* Widget) const
+{
+	if (!IsValid(Widget)){return false;}
+
+	return Widget->IsA<UNF_OptionsWidget>() ||Widget->IsA<UNF_BuildShopScreen>();
 }
