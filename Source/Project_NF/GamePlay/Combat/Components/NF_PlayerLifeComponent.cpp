@@ -7,6 +7,8 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GameplayEffectTypes.h"
 #include "GameplayEffect.h"
+#include "ViewportInteractionTypes.h"
+#include "Components/WidgetComponent.h"
 #include "Core/NF_GameMode.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GameFramework/Pawn.h"
@@ -288,6 +290,16 @@ void UNF_PlayerLifeComponent::NF_Interaction(const APlayerController* Interacted
 	}
 }
 
+float UNF_PlayerLifeComponent::GetMaxReviveDistance() const
+{
+	if (!IsValid(LifeDataAsset))
+	{
+		return 100.0f;
+	}
+	
+	return LifeDataAsset->MaxReviveDistance;
+}
+
 bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 {
 	const AActor* TargetActor = GetOwner();
@@ -374,7 +386,7 @@ bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 		return false;
 	}
 	
-	const float MaxReviveDistance = LifeDataAsset->MaxReviveDistance;
+	const float MaxReviveDistance = GetMaxReviveDistance();
 	
 	if (FVector::DistSquared(ReviverPawn->GetActorLocation(), TargetPawn->GetActorLocation()) > FMath::Square(MaxReviveDistance))
 	{
@@ -596,7 +608,84 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 	// 서버에서 생존 상태 변경 알림
 	OnLifeStateChanged.Broadcast(this, LifeState);
 	
+	if (LifeState == ENFPlayerLifeState::Dead)
+	{
+		CheckDownedTeammateOnTeamWipe();
+	}
+	
 	return true;
+}
+
+void UNF_PlayerLifeComponent::CheckDownedTeammateOnTeamWipe()
+{
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	
+	if (!IsValid(OwnerPawn) || !OwnerPawn->HasAuthority())
+	{
+		return;
+	}
+	
+	if (LifeState != ENFPlayerLifeState::Dead)
+	{
+		return;
+	}
+	
+	ANF_PlayerState* MyPlayerState = OwnerPawn->GetPlayerState<ANF_PlayerState>();
+	
+	if (!IsValid(MyPlayerState))
+	{
+		return;
+	}
+	
+	const int32 MyTeamID = MyPlayerState->NF_TeamID;
+	
+	if (MyTeamID < 1 || MyTeamID > 4)
+	{
+		return;
+	}
+	
+	const UWorld* World = GetWorld();
+	
+	if (!IsValid(World))
+	{
+		return;
+	}
+	
+	const AGameStateBase* GameState = World->GetGameState<AGameStateBase>();
+	
+	if (!IsValid(GameState))
+	{
+		return;
+	}
+	
+	for (APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		ANF_PlayerState* TeammateState = Cast<ANF_PlayerState>(PlayerState);
+		
+		if (!IsValid(TeammateState) || TeammateState == MyPlayerState || TeammateState->NF_TeamID != MyTeamID)
+		{
+			continue;
+		}
+		
+		APawn* TeammatePawn = TeammateState->GetPawn();
+		
+		if (!IsValid(TeammatePawn) || TeammatePawn->IsActorBeingDestroyed())
+		{
+			continue;
+		}
+		
+		UNF_PlayerLifeComponent* TeammateLife = TeammatePawn->FindComponentByClass<UNF_PlayerLifeComponent>();
+		
+		if (!IsValid(TeammateLife) || TeammateLife->GetLifeState() != ENFPlayerLifeState::Downed)
+		{
+			continue;
+		}
+		
+		if (TeammateLife->CheckAliveTeammate() == ENFTeammateCheckResult::NoAliveTeammate)
+		{
+			TeammateLife->EnterDead();
+		}
+	}
 }
 
 // 현재 생존 상태에 맞게 태그 변경

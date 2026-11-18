@@ -25,7 +25,7 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Boss|VFX",
 		meta = (DisplayName = "Spawn Controlled Boss Niagara"))
 	static ANF_BossLoopingNiagara* SpawnEffect(AActor* AuthorityActor, UNiagaraSystem* System, FVector Location,
-		FRotator Rotation, FVector Scale, FName RadiusParameterName, float Radius);
+		FRotator Rotation, FVector Scale, FName RadiusParameterName, float Radius, float PlayRate = 1.0f);
 
 	/** Server only. Removes the effect on every client. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Boss|VFX")
@@ -50,6 +50,9 @@ private:
 	FName RadiusParameter;
 	UPROPERTY(Replicated)
 	float EffectRadius = 0.0f;
+	/** Niagara custom time dilation (1 = authored speed). */
+	UPROPERTY(Replicated)
+	float EffectPlayRate = 1.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> SpawnedComponent;

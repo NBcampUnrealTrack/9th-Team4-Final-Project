@@ -68,6 +68,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Life")
 	bool Revive();
 	
+	float GetMaxReviveDistance() const;
+	
 	// 소생 GA에서 호출할 구조자 조건 검증 함수
 	bool CanReviveFrom(APawn* ReviverPawn) const;
 	
@@ -135,6 +137,8 @@ protected:
 private:
 	// 서버에서만 생존 상태를 변경하는 내부 함수
 	bool ChangeLifeState(ENFPlayerLifeState NewState);
+	
+	void CheckDownedTeammateOnTeamWipe();
 	
 	FActiveGameplayEffectHandle PausedDownedDrainHandle;
 	

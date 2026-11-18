@@ -14,8 +14,11 @@ class PROJECT_NF_API UNF_PlayerControllerDataAsset : public UDataAsset
 	GENERATED_BODY()
 	
 public:
-	UPROPERTY(EditAnywhere, Category = "Test")
-	bool bIsTestMode = false;
+	UPROPERTY(EditAnywhere, Category = "PlayerController|Optional")
+	float MouseSensitive = 1.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerController|Optional")
+	float SR_ZoomSensitive = 0.2f;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
 	TSubclassOf<UNF_GameHUDWidget> GameHUDClass;
@@ -54,6 +57,9 @@ public:
 	TObjectPtr<UInputAction> SkillButton_B;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
+	TObjectPtr<UInputAction> SkillButton_C;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> ZoomToggleSettingButton;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
@@ -61,6 +67,5 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> TestVisualMesh_Pre_Button;
-	
 
 };

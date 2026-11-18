@@ -7,6 +7,7 @@
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Foundation/NF_TargetActorTrace.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 
@@ -36,7 +37,7 @@ void UNFGA_MeleeHitCheck::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 	
 	const auto& NF_SetDamage_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingDamage_GEClass);
 	
-	HitCheck(NF_SetDamage_GEClass, NF_PlayerDataAsset->MeleeAttackDamage);
+	HitCheck(NF_SetDamage_GEClass, NF_PlayerDataAsset->MeleeATK);
 	
 	UAbilityTask_WaitGameplayEvent* WaitGameplayEvent = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this, NFTag_Player::Player_Event_HitCheckEnd, nullptr, false, true);
@@ -100,6 +101,10 @@ void UNFGA_MeleeHitCheck::OnHitCheckValidData(const FGameplayAbilityTargetDataHa
 		if (UAbilitySystemBlueprintLibrary::TargetDataHasActor(Data, 0) == false) return;
 
 		FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(GameplayEffectClass_CallBack, 1.0f);
+		if (SpecHandle.IsValid() == false) return;
+		
+		//근접 공격 데미지임을 표시 → NFGA_HitReact를 거쳐 피격 큐에서 소리 구분에 사용
+		SpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 
 		UAbilitySystemBlueprintLibrary::AssignTagSetByCallerMagnitude(SpecHandle,
 			NFTag_Player::Data_Damage, PayloadMagnitude_CallBack);

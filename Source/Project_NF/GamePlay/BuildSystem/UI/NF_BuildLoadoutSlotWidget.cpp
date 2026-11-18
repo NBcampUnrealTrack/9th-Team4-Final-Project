@@ -1,8 +1,8 @@
 // NF_BuildLoadoutSlotWidget.cpp
 
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutSlotWidget.h"
-
-#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltip.h"
+#include "UI/Data/NF_BuildShopSlotViewData.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltipWidget.h"
 #include "Components/Border.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
@@ -118,7 +118,7 @@ void UNF_BuildLoadoutSlotWidget::UpdateTooltip()
 
 	if (!ItemTooltip)
 	{
-		ItemTooltip = CreateWidget<UNF_BuildItemTooltip>(this, TooltipClass);
+		ItemTooltip = CreateWidget<UNF_BuildItemTooltipWidget>(this, TooltipClass);
 	}
 	// 빈 칸은 툴팁을 띄우지 않는다.
 	const bool bHasItem = ItemTooltip && ItemTooltip->SetFromSlot(SlotData);

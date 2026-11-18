@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/NetSerialization.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponSpreadState.h"
 #include "NF_WeaponBase.generated.h"
@@ -81,6 +82,11 @@ protected:
 	bool bIsReloading = false;
 
 private:
+	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayProjectiles(UNF_WeaponDataAsset* ShotData, const FTransform& MuzzleTransform,
+		const TArray<FVector_NetQuantizeNormal>& Directions, float ShotSpeed);
+
 	friend class FNF_WeaponPassivesTest;
 	friend class UNFGA_WeaponReload;
 	void ApplyWeaponAppearance();

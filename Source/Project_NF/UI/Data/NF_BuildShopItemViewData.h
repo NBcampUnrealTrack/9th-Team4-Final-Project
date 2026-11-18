@@ -55,4 +55,8 @@ struct FNF_BuildShopItemViewData
 	
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FText> StatLines;
+	
+	UPROPERTY(BlueprintReadOnly)
+	bool bExceedsCostLimit = false;
+
 };

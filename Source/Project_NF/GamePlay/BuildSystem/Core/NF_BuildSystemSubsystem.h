@@ -42,6 +42,9 @@ public:
 	FNF_BuildValidation PreviewBuild(
 		const FNF_BuildQueryContext& Context, const TArray<FNF_BuildSelection>& Selections) const;
 	FNF_BuildShopPreview GetShopPreview(const FNF_BuildQueryContext& Context) const;
+	// @Owner: 황준현 | 2026-11-16. ItemId를 SlotIndex에 놓았을 때의 표시 코스트. 같은 칸의 기존 항목은 교체된 것으로 계산한다.
+	// 원본을 해석할 수 없으면 INDEX_NONE.
+	int32 GetCostAfterPlacement(const FNF_BuildQueryContext& Context, FName ItemId, int32 SlotIndex) const;
 	FNF_BuildValidation ValidateBuild(
 		const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 		const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
