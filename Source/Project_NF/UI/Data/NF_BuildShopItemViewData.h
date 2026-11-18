@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Data/Enum/NF_ItemTypes.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
+#include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "NF_BuildShopItemViewData.generated.h"
 
 class UTexture2D;
@@ -23,6 +25,12 @@ struct FNF_BuildShopItemViewData
 	UPROPERTY(BlueprintReadOnly)
 	int32 ItemCost = 0;
 
+	UPROPERTY(BlueprintReadOnly)
+	ENF_WeaponType WeaponType = ENF_WeaponType::None;
+	// 방어구 부위(머리, 상의, 하의). 장비 칸을 부위별로 나눠 보여줄 때 쓴다. 방어구가 아니면 None.
+	UPROPERTY(BlueprintReadOnly)
+	ENF_ArmorSlot ArmorSlot = ENF_ArmorSlot::None;
+	
 	// 이 아이템을 선택했을 때 들어갈 슬롯.
 	// 액티브 스킬처럼 사용자가 칸을 고르는 경우에는 INDEX_NONE.
 	// 장비는 0=머리, 1=몸, 2=발 중 하나.

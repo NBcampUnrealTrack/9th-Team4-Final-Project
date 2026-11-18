@@ -186,7 +186,7 @@ public:
 
 	// 초당 탄 퍼짐 회복량
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread", meta=(ClampMin="0.0"))
-	float SpreadRecoverySpeed = 1.5f;
+	float SpreadRecoverySpeed = 3.f;
 	
 	// 카메라 조준점 탐색 거리 = ProjectileSpeed * LifeSpan
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",
