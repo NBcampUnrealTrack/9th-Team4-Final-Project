@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_HitFeedbackViewModel;
+class UNF_HitMarkerWidget;
 class UNF_BuffDebuffViewModel;
 class UMVVMViewModelBase;
 class UNF_ViewModelBase;
@@ -89,6 +91,9 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_EscapeNoticeWidget> EscapeNoticeWidget;
 	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_HitMarkerWidget> HitMarkerWidget;
+
 private:
 	void InitializeHUDViewModels();
 	void ReleaseHUDViewModels();
@@ -111,10 +116,10 @@ private:
 	// HUD가 생성한 VM만 등록 해제
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UNF_ViewModelBase>> OwnedViewModels;
-
+	
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_HitFeedbackViewModel> HitFeedbackVM;
+	
 	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
-	
-	
-	
 	bool bViewModelsInitialized = false;
 };

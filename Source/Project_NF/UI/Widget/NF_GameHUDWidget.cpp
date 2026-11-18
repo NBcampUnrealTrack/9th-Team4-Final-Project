@@ -5,6 +5,7 @@
 #include "MVVMViewModelBase.h"
 #include "NF_BossStatusWidget.h"
 #include "NF_EscapeNoticeWidget.h"
+#include "NF_HitMarkerWidget.h"
 #include "NF_MatchStatusWidget.h"
 #include "NF_PhaseNotifyWidget.h"
 #include "View/MVVMView.h"
@@ -19,6 +20,7 @@
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "UI/ViewModel/GamePlay/NF_GameFlowViewModel.h"
 #include "UI/ViewModel/GamePlay/NF_CrosshairViewModel.h"
+#include "UI/ViewModel/GamePlay/NF_HitFeedbackViewModel.h"
 #include "UI/ViewModel/GamePlay/NF_MinimapViewModel.h"
 #include "UI/ViewModel/Slots/NF_SkillSlotViewModel.h"
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
@@ -96,6 +98,9 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	CrosshairVM = NewObject<UNF_CrosshairViewModel>(this);
 	RegisterOwnedViewModel(CrosshairVM.Get());
 	
+	HitFeedbackVM = NewObject<UNF_HitFeedbackViewModel>(this);
+	RegisterOwnedViewModel(HitFeedbackVM.Get());    
+	
 	// 각 자식 WBP에 이름이 ViewModel인 Manual MVVM 슬롯 필요
 	bool bAllAssigned = true;
 
@@ -118,6 +123,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(CrosshairPanelWidget.Get(), CrosshairVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(WeaponStatusWidget.Get(), WeaponStatusVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(BuffDebuffWidget.Get(), BuffVM)){bAllAssigned = false;}
+	if (!IsValid(HitMarkerWidget.Get())) {bAllAssigned = false;}
 	
 	if (!bAllAssigned)
 	{
@@ -127,6 +133,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	}
 
 	CrosshairPanelWidget->SetCrosshairViewModel(CrosshairVM.Get());
+	HitMarkerWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
 	bViewModelsInitialized = true;
 }
 
@@ -191,7 +198,10 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	{
 		CrosshairPanelWidget->SetCrosshairViewModel(nullptr);
 	}
-
+	if (IsValid(HitMarkerWidget.Get()))
+	{
+		HitMarkerWidget->SetHitFeedbackViewModel(nullptr);
+	}
 	AssignViewModel(PlayerStatusWidget.Get(), nullptr);
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotOne.Get(), nullptr);
@@ -233,6 +243,7 @@ void UNF_GameHUDWidget::ReleaseHUDViewModels()
 	TeamPanelVM = nullptr;
 	WeaponStatusVM = nullptr;
 	CrosshairVM = nullptr;
+	HitFeedbackVM = nullptr;
 	ViewModelSubsystem.Reset();
 	bViewModelsInitialized = false;
 }
