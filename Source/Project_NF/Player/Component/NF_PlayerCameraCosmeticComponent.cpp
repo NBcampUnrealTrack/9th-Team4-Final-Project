@@ -22,24 +22,24 @@ void UNF_PlayerCameraCosmeticComponent::BeginPlay()
 	
 	if (IsValid(GetOwner()) == false) return;
 	
-	SpringArmComponent = GetOwner()->FindComponentByClass<USpringArmComponent>();
+	CosmeticSpringArmComponent = GetOwner()->FindComponentByClass<USpringArmComponent>();
 	MotionMatchingComponent = GetOwner()->FindComponentByClass<UMotionMatchingComponent>();
-	CameraComponent = GetOwner()->FindComponentByClass<UCameraComponent>();
+	CosmeticCameraComponent = GetOwner()->FindComponentByClass<UCameraComponent>();
 	
-	if (IsValid(SpringArmComponent) == true)
+	if (IsValid(CosmeticSpringArmComponent) == true)
 	{
-		DefaultCameraArmLength = SpringArmComponent->TargetArmLength;
+		DefaultCameraArmLength = CosmeticSpringArmComponent->TargetArmLength;
 		CameraCollisionArmLength = DefaultCameraArmLength;
 		//BP에 넣어 둔 Target Offset 원래 값 (앉기 높이 보정은 이 위에 더함)
-		DefaultTargetOffset = SpringArmComponent->TargetOffset;
+		DefaultTargetOffset = CosmeticSpringArmComponent->TargetOffset;
 	}
 	
 	//BP 카메라의 비네트 세기를 최종값으로 저장하고, 시작할 때는 꺼 둠
-	if (IsValid(CameraComponent) == true)
+	if (IsValid(CosmeticCameraComponent) == true)
 	{
-		DefaultCameraVignetteIntensity = CameraComponent->PostProcessSettings.VignetteIntensity;
-		CameraComponent->PostProcessSettings.bOverride_VignetteIntensity = true;
-		CameraComponent->PostProcessSettings.VignetteIntensity = 0.0f;
+		DefaultCameraVignetteIntensity = CosmeticCameraComponent->PostProcessSettings.VignetteIntensity;
+		CosmeticCameraComponent->PostProcessSettings.bOverride_VignetteIntensity = true;
+		CosmeticCameraComponent->PostProcessSettings.VignetteIntensity = 0.0f;
 	}
 	
 	//앉을 때 캡슐이 내려가는 높이 계산 + 이동 컴포넌트(앉기 처리)가 끝난 뒤에 이 컴포넌트가 돌도록 순서 지정
@@ -197,19 +197,19 @@ void UNF_PlayerCameraCosmeticComponent::UpdateCrouchCameraArmOffset(float DeltaT
 	}
 	CrouchCameraHeightOffset -= CrouchCapsuleHeightGap * CrouchProgressRatio;
 	
-	if (IsValid(SpringArmComponent) == false) return;
-	SpringArmComponent->TargetOffset = DefaultTargetOffset + FVector(0.0f, 0.0f, CrouchCameraHeightOffset);
+	if (IsValid(CosmeticSpringArmComponent) == false) return;
+	CosmeticSpringArmComponent->TargetOffset = DefaultTargetOffset + FVector(0.0f, 0.0f, CrouchCameraHeightOffset);
 }
 
 
 void UNF_PlayerCameraCosmeticComponent::UpdateCameraArmLength(float DeltaTime)
 {
-	if (IsValid(SpringArmComponent) == false) return;
+	if (IsValid(CosmeticSpringArmComponent) == false) return;
 	
 	//장애물은 검사하지 않음 (BP SpringArm의 Do Collision Test = false). 질주(+)·앉기(-) 거리만 적용
 	const float FinalCameraArmLength = DefaultCameraArmLength + SprintCameraArmOffset - CrouchCameraArmOffset;
 	
-	SpringArmComponent->TargetArmLength = FinalCameraArmLength;
+	CosmeticSpringArmComponent->TargetArmLength = FinalCameraArmLength;
 }
 
 
@@ -222,7 +222,7 @@ void UNF_PlayerCameraCosmeticComponent::SetCameraVignette(bool bIsVignetteOn)
 
 void UNF_PlayerCameraCosmeticComponent::UpdateCameraVignette(float DeltaTime)
 {
-	if (IsValid(CameraComponent) == false) return;
+	if (IsValid(CosmeticCameraComponent) == false) return;
 	if (IsValid(CameraVignetteCurve) == false) return;
 	if (IsValid(CameraVignettePulseCurve) == false) return;
 	
@@ -263,5 +263,5 @@ void UNF_PlayerCameraCosmeticComponent::UpdateCameraVignette(float DeltaTime)
 	//BP 카메라 비네트 세기 × 페이드 커브(켜짐/꺼짐 전환) × 펄스 커브(켜진 동안 두근거림)
 	const float CameraVignetteFadeRatio = CameraVignetteCurve->GetFloatValue(CameraVignetteElapsedTime);
 	const float CameraVignettePulseRatio = CameraVignettePulseCurve->GetFloatValue(CameraVignettePulseElapsedTime);
-	CameraComponent->PostProcessSettings.VignetteIntensity = DefaultCameraVignetteIntensity * CameraVignetteFadeRatio * CameraVignettePulseRatio;
+	CosmeticCameraComponent->PostProcessSettings.VignetteIntensity = DefaultCameraVignetteIntensity * CameraVignetteFadeRatio * CameraVignettePulseRatio;
 }
