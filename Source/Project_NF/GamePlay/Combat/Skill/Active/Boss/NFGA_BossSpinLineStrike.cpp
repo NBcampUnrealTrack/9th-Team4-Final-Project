@@ -7,11 +7,13 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineExplosionChain.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -24,6 +26,8 @@ UNFGA_BossSpinLineStrike::UNFGA_BossSpinLineStrike()
 {
 	DamageDataTag = NFTag_BossDamage::SpinLineStrike_Line;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+	WindupCueTag = NFGameplayCueTags::GameplayCue_Boss_SpinLineStrike_Windup;
+	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_SpinLineStrike_Impact;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LineTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	WarningMaterial = LineTelegraph.Object;
@@ -80,13 +84,52 @@ void UNFGA_BossSpinLineStrike::BeginRepetition()
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 		return;
 	}
-	// Random direction, at least MinTurnAngle away from the current facing (either side).
-	const float MinAngle = FMath::Clamp(MinTurnAngle, 0.0f, 180.0f);
-	const float Turn = FMath::FRandRange(MinAngle, 180.0f) * (FMath::RandBool() ? 1.0f : -1.0f);
-	const float TargetYaw = Boss->GetActorRotation().Yaw + Turn;
-	UE_LOG(LogTemp, Display, TEXT("[BossSpinLineStrike] Repeat %d/%d turning %.1f deg"),
-		CurrentRepeatIndex + 1, FMath::Max(RepeatCount, 1), Turn);
+	const float CurrentYaw = Boss->GetActorRotation().Yaw;
+	float TargetYaw;
+	if (const ANF_Player* Target = PickTargetPlayer())
+	{
+		// Turn so the strike direction (actor yaw + StrikeYawOffset) points at the target.
+		const FVector ToTarget = Target->GetActorLocation() - Boss->GetActorLocation();
+		TargetYaw = ToTarget.Rotation().Yaw - StrikeYawOffset;
+		UE_LOG(LogTemp, Display, TEXT("[BossSpinLineStrike] Repeat %d/%d aiming at %s"),
+			CurrentRepeatIndex + 1, FMath::Max(RepeatCount, 1), *GetNameSafe(Target));
+	}
+	else
+	{
+		// No living player: random direction, at least MinTurnAngle away from the current facing (either side).
+		const float MinAngle = FMath::Clamp(MinTurnAngle, 0.0f, 180.0f);
+		TargetYaw = CurrentYaw + FMath::FRandRange(MinAngle, 180.0f) * (FMath::RandBool() ? 1.0f : -1.0f);
+		UE_LOG(LogTemp, Display, TEXT("[BossSpinLineStrike] Repeat %d/%d no target, random turn"),
+			CurrentRepeatIndex + 1, FMath::Max(RepeatCount, 1));
+	}
 	StartTurn(TargetYaw, false);
+}
+
+ANF_Player* UNFGA_BossSpinLineStrike::PickTargetPlayer() const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsValid(Boss) || !World) return nullptr;
+	TArray<ANF_Player*> Candidates;
+	for (TActorIterator<ANF_Player> It(World); It; ++It)
+	{
+		if (IsLivingPlayer(*It)) Candidates.Add(*It);
+	}
+	if (Candidates.IsEmpty()) return nullptr;
+	if (!bTargetNearestPlayer) return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+	const FVector BossLocation = Boss->GetActorLocation();
+	ANF_Player* Nearest = nullptr;
+	double NearestDistSq = TNumericLimits<double>::Max();
+	for (ANF_Player* Player : Candidates)
+	{
+		const double DistSq = FVector::DistSquared2D(Player->GetActorLocation(), BossLocation);
+		if (DistSq < NearestDistSq)
+		{
+			NearestDistSq = DistSq;
+			Nearest = Player;
+		}
+	}
+	return Nearest;
 }
 
 void UNFGA_BossSpinLineStrike::ShowWarning()
@@ -144,6 +187,8 @@ void UNFGA_BossSpinLineStrike::StartStrike()
 	MontageStartTime = World->GetTimeSeconds();
 	PlayStrikeMontage(CurrentRepeatIndex);
 	if (!IsActive()) return;
+	PlayStrikeWindupSound(CurrentRepeatIndex, FVector::ZeroVector);
+	if (!IsActive()) return;
 	const float Delay = ToGameTime(StrikeDelay);
 	if (Delay > 0.0f)
 	{
@@ -164,6 +209,8 @@ void UNFGA_BossSpinLineStrike::Strike()
 	}
 	DestroyWarning();
 	PlayStrikeNiagara(CurrentRepeatIndex, LineStart, LineEnd);
+	if (!IsActive()) return;
+	PlayStrikeImpactSound(CurrentRepeatIndex, LineEnd);
 	if (!IsActive()) return;
 
 	TArray<FOverlapResult> Overlaps;
@@ -278,6 +325,29 @@ void UNFGA_BossSpinLineStrike::PlayStrikeNiagara_Implementation(int32 InRepeatIn
 	Params.Interval = FMath::Max(ChainInterval, 0.0f);
 	Params.Scale = ChainScale;
 	ANF_BossLineExplosionChain::SpawnChain(Boss, Params);
+}
+
+void UNFGA_BossSpinLineStrike::PlayStrikeWindupSound_Implementation(int32 InRepeatIndex, FVector Location)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority()) return;
+	if (Location.IsZero())
+	{
+		Location = Boss->GetActorLocation();
+		if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+			IsValid(Mesh) && !WindupSoundSocket.IsNone() && Mesh->DoesSocketExist(WindupSoundSocket))
+		{
+			Location = Mesh->GetSocketLocation(WindupSoundSocket);
+		}
+	}
+	ExecuteBossSoundCue(WindupCueTag, WindupSound, Location);
+}
+
+void UNFGA_BossSpinLineStrike::PlayStrikeImpactSound_Implementation(int32 InRepeatIndex, FVector Location)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority()) return;
+	ExecuteBossSoundCue(ImpactCueTag, ImpactSound, Location.IsZero() ? Boss->GetActorLocation() : Location);
 }
 
 void UNFGA_BossSpinLineStrike::EndAbility(const FGameplayAbilitySpecHandle Handle,

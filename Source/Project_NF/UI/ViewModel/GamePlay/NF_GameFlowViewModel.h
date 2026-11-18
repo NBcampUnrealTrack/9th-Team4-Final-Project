@@ -42,6 +42,10 @@ public:
 	UFUNCTION(BlueprintPure, FieldNotify, Category = "GameFlow|Notification")
 	ESlateVisibility GetNotificationVisibility() const;
 
+	// 중앙 페이즈 알림이 재생되는 동안 MatchStatus를 숨긴다.
+	UFUNCTION(BlueprintPure, FieldNotify, Category = "GameFlow|PhaseNotification")
+	ESlateVisibility GetMatchStatusVisibility() const;
+
 	UFUNCTION(BlueprintPure, FieldNotify, Category = "GameFlow|Escape")
 	FText GetEscapeStatusText() const;
 
@@ -89,6 +93,8 @@ private:
 	void RefreshConclusionTime();
 
 	void ShowPhaseNotification(ENF_MatchPhase NewPhase);
+	void UpdatePhaseNotification();
+	void ClearPhaseNotification();
 	void ShowNotification(const FNF_QueuedNotification& Notification);
 	void UpdateNotification();
 	void ShowNextNotification();
@@ -113,6 +119,17 @@ private:
 
 	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "GameFlow|Notification",meta = (AllowPrivateAccess = "true"))
 	bool bShowNotification = false;
+
+	// 중앙 페이즈 알림 전용 문구. NotificationText는 일반 알림에만 사용한다.
+	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "GameFlow|PhaseNotification",meta = (AllowPrivateAccess = "true"))
+	FText PhaseNotificationText;
+
+	// 값이 바뀔 때마다 WBP_NF_PhaseNotify가 페이드 연출을 재생한다.
+	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "GameFlow|PhaseNotification",meta = (AllowPrivateAccess = "true"))
+	int32 PhaseNotificationRequestId = 0;
+
+	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "GameFlow|PhaseNotification",meta = (AllowPrivateAccess = "true"))
+	bool bPhaseNotificationPlaying = false;
 
 	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "GameFlow|Escape",meta = (AllowPrivateAccess = "true"))
 	bool bShowEscapeProgress = false;
@@ -148,4 +165,9 @@ private:
 	FTimerHandle RefreshTimerHandle;
 
 	double NotificationEndWorldTime = 0.0;
+
+	// PhaseFadeOut 애니메이션 길이와 맞춘다.
+	static constexpr float PhaseNotificationDuration = 3.0f;
+
+	double PhaseNotificationEndWorldTime = 0.0;
 };
