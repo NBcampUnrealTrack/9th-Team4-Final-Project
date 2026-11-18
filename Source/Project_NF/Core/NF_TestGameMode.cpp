@@ -184,7 +184,7 @@ void ANF_TestGameMode::TryAssignTeams()
 		}
 	}
 
-	constexpr int32 TestPlayersPerTeam = 2;
+	constexpr int32 TestPlayersPerTeam = 1;
 	TArray<FNFServerTeamIdAssignment> Assignments;
 	Assignments.Reserve(LoginOrder.Num());
 

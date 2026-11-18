@@ -24,6 +24,7 @@
 #include "GAS/Data/NF_SurvivalGEDataAsset.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
+#include "Core/NF_TestGameMode.h"
 
 UNF_PlayerLifeComponent::UNF_PlayerLifeComponent()
 {
@@ -947,6 +948,11 @@ ENFTeammateCheckResult UNF_PlayerLifeComponent::CheckAliveTeammate() const
 		
 		++TeammateCount;
 		TeammateState = Candidate;
+	}
+	
+	if (TeammateCount == 0 && IsValid(Cast<ANF_TestGameMode>(World->GetAuthGameMode())))
+	{
+		return ENFTeammateCheckResult::NoAliveTeammate;
 	}
 	
 	// 팀원이 1명인지 확인

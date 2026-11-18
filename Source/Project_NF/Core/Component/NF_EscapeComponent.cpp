@@ -7,6 +7,7 @@
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "Player/State/NF_PlayerState.h"
 #include "TimerManager.h"
+#include "Core/NF_TestGameMode.h"
 
 UNF_EscapeComponent::UNF_EscapeComponent()
 {
@@ -59,7 +60,19 @@ bool UNF_EscapeComponent::TryStartEscape(ANF_EscapeZone* Zone, ANF_PlayerState* 
 				ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed));
 		}
 	}
-	if (!IsValid(Validation.Holder) || !IsValid(Validation.Teammate)) return false;
+	
+	const bool bIsSoloTest = IsValid(Cast<ANF_TestGameMode>(GetOwner())) &&
+	Validation.State == ENF_EscapeValidationState::SoloReady;
+	
+	if (!IsValid(Validation.Holder))
+	{
+		return false;
+	}
+	
+	if (!bIsSoloTest && !IsValid(Validation.Teammate))
+	{
+		return false;
+	}
 
 	// 최초 상호작용은 팀원이 범위 안에 있거나 이미 사망한 경우에만 허용한다.
 	if (Validation.State != ENF_EscapeValidationState::TeamReady &&

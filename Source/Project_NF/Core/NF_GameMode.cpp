@@ -24,6 +24,7 @@
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "Core/NF_TestGameMode.h"
 
 ANF_GameMode::ANF_GameMode()
 {
@@ -1191,8 +1192,10 @@ FNF_EscapeValidationResult ANF_GameMode::EvaluateEscapeRequest(ANF_EscapeZone* Z
 		TeamMembers.Add(Member);
 	}
 
-	// 현재 매치 규칙은 2인 1팀이다.
-	if (TeamMembers.Num() != 2)
+	const bool bIsSoloTest = IsA<ANF_TestGameMode>() && TeamMembers.Num() == 1;
+	
+	// 현재 매치 규칙은 2인 1팀이다. -> 테스트용 1인팀은 예외 허용
+	if (!bIsSoloTest && TeamMembers.Num() != 2)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeamMemberCount Count=%d TeamId=%d"), TeamMembers.Num(), Holder->NF_TeamID);
 		return Result;
@@ -1208,7 +1211,8 @@ FNF_EscapeValidationResult ANF_GameMode::EvaluateEscapeRequest(ANF_EscapeZone* Z
 		}
 	}
 
-	if (!IsValid(Teammate))
+	// 1인팀 테스트용 팀원 없어도 허용
+	if (!bIsSoloTest && !IsValid(Teammate))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammate"));
 		return Result;
@@ -1241,6 +1245,13 @@ FNF_EscapeValidationResult ANF_GameMode::EvaluateEscapeRequest(ANF_EscapeZone* Z
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderPawnAvatarOrRange Pawn=%s Avatar=%s InRange=%d"),
 			*GetNameSafe(HolderPawn), *GetNameSafe(HolderASC->GetAvatarActor()), Zone->ContainsPawn(HolderPawn));
 		return FNF_EscapeValidationResult();
+	}
+	
+	// 1인 팀 테스트에서는 단독 탈출로 진행
+	if (bIsSoloTest)
+	{
+		Result.State = ENF_EscapeValidationState::SoloReady;
+		return Result;
 	}
 
 	UAbilitySystemComponent* TeammateASC = Teammate->GetAbilitySystemComponent();
