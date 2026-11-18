@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/TimerHandle.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
+#include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "NF_BuildShopScreenWidget.generated.h"
 
 class UNF_BuildShopViewModel;
@@ -11,6 +13,44 @@ class UNF_BuildCostWarningPopupWidget;
 class UButton;
 class UNF_BuildItemTooltipWidget;
 class UUserWidget;
+class UScrollBox;
+struct FNF_BuildShopItemViewData;
+
+// @Owner: 황준현 | 2026-11-18. 카탈로그 열 안의 묶음 하나(예: 돌격소총, 머리). 격자 칸 하나가 된다.
+// 항목이 WeaponTypes 또는 ArmorSlots 중 하나에 해당하면 이 묶음에 들어간다.
+USTRUCT(BlueprintType)
+struct FNF_BuildCatalogGroup
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	FText Label;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	TArray<ENF_WeaponType> WeaponTypes;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	TArray<ENF_ArmorSlot> ArmorSlots;
+};
+
+// 카탈로그 열 하나(무기, 장비 등)를 묶음 격자로 나누는 설정.
+USTRUCT(BlueprintType)
+struct FNF_BuildCatalogGroupLayout
+{
+	GENERATED_BODY()
+
+	// BP가 이 열의 엔트리를 넣는 원래 목록. 엔트리는 여기서 묶음 목록으로 옮겨진다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	FName ListName;
+
+	// 묶음을 몇 열로 배치할지. 2면 2x2, 1이면 위아래로 쌓는다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout", meta = (ClampMin = "1"))
+	int32 Columns = 2;
+
+	// 어느 묶음에도 해당하지 않는 항목은 마지막 묶음에 넣는다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	TArray<FNF_BuildCatalogGroup> Groups;
+};
 
 // @Owner: 황준현 | 2026-10-29. Model을 탐색하지 않는 빌드 상점 View.
 UCLASS()
@@ -19,6 +59,8 @@ class PROJECT_NF_API UNF_BuildShopScreenWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	UNF_BuildShopScreenWidget(const FObjectInitializer& ObjectInitializer);
+
 	bool SetShopViewModel(UNF_BuildShopViewModel* InViewModel);
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|UI")
@@ -103,6 +145,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	FVector2D CostWarningPopupAnchor = FVector2D(0.5f, 0.42f);
 
+	// @Owner: 황준현 | 2026-11-18. 카탈로그 열을 종류·부위별 묶음 격자로 나눈다(무기 2x2, 장비 머리/상의/하의). 비우면 나누지 않는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Groups")
+	TArray<FNF_BuildCatalogGroupLayout> CatalogGroupLayouts;
+
+	// 묶음 제목 글자 크기와 배경색. 글꼴은 그 열 제목의 글꼴을 따른다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Groups", meta = (ClampMin = "6"))
+	int32 GroupLabelSize = 14;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Groups")
+	FLinearColor GroupHeaderColor = FLinearColor(0.02f, 0.025f, 0.035f, 0.75f);
+
+	// 묶음 사이 간격.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Groups")
+	FMargin GroupPadding = FMargin(2.f);
+
 private:
 	void ApplyCostWarningLayout();
 	void UpdateApplyButton();
@@ -111,10 +168,22 @@ private:
 	void RequestApplyEntryHeight();
 	void ApplyEntryHeight();
 	void ApplyEntryTooltips();
+	void BuildCatalogGroups();
+	void DistributeGroupedEntries();
+	static bool MatchesGroup(const FNF_BuildCatalogGroup& Group, const FNF_BuildShopItemViewData& Item);
 
 	FTimerHandle EntryHeightTimer;
 
 	// 엔트리별 툴팁. 엔트리가 다시 만들어지면 다음 갱신 때 정리된다.
 	UPROPERTY(Transient)
 	TMap<TObjectPtr<UUserWidget>, TObjectPtr<UNF_BuildItemTooltipWidget>> EntryTooltips;
+
+	// BuildCatalogGroups가 만든 목록. BuiltGroupLayouts[i]는 CatalogGroupLayouts[i]에 대응한다.
+	// 위젯은 WidgetTree가 소유하므로 약한 참조로 둔다.
+	struct FBuiltGroupLayout
+	{
+		TWeakObjectPtr<UScrollBox> SourceList;
+		TArray<TWeakObjectPtr<UScrollBox>> GroupLists;
+	};
+	TArray<FBuiltGroupLayout> BuiltGroupLayouts;
 };
