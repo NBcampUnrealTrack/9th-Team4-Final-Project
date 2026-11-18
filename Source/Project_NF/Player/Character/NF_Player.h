@@ -52,10 +52,10 @@ public:
 	void OnSkillBind(APlayerController* SendController, ENF_PlayerActionType ActionType);
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	TObjectPtr<USpringArmComponent> PlayerSpringArmComponent;
+	TObjectPtr<USpringArmComponent> SpringArmComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Camera")
-	TObjectPtr<UCameraComponent> PlayerCameraComponent;
+	TObjectPtr<UCameraComponent> CameraComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<USkeletalMeshComponent> VisualMesh;
