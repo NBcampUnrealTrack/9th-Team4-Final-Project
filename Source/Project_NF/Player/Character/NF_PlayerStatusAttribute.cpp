@@ -272,7 +272,7 @@ void UNF_PlayerStatusAttribute::NotifyWeaponHitConfirmed(const FGameplayEffectMo
 	auto* AttackerPC = Cast<ANF_PlayerController>(AttackerPS->GetOwner());
 	if (IsValid(AttackerPC))
 	{
-		AttackerPC->ClientRPC_NotifyWeaponHitConfirmed();
+		AttackerPC->NotifyWeaponHitConfirmed();
 	}
 }
 
