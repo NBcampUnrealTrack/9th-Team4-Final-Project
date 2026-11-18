@@ -45,10 +45,10 @@ private:
 	void UpdateCameraVignette(float DeltaTime);
 	
 	UPROPERTY()
-	TObjectPtr<USpringArmComponent> SpringArmComponent;
+	TObjectPtr<USpringArmComponent> CosmeticSpringArmComponent;
 	
 	UPROPERTY()
-	TObjectPtr<UCameraComponent> CameraComponent;
+	TObjectPtr<UCameraComponent> CosmeticCameraComponent;
 	
 	UPROPERTY()
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
