@@ -1,11 +1,11 @@
 #include "UI/Widget/NF_CrosshairWidget.h"
 
 #include "Components/Widget.h"
-#include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "UI/SubSystem/NF_UIManagerSubsystem.h"
 
 void UNF_CrosshairWidget::SetMaxRadius(float InValue)
 {
@@ -37,14 +37,12 @@ void UNF_CrosshairWidget::NativeConstruct()
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 	RefreshWeaponSpread();
 	UpdateCrosshairLayout();
-	UpdateCrosshairVisibility();
 }
 
 void UNF_CrosshairWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	RefreshWeaponSpread();
-	UpdateCrosshairVisibility();
 }
 
 void UNF_CrosshairWidget::RefreshWeaponSpread()
@@ -76,38 +74,5 @@ void UNF_CrosshairWidget::UpdateCrosshairLayout()
 	if (CrosshairRight)
 	{
 		CrosshairRight->SetRenderTranslation(FVector2D(Distance, 0.f));
-	}
-}
-
-void UNF_CrosshairWidget::UpdateCrosshairVisibility()
-{
-	if (IsDesignTime()) return;
-
-	const APlayerController* Controller = GetOwningPlayer();
-
-	bool bShowCrosshair = false;
-
-	if (IsValid(Controller) && Controller->IsLocalController())
-	{
-		const AHUD* HUD = Controller->GetHUD();
-
-		bShowCrosshair =IsValid(GetOwningPlayerPawn()) &&!Controller->bShowMouseCursor;
-
-		if (IsValid(HUD) && !HUD->bShowHUD)
-		{
-			bShowCrosshair = false;
-		}
-	}
-
-	if (UWidget* RootWidget = GetRootWidget())
-	{
-		ESlateVisibility NewVisibility = ESlateVisibility::Hidden;
-
-		if (bShowCrosshair)
-		{
-			NewVisibility = ESlateVisibility::HitTestInvisible;
-		}
-
-		RootWidget->SetVisibility(NewVisibility);
 	}
 }

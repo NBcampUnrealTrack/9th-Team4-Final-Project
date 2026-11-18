@@ -23,7 +23,7 @@ protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
-
+	
 	UPROPERTY(BlueprintReadOnly, meta=(BindWidget), Category="Crosshair")
 	TObjectPtr<UWidget> CrosshairTop;
 
@@ -46,7 +46,7 @@ protected:
 	float Radius = 0.f;
 
 private:
+
 	void RefreshWeaponSpread();
 	void UpdateCrosshairLayout();
-	void UpdateCrosshairVisibility();
 };

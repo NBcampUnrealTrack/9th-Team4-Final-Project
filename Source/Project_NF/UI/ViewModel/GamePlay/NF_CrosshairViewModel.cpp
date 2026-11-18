@@ -1,27 +1,60 @@
 #include "UI/ViewModel/GamePlay/NF_CrosshairViewModel.h"
 
+#include "AbilitySystemComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
+#include "GAS/Tags/NFTag_LifeState.h"
+#include "UI/SubSystem/NF_UIManagerSubsystem.h"
 
 void UNF_CrosshairViewModel::OnInitializeViewModel()
 {
 	Super::OnInitializeViewModel();
 	BindWeaponComponent();
+	BindVisibilityUIManager();
 }
 
 void UNF_CrosshairViewModel::OnViewModelContextChanged()
 {
 	Super::OnViewModelContextChanged();
 	BindWeaponComponent();
+	BindVisibilityUIManager();
 }
 
 void UNF_CrosshairViewModel::OnDeinitializeViewModel()
 {
+	if (VisibilityUIManager.IsValid())
+	{
+		VisibilityUIManager->OnInteractiveScreensChanged.RemoveAll(this);
+	}
+	VisibilityUIManager.Reset();
+	
 	UnbindWeaponComponent();
 	UE_MVVM_SET_PROPERTY_VALUE(ActiveCrosshairClass, TSubclassOf<UUserWidget>());
 	Super::OnDeinitializeViewModel();
+}
+
+void UNF_CrosshairViewModel::BindAbilitySystemDelegates()
+{
+	BindGameplayTagChanged(
+		NFTag_LifeState::State_Life_Dead,
+		FOnGameplayEffectTagCountChanged::FDelegate::CreateUObject(this, &ThisClass::HandleDeadTagChanged));
+}
+
+void UNF_CrosshairViewModel::RefreshFromAbilitySystem()
+{
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	const bool bMenuOpen = VisibilityUIManager.IsValid()&& VisibilityUIManager->IsCrosshairBlockingScreenOpen();
+
+	ESlateVisibility NewVisibility = ESlateVisibility::Hidden;
+	
+	if (IsValid(ASC) && !bMenuOpen&& !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
+	{
+		NewVisibility = ESlateVisibility::HitTestInvisible;
+	}
+
+	UE_MVVM_SET_PROPERTY_VALUE(CrosshairVisibility, NewVisibility);
 }
 
 void UNF_CrosshairViewModel::BindWeaponComponent()
@@ -81,7 +114,7 @@ TSubclassOf<UUserWidget> UNF_CrosshairViewModel::ResolveCrosshairClass() const
 		return Data->ScopeWidgetClass;
 	}
 
-	return Data->CrosshairWidgetClass;
+	return {};
 }
 
 void UNF_CrosshairViewModel::RefreshCrosshair()
@@ -109,4 +142,30 @@ void UNF_CrosshairViewModel::HandleLocalShotFired(ANF_WeaponBase* FiredWeapon)
 	if (Component->GetEquippedWeapon() != FiredWeapon)return;
 	
 	OnShotFeedbackRequested.Broadcast();
+}
+
+void UNF_CrosshairViewModel::BindVisibilityUIManager()
+{
+	auto* NewManager = ULocalPlayer::GetSubsystem<UNF_UIManagerSubsystem>(GetViewModelContext().LocalPlayer.Get());
+
+	if (VisibilityUIManager.Get() != NewManager)
+	{
+		if (VisibilityUIManager.IsValid())
+		{
+			VisibilityUIManager->OnInteractiveScreensChanged.RemoveAll(this);
+		}
+
+		VisibilityUIManager = NewManager;
+		if (IsValid(NewManager))
+		{
+			NewManager->OnInteractiveScreensChanged.AddUObject(this, &ThisClass::RefreshFromAbilitySystem);
+		}
+	}
+
+	RefreshFromAbilitySystem();
+}
+
+void UNF_CrosshairViewModel::HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount)
+{
+	RefreshFromAbilitySystem();
 }
