@@ -80,6 +80,8 @@ public:
 
 	// 줌 해제 후 원래 위치로 돌아오는 동안에도 카메라 거리 제어를 유지한다.
 	bool IsControllingZoomSpringArm() const;
+	// 기본 거리를 다시 쓰기 전에 이전 프레임의 줌 기여분만 제거한다.
+	void RemoveAppliedZoomArmLength();
 
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool CanZoom() const;
@@ -156,8 +158,9 @@ private:
 	bool bControllingZoomCamera = false;
 	bool bControllingZoomSpringArm = false;
 	float UnzoomedFieldOfView = 100.f;
-	float UnzoomedTargetArmLength = 0.f;
-	FVector UnzoomedSocketOffset = FVector::ZeroVector;
+	float CurrentZoomArmLengthOffset = 0.f;
+	float AppliedZoomArmLengthOffset = 0.f;
+	FVector CurrentZoomSocketOffset = FVector::ZeroVector;
 
 	UPROPERTY()
 	TObjectPtr<USpringArmComponent> ZoomSpringArmComponent;

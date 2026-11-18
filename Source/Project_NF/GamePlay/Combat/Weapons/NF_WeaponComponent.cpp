@@ -28,6 +28,13 @@ UNF_WeaponComponent::UNF_WeaponComponent()
 	SetIsReplicatedByDefault(true);
 }
 
+void UNF_WeaponComponent::RemoveAppliedZoomArmLength()
+{
+	if (IsValid(ZoomSpringArmComponent))
+		ZoomSpringArmComponent->TargetArmLength -= AppliedZoomArmLengthOffset;
+	AppliedZoomArmLengthOffset = 0.f;
+}
+
 bool UNF_WeaponComponent::IsControllingZoomSpringArm() const
 {
 	return bControllingZoomSpringArm && IsValid(ZoomSpringArmComponent);
@@ -59,6 +66,9 @@ void UNF_WeaponComponent::BeginPlay()
 
 	ZoomSpringArmComponent = GetOwner()->FindComponentByClass<USpringArmComponent>();
 	ZoomCameraComponent = GetOwner()->FindComponentByClass<UCameraComponent>();
+	// 기본 거리와 줌 보정이 합쳐진 뒤 스프링 암이 카메라 위치를 계산한다.
+	if (IsValid(ZoomSpringArmComponent))
+		ZoomSpringArmComponent->AddTickPrerequisiteComponent(this);
 	
 	if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
 	{
@@ -605,9 +615,12 @@ void UNF_WeaponComponent::RestoreZoomCamera()
 	if (bControllingZoomCamera && IsValid(ZoomCameraComponent)) ZoomCameraComponent->SetFieldOfView(UnzoomedFieldOfView);
 	if (IsControllingZoomSpringArm())
 	{
-		ZoomSpringArmComponent->TargetArmLength = UnzoomedTargetArmLength;
-		ZoomSpringArmComponent->SocketOffset = UnzoomedSocketOffset;
+		RemoveAppliedZoomArmLength();
+		ZoomSpringArmComponent->SocketOffset -= CurrentZoomSocketOffset;
 	}
+	AppliedZoomArmLengthOffset = 0.f;
+	CurrentZoomArmLengthOffset = 0.f;
+	CurrentZoomSocketOffset = FVector::ZeroVector;
 	bControllingZoomSpringArm = false;
 	bControllingZoomCamera = false;
 	PresentedZoomWeapon.Reset();
@@ -665,24 +678,29 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			ZoomData->bOverrideZoomSpringArm;
 		if (bApplySpringArmZoom && !bControllingZoomSpringArm && IsValid(ZoomSpringArmComponent))
 		{
-			UnzoomedTargetArmLength = ZoomSpringArmComponent->TargetArmLength;
-			UnzoomedSocketOffset = ZoomSpringArmComponent->SocketOffset;
 			bControllingZoomSpringArm = true;
 		}
 
 		bool bSpringArmRestored = true;
 		if (IsControllingZoomSpringArm())
 		{
-			const float TargetArmLength = bApplySpringArmZoom
-				? FMath::Max(0.f, ZoomData->ZoomTargetArmLength) : UnzoomedTargetArmLength;
+			const float TargetArmLengthOffset = bApplySpringArmZoom
+				? ZoomData->ZoomTargetArmLength : 0.f;
 			const FVector TargetSocketOffset = bApplySpringArmZoom
-				? ZoomData->ZoomSocketOffset : UnzoomedSocketOffset;
-			ZoomSpringArmComponent->TargetArmLength = FMath::FInterpTo(
-				ZoomSpringArmComponent->TargetArmLength, TargetArmLength, DeltaTime, ActiveZoomInterpSpeed);
-			ZoomSpringArmComponent->SocketOffset = FMath::VInterpTo(
-				ZoomSpringArmComponent->SocketOffset, TargetSocketOffset, DeltaTime, ActiveZoomInterpSpeed);
-			bSpringArmRestored = FMath::IsNearlyEqual(ZoomSpringArmComponent->TargetArmLength, UnzoomedTargetArmLength, 0.01f) &&
-				ZoomSpringArmComponent->SocketOffset.Equals(UnzoomedSocketOffset, 0.01f);
+				? ZoomData->ZoomSocketOffset : FVector::ZeroVector;
+			RemoveAppliedZoomArmLength();
+			ZoomSpringArmComponent->SocketOffset -= CurrentZoomSocketOffset;
+			CurrentZoomArmLengthOffset = FMath::FInterpTo(
+				CurrentZoomArmLengthOffset, TargetArmLengthOffset, DeltaTime, ActiveZoomInterpSpeed);
+			CurrentZoomSocketOffset = FMath::VInterpTo(
+				CurrentZoomSocketOffset, TargetSocketOffset, DeltaTime, ActiveZoomInterpSpeed);
+			// 실제 적용량을 저장해야 0으로 제한된 거리도 정확히 복원할 수 있다.
+			const float BaseArmLength = ZoomSpringArmComponent->TargetArmLength;
+			AppliedZoomArmLengthOffset = FMath::Max(0.f, BaseArmLength + CurrentZoomArmLengthOffset) - BaseArmLength;
+			ZoomSpringArmComponent->TargetArmLength += AppliedZoomArmLengthOffset;
+			ZoomSpringArmComponent->SocketOffset += CurrentZoomSocketOffset;
+			bSpringArmRestored = FMath::IsNearlyZero(CurrentZoomArmLengthOffset, 0.01f) &&
+				CurrentZoomSocketOffset.IsNearlyZero(0.01f);
 		}
 		
 		if (!bApplyZoom && !bScopeExitAimPending && bSpringArmRestored &&
