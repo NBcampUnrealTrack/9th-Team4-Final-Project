@@ -1,9 +1,11 @@
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
 #include "GameplayEffectExtension.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Monster/NF_MonsterWaterPrisonComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/Controller/NF_PlayerController.h"
 
 UNF_MonsterAttributeSet::UNF_MonsterAttributeSet()
 {
@@ -161,10 +163,19 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 		}
 	}
 
-	const float NewHealth = FMath::Clamp(
-	GetHealth() - Damage,
-	0.0f,
-	GetMaxHealth());
+	const float HealthBefore = GetHealth();
+	const float NewHealth = FMath::Clamp(HealthBefore - Damage, 0.0f, GetMaxHealth());
+
+	const UObject* SourceObject = Data.EffectSpec.GetContext().GetSourceObject();
+	if (NewHealth < HealthBefore && IsValid(KillerPlayerState)
+		&& Cast<ANF_WeaponProjectile>(SourceObject))
+	{
+		auto* AttackerPC = Cast<ANF_PlayerController>(KillerPlayerState->GetOwner());
+		if (IsValid(AttackerPC))
+		{
+			AttackerPC->NotifyWeaponHitConfirmed();
+		}
+	}
 
 	if (NewHealth <= 0.0f)
 	{
