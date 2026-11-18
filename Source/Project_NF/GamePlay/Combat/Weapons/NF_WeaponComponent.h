@@ -132,15 +132,7 @@ private:
 	void RestoreZoomCamera();
 	bool bScopeViewActive = false;
 	void UpdateScopeCameraAttachment(bool bAttach);
-	void BeginScopeExitAimCorrection();
-	void UpdateScopeExitAimCorrection(float DeltaTime);
-	bool bScopeExitAimPending = false;
-	FVector ScopeExitAimPoint = FVector::ZeroVector;
-	FRotator ScopeExitLastControlRotation = FRotator::ZeroRotator;
-	float ScopeExitAimTimeRemaining = 0.f;
-	int32 ScopeExitAimStableFrames = 0;
 	bool bScopeCameraAttached = false;
-	FVector ScopeCameraWorldOffset = FVector::ZeroVector;
 	TWeakObjectPtr<USceneComponent> OriginalCameraParent;
 	FName OriginalCameraSocket;
 	FTransform OriginalCameraTransform;
@@ -148,6 +140,7 @@ private:
 	bool bOriginalAbsoluteRotation = false;
 	bool bOriginalAbsoluteScale = false;
 	bool bOriginalUsePawnControlRotation = false;
+	TMap<TWeakObjectPtr<USkeletalMeshComponent>, EVisibilityBasedAnimTickOption> ScopeMeshTickOptions;
 	void UpdateScopedMeshes(bool bHide);
 	TArray<TWeakObjectPtr<UMeshComponent>> HiddenScopeMeshes;
 	TWeakObjectPtr<ANF_WeaponBase> PresentedZoomWeapon;
