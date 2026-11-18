@@ -29,6 +29,11 @@
 #include "GamePlay/Combat/Skill/NF_SkillComposition.h"
 #include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "UpperBodyBlend/UpperBodyLayer.h"
+#include "EngineUtils.h"
 #include "Player/State/NF_PlayerState.h"
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
@@ -228,6 +233,12 @@ void ANF_SkillExecutionActor::NotifyCosmeticStarted()
 bool ANF_SkillExecutionActor::StartExecution()
 {
 	if (!HasAuthority() || bStopping || Frame.bActive || (!bPrepared && !PrepareExecution())) { return false; }
+	if (bFaceViewWhileBeamActive)
+	{
+		SetActorTickEnabled(true);
+		UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Start Execution=%s Beam=%s Source=%s Tick=%d"),
+			*GetName(), *GetNameSafe(FindComponentByClass<UNF_BeamTargetingComponent>()), *GetNameSafe(SourceAvatar.Get()), IsActorTickEnabled());
+	}
 	if (auto* Deployment = FindComponentByClass<UNF_DeployableComponent>())
 	{
 		// BP-added components only exist after FinishSpawning. Use the actual casting ASC.
@@ -239,6 +250,7 @@ bool ANF_SkillExecutionActor::StartExecution()
 	const auto* Area = FindComponentByClass<UNF_AreaDamageComponent>();
 	const auto* Query = FindComponentByClass<UNF_TargetQueryComponent>();
 	Frame.DisplayRadius = Area ? Area->GetDefaultShape().Radius : (Query ? Query->Settings.Shape.Radius : PreviewData.DisplayRadius);
+	UpdateBeamSourceFacing();
 	UpdateTarget();
 	bStartedNotified = true;
 	ExecutionStarted();
@@ -400,9 +412,88 @@ void ANF_SkillExecutionActor::ApplyAttack(int32 Index)
 	else { Area->SubmitAreaDamage(Transform, Shape, DamageSpec, SourceAvatar, Filter); }
 }
 
+void ANF_SkillExecutionActor::ClearBeamFacingPrerequisite()
+{
+	if (FacingMovement.IsValid()) { RemoveTickPrerequisiteComponent(FacingMovement.Get()); }
+	FacingMovement.Reset();
+}
+
+void ANF_SkillExecutionActor::ReleaseBeamAimPose()
+{
+	auto* Character = BeamAimCharacter.Get();
+	BeamAimCharacter.Reset();
+	if (!IsValid(Character) || !Character->IsLocallyControlled()) { return; }
+	// Another maintained beam may still own the same local aim request.
+	for (TActorIterator<ANF_SkillExecutionActor> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && !It->IsActorBeingDestroyed() && It->Frame.bActive
+			&& It->BeamAimCharacter.Get() == Character) { return; }
+	}
+	const auto* Weapon = Character->FindComponentByClass<UNF_WeaponComponent>();
+	// Restore today's real weapon zoom state, not a stale value from skill start.
+	// Fire-held/combat-hold requests remain owned by the existing upper-body layer.
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Character, Weapon && Weapon->IsZooming());
+}
+
+void ANF_SkillExecutionActor::UpdateBeamSourceFacing()
+{
+	auto* Character = Cast<ACharacter>(SourceAvatar.Get());
+	if (!Frame.bActive || Frame.bCosmeticOnly || !bFaceViewWhileBeamActive
+		|| !FindComponentByClass<UNF_BeamTargetingComponent>() || !IsValid(Character)
+		|| Character->IsActorBeingDestroyed() || !Character->GetController()
+		|| (!Character->HasAuthority() && !Character->IsLocallyControlled()))
+	{
+		if (Frame.bActive && bFaceViewWhileBeamActive && !bFacingDiagnosticLogged)
+		{
+			bFacingDiagnosticLogged = true;
+			UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Skipped Execution=%s Beam=%s Source=%s Character=%s Controller=%s Cosmetic=%d Local=%d Authority=%d"),
+				*GetName(), *GetNameSafe(FindComponentByClass<UNF_BeamTargetingComponent>()), *GetNameSafe(SourceAvatar.Get()),
+				*GetNameSafe(Character), *GetNameSafe(Character ? Character->GetController() : nullptr), Frame.bCosmeticOnly,
+				Character && Character->IsLocallyControlled(), Character && Character->HasAuthority());
+		}
+		ClearBeamFacingPrerequisite();
+		ReleaseBeamAimPose();
+		return;
+	}
+
+	if (BeamAimCharacter.IsValid() && BeamAimCharacter.Get() != Character) { ReleaseBeamAimPose(); }
+	if (Character->IsLocallyControlled())
+	{
+		BeamAimCharacter = Character;
+		// The existing layer requests MotionMatching aim and sends it through predicted movement.
+		// Maintain the pose even if a physical right-button release clears it during the beam.
+		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Character, true);
+	}
+	else { ReleaseBeamAimPose(); }
+
+	// Apply after normal movement rotation; never overwrite the player's aim/toggle input.
+	auto* Movement = Character->GetCharacterMovement();
+	if (FacingMovement.Get() != Movement)
+	{
+		ClearBeamFacingPrerequisite();
+		if (Movement) { AddTickPrerequisiteComponent(Movement); FacingMovement = Movement; }
+	}
+	// Camera components may still contain last frame's transform before camera update.
+	// Control rotation is also available on the authority for a remote player.
+	const FRotator ViewRotation = Character->GetControlRotation();
+	if (ViewRotation.ContainsNaN()) { return; }
+	FRotator Facing = Character->GetActorRotation();
+	const float PreviousYaw = Facing.Yaw;
+	Facing.Yaw = ViewRotation.Yaw;
+	Character->SetActorRotation(Facing);
+	if (!bFacingDiagnosticLogged)
+	{
+		bFacingDiagnosticLogged = true;
+		UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Applied Execution=%s Source=%s Local=%d Authority=%d Yaw=%.2f -> %.2f ViewYaw=%.2f"),
+			*GetName(), *GetNameSafe(Character), Character->IsLocallyControlled(), Character->HasAuthority(),
+			PreviousYaw, Character->GetActorRotation().Yaw, ViewRotation.Yaw);
+	}
+}
+
 void ANF_SkillExecutionActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateBeamSourceFacing();
 	if (HasAuthority() && Frame.bActive && !Frame.bCosmeticOnly)
 	{
 		// 이미 발사된 투사체는 시전자 제거 이후에도 자신의 폭발 시점까지 유지한다.
@@ -453,6 +544,8 @@ void ANF_SkillExecutionActor::StopExecution()
 	if (!HasAuthority() || bStopping) { return; }
 	bStopping = true;
 	Frame.bActive = false;
+	ClearBeamFacingPrerequisite();
+	ReleaseBeamAimPose();
 	if (Frame.bCosmeticOnly)
 	{
 		ForceNetUpdate();
@@ -487,6 +580,8 @@ void ANF_SkillExecutionActor::HandleDeploymentEnded(ENF_DeploymentEndReason Reas
 void ANF_SkillExecutionActor::OnRep_Frame()
 {
 	if (!HasActorBegunPlay()) { return; }
+	if (Frame.bActive && bFaceViewWhileBeamActive) { SetActorTickEnabled(true); }
+	if (!Frame.bActive) { ReleaseBeamAimPose(); ClearBeamFacingPrerequisite(); }
 	UpdateVisuals();
 	if (Frame.bActive && !bStartedNotified)
 	{
@@ -503,6 +598,8 @@ void ANF_SkillExecutionActor::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 }
 void ANF_SkillExecutionActor::EndPlay(const EEndPlayReason::Type Reason)
 {
+	ClearBeamFacingPrerequisite();
+	ReleaseBeamAimPose();
 	if (HasAuthority()) { StopExecution(); }
 	else if (!bEndedNotified)
 	{

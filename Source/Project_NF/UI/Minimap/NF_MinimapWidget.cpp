@@ -173,11 +173,18 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 		const auto DrawMarker = [&](const FNF_MinimapMarker& Marker)
 		{
 			FVector2D Position;
-			if (!ProjectWorldToMinimap(Marker.WorldLocation, Center, VisibleWorldSize, Size, Position)) { return; }
-			// 아이콘이 프레임 밖으로 나가지 않게 중심을 반 크기만큼 안쪽으로 제한한다.
+			// A false result means outside the view; the projected coordinate is still usable.
+			ProjectWorldToMinimap(Marker.WorldLocation, Center, VisibleWorldSize, Size, Position);
+			if (Position.ContainsNaN()) { return; }
 			const double IconSize = FMath::Min(static_cast<double>(Marker.Size), Side);
-			Position.X = FMath::Clamp(Position.X, Offset.X + IconSize * 0.5, Offset.X + Side - IconSize * 0.5);
-			Position.Y = FMath::Clamp(Position.Y, Offset.Y + IconSize * 0.5, Offset.Y + Side - IconSize * 0.5);
+			// Pin every visible marker to the square edge along its original direction.
+			// Inset by half the icon size so clipping never cuts the icon itself.
+			const FVector2D MapCenter = Offset + FVector2D(Side * 0.5);
+			FVector2D Delta = Position - MapCenter;
+			const double Extent = (Side - IconSize) * 0.5;
+			const double LargestAxis = FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y));
+			if (LargestAxis > Extent) { Delta *= Extent / LargestAxis; }
+			Position = MapCenter + Delta;
 			FSlateBrush Brush; Brush.DrawAs = ESlateBrushDrawType::Image; Brush.SetResourceObject(Marker.Icon);
 			Box(Position - FVector2D(IconSize * 0.5), FVector2D(IconSize), Marker.Icon ? &Brush : White, GetMarkerColor(Marker.Type), LayerId + 2);
 		};
