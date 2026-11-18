@@ -4,6 +4,7 @@
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "GAS/Tags/NFTag_Cooldown.h"
 #include "Project_NF.h"
@@ -62,6 +63,7 @@ bool UNF_SkillDataAsset::HasValidSettings() const
 			&& FMath::IsFinite(Active->CastTime) && Active->CastTime >= 0.f
 			&& FMath::IsFinite(Active->ExecutionDuration) && Active->ExecutionDuration >= 0.f
 			&& FMath::IsFinite(Active->CastMontagePlayRate) && Active->CastMontagePlayRate > 0.f
+			&& (!Active->VisualSettings.VisualActorClass || Active->VisualSettings.IsValid())
 			&& (!Active->ExecutionActorClass || Active->ExecutionMode != ENF_SkillExecutionMode::Timed || Active->ExecutionDuration > 0.f);
 	}
 	if (IsA<UNF_PassiveSkillDataAsset>()) { return AbilityClass->IsChildOf(UNFGA_PassiveSkillBase::StaticClass()); }

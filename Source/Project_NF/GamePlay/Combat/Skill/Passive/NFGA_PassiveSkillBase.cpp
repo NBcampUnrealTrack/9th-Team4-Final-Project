@@ -47,7 +47,8 @@ void UNFGA_PassiveSkillBase::InitializePassive()
 		PassiveEventDelegate = ASC->AddGameplayEventTagContainerDelegate(RegisteredPassiveEventTags,
 			FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &UNFGA_PassiveSkillBase::HandlePassiveGameplayEvent));
 	}
-	for (const TSubclassOf<UGameplayEffect>& Effect : GetPassiveEffectClasses())
+	const auto Effects = GetPassiveEffectClasses();
+	for (const TSubclassOf<UGameplayEffect>& Effect : Effects)
 	{
 		if (!bPassiveInitialized) { break; }
 		if (!Effect) { continue; }

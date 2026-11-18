@@ -40,4 +40,7 @@ namespace NFGameplayCueTags
 	// @Owner: 용준 | 2026-11-13
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_Reload,
 		"GameplayCue.Weapon.Reload", "무기 재장전 동안 이펙트 재생.");
+	
+	// @Owner: 지우 | 2026-11-17
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_KeyHolder,"GameplayCue.Reward.KeyHolder","열쇠 보유 중 VFX");
 }

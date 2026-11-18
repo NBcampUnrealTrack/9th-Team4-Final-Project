@@ -2,6 +2,7 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponComponentConfigDataAsset.h"
 
 #include "GameFramework/Character.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -17,6 +18,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "Player/Character/NF_Player.h"
+#include "UpperBodyBlend/UpperBodyLayer.h"
 
 UNF_WeaponComponent::UNF_WeaponComponent()
 {
@@ -408,10 +410,15 @@ void UNF_WeaponComponent::SetZoomActive(bool bActive)
 
 void UNF_WeaponComponent::OnRep_ZoomActive()
 {
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Cast<ACharacter>(GetOwner()), bZoomActive);
 	if (bZoomActive) bScopeExitAimPending = false;
-	else BeginScopeExitAimCorrection();
-	if (!bZoomActive) UpdateScopeCameraAttachment(false);
-	if (bZoomActive == false) UpdateScopedMeshes(false);
+	else
+	{
+		BeginScopeExitAimCorrection();
+		UpdateScopeCameraAttachment(false);
+		UpdateScopedMeshes(false);
+		bScopeViewActive = false;
+	}
 	SetComponentTickEnabled(true);
 	OnZoomActiveChanged.Broadcast(bZoomActive);
 }
@@ -588,8 +595,15 @@ void UNF_WeaponComponent::RestoreZoomCamera()
 	UpdateScopeCameraAttachment(false);
 	UpdateScopedMeshes(false);
 	if (ZoomCamera.IsValid()) ZoomCamera->SetFieldOfView(UnzoomedFieldOfView);
+	if (ZoomSpringArm.IsValid())
+	{
+		ZoomSpringArm->TargetArmLength = UnzoomedTargetArmLength;
+		ZoomSpringArm->SocketOffset = UnzoomedSocketOffset;
+	}
+	ZoomSpringArm.Reset();
 	ZoomCamera.Reset();
 	PresentedZoomWeapon.Reset();
+	bScopeViewActive = false;
 }
 
 void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -633,16 +647,48 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (ZoomCamera.IsValid())
 	{
 		if (ZoomData) ActiveZoomInterpSpeed = FMath::Max(0.f, ZoomData->ZoomInterpSpeed);
-		UpdateScopeCameraAttachment(ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope && ZoomData->bAttachScopeCameraToMuzzle);
+		const bool bUseScope = ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope;
+		const bool bShowScope = bUseScope && (bScopeViewActive ||
+			UUpperBodyLayerLibrary::IsUpperBodyAimReady(Cast<ACharacter>(GetOwner())));
+		UpdateScopeCameraAttachment(bShowScope && ZoomData->bAttachScopeCameraToMuzzle);
 		UpdateScopeExitAimCorrection(DeltaTime);
-		UpdateScopedMeshes(ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope && ZoomData->bHideMeshesWhileScoped);
-		const float TargetFOV = bApplyZoom
+		UpdateScopedMeshes(bShowScope && ZoomData->bHideMeshesWhileScoped);
+		bScopeViewActive = bShowScope;
+		const float TargetFOV = bApplyZoom && (!bUseScope || bShowScope)
 			? FMath::Min(UnzoomedFieldOfView, FMath::Clamp(ZoomData->ZoomFieldOfView, 5.f, 170.f))
 			: UnzoomedFieldOfView;
 		
 		ZoomCamera->SetFieldOfView(FMath::FInterpTo(ZoomCamera->FieldOfView, TargetFOV, DeltaTime, ActiveZoomInterpSpeed));
+
+		const bool bApplySpringArmZoom = ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Aim &&
+			ZoomData->bOverrideZoomSpringArm;
+		if (bApplySpringArmZoom && !ZoomSpringArm.IsValid())
+		{
+			if (USpringArmComponent* SpringArm = Cast<USpringArmComponent>(ZoomCamera->GetAttachParent()))
+			{
+				ZoomSpringArm = SpringArm;
+				UnzoomedTargetArmLength = SpringArm->TargetArmLength;
+				UnzoomedSocketOffset = SpringArm->SocketOffset;
+			}
+		}
+
+		bool bSpringArmRestored = true;
+		if (ZoomSpringArm.IsValid())
+		{
+			const float TargetArmLength = bApplySpringArmZoom
+				? FMath::Max(0.f, ZoomData->ZoomTargetArmLength) : UnzoomedTargetArmLength;
+			const FVector TargetSocketOffset = bApplySpringArmZoom
+				? ZoomData->ZoomSocketOffset : UnzoomedSocketOffset;
+			ZoomSpringArm->TargetArmLength = FMath::FInterpTo(
+				ZoomSpringArm->TargetArmLength, TargetArmLength, DeltaTime, ActiveZoomInterpSpeed);
+			ZoomSpringArm->SocketOffset = FMath::VInterpTo(
+				ZoomSpringArm->SocketOffset, TargetSocketOffset, DeltaTime, ActiveZoomInterpSpeed);
+			bSpringArmRestored = FMath::IsNearlyEqual(ZoomSpringArm->TargetArmLength, UnzoomedTargetArmLength, 0.01f) &&
+				ZoomSpringArm->SocketOffset.Equals(UnzoomedSocketOffset, 0.01f);
+		}
 		
-		if (!bApplyZoom && !bScopeExitAimPending && FMath::IsNearlyEqual(ZoomCamera->FieldOfView, TargetFOV, 0.01f))
+		if (!bApplyZoom && !bScopeExitAimPending && bSpringArmRestored &&
+			FMath::IsNearlyEqual(ZoomCamera->FieldOfView, TargetFOV, 0.01f))
 			RestoreZoomCamera();
 	}
 	

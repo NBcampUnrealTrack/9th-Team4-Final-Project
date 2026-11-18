@@ -3,6 +3,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
@@ -43,11 +44,16 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 	if (HasAuthority() == true)
 	{
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_Death);
+		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_DownedDeath);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
 		
 		if(IsValid(PlayerStatusAttribute) == true)
 		{
+			//Health가 바뀔 때마다(GE, SetHealth 모두) 저체력 비네트 큐 판정. 리스폰마다 다시 불리므로 먼저 해제해서 중복 연결 방지
+			PlayerASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).RemoveAll(PlayerStatusAttribute.Get());
+			PlayerASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).AddUObject(PlayerStatusAttribute.Get(), &UNF_PlayerStatusAttribute::UpdateLowHealthVignetteCue);
+			
 			PlayerStatusAttribute->SetInComingDamage(0.0f);
 			PlayerStatusAttribute->SetHealth(PlayerStatusAttribute->GetMaxHealth());
 			PlayerStatusAttribute->SetShield(PlayerStatusAttribute->GetMaxShield());
@@ -117,6 +123,16 @@ void ANF_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 }
 
 
+void ANF_PlayerState::SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections)
+{
+	if (HasAuthority() == true)
+	{
+		if (IsValid(Rules) == false) return;
+		SavedBuild.Rules = const_cast<UNF_BuildRulesDataAsset*>(Rules);
+		SavedBuild.Selections = Selections;
+	}
+}
+
 void ANF_PlayerState::BeginPlay()
 {
 	Super::BeginPlay();
@@ -161,13 +177,32 @@ void ANF_PlayerState::OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel)
 {
 	if (IsValid(PlayerStatusAttribute) == true && IsValid(PlayerLevelAttribute) == true)
 	{
+		float AdditionalHP = GetAdditionalHP();
+		float AdditionalShield = GetAdditionalShield();
+		
+		PlayerStatusAttribute->SetHealth(AdditionalHP);
 		PlayerStatusAttribute->SetMaxHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
-		PlayerStatusAttribute->SetHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
+		
+		PlayerStatusAttribute->SetShield(AdditionalShield);
 		PlayerStatusAttribute->SetMaxShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
-		PlayerStatusAttribute->SetShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+		
 		PlayerStatusAttribute->SetDefence(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDefence);
 		PlayerStatusAttribute->SetAdditionalDamageToBoss(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDamageToBoss);
 	}
+}
+
+
+float ANF_PlayerState::GetAdditionalHP()
+{
+	return PlayerStatusAttribute->GetHealth() + 
+		(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP - PlayerStatusAttribute->GetMaxHealth());
+}
+
+
+float ANF_PlayerState::GetAdditionalShield()
+{
+	return PlayerStatusAttribute->GetShield() + 
+			(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield - PlayerStatusAttribute->GetMaxShield());
 }
 
 

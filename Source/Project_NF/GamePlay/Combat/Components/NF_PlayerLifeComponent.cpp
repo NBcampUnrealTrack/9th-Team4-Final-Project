@@ -290,6 +290,16 @@ void UNF_PlayerLifeComponent::NF_Interaction(const APlayerController* Interacted
 	}
 }
 
+float UNF_PlayerLifeComponent::GetMaxReviveDistance() const
+{
+	if (!IsValid(LifeDataAsset))
+	{
+		return 100.0f;
+	}
+	
+	return LifeDataAsset->MaxReviveDistance;
+}
+
 bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 {
 	const AActor* TargetActor = GetOwner();
@@ -376,7 +386,7 @@ bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 		return false;
 	}
 	
-	const float MaxReviveDistance = LifeDataAsset->MaxReviveDistance;
+	const float MaxReviveDistance = GetMaxReviveDistance();
 	
 	if (FVector::DistSquared(ReviverPawn->GetActorLocation(), TargetPawn->GetActorLocation()) > FMath::Square(MaxReviveDistance))
 	{

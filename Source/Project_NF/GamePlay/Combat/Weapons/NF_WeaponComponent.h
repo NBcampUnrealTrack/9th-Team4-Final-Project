@@ -14,6 +14,7 @@ class UNFGA_WeaponFire;
 class UNFGA_WeaponZoom;
 class UNFGA_WeaponReload;
 class UCameraComponent;
+class USpringArmComponent;
 class APawn;
 class AController;
 class UMeshComponent;
@@ -77,6 +78,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool IsZooming() const { return bZoomActive; }
 
+	// 줌 해제 후 원래 위치로 돌아오는 동안에도 카메라 거리 제어를 유지한다.
+	bool IsControllingZoomSpringArm() const { return ZoomSpringArm.IsValid(); }
+
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool CanZoom() const;
 
@@ -124,6 +128,7 @@ private:
 	bool EnsureZoomAbility();
 	void SetZoomActive(bool bActive);
 	void RestoreZoomCamera();
+	bool bScopeViewActive = false;
 	void UpdateScopeCameraAttachment(bool bAttach);
 	void BeginScopeExitAimCorrection();
 	void UpdateScopeExitAimCorrection(float DeltaTime);
@@ -149,6 +154,9 @@ private:
 	FGameplayAbilitySpecHandle ZoomAbilityHandle;
 	TWeakObjectPtr<UCameraComponent> ZoomCamera;
 	float UnzoomedFieldOfView = 100.f;
+	TWeakObjectPtr<USpringArmComponent> ZoomSpringArm;
+	float UnzoomedTargetArmLength = 0.f;
+	FVector UnzoomedSocketOffset = FVector::ZeroVector;
 
 	UPROPERTY(ReplicatedUsing=OnRep_ZoomActive)
 	bool bZoomActive = false;

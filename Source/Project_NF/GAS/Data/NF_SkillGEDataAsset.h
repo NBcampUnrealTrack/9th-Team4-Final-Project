@@ -55,6 +55,10 @@ public:
 	TSubclassOf<UGameplayEffect> SharedCooldownEffectClass;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
 	TSubclassOf<UGameplayEffect> EMPEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
+	TSubclassOf<UGameplayEffect> StealthEffectClass;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
+	TSubclassOf<UGameplayEffect> DamageReductionEffectClass;
 	// 액티브 스킬의 피해 효과. 쿨다운 GE와 별도로 등록한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Active")
 	TSubclassOf<UGameplayEffect> SkillDamageEffectClass;

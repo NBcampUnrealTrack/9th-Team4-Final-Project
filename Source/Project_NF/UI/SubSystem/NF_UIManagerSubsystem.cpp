@@ -23,6 +23,8 @@ void UNF_UIManagerSubsystem::PlayerControllerChanged(APlayerController* NewPlaye
 	TGuardValue<bool> Guard(bChangingUI, true);
 	ResetUI();
 	Super::PlayerControllerChanged(NewPlayerController);
+	
+	ApplyInputMode(NewPlayerController);
 }
 
 bool UNF_UIManagerSubsystem::EnsureRoot()
@@ -300,9 +302,12 @@ void UNF_UIManagerSubsystem::RefreshPresentation()
 
 void UNF_UIManagerSubsystem::ApplyInputMode()
 {
-	APlayerController* Controller = OwningController.Get();
+	ApplyInputMode(OwningController.Get());
+}
+
+void UNF_UIManagerSubsystem::ApplyInputMode(APlayerController* Controller)
+{
 	if (!IsValid(Controller) || !Controller->IsLocalController())return;
-	
 	UUserWidget* InputWidget = GetTopInteractiveWidget();
 	if (!IsValid(InputWidget))
 	{
