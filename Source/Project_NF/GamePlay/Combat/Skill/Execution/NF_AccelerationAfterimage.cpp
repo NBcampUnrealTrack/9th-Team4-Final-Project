@@ -29,6 +29,19 @@ void ANF_AccelerationAfterimage::Initialize(ACharacter* Character, const FNF_Acc
 	Target = Character;
 	Settings = InSettings;
 	bActive = true;
+	if (Settings.bSpawnOnceAtStart)
+	{
+		if (USkeletalMeshComponent* Source = ResolveSourceMesh(); IsValid(Source))
+		{
+			StartMeshTransform = Source->GetComponentTransform();
+			bHasStartTransform = true;
+			// Capture immediately on a rendering server, before the dash can advance movement.
+			if (GetNetMode() != NM_DedicatedServer && Source->GetSkinnedAsset() && Source->IsVisible())
+			{
+				SpawnSnapshot(Source, GetWorld()->GetTimeSeconds());
+			}
+		}
+	}
 	ForceNetUpdate();
 }
 
@@ -81,7 +94,8 @@ void ANF_AccelerationAfterimage::SpawnSnapshot(USkeletalMeshComponent* Source, d
 	}
 	if (!IsValid(Slot.Material)) { return; }
 	// 캐릭터에 부착하지 않고 생성 순간의 월드 위치와 포즈를 유지한다.
-	Slot.Mesh->SetWorldTransform(Source->GetComponentTransform());
+	Slot.Mesh->SetWorldTransform(Settings.bSpawnOnceAtStart && bHasStartTransform
+		? StartMeshTransform : Source->GetComponentTransform());
 	USkeletalMeshComponent* PoseSource = Source;
 	// 의상이 다른 메시의 본 포즈를 공유하는 구성도 처리한다.
 	if (USkeletalMeshComponent* Leader = Cast<USkeletalMeshComponent>(Source->LeaderPoseComponent.Get())) { PoseSource = Leader; }
@@ -111,7 +125,10 @@ void ANF_AccelerationAfterimage::Tick(float DeltaSeconds)
 		Slot.Material->SetScalarParameterValue(Settings.OpacityParameter, Opacity);
 		if (Opacity <= 0.0f) { Slot.Mesh->SetVisibility(false); Slot.BornAt = -1.0; }
 	}
-	if (!bActive || !IsValid(Target) || Target->IsActorBeingDestroyed()) { return; }
+	// A short dash may already have ended when its initial replication reaches a client.
+	const bool bSingleSnapshot = Settings.bSpawnOnceAtStart && bHasStartTransform;
+	if ((!bActive && !bSingleSnapshot) || !IsValid(Target) || Target->IsActorBeingDestroyed()) { return; }
+	if (Settings.bSpawnOnceAtStart && (!bHasStartTransform || LastSpawnTime >= 0.0)) { return; }
 	USkeletalMeshComponent* Source = ResolveSourceMesh();
 	if (!IsValid(Source) || !Source->GetSkinnedAsset() || !Source->IsVisible()) { return; }
 	if (LastSpawnTime >= 0.0 && (Now - LastSpawnTime < Settings.SpawnInterval
@@ -135,4 +152,6 @@ void ANF_AccelerationAfterimage::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 	DOREPLIFETIME(ANF_AccelerationAfterimage, Target);
 	DOREPLIFETIME(ANF_AccelerationAfterimage, Settings);
 	DOREPLIFETIME(ANF_AccelerationAfterimage, bActive);
+	DOREPLIFETIME(ANF_AccelerationAfterimage, StartMeshTransform);
+	DOREPLIFETIME(ANF_AccelerationAfterimage, bHasStartTransform);
 }

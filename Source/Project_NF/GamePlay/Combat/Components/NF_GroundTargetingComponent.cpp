@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 
 UNF_GroundTargetingComponent::UNF_GroundTargetingComponent()
 {
@@ -41,7 +42,7 @@ bool UNF_GroundTargetingComponent::CalculateGroundTarget(AActor* SourceAvatar, f
 	}
 	FVector Eyes;
 	FRotator Aim;
-	SourceAvatar->GetActorEyesViewPoint(Eyes, Aim);
+	NFGetSkillViewPoint(SourceAvatar, Eyes, Aim);
 	const float Range = FMath::Max(TargetRange, 100.0f);
 	const FVector End = Eyes + Aim.Vector() * Range;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(NF_GroundTarget), false, SourceAvatar);

@@ -1,6 +1,7 @@
 ﻿#include "NF_PlayerStatusAttribute.h"
 
 #include "GameplayEffectExtension.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/PlayerState.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
@@ -72,7 +73,14 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	if (IsDamagedByTeam(Data) == true) return;
+	if (IsDamagedByTeam(Data)) return;
+
+	// Weapon GE uses this meta attribute; common execution GE writes Health/Shield directly.
+	// Reduce only incoming damage here to avoid reducing common GE damage twice.
+	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	{
+		SetInComingDamage(GetInComingDamage() * NFGetSkillDamageMultiplier(GetOwningAbilitySystemComponent()));
+	}
 	
 	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
 	{
@@ -92,14 +100,19 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 			
 			if (Data.EffectSpec.GetPeriod() <= 0.0f)
 			{
-				UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitReact);
+				//데미지 GE의 Context(HitResult 포함)를 NFGA_HitReact로 넘겨 GameplayCue_Player_HitReact에서 사용
+				FGameplayEventData HitReactPayload;
+				HitReactPayload.ContextHandle = Data.EffectSpec.GetContext();
+				//공격 종류 태그(Attack.Type.Melee 등)를 NFGA_HitReact로 넘김
+				HitReactPayload.InstigatorTags = Data.EffectSpec.GetDynamicAssetTags();
+				
+				UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitReact, 0.0f, HitReactPayload);
 			}
 			
 			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
 			SetInComingDamage(0.0f);
 		}
 		
-		//기절 체력이 0 이하면 기절 중 사망 태그 부착 (피격·출혈 GE 모두 여기를 지나감)
 		if (GetDownedHealth() <= 0.0f)
 		{
 			GetOwningAbilitySystemComponent()->SetLooseGameplayTagCount(
@@ -114,17 +127,16 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
 		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
-		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this,NFTag_Player::Player_Event_HitReact);
+		//데미지 GE의 Context(HitResult 포함)를 NFGA_HitReact로 넘겨 GameplayCue_Player_HitReact에서 사용
+		FGameplayEventData HitReactPayload;
+		HitReactPayload.ContextHandle = Data.EffectSpec.GetContext();
+		//공격 종류 태그(Attack.Type.Melee 등)를 NFGA_HitReact로 넘김
+		HitReactPayload.InstigatorTags = Data.EffectSpec.GetDynamicAssetTags();
 		
-		GetOwningAbilitySystemComponent()->ExecuteGameplayCue(NFTag_Player::GameplayCue_Player_HitScreen, Data.EffectSpec.GetContext());
+		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitReact, 0.0f, HitReactPayload);
 	
 		const float OldHealth = GetHealth();
 		const float OldShield = GetShield();
-		
-		/*if (OldHealth > 0.0f)
-		{
-			bIsOutOfHealth = false;
-		}*/
 		
 		ApplyDamageAfterDefence(Data);
 		SetInComingDamage(0.0f);
@@ -259,18 +271,15 @@ void UNF_PlayerStatusAttribute::IsOutOfHealth(const FGameplayEffectModCallbackDa
 	{
 		SetHealth(FMath::Clamp<float>(GetHealth(), 0.0f, GetMaxHealth()));
 		
-		if (GetHealth() <= 0.0f /*&& bIsOutOfHealth == false*/)
+		if (GetHealth() <= 0.0f)
 		{
-			//bIsOutOfHealth = true;
-			
 			//GetOwningAbilitySystemComponent()->AddLooseGameplayTag(NFTag_Player::Player_State_Death);
 			LethalDamageInstigatorPlayerState = Cast<APlayerState>(Data.EffectSpec.GetContext().GetOriginalInstigator());
 			OnOutOfHealth.Broadcast();
 		}
 		
-		if (GetHealth() > 0.0f /*&& bIsOutOfHealth == true*/)
+		if (GetHealth() > 0.0f)
 		{
-			//bIsOutOfHealth = false;
 			//GetOwningAbilitySystemComponent()->RemoveLooseGameplayTag(NFTag_Player::Player_State_Death);
 			//TODO 체력이 바뀜에 대한 브로드캐스트?
 		}

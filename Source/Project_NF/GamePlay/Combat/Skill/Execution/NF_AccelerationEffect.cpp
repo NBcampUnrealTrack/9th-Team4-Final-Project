@@ -2,6 +2,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillMovementCleanup.h"
 
 ANF_AccelerationEffect::ANF_AccelerationEffect()
 {
@@ -41,6 +42,7 @@ void ANF_AccelerationEffect::RemoveLocal()
 	{
 		if (FMath::IsFinite(Movement->MaxWalkSpeed)) { Movement->MaxWalkSpeed /= AppliedMultiplier; }
 		if (FMath::IsFinite(Movement->MaxWalkSpeedCrouched)) { Movement->MaxWalkSpeedCrouched /= AppliedMultiplier; }
+		NFClampSkillHorizontalVelocity(Movement, Movement->GetMaxSpeed());
 	}
 	AppliedMovement.Reset(); AppliedMultiplier = 1.0f;
 }
