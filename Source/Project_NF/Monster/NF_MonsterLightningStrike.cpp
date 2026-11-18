@@ -97,9 +97,22 @@ void ANF_MonsterLightningStrike::OnRep_Struck()
 	if (IsValid(WarningComponent)) { WarningComponent->DestroyComponent(); }
 	if (GetNetMode() != NM_DedicatedServer && StrikeVfx)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, StrikeVfx,
+		StrikeComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, StrikeVfx,
 			GetActorLocation(), FRotator::ZeroRotator, VfxScale);
+		if (IsValid(StrikeComponent))
+		{
+			GetWorldTimerManager().SetTimer(StrikeVfxTimer, this, &ThisClass::ClearStrikeVfx, 1.0f, false);
+		}
 	}
+}
+
+void ANF_MonsterLightningStrike::ClearStrikeVfx()
+{
+	if (IsValid(StrikeComponent))
+	{
+		StrikeComponent->DestroyComponent();
+	}
+	StrikeComponent = nullptr;
 }
 
 void ANF_MonsterLightningStrike::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -111,6 +124,8 @@ void ANF_MonsterLightningStrike::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 void ANF_MonsterLightningStrike::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(StrikeTimer);
+	GetWorldTimerManager().ClearTimer(StrikeVfxTimer);
+	ClearStrikeVfx();
 	if (IsValid(WarningComponent)) { WarningComponent->DestroyComponent(); }
 	Super::EndPlay(EndPlayReason);
 }

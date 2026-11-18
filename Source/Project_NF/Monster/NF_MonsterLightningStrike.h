@@ -32,6 +32,7 @@ protected:
 	FVector VfxScale = FVector(1.0f);
 private:
 	void Strike();
+	void ClearStrikeVfx();
 	UFUNCTION()
 	void OnRep_Struck();
 	UPROPERTY(ReplicatedUsing = OnRep_Struck)
@@ -40,9 +41,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> WarningComponent;
 	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> StrikeComponent;
+	UPROPERTY(Transient)
 	TSubclassOf<UGameplayEffect> DamageEffect;
 	float StrikeDelay = 0.7f;
 	float DamageRadius = 180.0f;
 	float DamageMultiplier = 1.5f;
 	FTimerHandle StrikeTimer;
+	FTimerHandle StrikeVfxTimer;
 };
