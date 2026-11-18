@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Data/Enum/NF_ItemTypes.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
+#include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "NF_BuildShopItemViewData.generated.h"
 
 class UTexture2D;
