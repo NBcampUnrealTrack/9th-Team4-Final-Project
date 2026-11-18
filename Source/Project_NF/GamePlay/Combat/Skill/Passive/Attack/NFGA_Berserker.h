@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
+#include "GamePlay/Combat/Skill/Passive/NF_IncomingDamageObserver.h"
 #include "NFGA_Berserker.generated.h"
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-22
@@ -36,6 +37,7 @@ private:
 	TWeakObjectPtr<UAbilitySystemComponent> BonusASC;
 	TWeakObjectPtr<AActor> ObservedAvatar;
 	FDelegateHandle HealthDelegate;
+	FNF_IncomingDamageObserver IncomingDamageObserver;
 	FDelegateHandle HealthDeathDelegate;
 	FDelegateHandle OwnDeathDelegate;
 	FActiveGameplayEffectHandle BonusEffect;

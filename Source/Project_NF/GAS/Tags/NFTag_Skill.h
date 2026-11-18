@@ -4,6 +4,9 @@
 
 namespace NFTag_Skill
 {
+	// Skill casting restrictions. Input enforcement is implemented by the player team.
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_BlockMovement);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_BlockAttack);
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22 | 패시브 발동 연출 식별자 (조건 태그 아님)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_Thorns_Activate);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_Berserker_Activate);

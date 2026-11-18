@@ -38,6 +38,9 @@
 
 - 마커 크기는 VM의 `Marker.Size`를 UMG 로컬 단위로 사용한다. 지도 한 변보다 크면 그 길이로 제한한다.
   별도 팀원/공개 마커 크기 설정으로 덮어쓰지 않는다. 현재 VM 기본 마커 크기는 20이다.
+- 표시가 허용된 모든 종류의 마커는 화면 범위 밖에서도 대상 방향의 미니맵 테두리에 고정한다.
+  아이콘 반 크기만큼 안쪽에 배치하며, 범위 안으로 돌아오면 실제 위치를 표시한다.
+  공개 조건이 해제되거나 표시 시간이 만료되어 Snapshot에서 빠진 마커는 기존처럼 제거한다.
 - 마커 색상은 Widget의 종류별 색상과 WidgetStyle 틴트를 사용한다. Icon이 있으면 해당 텍스처에도 틴트가 적용된다.
 - 본인 화살표는 `bShowLocalPlayer`, `LocalPlayerColor`, `LocalPlayerSize`를 유지한다.
 - 지도 배율·텍스처·색·클리핑과 `SetVisibleWorldSize`, `ProjectWorldToMinimap`은 유지한다.
