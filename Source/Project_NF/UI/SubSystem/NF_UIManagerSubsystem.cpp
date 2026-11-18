@@ -10,7 +10,7 @@
 #include "UI/Widget/NF_MatchResultWidget.h"
 #include "UI/Widget/NF_OptionsWidget.h"
 #include "Core/NF_GameState.h"
-#include "GamePlay/BuildSystem/UI/NF_BuildShopScreen.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildShopScreenWidget.h"
 
 void UNF_UIManagerSubsystem::Deinitialize()
 {
@@ -410,5 +410,5 @@ bool UNF_UIManagerSubsystem::DoesScreenBlockCrosshair(const UUserWidget* Widget)
 {
 	if (!IsValid(Widget)){return false;}
 
-	return Widget->IsA<UNF_OptionsWidget>() ||Widget->IsA<UNF_BuildShopScreen>();
+	return Widget->IsA<UNF_OptionsWidget>() ||Widget->IsA<UNF_BuildShopScreenWidget>();
 }
