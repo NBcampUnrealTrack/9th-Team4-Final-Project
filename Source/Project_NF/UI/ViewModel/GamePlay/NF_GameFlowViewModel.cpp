@@ -34,6 +34,7 @@ void UNF_GameFlowViewModel::OnDeinitializeViewModel()
 
 	PendingNotifications.Reset();
 	ClearNotification();
+	ClearPhaseNotification();
 
 	Super::OnDeinitializeViewModel();
 }
@@ -78,6 +79,7 @@ void UNF_GameFlowViewModel::UnbindGameState()
 	// 다른 GameState에 연결될 때 이전 경기 알림을 남기지 않는다.
 	PendingNotifications.Reset();
 	ClearNotification();
+	ClearPhaseNotification();
 }
 
 void UNF_GameFlowViewModel::HandleAnnouncementReceived(const FText& Message, const float DisplayDuration)
@@ -151,6 +153,7 @@ void UNF_GameFlowViewModel::RefreshViewModel()
 	RefreshEscapeRemainingTime();
 	RefreshConclusionTime();
 	UpdateNotification();
+	UpdatePhaseNotification();
 }
 
 void UNF_GameFlowViewModel::RefreshFromGameState()
@@ -336,33 +339,45 @@ void UNF_GameFlowViewModel::HandleEscapeProgressChanged(const FNF_EscapeProgress
 
 void UNF_GameFlowViewModel::ShowPhaseNotification(const ENF_MatchPhase NewPhase)
 {
-	FText Message;
+	// 호출 시점에는 CurrentPhase가 NewPhase로 갱신되어 있다.
+	if (CurrentPhase != NewPhase)return;
 
-	switch (NewPhase)
+	const FText PhaseName = GetPhaseText();
+	if (PhaseName.IsEmpty())return;
+
+	UWorld* World = RefreshTimerWorld.Get();
+	if (!IsValid(World))return;
+
+	UE_MVVM_SET_PROPERTY_VALUE(PhaseNotificationText, PhaseName);
+	UE_MVVM_SET_PROPERTY_VALUE(PhaseNotificationRequestId, PhaseNotificationRequestId + 1);
+
+	if (UE_MVVM_SET_PROPERTY_VALUE(bPhaseNotificationPlaying, true))
 	{
-	case ENF_MatchPhase::Waiting:Message = FText::FromString(TEXT("플레이어를 기다리는 중입니다."));
-		break;
-
-	case ENF_MatchPhase::Build:Message = FText::FromString(TEXT("장비 및 스킬을 설정하세요."));
-		break;
-
-	case ENF_MatchPhase::Farming:Message = FText::FromString(TEXT("성장 및 파밍 페이즈가 시작되었습니다."));
-		break;
-
-	case ENF_MatchPhase::Boss:Message = FText::FromString(TEXT("보스가 출현했습니다."));
-		break;
-
-	case ENF_MatchPhase::Escape:Message = FText::FromString(TEXT("탈출구를 통해 탈출하세요."));
-		break;
-
-	case ENF_MatchPhase::Finished:Message = FText::FromString(TEXT("게임이 종료되었습니다."));
-		break;
-
-	default:
-		return;
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMatchStatusVisibility);
 	}
 
-	EnqueueNotification(Message, 3.0f);
+	PhaseNotificationEndWorldTime = World->GetTimeSeconds() + PhaseNotificationDuration;
+}
+
+void UNF_GameFlowViewModel::UpdatePhaseNotification()
+{
+	if (!bPhaseNotificationPlaying)return;
+
+	UWorld* World = RefreshTimerWorld.Get();
+
+	if (IsValid(World) && World->GetTimeSeconds() < PhaseNotificationEndWorldTime)return;
+
+	ClearPhaseNotification();
+}
+
+void UNF_GameFlowViewModel::ClearPhaseNotification()
+{
+	PhaseNotificationEndWorldTime = 0.0;
+
+	if (UE_MVVM_SET_PROPERTY_VALUE(bPhaseNotificationPlaying, false))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMatchStatusVisibility);
+	}
 }
 
 void UNF_GameFlowViewModel::EnqueueNotification(const FText& Message,const float DisplayDuration)
@@ -477,6 +492,11 @@ ESlateVisibility UNF_GameFlowViewModel::GetPhaseTimerVisibility() const
 ESlateVisibility UNF_GameFlowViewModel::GetNotificationVisibility() const
 {
 	return bShowNotification ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+}
+
+ESlateVisibility UNF_GameFlowViewModel::GetMatchStatusVisibility() const
+{
+	return bPhaseNotificationPlaying ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible;
 }
 
 FText UNF_GameFlowViewModel::GetEscapeStatusText() const

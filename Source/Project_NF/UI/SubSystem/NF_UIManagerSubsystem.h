@@ -104,6 +104,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|UI")
 	bool IsGameplayInputBlocked() const;
 
+	FSimpleMulticastDelegate OnInteractiveScreensChanged;
+	bool IsCrosshairBlockingScreenOpen() const;
 private:
 	bool EnsureRoot();
 	UUserWidget* CreateManagedWidget(TSubclassOf<UUserWidget> WidgetClass);
@@ -113,6 +115,7 @@ private:
 	void ClearOverlayTimer(FNF_OverlayEntry& Entry);
 	void ClearTransientUIInternal();
 	void ResetUI();
+	bool DoesScreenBlockCrosshair(const UUserWidget* Widget) const;
 	
 	void ApplyInputMode();
 	void ApplyInputMode(APlayerController* Controller);
