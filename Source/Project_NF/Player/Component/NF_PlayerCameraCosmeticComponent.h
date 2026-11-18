@@ -63,15 +63,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UCurveFloat> CrouchCameraArmCurve;
 	
-	//비네트 페이드 커브 (X = 초, Y = BP 카메라 비네트 세기에 곱할 비율 0~1)
 	UPROPERTY()
 	TObjectPtr<UCurveFloat> CameraVignetteCurve;
 	
-	//켜져 있는 동안 반복할 두근거림 커브 (X = 한 박자 초, Y = 세기 비율)
 	UPROPERTY()
 	TObjectPtr<UCurveFloat> CameraVignettePulseCurve;
 	
-	//BP 카메라에 넣어 둔 Vignette Intensity 원래 값 (켜졌을 때 최종 세기)
 	float DefaultCameraVignetteIntensity = 0.0f;
 	
 	bool bIsCameraVignetteOn = false;
@@ -95,6 +92,17 @@ private:
 	float CrouchCameraArmOffset = 0.0f;
 	
 	FVector DefaultTargetOffset = FVector::ZeroVector;
+	
+	//데이터 에셋에서 읽은 앉기 카메라 높이 추가값
+	float CrouchCameraExtraHeight = 0.0f;
+	
+	//데이터 에셋에서 읽은 앉아서 걸을 때 높이 추가값 / 보간 빠르기
+	float CrouchMoveCameraExtraHeight = 0.0f;
+	
+	float CrouchMoveCameraInterpSpeed = 5.0f;
+	
+	//지금 보간 중인 앉아서 걸을 때 높이 (0 ~ CrouchMoveCameraExtraHeight)
+	float CrouchMoveCameraHeightOffset = 0.0f;
 	
 	float CrouchCapsuleHeightGap = 0.0f;
 };

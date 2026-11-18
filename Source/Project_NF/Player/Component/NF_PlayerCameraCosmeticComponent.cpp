@@ -100,6 +100,10 @@ void UNF_PlayerCameraCosmeticComponent::ConfigData()
 	
 	SprintCameraArmCurve = NF_PlayerCosmeticDataAsset->SprintCameraFarCurve;
 	CrouchCameraArmCurve = NF_PlayerCosmeticDataAsset->CrouchCameraCloserCurve;
+	CrouchCameraExtraHeight = NF_PlayerCosmeticDataAsset->CrouchCameraExtraHeight;
+	//앉아서 걸을 때 높이·보간 빠르기 읽기
+	CrouchMoveCameraExtraHeight = NF_PlayerCosmeticDataAsset->CrouchMoveCameraExtraHeight;
+	CrouchMoveCameraInterpSpeed = NF_PlayerCosmeticDataAsset->CrouchMoveCameraInterpSpeed;
 	
 	checkf(IsValid(NF_PlayerCosmeticDataAsset->CameraVignetteCurve) == true, TEXT("[%s]의 [NF_PlayerCameraCosmeticComponent]의 [NF_PlayerCosmeticDataAsset]의 [CameraVignetteCurve]가 삽입되어있지않습니다."), *GetNameSafe(GetOwner()));
 	CameraVignetteCurve = NF_PlayerCosmeticDataAsset->CameraVignetteCurve;
@@ -196,6 +200,19 @@ void UNF_PlayerCameraCosmeticComponent::UpdateCrouchCameraArmOffset(float DeltaT
 		CrouchCameraHeightOffset = CrouchCapsuleHeightGap;
 	}
 	CrouchCameraHeightOffset -= CrouchCapsuleHeightGap * CrouchProgressRatio;
+	//데이터 에셋의 높이 추가값을 진행 비율(0~1)만큼 더함 (일어설 때는 비율이 줄어 원래 높이로 복귀)
+	CrouchCameraHeightOffset += CrouchCameraExtraHeight * CrouchProgressRatio;
+	
+	//앉아 있고 수평으로 움직이는 중이면 목표 높이 = 데이터 에셋 값, 아니면 0
+	float CrouchMoveCameraTargetHeight = 0.0f;
+	if (CharacterMovementComponent->IsCrouching() == true && FMath::IsNearlyZero(CharacterMovementComponent->Velocity.Size2D()) == false)
+	{
+		CrouchMoveCameraTargetHeight = CrouchMoveCameraExtraHeight;
+	}
+	
+	//현재 높이를 목표 쪽으로 보간해서 최종 높이에 더함 (멈추거나 일어서면 0으로 내려옴)
+	CrouchMoveCameraHeightOffset = FMath::FInterpTo(CrouchMoveCameraHeightOffset, CrouchMoveCameraTargetHeight, DeltaTime, CrouchMoveCameraInterpSpeed);
+	CrouchCameraHeightOffset += CrouchMoveCameraHeightOffset;
 	
 	if (IsValid(CosmeticSpringArmComponent) == false) return;
 	CosmeticSpringArmComponent->TargetOffset = DefaultTargetOffset + FVector(0.0f, 0.0f, CrouchCameraHeightOffset);
