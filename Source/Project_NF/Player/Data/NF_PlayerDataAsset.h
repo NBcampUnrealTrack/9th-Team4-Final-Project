@@ -23,12 +23,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsDebugTest = false;
 	
-	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
 	float InteractionRange = 300.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionDotAngle (실제 상호작용 범위 각)")
 	float InteractionDotAngle = 200.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	float SwordATK = 30.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
 	float MeleeATK = 5.0f;
@@ -99,6 +101,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> MeleeAttackMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> SwordAttackMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;

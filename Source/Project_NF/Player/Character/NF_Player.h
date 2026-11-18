@@ -117,14 +117,17 @@ protected:
 	virtual void OnRep_PlayerState() override;
 	
 	
-
-	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerCameraCosmeticComponent> NF_PlayerCameraCosmeticComponent;
 
+	
+	//TODO 궁 테스트용도이므로 끝나면 삭제하기
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bIsTest = false;
+	
 	
 private:
 	UFUNCTION()
@@ -154,6 +157,8 @@ private:
 	FName SwordAttackSocket = "SwordAttackSocket";
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
+	
+
 	
 #pragma region TryAction
 private:

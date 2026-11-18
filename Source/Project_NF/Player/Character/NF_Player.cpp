@@ -6,9 +6,9 @@
 #include "Component/MotionMatchingComponent.h"
 #include "MotionWarpingComponent.h"
 #include "NFGA_MeleeAttack.h"
+#include "NFGA_SlayerAttack.h"
 #include "NF_PlayerLevelAttribute.h"
 #include "NF_PlayerStatusAttribute.h"
-#include "Components/SphereComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
@@ -323,11 +323,21 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	#pragma region TryAction Function
 	void ANF_Player::TryMeleeAttack()
 	{
+			
+	
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
 
 	void ANF_Player::TryStartFire()
 	{
+		if (NF_WeaponType == ENF_WeaponType::Sword)
+		{
+			UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(
+						this, NFTag_Player::Player_Event_ComboInput, 0.0f, FGameplayEventData(), this);
+			GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_SlayerAttack::StaticClass());	
+			return;
+		}
+	
 		if (IsEquippedToMainWeapon() == false) return;
 	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
@@ -336,6 +346,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryStopFire()
 	{
+		if (NF_WeaponType == ENF_WeaponType::Sword) return;
+	
 		if (IsEquippedToMainWeapon() == false) return;
 	
 		NF_WeaponComponent->StopFire();

@@ -86,4 +86,10 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-18
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ComboWindow_Close, "ComboWindow.Close", "콤보 공격이 불가능한 타이밍")
+	
+	// @Owner: 명현 | 2026-11-18
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_Event_ComboInput, "Player.Event.ComboInput", "콤보 공격 입력")
+	
+	// @Owner: 명현 | 2026-11-19
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_SlayerMode, "Player.State.SlayerMode", "슬레이어 모드 일 시 붙는 태그")
 }
