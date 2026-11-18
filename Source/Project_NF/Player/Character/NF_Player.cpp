@@ -65,21 +65,21 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	
 	//CameraSet
-	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
-	SpringArmComponent->SetupAttachment(GetRootComponent());
-	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
-	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
-	SpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 75.0f);
-	SpringArmComponent->TargetArmLength = 200.0f;
-	SpringArmComponent->bUsePawnControlRotation = true;
-	SpringArmComponent->bEnableCameraLag = true;
-	SpringArmComponent->CameraLagSpeed = 10.0f;
-	SpringArmComponent->bDoCollisionTest = false;
+	PlayerSpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("PlayerSpringArmComponent"));
+	PlayerSpringArmComponent->SetupAttachment(GetRootComponent());
+	PlayerSpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
+	PlayerSpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
+	PlayerSpringArmComponent->TargetOffset = FVector(0.0f, 0.0f, 75.0f);
+	PlayerSpringArmComponent->TargetArmLength = 200.0f;
+	PlayerSpringArmComponent->bUsePawnControlRotation = true;
+	PlayerSpringArmComponent->bEnableCameraLag = true;
+	PlayerSpringArmComponent->CameraLagSpeed = 10.0f;
+	PlayerSpringArmComponent->bDoCollisionTest = false;
 	
-	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
-	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
-	CameraComponent->SetFieldOfView(100.0f);
-	CameraComponent->bUsePawnControlRotation = false;
+	PlayerCameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("PlayerCameraComponent"));
+	PlayerCameraComponent->SetupAttachment(PlayerSpringArmComponent, USpringArmComponent::SocketName);
+	PlayerCameraComponent->SetFieldOfView(100.0f);
+	PlayerCameraComponent->bUsePawnControlRotation = false;
 
 	
 	//MotionMatching
