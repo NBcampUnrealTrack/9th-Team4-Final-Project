@@ -27,7 +27,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
 	float InteractionRange = 300.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (실제 상호작용 범위 각)")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionDotAngle (실제 상호작용 범위 각)")
 	float InteractionDotAngle = 200.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
