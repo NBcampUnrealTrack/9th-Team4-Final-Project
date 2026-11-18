@@ -18,6 +18,7 @@
 #include "GameFramework/Pawn.h"
 #include "Monster/NF_MonsterItemDrop.h"
 #include "Monster/NF_MonsterSpawner.h"
+#include "Monster/NF_MonsterWaterPrisonComponent.h"
 #include "Components/WidgetComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -564,7 +565,17 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 	OnRep_IsDead();
 	ForceNetUpdate();
 
-	SetLifeSpan(CorpseLifeSpan);
+	if (UNF_MonsterWaterPrisonComponent* WaterPrison =
+		FindComponentByClass<UNF_MonsterWaterPrisonComponent>())
+	{
+		if (WaterPrison->ShouldDeferCorpseRemoval())
+		{
+			// Rewards and death notifications have already been processed.
+			WaterPrison->StartAfterDeath();
+			return;
+		}
+	}
+	BeginCorpseRemoval();
 }
 
 void ANF_Monster::OnRep_IsDead()
@@ -601,6 +612,27 @@ void ANF_Monster::OnRep_IsDead()
 				*GetNameSafe(this), *GetNameSafe(DeathMontage));
 		}
 		
+	}
+
+	if (const UNF_MonsterWaterPrisonComponent* WaterPrison =
+		FindComponentByClass<UNF_MonsterWaterPrisonComponent>())
+	{
+		if (WaterPrison->ShouldDeferCorpseRemoval()) { return; }
+	}
+	BeginCorpseRemoval();
+}
+
+void ANF_Monster::BeginCorpseRemoval()
+{
+	if (!bIsDead || bCorpseRemovalStarted) { return; }
+
+	bCorpseRemovalStarted = true;
+	if (HasAuthority())
+	{
+		SetLifeSpan(CorpseLifeSpan);
+	}
+	if (GetNetMode() != NM_DedicatedServer)
+	{
 		StartCorpseRemovalVfx(CorpseLifeSpan);
 	}
 }

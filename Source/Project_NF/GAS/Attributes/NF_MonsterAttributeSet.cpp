@@ -138,7 +138,18 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 
 	SetIncomingDamage(0.0f);
 
-	if (!FMath::IsFinite(Damage) || Damage <= 0.0f || bIsOutOfHealth) { return; }
+	if (!FMath::IsFinite(Damage) || Damage <= 0.0f) { return; }
+
+	// The corpse's water prison can still receive damage after monster death.
+	AActor* TargetActor = Data.Target.GetAvatarActor();
+	if (IsValid(TargetActor))
+	{
+		UNF_MonsterWaterPrisonComponent* WaterPrison =
+			TargetActor->FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+		if (IsValid(WaterPrison) && WaterPrison->TryHandleDamage(Damage)) { return; }
+	}
+
+	if (bIsOutOfHealth) { return; }
 
 	AActor* Instigator = Data.EffectSpec.GetContext().GetOriginalInstigator();
 	APlayerState* KillerPlayerState = Cast<APlayerState>(Instigator);
@@ -147,17 +158,6 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 		if (const APawn* InstigatorPawn = Cast<APawn>(Instigator))
 		{
 			KillerPlayerState = InstigatorPawn->GetPlayerState();
-		}
-	}
-
-	AActor* TargetActor = Data.Target.GetAvatarActor();
-	if (IsValid(TargetActor))
-	{
-		UNF_MonsterWaterPrisonComponent* WaterPrison =
-			TargetActor->FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
-		if (IsValid(WaterPrison) && WaterPrison->TryHandleDamage(*this, Damage, KillerPlayerState))
-		{
-			return;
 		}
 	}
 

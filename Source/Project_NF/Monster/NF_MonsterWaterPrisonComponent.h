@@ -5,9 +5,7 @@
 #include "TimerManager.h"
 #include "NF_MonsterWaterPrisonComponent.generated.h"
 
-class APlayerState;
 class UNFGA_MonsterWaterPrison;
-class UNF_MonsterAttributeSet;
 class USphereComponent;
 
 UENUM(BlueprintType)
@@ -35,8 +33,10 @@ class PROJECT_NF_API UNF_MonsterWaterPrisonComponent : public UActorComponent
 public:
 	UNF_MonsterWaterPrisonComponent();
 
-	bool TryHandleDamage(UNF_MonsterAttributeSet& Attributes, float Damage,
-		APlayerState* Attacker);
+	bool TryHandleDamage(float Damage);
+
+	bool ShouldDeferCorpseRemoval() const;
+	void StartAfterDeath();
 
 	bool ConsumeExplosionRequest();
 
@@ -80,13 +80,11 @@ private:
 
 	void ActivateWaterPrison();
 	void HandleTimeout();
-	void Resolve(APlayerState* Killer, bool bTimedOut);
+	void Resolve(bool bTimedOut);
 
 	FTimerHandle WaterPrisonTimerHandle;
 	UPROPERTY(Transient)
 	TObjectPtr<USphereComponent> WaterPrisonCollision;
 
-	TWeakObjectPtr<UNF_MonsterAttributeSet> ActiveAttributes;
-	TWeakObjectPtr<APlayerState> InitialKiller;
 	bool bExplosionRequested = false;
 };

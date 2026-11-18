@@ -1,0 +1,113 @@
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "AbilitySystemComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameplayEffect.h"
+#include "GameFramework/PlayerState.h"
+#include "GAS/Abilities/Monster/NFGA_MonsterWaterPrison.h"
+#include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "Monster/NF_Monster.h"
+#include "Monster/NF_MonsterWaterPrisonComponent.h"
+#include "UObject/UnrealType.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_MonsterWaterPrisonDeathTest,
+	"NF.Monster.WaterPrison.ImmediateDeath",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FNF_MonsterWaterPrisonDeathTest::RunTest(const FString& Parameters)
+{
+	TGuardValue<bool> AllowActorCallbacks(GAllowActorScriptExecutionInEditor, true);
+	const auto Values = UWorld::InitializationValues().AllowAudioPlayback(false)
+		.CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false)
+		.ShouldSimulatePhysics(false).SetTransactional(false);
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None,
+		nullptr, true, ERHIFeatureLevel::Num, &Values);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+
+	ANF_Monster* Monster = World->SpawnActor<ANF_Monster>();
+	auto* Prison = NewObject<UNF_MonsterWaterPrisonComponent>(Monster);
+	Monster->AddInstanceComponent(Prison);
+	Prison->RegisterComponent();
+	Monster->DispatchBeginPlay();
+	UAbilitySystemComponent* ASC = Monster->GetAbilitySystemComponent();
+	UNF_MonsterAttributeSet* Attributes = Cast<UNF_MonsterAttributeSet>(
+		Monster->GetDefaultSubobjectByName(TEXT("MonsterAttributeSet")));
+	if (!TestNotNull(TEXT("Native monster attributes exist"), Attributes))
+	{
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+		return false;
+	}
+	// This isolated world does not run the normal ASC InitializeComponent phase.
+	ASC->AddAttributeSetSubobject(Attributes);
+
+	UGameplayEffect* DamageEffect = NewObject<UGameplayEffect>();
+	DamageEffect->DurationPolicy = EGameplayEffectDurationType::Instant;
+	FGameplayModifierInfo& Modifier = DamageEffect->Modifiers.AddDefaulted_GetRef();
+	Modifier.Attribute = UNF_MonsterAttributeSet::GetIncomingDamageAttribute();
+	Modifier.ModifierOp = EGameplayModOp::Additive;
+	Modifier.ModifierMagnitude = FScalableFloat(10000.0f);
+
+	APlayerState* FirstAttacker = World->SpawnActor<APlayerState>();
+	FGameplayEffectContextHandle FirstContext = ASC->MakeEffectContext();
+	FirstContext.AddInstigator(FirstAttacker, FirstAttacker);
+	ASC->ApplyGameplayEffectToSelf(DamageEffect, 1.0f, FirstContext);
+	TestTrue(TEXT("First lethal damage kills the monster immediately"), Monster->IsDead());
+	if (TestNotNull(TEXT("Monster attributes registered"), Attributes))
+	{
+		TestEqual(TEXT("Health reaches zero instead of staying at one"), Attributes->GetHealth(), 0.0f);
+	}
+	TestTrue(TEXT("Only corpse removal is deferred"), Prison->ShouldDeferCorpseRemoval());
+	TestEqual(TEXT("Corpse has no expiry during prison preparation"), Monster->GetLifeSpan(), 0.0f);
+
+	APlayerState* SecondAttacker = World->SpawnActor<APlayerState>();
+	FGameplayEffectContextHandle SecondContext = ASC->MakeEffectContext();
+	SecondContext.AddInstigator(SecondAttacker, SecondAttacker);
+	ASC->ApplyGameplayEffectToSelf(DamageEffect, 1.0f, SecondContext);
+	TestTrue(TEXT("Preparation consumes post-death damage"), Prison->TryHandleDamage(10000.0f));
+
+	// Advance the component's real preparation timer, then damage through GAS again.
+	++GFrameCounter;
+	World->GetTimerManager().Tick(0.01f);
+	++GFrameCounter;
+	World->GetTimerManager().Tick(3.1f);
+	ASC->ApplyGameplayEffectToSelf(DamageEffect, 1.0f, SecondContext);
+	TestFalse(TEXT("Prison damage still works after the death flag was set"),
+		Prison->ShouldDeferCorpseRemoval());
+	TestTrue(TEXT("Breaking the prison starts corpse removal"), Monster->GetLifeSpan() > 0.0f);
+	TestEqual(TEXT("Prison destruction does not resurrect the monster"), Attributes->GetHealth(), 0.0f);
+	TestTrue(TEXT("Breaking the prison does not replace the original killer"),
+		Attributes->GetLethalDamageInstigatorPlayerState() == FirstAttacker);
+
+	ANF_Monster* TimeoutMonster = World->SpawnActor<ANF_Monster>(
+		FVector(1000.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	auto* TimeoutPrison = NewObject<UNF_MonsterWaterPrisonComponent>(TimeoutMonster);
+	TimeoutMonster->AddInstanceComponent(TimeoutPrison);
+	TimeoutPrison->RegisterComponent();
+	TimeoutMonster->DispatchBeginPlay();
+	UAbilitySystemComponent* TimeoutASC = TimeoutMonster->GetAbilitySystemComponent();
+	auto* TimeoutAttributes = Cast<UNF_MonsterAttributeSet>(
+		TimeoutMonster->GetDefaultSubobjectByName(TEXT("MonsterAttributeSet")));
+	TimeoutASC->AddAttributeSetSubobject(TimeoutAttributes);
+	TimeoutASC->GiveAbility(FGameplayAbilitySpec(UNFGA_MonsterWaterPrison::StaticClass(), 1));
+	FClassProperty* AbilityProperty = FindFProperty<FClassProperty>(
+		UNF_MonsterWaterPrisonComponent::StaticClass(), TEXT("ExplosionAbilityClass"));
+	AbilityProperty->SetPropertyValue_InContainer(
+		TimeoutPrison, UNFGA_MonsterWaterPrison::StaticClass());
+	TimeoutASC->ApplyGameplayEffectToSelf(DamageEffect, 1.0f, TimeoutASC->MakeEffectContext());
+	++GFrameCounter;
+	World->GetTimerManager().Tick(0.01f);
+	++GFrameCounter;
+	World->GetTimerManager().Tick(3.1f);
+	TestEqual(TEXT("Corpse remains until the active prison expires"), TimeoutMonster->GetLifeSpan(), 0.0f);
+	++GFrameCounter;
+	World->GetTimerManager().Tick(5.1f);
+	TestFalse(TEXT("Timeout resolves the prison after death"), TimeoutPrison->ShouldDeferCorpseRemoval());
+	TestTrue(TEXT("Timeout begins corpse removal"), TimeoutMonster->GetLifeSpan() > 0.0f);
+
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+#endif
