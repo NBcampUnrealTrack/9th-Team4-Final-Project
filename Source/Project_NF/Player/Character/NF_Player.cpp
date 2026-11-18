@@ -65,7 +65,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	
 	//CameraSet
-	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
+	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArmComponent"));
 	SpringArmComponent->SetupAttachment(GetRootComponent());
 	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
 	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
