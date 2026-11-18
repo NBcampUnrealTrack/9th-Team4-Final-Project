@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_HitFeedbackViewModel;
+class UNF_HitMarkerWidget;
 class UNF_BuffDebuffViewModel;
 class UMVVMViewModelBase;
 class UNF_ViewModelBase;
@@ -15,6 +17,10 @@ class UNF_MinimapWidget;
 class UNF_TeamPanelWidget;
 class UNF_WeaponStatusWidget;
 class UNF_CrosshairPanelWidget;
+class UNF_BossStatusWidget;
+class UNF_PhaseNotifyWidget;
+class UNF_MatchStatusWidget;
+class UNF_EscapeNoticeWidget;
 
 class UNF_TeamPanelViewModel;
 class UNF_WeaponStatusViewModel;
@@ -59,9 +65,6 @@ protected:
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlot;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> MatchStatusWidget;
-
-	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
 	
 	UPROPERTY(meta = (BindWidget))
@@ -75,6 +78,21 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_CrosshairPanelWidget> CrosshairPanelWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_BossStatusWidget> BossStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_PhaseNotifyWidget> PhaseNotifyWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_MatchStatusWidget> MatchStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_EscapeNoticeWidget> EscapeNoticeWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_HitMarkerWidget> HitMarkerWidget;
 
 private:
 	void InitializeHUDViewModels();
@@ -98,10 +116,10 @@ private:
 	// HUD가 생성한 VM만 등록 해제
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UNF_ViewModelBase>> OwnedViewModels;
-
+	
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_HitFeedbackViewModel> HitFeedbackVM;
+	
 	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
-	
-	
-	
 	bool bViewModelsInitialized = false;
 };

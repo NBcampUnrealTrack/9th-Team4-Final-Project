@@ -124,12 +124,18 @@ public:
 	UPROPERTY(EditAnywhere, Category = "PlayerController|UI")
 	TObjectPtr<UNF_EnemyStatusWidgetComponent > NF_EnemyStatusWidgetComponent;
 	
-	void AuthorityNotifyTeamHit(APawn* TargetPawn);
-
 	UFUNCTION(Client, Unreliable)
 	void ClientRPC_NotifyTeamHit(APawn* TargetPawn, double HitServerTime);
 	
+	void NotifyWeaponHitConfirmed();
+	
+	
+	void AuthorityNotifyTeamHit(APawn* TargetPawn);
+	
 private:
+	UFUNCTION(Client, Unreliable)
+	void ClientRPC_NotifyWeaponHitConfirmed();
+	
 	void CreateGameHUD();
 	void RefreshViewModel();
 #pragma endregion 

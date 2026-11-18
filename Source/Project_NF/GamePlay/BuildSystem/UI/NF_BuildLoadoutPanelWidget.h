@@ -1,11 +1,11 @@
-// NF_BuildLoadoutPanel.h
+// NF_BuildLoadoutPanelWidget.h
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "FieldNotificationId.h"
-#include "NF_BuildLoadoutPanel.generated.h"
+#include "NF_BuildLoadoutPanelWidget.generated.h"
 
 class UNF_BuildShopViewModel;
 class UNF_BuildLoadoutSlotWidget;
@@ -17,7 +17,7 @@ class UNF_BuildLoadoutSlotWidget;
  *  Slot_Weapon, Slot_Head, Slot_Top, Slot_Bottom, Slot_Active1, Slot_Active2, Slot_Passive
  */
 UCLASS(Abstract)
-class PROJECT_NF_API UNF_BuildLoadoutPanel : public UUserWidget
+class PROJECT_NF_API UNF_BuildLoadoutPanelWidget : public UUserWidget
 {
 	GENERATED_BODY()
 

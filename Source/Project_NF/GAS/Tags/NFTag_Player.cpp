@@ -80,4 +80,10 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Invincible, "Player.State.Invincible", "플레이어가 잠시 무적 상태에 접어들때 쓰는 태그")
+	
+	// @Owner: 명현 | 2026-11-18
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ComboWindow_Open, "ComboWindow.Open", "콤보 공격이 가능한 타이밍")
+	
+	// @Owner: 명현 | 2026-11-18
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ComboWindow_Close, "ComboWindow.Close", "콤보 공격이 불가능한 타이밍")
 }

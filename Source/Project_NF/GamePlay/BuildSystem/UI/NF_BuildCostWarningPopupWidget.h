@@ -1,11 +1,11 @@
-// NF_BuildCostWarningPopup.h
+// NF_BuildCostWarningPopupWidget.h
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "FieldNotificationId.h"
-#include "NF_BuildCostWarningPopup.generated.h"
+#include "NF_BuildCostWarningPopupWidget.generated.h"
 
 class UNF_BuildShopViewModel;
 class UTextBlock;
@@ -19,7 +19,7 @@ class UTextBlock;
  *  - Text_Detail  (선택): "현재 12 / 상한 10"
  */
 UCLASS(Abstract)
-class PROJECT_NF_API UNF_BuildCostWarningPopup : public UUserWidget
+class PROJECT_NF_API UNF_BuildCostWarningPopupWidget : public UUserWidget
 {
 	GENERATED_BODY()
 

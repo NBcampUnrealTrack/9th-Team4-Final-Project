@@ -1,11 +1,11 @@
-// NF_BuildItemTooltip.h
+// NF_BuildItemTooltipWidget.h
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "NF_BuildItemTooltip.generated.h"
+#include "NF_BuildItemTooltipWidget.generated.h"
 
 class UImage;
 class UTextBlock;
@@ -20,7 +20,7 @@ struct FNF_BuildShopSlotViewData;
  *  - Text_Name, Text_Type, Text_Cost, Text_Description, Text_Stats, Image_Icon (모두 선택)
  */
 UCLASS(Abstract)
-class PROJECT_NF_API UNF_BuildItemTooltip : public UUserWidget
+class PROJECT_NF_API UNF_BuildItemTooltipWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
