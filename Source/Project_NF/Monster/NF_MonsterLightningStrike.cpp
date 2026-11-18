@@ -1,0 +1,116 @@
+#include "Monster/NF_MonsterLightningStrike.h"
+#include "Monster/NF_Monster.h"
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
+#include "GAS/Tags/NFTag_Monster.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "Net/UnrealNetwork.h"
+
+ANF_MonsterLightningStrike::ANF_MonsterLightningStrike()
+{
+	bReplicates = true;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("StrikeRoot")));
+}
+
+void ANF_MonsterLightningStrike::InitializeStrike(float InDelay, float InRadius,
+	float InMultiplier, TSubclassOf<UGameplayEffect> InDamageEffect)
+{
+	StrikeDelay = InDelay;
+	DamageRadius = InRadius;
+	DamageMultiplier = InMultiplier;
+	DamageEffect = InDamageEffect;
+}
+
+void ANF_MonsterLightningStrike::BeginPlay()
+{
+	Super::BeginPlay();
+	if (bStruck)
+	{
+		OnRep_Struck();
+	}
+	else if (GetNetMode() != NM_DedicatedServer && WarningVfx)
+	{
+		WarningComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+			this, WarningVfx, GetActorLocation(), FRotator::ZeroRotator, VfxScale);
+	}
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(StrikeTimer, this,
+			&ThisClass::Strike, FMath::Max(StrikeDelay, 0.05f), false);
+	}
+}
+
+void ANF_MonsterLightningStrike::Strike()
+{
+	const ANF_Monster* Monster = Cast<ANF_Monster>(GetOwner());
+	UAbilitySystemComponent* SourceASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	if (!IsValid(Monster) || Monster->IsDead() || !IsValid(SourceASC) || !DamageEffect
+		|| SourceASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned)
+		|| SourceASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_HitReact))
+	{
+		Destroy();
+		return;
+	}
+	bStruck = true;
+	OnRep_Struck();
+	ForceNetUpdate();
+	const UNF_MonsterAttributeSet* Attributes = SourceASC->GetSet<UNF_MonsterAttributeSet>();
+	if (!Attributes) { Destroy(); return; }
+	const float Damage = FMath::Max(Attributes->GetAttackPower(), 0.0f) * DamageMultiplier;
+	FCollisionObjectQueryParams Objects(ECC_Pawn);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(MonsterLightning), false, Monster);
+	TArray<FOverlapResult> Hits;
+	GetWorld()->OverlapMultiByObjectType(Hits, GetActorLocation(), FQuat::Identity, Objects,
+		FCollisionShape::MakeSphere(DamageRadius), Query);
+	TSet<UAbilitySystemComponent*> DamagedTargets;
+	for (const FOverlapResult& Hit : Hits)
+	{
+		const APawn* Pawn = Cast<APawn>(Hit.GetActor());
+		if (!IsValid(Pawn) || !Pawn->IsPlayerControlled()) { continue; }
+		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Hit.GetActor());
+		if (!IsValid(TargetASC) || DamagedTargets.Contains(TargetASC)) { continue; }
+		FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
+		Context.AddSourceObject(this);
+		Context.AddOrigin(GetActorLocation());
+		FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(DamageEffect, 1.0f, Context);
+		if (Spec.IsValid())
+		{
+			Spec.Data->SetSetByCallerMagnitude(NFTag_BossCombat::Data_Damage, Damage);
+			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+			DamagedTargets.Add(TargetASC);
+		}
+	}
+	SetLifeSpan(2.0f);
+}
+
+void ANF_MonsterLightningStrike::OnRep_Struck()
+{
+	if (!bStruck || bStrikeVisualPlayed) { return; }
+	bStrikeVisualPlayed = true;
+	if (IsValid(WarningComponent)) { WarningComponent->DestroyComponent(); }
+	if (GetNetMode() != NM_DedicatedServer && StrikeVfx)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, StrikeVfx,
+			GetActorLocation(), FRotator::ZeroRotator, VfxScale);
+	}
+}
+
+void ANF_MonsterLightningStrike::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ANF_MonsterLightningStrike, bStruck);
+}
+
+void ANF_MonsterLightningStrike::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(StrikeTimer);
+	if (IsValid(WarningComponent)) { WarningComponent->DestroyComponent(); }
+	Super::EndPlay(EndPlayReason);
+}
