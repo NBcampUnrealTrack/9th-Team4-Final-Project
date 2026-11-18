@@ -35,11 +35,13 @@ public:
 	bool Initialize(APlayerController* Recipient, const TArray<TObjectPtr<ACharacter>>& Targets, float Duration,
 		UMaterialInterface* Material, const FNF_SilhouetteStyle& Style);
 	void StopReveal();
+	void UpdateTargets(const TArray<TObjectPtr<ACharacter>>& Targets);
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+	friend class FNF_TacticalSkillTest;
 	UFUNCTION()
 	void OnRep_Frame();
 	void RefreshLocalView();

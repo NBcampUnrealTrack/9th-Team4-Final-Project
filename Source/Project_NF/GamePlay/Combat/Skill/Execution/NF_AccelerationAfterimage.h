@@ -16,6 +16,9 @@ struct FNF_AccelerationAfterimageSettings
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<UMaterialInterface> Material;
+	// Leave one snapshot at the skill's starting location instead of producing a trail.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	bool bSpawnOnceAtStart = false;
 	// 실제로 표시되는 메시의 컴포넌트 이름. 없으면 Character.GetMesh()를 사용한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FName SourceMeshName = TEXT("VisualMesh");
@@ -70,6 +73,10 @@ private:
 	FNF_AccelerationAfterimageSettings Settings;
 	UPROPERTY(Replicated)
 	bool bActive = false;
+	UPROPERTY(Replicated)
+	FTransform StartMeshTransform = FTransform::Identity;
+	UPROPERTY(Replicated)
+	bool bHasStartTransform = false;
 	UPROPERTY(Transient)
 	TArray<FNF_AccelerationAfterimageSlot> Slots;
 	TWeakObjectPtr<USkeletalMeshComponent> SourceMesh;
