@@ -1,5 +1,6 @@
 #include "GAS/Effects/NFGE_ThornsDamage.h"
 #include "AbilitySystemComponent.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
 #include "GAS/Attributes/NF_DeployableHealthAttribute.h"
 #include "GAS/Tags/NFTag_Skill.h"
@@ -18,7 +19,7 @@ void UNFExec_ThornsDamage::Execute_Implementation(const FGameplayEffectCustomExe
 	else if (ASC->GetSet<UNF_BossAttributeSet>()) { Attribute = UNF_BossAttributeSet::GetHealthAttribute(); }
 	else if (ASC->GetSet<UNF_MonsterAttributeSet>()) { Attribute = UNF_MonsterAttributeSet::GetIncomingDamageAttribute(); Sign = 1; }
 	else if (ASC->GetSet<UNF_DeployableHealthAttribute>()) { Attribute = UNF_DeployableHealthAttribute::GetIncomingDamageAttribute(); Sign = 1; }
-	if (Attribute.IsValid()) { Output.AddOutputModifier(FGameplayModifierEvaluatedData(Attribute, EGameplayModOp::AddBase, Damage * Sign)); }
+	if (Attribute.IsValid()) { Output.AddOutputModifier(FGameplayModifierEvaluatedData(Attribute, EGameplayModOp::AddBase, Damage * Sign * NFGetSkillDamageMultiplier(ASC))); }
 }
 
 UNFGE_ThornsDamage::UNFGE_ThornsDamage()

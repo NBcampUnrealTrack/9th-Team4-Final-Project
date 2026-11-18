@@ -26,6 +26,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CrouchCameraCloserCurve (앉을 때 카메라 가까워짐 커브, X = 초, Y = cm)")
 	TObjectPtr<UCurveFloat> CrouchCameraCloserCurve;
 	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CrouchCameraExtraHeight (앉을 때 카메라 높이 추가, cm, - 면 아래로)")
+	float CrouchCameraExtraHeight = -25.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CrouchMoveCameraExtraHeight (앉아서 걸을 때 카메라 높이 추가, cm, - 면 아래로)")
+	float CrouchMoveCameraExtraHeight = 25.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CrouchMoveCameraInterpSpeed (앉아서 걸을 때 높이 보간 빠르기)", meta = (ClampMin = "0.0"))
+	float CrouchMoveCameraInterpSpeed = 5.0f;
+	
 	UPROPERTY(EditAnywhere, Category = "Cosmetic|Camera", DisplayName = "CameraCollisionNearSpeed (벽에 막혀 가까워질 때 빠르기)")
 	float CameraCollisionNearSpeed = 30.0f;
 	

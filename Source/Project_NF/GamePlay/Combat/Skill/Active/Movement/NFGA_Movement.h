@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
+#include "GamePlay/Combat/Skill/Execution/NF_AccelerationAfterimage.h"
 #include "NFGA_Movement.generated.h"
 
 class ACharacter;
@@ -47,7 +48,7 @@ protected:
 	float MovementDuration = 0.3f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Dash"))
 	bool bStopOnBlockingHit = true;
-	// Optional hard stop (including falling velocity). Off preserves natural inertia at skill end.
+	// Optional hard stop (including falling velocity). Off clamps excess horizontal speed while preserving jump/fall velocity.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Dash"))
 	bool bStopVelocityOnEnd = false;
 	// Launch ends the GA immediately; gravity/landing remain CharacterMovement's responsibility.
@@ -55,6 +56,9 @@ protected:
 	bool bOverrideLaunchXY = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Launch"))
 	bool bOverrideLaunchZ = true;
+	// Dash only. No material means no afterimages; movement remains unchanged.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement|Afterimage")
+	FNF_AccelerationAfterimageSettings AfterimageSettings;
 private:
 	friend class FNF_MovementAbilityTest;
 	bool HasValidMovementSettings() const;
@@ -70,4 +74,6 @@ private:
 	FTimerHandle MovementCastTimer;
 	FTimerHandle MovementEndTimer;
 	bool bDashStarted = false;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_AccelerationAfterimage> AfterimageEffect;
 };

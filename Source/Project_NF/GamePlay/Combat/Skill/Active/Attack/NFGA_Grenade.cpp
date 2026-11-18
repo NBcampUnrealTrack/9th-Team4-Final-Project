@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Attack/NFGA_Grenade.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -60,6 +61,7 @@ void UNFGA_Grenade::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 	ConfirmedAimDirection = Target->AimDirection;
 
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f)
 	{
 		UAbilityTask_WaitDelay* Delay = UAbilityTask_WaitDelay::WaitDelay(this, GetCastTime());
@@ -77,7 +79,7 @@ bool UNFGA_Grenade::CalculateThrowParameters(AActor* Avatar, FVector& OutSpawnLo
 	if (!IsValid(Avatar)) { return false; }
 	FVector ViewLocation;
 	FRotator ViewRotation;
-	Avatar->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+	NFGetSkillViewPoint(Avatar, ViewLocation, ViewRotation);
 	return CalculateThrowParametersForDirection(Avatar, ViewRotation.Vector(), OutSpawnLocation, OutVelocity);
 }
 
@@ -88,7 +90,7 @@ bool UNFGA_Grenade::BuildConfirmedTargetData_Implementation(FGameplayAbilityTarg
 	if (!IsValid(Avatar)) { return false; }
 	FVector Location;
 	FRotator Rotation;
-	Avatar->GetActorEyesViewPoint(Location, Rotation);
+	NFGetSkillViewPoint(Avatar, Location, Rotation);
 	OutTargetData = MakeSkillTargetData(ENF_SkillTargetKind::Direction, FVector::ZeroVector, Rotation.Vector());
 	return true;
 }

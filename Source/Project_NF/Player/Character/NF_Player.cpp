@@ -65,7 +65,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	
 	//CameraSet
-	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
+	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArmComponent"));
 	SpringArmComponent->SetupAttachment(GetRootComponent());
 	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
 	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
@@ -98,9 +98,14 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_ArmorComponent = CreateDefaultSubobject<UNF_ArmorComponent>(TEXT("NF_ArmorComponent"));
 	
 	MeleeAttackMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeAttackMeshComponent"));
-	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, GunKeepSocket);
+	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, MeleeKeepSocket);
 	MeleeAttackMeshComponent->SetHiddenInGame(true);
 	MeleeAttackMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
+	SwordMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordMeshComponent"));
+	SwordMeshComponent->SetupAttachment(VisualMesh, SwordKeepSocket);
+	SwordMeshComponent->SetHiddenInGame(true);
+	SwordMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
@@ -184,6 +189,8 @@ void ANF_Player::ConfigData()
 	checkf(IsValid(MeleeAttackMeshComponent) == true, TEXT("[Player]의 [MeleeAttackMeshComponent]가 비어있습니다."));
 		
 	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
+	SwordKeepSocket = NF_PlayerDataAsset->SwordKeepSocket;
+	SwordAttackSocket = NF_PlayerDataAsset->SwordAttackSocket;
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	

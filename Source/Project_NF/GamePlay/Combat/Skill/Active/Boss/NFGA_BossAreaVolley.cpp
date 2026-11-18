@@ -6,10 +6,13 @@
 #include "NiagaraSystem.h"
 #include "Abilities/GameplayAbility.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "EngineUtils.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameplayCueInterface.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
@@ -27,6 +30,7 @@ UNFGA_BossAreaVolley::UNFGA_BossAreaVolley()
 	GetMutableActiveDefaults().ExecutionDuration = PatternDuration;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+	LaunchCueTag = NFGameplayCueTags::GameplayCue_Boss_AreaVolley_Launch;
 }
 
 void UNFGA_BossAreaVolley::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
@@ -257,11 +261,38 @@ void UNFGA_BossAreaVolley::LaunchVolley(TArray<FVector> Targets)
 	OnVolleyProjectileLaunch();
 	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
 	PlayVolleyLaunchCosmetics();
+	ExecuteLaunchCue();
 	for (const FVector& Target : Targets)
 	{
 		if (!IsActive()) return;
 		FinishTelegraph(FVector_NetQuantize(Target));
 	}
+}
+
+void UNFGA_BossAreaVolley::ExecuteLaunchCue()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if ((!LaunchSound && !LaunchCueTag.IsValid()) || !IsValid(Boss) || !Boss->HasAuthority()) return;
+	FVector Location = Boss->GetActorLocation();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
+	{
+		for (const FName Socket : {LaunchSoundSocket, LeftMuzzleSocket})
+		{
+			if (!Socket.IsNone() && Mesh->DoesSocketExist(Socket))
+			{
+				Location = Mesh->GetSocketLocation(Socket);
+				break;
+			}
+		}
+	}
+	UNF_SoundLibrary::PlaySoundForAll(Boss, LaunchSound, Location);
+	UAbilitySystemComponent* BossASC = GetAbilitySystemComponentFromActorInfo();
+	if (!LaunchCueTag.IsValid() || !BossASC) return;
+	FGameplayCueParameters CueParameters;
+	CueParameters.Location = Location;
+	CueParameters.Instigator = Boss;
+	CueParameters.EffectCauser = Boss;
+	BossASC->ExecuteGameplayCue(LaunchCueTag, CueParameters);
 }
 
 void UNFGA_BossAreaVolley::PlayVolleyLaunchCosmetics()

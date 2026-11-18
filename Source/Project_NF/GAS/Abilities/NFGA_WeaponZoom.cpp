@@ -3,9 +3,11 @@
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 
 UNFGA_WeaponZoom::UNFGA_WeaponZoom()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Zoom);
 	SetAssetTags(AssetTagContainer);

@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Utility/NFGA_Grab.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GamePlay/Combat/Skill/Tasks/NFAbilityTask_PullCharacter.h"
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
@@ -15,6 +16,18 @@ UNFGA_Grab::UNFGA_Grab()
 	HookClass = ANF_GrabHook::StaticClass();
 }
 
+bool UNFGA_Grab::BuildConfirmedTargetData_Implementation(FGameplayAbilityTargetDataHandle& OutTargetData) const
+{
+	OutTargetData.Clear();
+	auto* Avatar = GetAvatarActorFromActorInfo();
+	if (!IsValid(Avatar)) { return false; }
+	FVector Location;
+	FRotator Rotation;
+	NFGetSkillViewPoint(Avatar, Location, Rotation);
+	OutTargetData = MakeSkillTargetData(ENF_SkillTargetKind::Direction, FVector::ZeroVector, Rotation.Vector());
+	return true;
+}
+
 void UNFGA_Grab::SetGrabTarget(AActor* Target)
 {
 	const auto* Info = GetCurrentActorInfo();
@@ -24,7 +37,7 @@ void UNFGA_Grab::SetGrabTarget(AActor* Target)
 bool UNFGA_Grab::HasValidSettings() const
 {
 	return HookClass && HookClass->GetDefaultObject<ANF_GrabHook>()->HasValidSettings()
-		&& !GetActiveSettings().ExecutionActorClass && !GetActiveSettings().bRequiresConfirmedTargetData && GetSkillType() == ENF_SkillType::Active
+		&& !GetActiveSettings().ExecutionActorClass && GetSkillType() == ENF_SkillType::Active
 		&& GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant && NetExecutionPolicy == EGameplayAbilityNetExecutionPolicy::ServerOnly
 		&& FMath::IsFinite(GrabRange) && GrabRange > 0.0f && FMath::IsFinite(GrabRadius) && GrabRadius > 0.0f
 		&& FMath::IsFinite(StopDistance) && StopDistance > 0.0f && FMath::IsFinite(GetCastTime()) && GetCastTime() >= 0.0f && PullSettings.IsValid();
@@ -104,6 +117,7 @@ void UNFGA_Grab::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 	ActiveTarget = Cast<ACharacter>(ExplicitTarget);
 	OriginalAvatar = GetAvatarActorFromActorInfo();
 	if (bUseExplicitAim && !ValidateTarget(ActiveTarget.Get())) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return; }
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(GrabCastTimer, this, &ThisClass::StartGrab, GetCastTime(), false); }
 	else { StartGrab(); }
 }
@@ -117,7 +131,11 @@ void UNFGA_Grab::StartGrab()
 	AActor* Source = OriginalAvatar.Get();
 	const FVector Origin = HookClass->GetDefaultObject<ANF_GrabHook>()->GetSourceAnchor(Source);
 	FVector Eyes; FRotator Aim; Source->GetActorEyesViewPoint(Eyes, Aim);
-	const FVector AimPoint = bUseExplicitAim ? ActiveTarget->GetActorLocation() : Eyes + Aim.Vector() * GrabRange;
+	const FGameplayAbilityTargetDataHandle ConfirmedData = GetConfirmedTargetData();
+	const auto* Confirmed = FNF_SkillTargetData::Get(ConfirmedData);
+	const FVector AimDirection = Confirmed && Confirmed->Kind == ENF_SkillTargetKind::Direction
+		? FVector(Confirmed->AimDirection) : Aim.Vector();
+	const FVector AimPoint = bUseExplicitAim ? ActiveTarget->GetActorLocation() : Eyes + AimDirection * GrabRange;
 	const FVector Direction = (AimPoint - Origin).GetSafeNormal();
 	if (Origin.ContainsNaN() || Direction.IsNearlyZero()) { EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return; }
 	const FTransform Transform(Direction.Rotation(), Origin);

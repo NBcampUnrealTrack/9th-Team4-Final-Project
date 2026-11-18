@@ -1,5 +1,6 @@
 #include "NF_CommonDamageEffects.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
@@ -100,7 +101,7 @@ void UNFExecCalc_CommonDamage::Execute_Implementation(const FGameplayEffectCusto
 			FGameplayModifierEvaluatedData(
 				UNF_MonsterAttributeSet::GetIncomingDamageAttribute(),
 				EGameplayModOp::Additive, 
-				AttackDamage));
+				AttackDamage * NFGetSkillDamageMultiplier(TargetASC)));
 		
 		return;
 	}
@@ -167,7 +168,7 @@ void UNFExecCalc_CommonDamage::Execute_Implementation(const FGameplayEffectCusto
 	
 	// 받피감 적용
 	const float FinalDamage =
-		DamageAfterDefence * (1.0f - DamageReductionRate);
+		DamageAfterDefence * (1.0f - DamageReductionRate) * NFGetSkillDamageMultiplier(TargetASC);
 	
 	// 데미지가 방어력을 뚫지 못하면 종료
 	if (FinalDamage <= 0.0f)

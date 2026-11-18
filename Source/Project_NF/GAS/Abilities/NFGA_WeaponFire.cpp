@@ -1,4 +1,6 @@
 #include "GAS/Abilities/NFGA_WeaponFire.h"
+#include "AbilitySystemComponent.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "GameFramework/Character.h"
@@ -10,6 +12,7 @@
 
 UNFGA_WeaponFire::UNFGA_WeaponFire()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Fire);
 	SetAssetTags(AssetTagContainer);
@@ -59,6 +62,10 @@ void UNFGA_WeaponFire::TryFire()
 {
 	if (IsActive() == false)
 		return;
+	if (const auto* ASC = GetAbilitySystemComponentFromActorInfo(); ASC && ASC->HasMatchingGameplayTag(NFTag_BossCombat::State_Stunned))
+	{
+		FinishFire(); return;
+	}
 	
 	// 안전 검사, 첫 발 대기 중에도 무기가 없어지거나, 교체되거나, 발사 불가 상태가 되면 즉시 종료
 	if (WeaponComponent.IsValid() == false || Weapon.IsValid() == false ||

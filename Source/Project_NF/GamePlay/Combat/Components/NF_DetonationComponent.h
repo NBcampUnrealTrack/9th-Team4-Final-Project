@@ -18,6 +18,7 @@ class PROJECT_NF_API UNF_DetonationComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	UNF_DetonationComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	bool HasValidSettings() const;
 	float GetPreviewTime() const;
 	// Ground travel reports obstacles explicitly; ordinary floor contacts must not detonate it.
@@ -29,6 +30,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "NF|Detonation")
 	FNF_Detonated OnDetonated;
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation")
 	ENF_DetonationMode Mode = ENF_DetonationMode::Fuse;
@@ -37,11 +39,29 @@ protected:
 	// 충돌하지 않는 Impact 투사체도 무한히 남지 않게 시간 만료 시 폭발한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation", meta = (ClampMin = "0.01", Units = "s"))
 	float MaxLifetime = 10.0f;
+	// Fuse 모드 전용. 첫 유효 충돌에서 이동을 멈추고 맞은 컴포넌트에 부착한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "Mode == ENF_DetonationMode::Fuse"))
+	bool bStickOnImpact = false;
+	// 켜면 부착 시점부터 FuseTime을 다시 센다. 끄면 발사 시 시작한 타이머를 유지한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && Mode == ENF_DetonationMode::Fuse"))
+	bool bRestartFuseOnStick = true;
+	// 로컬 +X가 표면 안쪽을 향한다. 기존 BP 동작을 유지하기 위해 기본 비활성.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && Mode == ENF_DetonationMode::Fuse"))
+	bool bAlignToSurfaceOnStick = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && bAlignToSurfaceOnStick && Mode == ENF_DetonationMode::Fuse"))
+	FRotator StickRotationOffset = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	TObjectPtr<UParticleSystem> ExplosionEffect;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	bool bDrawDebugRadius = true;
 private:
+	friend class FNF_DetonationStickyTest;
+	bool TryStick(UPrimitiveComponent* OtherComponent, const FHitResult& Hit);
+	UFUNCTION()
+	void OnRep_StuckWorldScale();
+	// 큰 부모의 역스케일을 복제하지 않고, 점착 직전 월드 크기를 직접 보존한다.
+	UPROPERTY(ReplicatedUsing = OnRep_StuckWorldScale)
+	FVector StuckWorldScale = FVector::ZeroVector;
 	UFUNCTION()
 	void HandleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
 		FVector NormalImpulse, const FHitResult& Hit);
@@ -49,4 +69,5 @@ private:
 	FTimerHandle DetonationTimer;
 	bool bArmed = false;
 	bool bDetonated = false;
+	bool bStuck = false;
 };

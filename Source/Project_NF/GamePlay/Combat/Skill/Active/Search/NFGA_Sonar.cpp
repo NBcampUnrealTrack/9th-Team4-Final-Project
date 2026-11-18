@@ -40,6 +40,7 @@ void UNFGA_Sonar::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return;
 	}
 	OriginalAvatar = GetAvatarActorFromActorInfo();
+	StartChargeVisual();
 	if (GetCastTime() > 0) { GetWorld()->GetTimerManager().SetTimer(CastTimer, this, &ThisClass::EmitPulse, GetCastTime(), false); }
 	else { EmitPulse(); }
 }
