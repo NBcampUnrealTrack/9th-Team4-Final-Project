@@ -101,14 +101,26 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom")
 	ENF_ZoomMode ZoomMode = ENF_ZoomMode::None;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="5.0", ClampMax="170.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
-	float ZoomFieldOfView = 60.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="90.0", ClampMax="180.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
+	float ZoomFieldOfView = 90.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="0.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
 	float ZoomInterpSpeed = 12.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="0.01", ClampMax="1.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
 	float ZoomSensitivityMultiplier = 0.7f;
+	
+	// Aim 모드에서 FOV와 함께 스프링 암 거리/오프셋을 변경한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(EditCondition="ZoomMode == ENF_ZoomMode::Aim"))
+	bool bOverrideZoomSpringArm = false;
+
+	// 기존 거리에 더할 값. 음수는 가까이, 양수는 멀리 이동한다. 직렬화 이름은 유지한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(DisplayName="Zoom Arm Length Offset", Units="cm", EditCondition="ZoomMode == ENF_ZoomMode::Aim && bOverrideZoomSpringArm"))
+	float ZoomTargetArmLength = 0.f;
+
+	// 기존 SocketOffset에 더할 값. Y는 좌우, Z는 높이를 조절한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(Units="cm", EditCondition="ZoomMode == ENF_ZoomMode::Aim && bOverrideZoomSpringArm"))
+	FVector ZoomSocketOffset = FVector(70.f, 0.f, 0.f);
 
 	// 스코프 시 캐릭터, 무기 메시 숨김 여부
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(EditCondition="ZoomMode == ENF_ZoomMode::Scope"))

@@ -13,6 +13,9 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPlayerAction, APlayerController*, ENF_Pl
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPlayerBindingSkill, APlayerController*, ENF_PlayerActionType);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInteractBuildShop, APlayerController*, ENF_BuildShopUIState);
 
+DECLARE_MULTICAST_DELEGATE(FNF_OnWeaponHitConfirmed);
+
+
 //DECLARE_MULTICAST_DELEGATE_OneParam(FOnInteractBuildShop, ENF_BuildShopUIState);
 
 UCLASS()
@@ -37,31 +40,40 @@ public:
 	FOnPlayerAction OnPlayerAction;
 	FOnPlayerBindingSkill OnPlayerBindingSkill;
 	FOnInteractBuildShop OnInteractBuildShop;
+	FNF_OnWeaponHitConfirmed OnWeaponHitConfirmed;
+	
 };
 
 
 #pragma region Broadcast & Binding Macro
 
 #define NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(DelegateVar, OneParams, TwoParams)\
-	{\
-		UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
-		if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
-		if (IsValid(PADS) == true) { PADS->DelegateVar.Broadcast(OneParams, TwoParams); }\
-	}
+{\
+	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
+	if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
+	if (IsValid(PADS) == true) { PADS->DelegateVar.Broadcast(OneParams, TwoParams); }\
+}
 
 #define NF_BROADCAST_TO_PLAYER_DELEGATE_OneParam(DelegateVar, OneParam)\
-	{\
-		UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
-		if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
-		if (IsValid(PADS) == true) { PADS->DelegateVar.Broadcast(OneParam); }\
-	}
+{\
+	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
+	if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
+	if (IsValid(PADS) == true) { PADS->DelegateVar.Broadcast(OneParam); }\
+}
+
+#define NF_BROADCAST_TO_PLAYER_DELEGATE(DelegateVar)\
+{\
+	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
+	if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
+	if (IsValid(PADS) == true) { PADS->DelegateVar.Broadcast(); }\
+}
 
 #define NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(DelegateVar, BindingFunc)\
-	{\
-		UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
-		if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
-		PADS->DelegateVar.RemoveAll(this);\
-		if (IsValid(PADS) == true) { PADS->DelegateVar.AddUObject(this, &ThisClass::BindingFunc); }\
-	}
+{\
+	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
+	if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
+	PADS->DelegateVar.RemoveAll(this);\
+	if (IsValid(PADS) == true) { PADS->DelegateVar.AddUObject(this, &ThisClass::BindingFunc); }\
+}
 
 #pragma endregion

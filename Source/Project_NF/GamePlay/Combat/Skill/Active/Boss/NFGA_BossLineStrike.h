@@ -8,7 +8,8 @@ class ANF_BossLineTelegraph;
 class UAnimMontage;
 class UNiagaraSystem;
 
-/** Snapshots random target positions and strikes the warned ground rectangles once. */
+/** Repeats StrikeCount times: pick a random living player in TargetRange, turn toward them, warn, then strike
+ * one line per LineAngles entry (default -30/0/+30 deg) at once. Without a target the boss's current facing is used. */
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_BossLineStrike : public UNFGA_BossPatternBase
 {
@@ -39,10 +40,19 @@ protected:
 		FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="1"))
+	/** Each cycle picks one random living player within this 2D range (cm) and aims at them.
+	 * No player in range: the lines use the boss's current facing instead (the pattern is never skipped). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="1", Units="cm"))
 	float TargetRange = 3000.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="1", ClampMax="3"))
-	int32 MaxTargets = 3;
+	/** Yaw offsets (degrees) from the aim direction; one line per entry, all fired at the same time. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike")
+	TArray<float> LineAngles = { -30.f, 0.f, 30.f };
+	/** Line length from the boss (cm). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="1", Units="cm"))
+	float LineLength = 3000.f;
+	/** Skip this much of each line next to the boss (cm). 0 = lines start at the boss centre. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="0", Units="cm"))
+	float LineStartOffset = 0.f;
 	/** Full width in cm. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="1"))
 	float StrikeWidth = 200.f;
@@ -50,14 +60,24 @@ protected:
 	float StrikeHalfHeight = 200.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="0.01"))
 	float WarningDuration = 2.f;
-	/** Warning -> strike cycles per activation. Targets are re-selected for every strike. */
+	/** Target -> turn -> warning -> strike cycles per activation. The target is re-selected every cycle. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="1", ClampMax="10"))
-	int32 StrikeCount = 3;
-	/** Pause after a strike before the next strike's warning appears. */
+	int32 StrikeCount = 4;
+	/** Pause after a strike before the next cycle (targeting/turn) starts. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="0.0", Units="s"))
 	float StrikeInterval = 0.5f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike", meta=(ClampMin="0"))
 	float Damage = 40.f;
+	/** Turn the boss toward the cycle's target before the warning appears. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Facing")
+	bool bFaceTarget = true;
+	/** Seconds to turn toward the target (eased). 0 = snap. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Facing", meta=(ClampMin="0.0", Units="s"))
+	float TurnDuration = 0.3f;
+	/** The mesh's front in mesh (component) space (Dino faces +Y). Stays correct if the mesh component is rotated. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Facing")
+	FVector MeshForwardAxis = FVector(0.f, 1.f, 0.f);
+
 	/** Use a full-rectangle deferred decal material, without a circular opacity mask. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike")
 	TObjectPtr<UMaterialInterface> WarningMaterial;
@@ -105,12 +125,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Explosion Chain")
 	bool bChainSnapToGround = true;
 private:
+	void BeginCycle();
+	void UpdateTurn();
 	void BeginWarning();
+	FVector GetMeshForward2D() const;
+	class ANF_Player* PickRandomTargetInRange() const;
 	void BeginStrikeWindup();
 	void Strike();
 	void ClearCurrentStrike();
 	int32 CurrentStrikeIndex = 0;
 	FTimerHandle NextStrikeTimer;
+	FTimerHandle TurnTimer;
+	float AimYaw = 0.f;
+	float TurnFromYaw = 0.f;
+	float TurnDeltaYaw = 0.f;
+	double TurnStartTime = 0.0;
 	TArray<FTransform> StrikeTransforms;
 	TArray<FVector> StrikeExtents;
 	TArray<FVector> StrikeStarts;

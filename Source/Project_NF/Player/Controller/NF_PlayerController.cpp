@@ -198,13 +198,15 @@ void ANF_PlayerController::BindInputButton()
 		&ThisClass::TryAction, ENF_PlayerActionType::ZoomOut);
 		
 	
-	
 	//Skill
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_A, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillA);
 	
 	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_B, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::SkillB);
+	
+	EIC->BindAction(NF_PlayerControllerDataAsset->SkillButton_C, ETriggerEvent::Started, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::SkillC);
 	
 	
 	//상호작용
@@ -370,6 +372,11 @@ void ANF_PlayerController::ReleaseGameplayInputForUI()
 
 
 #pragma region UI
+
+void ANF_PlayerController::ClientRPC_NotifyWeaponHitConfirmed_Implementation()
+{
+	NF_BROADCAST_TO_PLAYER_DELEGATE(OnWeaponHitConfirmed);
+}
 
 void ANF_PlayerController::AuthorityNotifyTeamHit(APawn* TargetPawn)
 {

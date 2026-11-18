@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Movement.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillMovementCleanup.h"
 
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -10,6 +11,9 @@ UNFGA_Movement::UNFGA_Movement()
 {
 	GetMutableSkillDefaults().SkillCategory = ENF_SkillCategory::Movement;
 	GetMutableSkillDefaults().BuildCost = 4;
+	AfterimageSettings.SpawnInterval = 0.03f;
+	AfterimageSettings.Lifetime = 0.25f;
+	AfterimageSettings.MaxAfterimages = 8;
 }
 
 void UNFGA_Movement::SetMovementTarget(AActor* Target)
@@ -75,6 +79,7 @@ void UNFGA_Movement::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return;
 	}
 	MovingCharacter = Character;
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(MovementCastTimer, this, &ThisClass::StartMovement, GetCastTime(), false); }
 	else { StartMovement(); }
 }
@@ -94,6 +99,17 @@ void UNFGA_Movement::StartMovement()
 	{
 		Character->LaunchCharacter(ActiveDirection * MovementSpeed, bOverrideLaunchXY, bOverrideLaunchZ);
 		FinishMovement(); return;
+	}
+	// Record the departure location before applying any dash impulse.
+	if (AfterimageSettings.IsValid())
+	{
+		FActorSpawnParameters Params;
+		Params.Owner = Character;
+		AfterimageEffect = GetWorld()->SpawnActor<ANF_AccelerationAfterimage>(Params);
+		if (IsValid(AfterimageEffect))
+		{
+			AfterimageEffect->Initialize(Character, AfterimageSettings);
+		}
 	}
 	// A single velocity-change impulse keeps walking characters grounded and leaves gravity,
 	// friction and collision response to CharacterMovement. No root motion or position writes.
@@ -119,6 +135,9 @@ void UNFGA_Movement::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 {
 	if (!IsEndAbilityValid(Handle, ActorInfo)) { return; }
 	if (ScopeLockCount > 0) { Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled); return; }
+	// Stop producing new snapshots, but let the existing ones finish fading out.
+	if (IsValid(AfterimageEffect)) { AfterimageEffect->StopAfterimages(); }
+	AfterimageEffect = nullptr;
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(MovementCastTimer);
@@ -132,6 +151,16 @@ void UNFGA_Movement::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 			// Explicit hard-stop also clears an impulse queued before the first movement tick.
 			Character->GetCharacterMovement()->ClearAccumulatedForces();
 			Character->GetCharacterMovement()->StopMovementImmediately();
+		}
+		else if (bDashStarted)
+		{
+			// Dash impulses must not survive the skill through repeated airborne jumps.
+			auto* Movement = Character->GetCharacterMovement();
+			if (Movement)
+			{
+				Movement->ClearAccumulatedForces();
+				NFClampSkillHorizontalVelocity(Movement, Movement->GetMaxSpeed());
+			}
 		}
 	}
 	bDashStarted = false;
