@@ -80,4 +80,10 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-16
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_Invincible);
+	
+	// @Owner: 명현 | 2026-11-18
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ComboWindow_Open);
+	
+	// @Owner: 명현 | 2026-11-18
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ComboWindow_Close);
 };

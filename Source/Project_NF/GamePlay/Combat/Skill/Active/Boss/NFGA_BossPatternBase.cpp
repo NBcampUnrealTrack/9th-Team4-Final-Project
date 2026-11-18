@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
@@ -233,4 +234,27 @@ void UNFGA_BossPatternBase::StartAbilityTimer(FTimerHandle& TimerHandle, const f
 		World->GetTimerManager().SetTimer(TimerHandle, FTimerDelegate::CreateLambda(MoveTemp(Callback)),
 			FMath::Max(Delay, 0.0f), false);
 	}
+}
+
+void UNFGA_BossPatternBase::ExecuteBossSoundCue(const FGameplayTag& CueTag, USoundBase* Sound, const FVector& Location) const
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority()) return;
+	UAbilitySystemComponent* BossASC = GetAbilitySystemComponentFromActorInfo();
+	if (!CueTag.IsValid() || !BossASC)
+	{
+		// No dedicated cue: fall back to the generic GameplayCue.Sound route.
+		UNF_SoundLibrary::PlaySoundForAll(Boss, Sound, Location);
+		return;
+	}
+	// Same packing as UNF_SoundLibrary::PlaySoundForAll so UNFGC_Sound's default Play Cue Sound plays it.
+	// Sound may be empty when the GC Blueprint overrides Play Cue Sound with its own sound.
+	FGameplayCueParameters CueParameters;
+	CueParameters.SourceObject = Sound;
+	CueParameters.Location = Location;
+	CueParameters.RawMagnitude = 1.0f;          // volume multiplier
+	CueParameters.NormalizedMagnitude = 1.0f;   // pitch multiplier
+	CueParameters.Instigator = Boss;
+	CueParameters.EffectCauser = Boss;
+	BossASC->ExecuteGameplayCue(CueTag, CueParameters);
 }

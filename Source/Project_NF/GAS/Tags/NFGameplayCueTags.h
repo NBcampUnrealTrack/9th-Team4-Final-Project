@@ -21,6 +21,13 @@ namespace NFGameplayCueTags
 	// Server -> all clients sound: SourceObject = USoundBase (UNF_SoundLibrary::PlaySoundForAll -> GC_Sound)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Sound);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurrowBomber_Impact);
+	// RadialSlam sounds: SourceObject = USoundBase (played by UNFGC_Sound children GC_Boss_RadialSlam_*)
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_RadialSlam_Windup);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_RadialSlam_Impact);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_RadialSlam_Line);
+	// SpinLineStrike sounds: SourceObject = USoundBase (played by UNFGC_Sound children GC_Boss_SpinLineStrike_*)
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_SpinLineStrike_Windup);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_SpinLineStrike_Impact);
 	
 	// @Owner: 용준 | 2026-10-29
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Weapon_Fire);
