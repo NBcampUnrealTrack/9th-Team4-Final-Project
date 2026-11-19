@@ -31,6 +31,7 @@
 #include "Components/WidgetSwitcher.h"
 #include "Components/WidgetSwitcherSlot.h"
 #include "Components/ButtonSlot.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildActiveSlotSelectWidget.h"
 
 UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -92,6 +93,10 @@ bool UNF_BuildShopScreenWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 	{
 		CostWarningPopup->SetShopViewModel(nullptr);
 	}
+	if (UNF_BuildActiveSlotSelectWidget* SlotSelect = Cast<UNF_BuildActiveSlotSelectWidget>(GetWidgetFromName(SlotSelectPopupName)))
+	{
+		SlotSelect->SetShopViewModel(nullptr);
+	}
 
 	UMVVMView* View = UMVVMSubsystem::GetViewFromUserWidget(this);
 	if (!View) return false;
@@ -117,6 +122,11 @@ bool UNF_BuildShopScreenWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 		if (IsValid(CostWarningPopup))
 		{
 			CostWarningPopup->SetShopViewModel(InViewModel);
+		}
+		// 액티브 스킬 칸 선택 팝업에 지금 칸마다 들어 있는 스킬 아이콘을 보여 준다.
+		if (UNF_BuildActiveSlotSelectWidget* SlotSelect = Cast<UNF_BuildActiveSlotSelectWidget>(GetWidgetFromName(SlotSelectPopupName)))
+		{
+			SlotSelect->SetShopViewModel(InViewModel);
 		}
 
 		// 코스트 초과 등으로 적용할 수 없으면 버튼을 비활성화한다.

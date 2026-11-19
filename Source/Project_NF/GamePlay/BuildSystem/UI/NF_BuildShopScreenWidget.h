@@ -150,6 +150,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildCostWarningPopupWidget> CostWarningPopup;
 
+	// @Owner: 황준현 | 2026-11-19. 액티브 스킬 칸 선택 팝업(WBP_ActiveSlotSelect) 위젯 이름. 부모가 NF_BuildActiveSlotSelectWidget이면 ViewModel을 넘긴다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
+	FName SlotSelectPopupName = TEXT("SlotSelectPopup");
+
 	// 자동 배치할 팝업 WBP(WBP_BuildCostWarningPopup). 비어 있으면 팝업을 만들지 않는다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	TSubclassOf<UNF_BuildCostWarningPopupWidget> CostWarningPopupClass;
