@@ -61,9 +61,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
 	TObjectPtr<class USoundBase> FireSound = nullptr;
 
-	// MuzzleSocketName 소켓에서 재생할 Cascade 머즐 플래시. 일회성 파티클을 지정한다.
+	// MuzzleSocketName 소켓에서 재생할 나이아가라 머즐 플래시. 일회성 시스템을 지정한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
-	TObjectPtr<class UParticleSystem> MuzzleFlash = nullptr;
+	TObjectPtr<class UNiagaraSystem> MuzzleFlash = nullptr;
 
 	// 무기별 발사 카메라 흔들림 클래스. 사용하지 않으면 None으로 둔다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
