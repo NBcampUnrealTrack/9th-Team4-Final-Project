@@ -664,3 +664,12 @@ void UNF_WeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(UNF_WeaponComponent, EquippedWeapon);
 	DOREPLIFETIME(UNF_WeaponComponent, bZoomActive);
 }
+
+bool UNF_WeaponComponent::QueryShotObstruction(FVector& BlockedLocation) const
+{
+	BlockedLocation = FVector::ZeroVector;
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!bZoomActive || !Pawn || !Pawn->IsLocallyControlled() || !IsValid(EquippedWeapon))
+		return false;
+	return EquippedWeapon->QueryShotObstruction(BlockedLocation);
+}
