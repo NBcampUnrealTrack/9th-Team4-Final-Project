@@ -218,10 +218,8 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 	const FVector ViewDirection = ViewRotation.Vector();
 	const FVector MuzzleLocation = MuzzleTransform.GetLocation();
 
-	// 총구를 카메라 시선 위로 투영한 지점에서 트레이스 시작
-	// (카메라와 캐릭터 사이의 물체에 조준점이 걸리는 것을 방지, 시선 위이므로 크로스헤어 정렬은 유지)
-	const float StartOffset = FMath::Max(0.f, FVector::DotProduct(MuzzleLocation - ViewLocation, ViewDirection));
-	const FVector TraceStart = ViewLocation + ViewDirection * StartOffset;
+	// 카메라 위치에서 시선 방향으로 조준 대상을 탐색한다.
+	const FVector TraceStart = ViewLocation;
 	const float AimTraceDistance = IsValid(WeaponData)
 		? WeaponData->AimTraceDistance : GetDefault<UNF_WeaponDataAsset>()->AimTraceDistance;
 	const FVector TraceEnd = TraceStart + ViewDirection * FMath::Max(AimTraceDistance, 1.f);
@@ -266,11 +264,6 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 		GetWorld(), ViewLocation, 8.f, 12,
 		FColor::Blue, false, DebugDuration);
 
-	// 회색: 트레이스에서 건너뛴 구간 (카메라 → 트레이스 시작점)
-	DrawDebugLine(
-		GetWorld(), ViewLocation, TraceStart,
-		FColor::Silver, false, DebugDuration, 0, 1.f);
-
 	// 노랑: 총구 위치 (예상 발사 시작점)
 	DrawDebugSphere(
 		GetWorld(), MuzzleLocation, 8.f, 12,
@@ -285,12 +278,6 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 	DrawDebugLine(
 		GetWorld(), MuzzleLocation, AimPoint,
 		FColor::Cyan, false, DebugDuration, 0, 2.f);
-
-	// 가까운 장애물 때문에 탄환이 뒤로 발사되는 것을 방지
-	if (FVector::DotProduct(MuzzleToTarget, ViewDirection) <= KINDA_SMALL_NUMBER)
-	{
-		return ViewDirection;
-	}
 
 	return MuzzleToTarget.GetSafeNormal();
 }
