@@ -22,6 +22,25 @@ UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 	DamageDataTag = NFTag_BossDamage::ThreatVolley;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Fire;
+	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact;
+}
+
+FVector UNFGA_BossThreatVolley::GetFireSoundLocation() const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss)) return FVector::ZeroVector;
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
+	{
+		for (const FName& SocketName : FireNiagaraSocketNames)
+		{
+			if (!SocketName.IsNone() && Mesh->DoesSocketExist(SocketName))
+			{
+				return Mesh->GetSocketLocation(SocketName);
+			}
+		}
+	}
+	return Boss->GetActorLocation();
 }
 
 void UNFGA_BossThreatVolley::PlayWarningMontage_Implementation()
@@ -153,10 +172,11 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 		ShowTelegraph(GroundPoint, ImpactRadius, FlightTime, false, FlightTime, ShotTelegraphMaterial);
 		const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 			GetConfiguredDamage(DamageDataTag, Damage));
-		SpawnAreaProjectile(ProjectileClass, GroundPoint, ImpactRadius, ProjectileSpeed, DamageSpec,
-			NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact);
+		// The projectile executes ImpactCueTag on landing, right before its damage.
+		SpawnAreaProjectile(ProjectileClass, GroundPoint, ImpactRadius, ProjectileSpeed, DamageSpec, ImpactCueTag);
 		PlayFireNiagara(FiredProjectileCount);
 		if (!IsActive()) return;
+		if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, GetFireSoundLocation());
 	}
 	++FiredProjectileCount;
 	ElapsedFireTime += FMath::Max(ShotInterval, 0.05f);

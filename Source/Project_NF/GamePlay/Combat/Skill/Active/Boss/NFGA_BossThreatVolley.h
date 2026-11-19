@@ -58,6 +58,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
 	FVector FireNiagaraScale = FVector::OneVector;
 
+	/** Executed on every client on each shot, at the first valid FireNiagaraSocketNames socket (boss location if none).
+	 * GC_Boss_ThreatVolley_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag FireCueTag;
+
+	/** Executed on every client when each shot lands and deals damage, at the landing point.
+	 * GC_Boss_ThreatVolley_Impact plays the sound by overriding Play Cue Sound. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ImpactCueTag;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern")
 	float TargetRange = 3000.0f;
 
@@ -119,6 +129,7 @@ private:
 	void FireNextProjectile();
 	void FinishPattern();
 	void UpdateFacing();
+	FVector GetFireSoundLocation() const;
 
 	TWeakObjectPtr<ANF_Player> SelectedTarget;
 	FTimerHandle FacingTimer;

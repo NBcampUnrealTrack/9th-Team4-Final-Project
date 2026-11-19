@@ -121,7 +121,7 @@ void UNF_BossAttributeSet::NotifyBossHealthChanged(const FGameplayEffectModCallb
 			auto* AttackerPC = Cast<ANF_PlayerController>(InstigatorPlayerState->GetOwner());
 			if (IsValid(AttackerPC))
 			{
-				AttackerPC->ClientRPC_NotifyWeaponHitConfirmed();
+				AttackerPC->NotifyWeaponHitConfirmed();
 			}
 		}
 

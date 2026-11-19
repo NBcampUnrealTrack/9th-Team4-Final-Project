@@ -44,6 +44,8 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.BurstCombo.Warning", "BurstCombo 패턴 각 단계의 원형 경고 데칼이 생길 때 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurstCombo_Hit,
 		"GameplayCue.Boss.BurstCombo.Hit", "BurstCombo 패턴 각 단계가 공격(원형 타격)할 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_ThreatVolley_Fire,
+		"GameplayCue.Boss.ThreatVolley.Fire", "ThreatVolley 패턴 투사체를 한 발 발사할 때마다 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Sound,
 		"GameplayCue.Sound", "서버 전용 코드의 사운드를 모든 클라이언트에서 재생. SourceObject = 사운드 에셋 (PlaySoundForAll).");
 	

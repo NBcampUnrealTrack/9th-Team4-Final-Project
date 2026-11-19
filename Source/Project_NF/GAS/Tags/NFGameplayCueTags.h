@@ -32,6 +32,8 @@ namespace NFGameplayCueTags
 	// BurstCombo sounds: played by UNFGC_Sound children GC_Boss_BurstCombo_* (Play Cue Sound)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurstCombo_Warning);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurstCombo_Hit);
+	// ThreatVolley fire sound (impact sound uses GameplayCue_Boss_ThreatVolley_Impact)
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_ThreatVolley_Fire);
 	
 	// @Owner: 용준 | 2026-10-29
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Weapon_Fire);
