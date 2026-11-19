@@ -46,6 +46,12 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.BurstCombo.Hit", "BurstCombo 패턴 각 단계가 공격(원형 타격)할 때 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_ThreatVolley_Fire,
 		"GameplayCue.Boss.ThreatVolley.Fire", "ThreatVolley 패턴 투사체를 한 발 발사할 때마다 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_ThreatVolley_Roar,
+		"GameplayCue.Boss.ThreatVolley.Roar", "ThreatVolley 패턴 경고 몽타주(Roar)에서 보스가 함성을 지를 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GroundDamageZone_Warning,
+		"GameplayCue.Boss.GroundDamageZone.Warning", "GroundDamageZone 패턴 WarningMontage 재생 후 WarningSoundTime(기본 1.2초)에 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GroundDamageZone_Cast,
+		"GameplayCue.Boss.GroundDamageZone.Cast", "GroundDamageZone 패턴 ZoneStartMontage 재생 후 CastTime(기본 1.4초)에 보스 메시 Niagara와 함께 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Sound,
 		"GameplayCue.Sound", "서버 전용 코드의 사운드를 모든 클라이언트에서 재생. SourceObject = 사운드 에셋 (PlaySoundForAll).");
 	

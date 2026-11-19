@@ -58,6 +58,19 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
 	FVector FireNiagaraScale = FVector::OneVector;
 
+	/** Executed on every client at RoarTime into WarningMontage (the boss roars), at RoarSoundSocket.
+	 * GC_Boss_ThreatVolley_Roar plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag RoarCueTag;
+
+	/** Montage seconds (at play rate 1) from WarningMontage start to the roar. Scaled by WarningMontagePlayRate. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (ClampMin = "0.0", Units = "s"))
+	float RoarTime = 1.5f;
+
+	/** Boss mesh socket the roar plays at (e.g. the head). None or missing = boss location. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound")
+	FName RoarSoundSocket;
+
 	/** Executed on every client on each shot, at the first valid FireNiagaraSocketNames socket (boss location if none).
 	 * GC_Boss_ThreatVolley_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
@@ -130,6 +143,7 @@ private:
 	void FinishPattern();
 	void UpdateFacing();
 	FVector GetFireSoundLocation() const;
+	void PlayRoar();
 
 	TWeakObjectPtr<ANF_Player> SelectedTarget;
 	FTimerHandle FacingTimer;
@@ -141,5 +155,6 @@ private:
 	FTimerHandle TelegraphTimer;
 	FTimerHandle ShotTimer;
 	FTimerHandle RecoveryTimer;
+	FTimerHandle RoarTimer;
 	float ElapsedFireTime = 0.0f;
 };
