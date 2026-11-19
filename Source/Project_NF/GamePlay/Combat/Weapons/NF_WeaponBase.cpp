@@ -18,6 +18,7 @@
 #include "Materials/MaterialInterface.h"
 #include "DrawDebugHelpers.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "GamePlay/Component/NF_InteractionPopUpComponent.h"
 
 ANF_WeaponBase::ANF_WeaponBase()
 {
@@ -29,6 +30,10 @@ ANF_WeaponBase::ANF_WeaponBase()
 	SetRootComponent(WeaponMeshComponent);
 	WeaponMeshComponent->SetRelativeScale3D(FVector(1.0f));
 	WeaponMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
+	ReloadPopUpComponent =	CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("ReloadPopUp"));
+	ReloadPopUpComponent->SetupAttachment(WeaponMeshComponent);
+	ReloadPopUpComponent->SetRelativeLocation(FVector(0.0f, 20.0f, 20.0f));
 }
 
 void ANF_WeaponBase::OnConstruction(const FTransform& Transform)
