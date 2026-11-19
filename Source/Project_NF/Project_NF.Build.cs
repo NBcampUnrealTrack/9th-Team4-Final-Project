@@ -36,8 +36,6 @@ public class Project_NF : ModuleRules
 			"PoseSearch",
 			"MotionWarping",
 			"AnimGraphRuntime",
-			"AnimGraphRuntime",
-			"AnimationModifierLibrary",
 			"AnimationWarpingRuntime"
 		});
 
@@ -47,6 +45,7 @@ public class Project_NF : ModuleRules
 		if (Target.bBuildEditor)
 		{
 			PrivateDependencyModuleNames.AddRange(new string[] { "StateTreeEditorModule", "PropertyBindingUtils", "UnrealEd", "AssetRegistry" });
+			PublicDependencyModuleNames.Add("AnimationModifierLibrary");
 		}
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
 		

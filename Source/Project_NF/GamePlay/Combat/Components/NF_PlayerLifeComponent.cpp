@@ -7,7 +7,6 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GameplayEffectTypes.h"
 #include "GameplayEffect.h"
-#include "ViewportInteractionTypes.h"
 #include "Components/WidgetComponent.h"
 #include "Core/NF_GameMode.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
