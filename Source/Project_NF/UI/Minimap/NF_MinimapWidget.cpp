@@ -96,6 +96,20 @@ bool UNF_MinimapWidget::ProjectWorldToMinimap(FVector Location, FVector ViewLoca
 	return Normalized.X >= 0.0 && Normalized.X <= 1.0 && Normalized.Y >= 0.0 && Normalized.Y <= 1.0;
 }
 
+bool UNF_MinimapWidget::ProjectWorldToFullMap(FVector Location, FVector2D WorldMin,
+	FVector2D WorldMax, FVector2D WidgetSize, FVector2D& Out)
+{
+	Out = FVector2D::ZeroVector;
+	const FVector2D WorldSpan = WorldMax - WorldMin;
+	if (Location.ContainsNaN() || WorldMin.ContainsNaN() || WorldMax.ContainsNaN()
+		|| WorldSpan.ContainsNaN() || WidgetSize.ContainsNaN() || WorldSpan.GetMin() <= 0.0
+		|| WidgetSize.GetMin() <= 0.0) { return false; }
+	const double Side = WidgetSize.GetMin();
+	const FVector2D UV((Location.Y - WorldMin.Y) / WorldSpan.Y, (WorldMax.X - Location.X) / WorldSpan.X);
+	Out = (WidgetSize - FVector2D(Side)) * 0.5 + UV * Side;
+	return UV.X >= 0.0 && UV.X <= 1.0 && UV.Y >= 0.0 && UV.Y <= 1.0;
+}
+
 void UNF_MinimapWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 {
 	Super::NativeTick(Geometry, DeltaTime);
@@ -122,6 +136,8 @@ FLinearColor UNF_MinimapWidget::GetMarkerColor(ENF_MinimapMarkerType Type) const
 	case ENF_MinimapMarkerType::Teammate: return TeammateColor;
 	case ENF_MinimapMarkerType::Monster: return MonsterColor;
 	case ENF_MinimapMarkerType::RevealedEnemy: return EnemyColor;
+	case ENF_MinimapMarkerType::Boss: return BossColor;
+	case ENF_MinimapMarkerType::Ping: return PingColor;
 	case ENF_MinimapMarkerType::Objective: return ObjectiveColor;
 	case ENF_MinimapMarkerType::Player: return PlayerColor;
 	default: return FLinearColor::White;
@@ -137,7 +153,8 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 	// 지도→대상 아이콘→본인 화살표 순으로 그리고 BP 자식 위젯은 그 위에 겹친다.
 	const FVector2D Size = Geometry.GetLocalSize();
 	const double Side = Size.GetMin();
-	if (Size.ContainsNaN() || Side <= 0.0 || !FMath::IsFinite(VisibleWorldSize) || VisibleWorldSize <= 0.0f)
+	if (Size.ContainsNaN() || Side <= 0.0
+		|| (!bShowFullMap && (!FMath::IsFinite(VisibleWorldSize) || VisibleWorldSize <= 0.0f)))
 	{
 		return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId, Style, bParentEnabled);
 	}
@@ -151,7 +168,18 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 	};
 	Box(Offset, FVector2D(Side), White, BackgroundColor, LayerId);
 	const FVector2D MapSize = MapWorldMax - MapWorldMin;
-	if (bHasView && MapTexture && !MapWorldMin.ContainsNaN() && !MapWorldMax.ContainsNaN() && MapSize.GetMin() > 0.0)
+	const bool bValidMapBounds = !MapWorldMin.ContainsNaN() && !MapWorldMax.ContainsNaN()
+		&& !MapSize.ContainsNaN() && MapSize.GetMin() > 0.0;
+	if (bShowFullMap && !bValidMapBounds)
+	{
+		return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 1, Style, bParentEnabled);
+	}
+	if (bHasView && MapTexture && bShowFullMap)
+	{
+		FSlateBrush Brush; Brush.DrawAs = ESlateBrushDrawType::Image; Brush.SetResourceObject(MapTexture);
+		Box(Offset, FVector2D(Side), &Brush, MapTint, LayerId + 1);
+	}
+	else if (bHasView && MapTexture && bValidMapBounds)
 	{
 		// 전체 지도 UV: U=+Y, V=-X. 이미지 밖 영역은 배경색으로 남긴다.
 		const FVector2D UVCenter((Center.Y - MapWorldMin.Y) / MapSize.Y, (MapWorldMax.X - Center.X) / MapSize.X);
@@ -170,23 +198,22 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	if (bHasView)
 	{
+		const auto Project = [&](FVector Location, FVector2D& Out)
+		{
+			if (bShowFullMap) { return ProjectWorldToFullMap(Location, MapWorldMin, MapWorldMax, Size, Out); }
+			return ProjectWorldToMinimap(Location, Center, VisibleWorldSize, Size, Out);
+		};
 		const auto DrawMarker = [&](const FNF_MinimapMarker& Marker)
 		{
 			FVector2D Position;
-			// A false result means outside the view; the projected coordinate is still usable.
-			ProjectWorldToMinimap(Marker.WorldLocation, Center, VisibleWorldSize, Size, Position);
-			if (Position.ContainsNaN()) { return; }
+			if (!Project(Marker.WorldLocation, Position) || Position.ContainsNaN()) { return; }
 			const double IconSize = FMath::Min(static_cast<double>(Marker.Size), Side);
-			// Pin every visible marker to the square edge along its original direction.
-			// Inset by half the icon size so clipping never cuts the icon itself.
-			const FVector2D MapCenter = Offset + FVector2D(Side * 0.5);
-			FVector2D Delta = Position - MapCenter;
-			const double Extent = (Side - IconSize) * 0.5;
-			const double LargestAxis = FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y));
-			if (LargestAxis > Extent) { Delta *= Extent / LargestAxis; }
-			Position = MapCenter + Delta;
-			FSlateBrush Brush; Brush.DrawAs = ESlateBrushDrawType::Image; Brush.SetResourceObject(Marker.Icon);
-			Box(Position - FVector2D(IconSize * 0.5), FVector2D(IconSize), Marker.Icon ? &Brush : White, GetMarkerColor(Marker.Type), LayerId + 2);
+			UTexture2D* Icon = Marker.Icon.Get();
+			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Boss) { Icon = BossIcon.Get(); }
+			if (!Icon && Marker.Type == ENF_MinimapMarkerType::RevealedEnemy) { Icon = EnemyIcon.Get(); }
+			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Ping) { Icon = PingIcon.Get(); }
+			FSlateBrush Brush; Brush.DrawAs = ESlateBrushDrawType::Image; Brush.SetResourceObject(Icon);
+			Box(Position - FVector2D(IconSize * 0.5), FVector2D(IconSize), Icon ? &Brush : White, GetMarkerColor(Marker.Type), LayerId + 2);
 		};
 		for (const FNF_MinimapEntry& Entry : Entries)
 		{
@@ -199,7 +226,11 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 			const double Radians = FMath::DegreesToRadians(static_cast<double>(CenterYaw));
 			const FVector2D Forward(FMath::Sin(Radians), -FMath::Cos(Radians));
 			const FVector2D Right(-Forward.Y, Forward.X);
-			const FVector2D Middle = Size * 0.5;
+			FVector2D Middle;
+			if (!Project(Center, Middle) || Middle.ContainsNaN())
+			{
+				return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 4, Style, bParentEnabled);
+			}
 			TArray<FVector2D> Points { Middle + Forward * Radius, Middle - Forward * Radius + Right * Radius * 0.7,
 				Middle - Forward * Radius - Right * Radius * 0.7, Middle + Forward * Radius };
 			FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, LocalPlayerColor * Tint, true, 1.5f);

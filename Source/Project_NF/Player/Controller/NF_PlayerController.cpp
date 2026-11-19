@@ -462,6 +462,7 @@ void ANF_PlayerController::UpdateMinimapReveals()
 	if (HasAuthority())
 	{
 		TArray<FNF_MinimapRevealMarker> Markers;
+		GetMinimapRevealRegistry()->UpdateNearbyEnemies(bRevealNearbyEnemies ? NearbyEnemyRevealDistance : 0.f);
 		GetMinimapRevealRegistry()->BuildServerSnapshot(Markers);
 		if (!Markers.IsEmpty() || bSentMinimapReveals)
 		{

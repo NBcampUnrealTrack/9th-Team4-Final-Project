@@ -3,11 +3,15 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/SpectatorPawn.h"
 #include "Player/State/NF_PlayerState.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "GamePlay/Combat/Skill/Execution/NF_TacticalTargeting.h"
+#include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 공개 사유를 서버에서 합산하고 클라이언트에는 허용된 좌표 스냅샷만 보관한다.
@@ -50,6 +54,44 @@ void UNF_MinimapRevealRegistry::UpdateRevealSource(FGuid SourceId, const TArray<
 	Reveals.RemoveAll([&](const FReveal& Reveal) { return Reveal.SourceId == SourceId && !Targets.Contains(Reveal.Target.Get()); });
 	for (AActor* Target : Targets) { RegisterReveal(SourceId, Target, Kind, Lifetime); }
 }
+void UNF_MinimapRevealRegistry::UpdateNearbyEnemies(float Radius)
+{
+	if (!IsServer()) { return; }
+	auto* Viewer = Recipient->GetPawn();
+	const auto* ViewerState = IsValid(Viewer) ? Viewer->GetPlayerState<ANF_PlayerState>() : nullptr;
+	const auto* GameState = Recipient->GetWorld()->GetGameState();
+	const auto IsDead = [](const ANF_PlayerState* State)
+	{
+		const auto* ASC = State ? State->GetAbilitySystemComponent() : nullptr;
+		return ASC && (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death)
+			|| ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead));
+	};
+	if (!FMath::IsFinite(Radius) || Radius <= 0.f || !IsValid(Viewer) || Viewer->IsActorBeingDestroyed()
+		|| Viewer->IsA<ASpectatorPawn>() || !IsValid(ViewerState) || ViewerState->NF_TeamID < 1
+		|| IsDead(ViewerState) || !IsValid(GameState) || Viewer->GetActorLocation().ContainsNaN())
+	{
+		RemoveRevealSource(NearbyEnemySource);
+		return;
+	}
+	const double RadiusSquared = static_cast<double>(Radius) * Radius;
+	TArray<AActor*> Targets;
+	for (const auto& Entry : GameState->PlayerArray)
+	{
+		const auto* State = Cast<ANF_PlayerState>(Entry.Get());
+		if (!IsValid(State) || State == ViewerState || State->NF_TeamID < 1
+			|| State->NF_TeamID == ViewerState->NF_TeamID || IsDead(State)) { continue; }
+		auto* Target = State->GetPawn();
+		if (!IsValid(Target) || Target == Viewer || Target->IsActorBeingDestroyed() || Target->IsA<ASpectatorPawn>()
+			|| Target->GetWorld() != Viewer->GetWorld() || Target->GetActorLocation().ContainsNaN()) { continue; }
+		if (FVector::DistSquared2D(Viewer->GetActorLocation(), Target->GetActorLocation()) <= RadiusSquared)
+		{
+			Targets.Add(Target);
+		}
+	}
+	// Reconcile only this reason. Existing clairvoyance/key reveals retain their own lifetime.
+	UpdateRevealSource(NearbyEnemySource, Targets, ENF_MinimapRevealKind::NearbyEnemy, 0.6f);
+}
+
 void UNF_MinimapRevealRegistry::BuildServerSnapshot(TArray<FNF_MinimapRevealMarker>& Out)
 {
 	Out.Reset();

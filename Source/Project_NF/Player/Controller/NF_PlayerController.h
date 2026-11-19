@@ -144,6 +144,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "PlayerController|Minimap|Reveal")
 	UNF_MinimapRevealRegistry* GetMinimapRevealRegistry();
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerController|Minimap|Reveal")
+	bool bRevealNearbyEnemies = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerController|Minimap|Reveal", meta = (ClampMin = "0.0", Units = "cm"))
+	float NearbyEnemyRevealDistance = 2000.f;
 	
 private:
 	// Server keeps disclosure reasons; only the owning client receives the snapshot.

@@ -6,8 +6,11 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Player/Controller/NF_PlayerController.h"
+#include "Player/Component/NF_PingComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "UI/Minimap/NF_MinimapRevealRegistry.h"
+#include "EngineUtils.h"
+#include "GamePlay/Combat/Boss/NF_BossBase.h"
 
 void UNF_MinimapViewModel::OnInitializeViewModel()
 {
@@ -102,6 +105,19 @@ void UNF_MinimapViewModel::RefreshSnapshot()
             Next.bHasView = true;
             Next.ViewLocation = LocalPawn->GetActorLocation();
             Next.ViewYaw = Controller->GetControlRotation().Yaw;
+
+            if (const auto* Ping = LocalPawn->FindComponentByClass<UNF_PingComponent>())
+            {
+                FVector Location;
+                if (Ping->GetActivePingLocation(Location))
+                {
+                    FNF_MinimapMarker& Marker = Next.Markers.AddDefaulted_GetRef();
+                    Marker.Id = FName(TEXT("LocalPing"));
+                    Marker.WorldLocation = Location;
+                    Marker.Type = ENF_MinimapMarkerType::Ping;
+                    Marker.Size = 20.f;
+                }
+            }
         }
 
         int32 LocalTeamID = INDEX_NONE;
@@ -148,6 +164,21 @@ void UNF_MinimapViewModel::RefreshSnapshot()
         }
 
         ANF_PlayerController* NFController =Cast<ANF_PlayerController>(Controller);
+
+        // Boss positions are public. Enemy players still come only from authorized reveals below.
+        if (Next.bHasView)
+        {
+            for (TActorIterator<ANF_BossBase> It(World); It; ++It)
+            {
+                ANF_BossBase* Boss = *It;
+                if (!IsValid(Boss) || Boss->IsActorBeingDestroyed() || Boss->IsDefeated()) { continue; }
+                FNF_MinimapMarker& Marker = Next.Markers.AddDefaulted_GetRef();
+                Marker.Id = FName(*FString::Printf(TEXT("Boss_%s"), *Boss->GetName()));
+                Marker.WorldLocation = Boss->GetActorLocation();
+                Marker.Type = ENF_MinimapMarkerType::Boss;
+                Marker.Size = 24.0f;
+            }
+        }
 
         UNF_MinimapRevealRegistry* Registry = nullptr;
 

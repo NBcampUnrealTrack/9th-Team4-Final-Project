@@ -12,7 +12,7 @@ class APlayerState;
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 천리안/열쇠가 공유하는 수신자별 공개 목록. UObject 자체는 복제하지 않는다.
 UENUM(BlueprintType)
-enum class ENF_MinimapRevealKind : uint8 { Clairvoyance, EscapeKey };
+enum class ENF_MinimapRevealKind : uint8 { Clairvoyance, EscapeKey, NearbyEnemy };
 
 USTRUCT(BlueprintType)
 struct PROJECT_NF_API FNF_MinimapRevealMarker
@@ -47,6 +47,9 @@ public:
 	void RemoveRevealSource(FGuid SourceId);
 	// 해당 출처의 집합만 교체. 다른 출처나 열쇠 공개는 유지한다.
 	void UpdateRevealSource(FGuid SourceId, const TArray<AActor*>& Targets, ENF_MinimapRevealKind Kind, float Lifetime);
+	// Server-only horizontal range scan of enemy players. Zero/invalid range clears this source only.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Minimap|Reveal")
+	void UpdateNearbyEnemies(float Radius);
 	void BuildServerSnapshot(TArray<FNF_MinimapRevealMarker>& OutMarkers);
 	void ReceiveSnapshot(const TArray<FNF_MinimapRevealMarker>& Markers, float ValidForSeconds);
 	// ViewModel은 이 목록과 변경 이벤트를 사용한다. 위젯 재생성 시에도 현재 목록 조회 가능.
@@ -73,4 +76,5 @@ private:
 	TArray<FNF_MinimapRevealMarker> ReceivedMarkers;
 	double ReceivedUntil = 0.0;
 	uint64 NextTargetId = 1;
+	FGuid NearbyEnemySource = FGuid::NewGuid();
 };

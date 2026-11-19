@@ -3,6 +3,10 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/Pawn.h"
+#include "Components/SceneComponent.h"
+#include "Player/State/NF_PlayerState.h"
 #include "UI/Minimap/NF_MinimapRevealRegistry.h"
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
@@ -47,6 +51,47 @@ bool FNF_MinimapRevealTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Destroyed target disappears"), Snapshot.Num(), 0);
 	Registry->RegisterReveal(Key, Other, ENF_MinimapRevealKind::EscapeKey); Registry->Clear(); Registry->BuildServerSnapshot(Snapshot);
 	TestEqual(TEXT("Cleanup empties registry"), Snapshot.Num(), 0);
+
+	auto* GameState = World->SpawnActor<AGameStateBase>(); World->SetGameState(GameState);
+	const auto MakePawn = [World, GameState](int32 Team)
+	{
+		auto* State = World->SpawnActor<ANF_PlayerState>(); State->SetNFTeamID(Team);
+		GameState->AddPlayerState(State);
+		auto* Pawn = World->SpawnActor<APawn>();
+		auto* Root = NewObject<USceneComponent>(Pawn);
+		Pawn->AddInstanceComponent(Root); Pawn->SetRootComponent(Root); Root->RegisterComponent();
+		Pawn->SetPlayerState(State);
+		return Pawn;
+	};
+	auto* Viewer = MakePawn(1);
+	MakePawn(1);
+	auto* EnemyPawn = MakePawn(2);
+	Controller->SetPawn(Viewer);
+	EnemyPawn->SetActorLocation(FVector(2000, 0, 10000));
+	Registry->UpdateNearbyEnemies(2000.f); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Range boundary includes enemy, excludes viewer/ally, ignores height"), Snapshot.Num(), 1);
+	if (!Snapshot.IsEmpty()) { TestTrue(TEXT("Distance reveal uses independent kind"), Snapshot[0].Kind == ENF_MinimapRevealKind::NearbyEnemy); }
+	Registry->RegisterReveal(Key, EnemyPawn, ENF_MinimapRevealKind::EscapeKey);
+	EnemyPawn->SetActorLocation(FVector(2001, 0, 0));
+	Registry->UpdateNearbyEnemies(2000.f); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Leaving range retains key disclosure"), Snapshot.Num(), 1);
+	if (!Snapshot.IsEmpty()) { TestTrue(TEXT("Key reason survives"), Snapshot[0].Kind == ENF_MinimapRevealKind::EscapeKey); }
+	Registry->RemoveRevealSource(Key); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Outside enemy hidden without another reason"), Snapshot.Num(), 0);
+	EnemyPawn->SetActorLocation(FVector(1000, 0, 0));
+	Registry->UpdateNearbyEnemies(2000.f); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Re-entering range reveals enemy"), Snapshot.Num(), 1);
+	EnemyPawn->GetPlayerState<ANF_PlayerState>()->SetNFTeamID(1);
+	Registry->UpdateNearbyEnemies(2000.f); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Team change removes distance reveal"), Snapshot.Num(), 0);
+	EnemyPawn->GetPlayerState<ANF_PlayerState>()->SetNFTeamID(2);
+	Registry->UpdateNearbyEnemies(2000.f);
+	Registry->UpdateNearbyEnemies(0.f); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Zero range disables distance reveal"), Snapshot.Num(), 0);
+	Registry->UpdateNearbyEnemies(2000.f);
+	Controller->SetPawn(nullptr);
+	Registry->UpdateNearbyEnemies(2000.f); Registry->BuildServerSnapshot(Snapshot);
+	TestEqual(TEXT("Losing pawn removes distance disclosure"), Snapshot.Num(), 0);
 	GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
 	return true;
 }

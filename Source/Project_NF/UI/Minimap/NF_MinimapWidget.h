@@ -43,6 +43,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Minimap")
 	static bool ProjectWorldToMinimap(FVector WorldLocation, FVector ViewLocation,
 		float WorldSize, FVector2D WidgetSize, FVector2D& OutLocalPosition);
+	// Fixed full-map projection. Returns false for locations outside the map bounds.
+	UFUNCTION(BlueprintPure, Category = "NF|Minimap")
+	static bool ProjectWorldToFullMap(FVector WorldLocation, FVector2D WorldMin,
+		FVector2D WorldMax, FVector2D WidgetSize, FVector2D& OutLocalPosition);
 	// Compatibility utility for existing callers/tests; never used by the display path.
 	static bool ArePlayerStatesTeammates(const APlayerState* Viewer, const APlayerState* Other);
 
@@ -61,7 +65,9 @@ protected:
 	FVector2D MapWorldMin = FVector2D(-5000.0, -5000.0);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map")
 	FVector2D MapWorldMax = FVector2D(5000.0, 5000.0);
-	// 지도 한 변의 전체 월드 길이. 4000이면 중심에서 좌우/상하 각각 2000cm.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map")
+	bool bShowFullMap = true;
+	// Used only when Show Full Map is disabled: world length visible around the player.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map", meta = (ClampMin = "1.0", Units = "cm"))
 	float VisibleWorldSize = 4000.0f;
 	// Compatibility only: data collection is now owned by the VM.
@@ -102,6 +108,17 @@ protected:
 	FLinearColor MonsterColor = FLinearColor(1.0f, 0.65f, 0.0f);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
 	FLinearColor EnemyColor = FLinearColor::Red;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
+	FLinearColor BossColor = FLinearColor(0.8f, 0.1f, 1.0f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
+	FLinearColor PingColor = FLinearColor::Yellow;
+	// Optional fallback textures for markers supplied without their own icon.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> BossIcon = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> EnemyIcon = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> PingIcon = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
 	FLinearColor ObjectiveColor = FLinearColor::Green;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style", meta = (ClampMin = "1.0"))
