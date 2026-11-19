@@ -853,6 +853,30 @@ void ANF_BossBase::CompleteDeathSequence()
 	}
 }
 
+void ANF_BossBase::SetMeshIgnoresPlayers(const bool bIgnore)
+{
+	if (!HasAuthority() || bMeshIgnoresPlayers == bIgnore)
+	{
+		return;
+	}
+	bMeshIgnoresPlayers = bIgnore;
+	ApplyMeshPlayerCollision();
+}
+
+void ANF_BossBase::OnRep_MeshIgnoresPlayers()
+{
+	ApplyMeshPlayerCollision();
+}
+
+void ANF_BossBase::ApplyMeshPlayerCollision()
+{
+	if (BossSkeletalMesh)
+	{
+		// Only the Pawn response changes; the mesh's object type stays Pawn so hits and projectiles still land.
+		BossSkeletalMesh->SetCollisionResponseToChannel(ECC_Pawn, bMeshIgnoresPlayers ? ECR_Ignore : ECR_Block);
+	}
+}
+
 void ANF_BossBase::SetSubmerged(const bool bNewSubmerged)
 {
 	if (!HasAuthority())
@@ -927,6 +951,7 @@ void ANF_BossBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ANF_BossBase, bIsDefeated);
 	DOREPLIFETIME(ANF_BossBase, bIsSubmerged);
 	DOREPLIFETIME(ANF_BossBase, bIsFlying);
+	DOREPLIFETIME(ANF_BossBase, bMeshIgnoresPlayers);
 	DOREPLIFETIME(ANF_BossBase, BossStage);
 }
 
