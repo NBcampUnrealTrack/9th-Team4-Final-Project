@@ -59,11 +59,17 @@ public:
 	FName GetMuzzleSocketName() const;
 	FName GetScopeSocketName() const;
 
+	// 카메라 조준점 계산에 성공하면 true. 미충돌 시 AimHit은 비어 있다.
+	bool ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool bDrawDebug = false) const;
+	bool QueryShotObstruction(FVector& BlockedLocation) const;
+
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	int32 GetCurrentAmmo() const { return CurrentAmmo; }
 
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	const class UNF_WeaponDataAsset* GetWeaponData() const { return WeaponData; }
+	
+	class UNF_InteractionPopUpComponent* GetReloadPopUpComponent() const { return ReloadPopUpComponent.Get(); }
 	
 protected:
 	void FinishReload();
@@ -81,6 +87,9 @@ protected:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
 	bool bIsReloading = false;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload")
+	TObjectPtr<UNF_InteractionPopUpComponent> ReloadPopUpComponent;
+	
 private:
 	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.
 	UFUNCTION(NetMulticast, Unreliable)

@@ -10,8 +10,8 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponCameraShakeBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
-#include "Kismet/GameplayStatics.h"
-#include "Particles/ParticleSystem.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
 
 UNFGC_WeaponFire::UNFGC_WeaponFire(const FObjectInitializer& ObjectInitializer)
@@ -53,9 +53,9 @@ bool UNFGC_WeaponFire::OnExecute_Implementation(AActor* MyTarget, const FGamepla
 		UStaticMeshComponent* Mesh = IsValid(Weapon) ? Weapon->GetWeaponMesh() : nullptr;
 		if (IsValid(Mesh) && Mesh->DoesSocketExist(Data->MuzzleSocketName))
 		{
-			UGameplayStatics::SpawnEmitterAttached(Data->MuzzleFlash, Mesh, Data->MuzzleSocketName,
-				FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector,
-				EAttachLocation::SnapToTarget, true);
+			UNiagaraFunctionLibrary::SpawnSystemAttached(Data->MuzzleFlash, Mesh, Data->MuzzleSocketName,
+				FVector::ZeroVector, FRotator::ZeroRotator,
+				EAttachLocation::SnapToTarget, true, true);
 		}
 	}
 	
