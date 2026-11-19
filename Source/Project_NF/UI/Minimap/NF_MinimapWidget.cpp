@@ -5,6 +5,8 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Player/State/NF_PlayerState.h"
+#include "Player/Data/NF_PlayerCosmeticDataAsset.h"
+#include "UI/Minimap/NF_MinimapSettings.h"
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 북쪽 고정 미니맵의 로컬 표시. 외부 시스템이 허용한 좌표만 소비한다.
@@ -12,6 +14,12 @@ UNF_MinimapWidget::UNF_MinimapWidget(const FObjectInitializer& ObjectInitializer
 	: Super(ObjectInitializer)
 {
 	SetClipping(EWidgetClipping::ClipToBounds);
+}
+
+void UNF_MinimapWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	TeamColorDataAsset = GetDefault<UNF_MinimapSettings>()->TeamColorDataAsset.LoadSynchronous();
 }
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-26
@@ -22,6 +30,7 @@ void UNF_MinimapWidget::SetSnapshot(const FNF_MinimapSnapshot& InSnapshot)
 		&& FMath::IsFinite(InSnapshot.ViewYaw);
 	Center = bHasView ? InSnapshot.ViewLocation : FVector::ZeroVector;
 	CenterYaw = bHasView ? InSnapshot.ViewYaw : 0.0f;
+	LocalTeamID = InSnapshot.LocalTeamID;
 	Entries.Reset();
 	if (bHasView)
 	{
@@ -129,6 +138,18 @@ bool UNF_MinimapWidget::ArePlayerStatesTeammates(const APlayerState* Viewer, con
 	return IsValid(Local) && IsValid(Target) && Local->NF_TeamID >= 1 && Local->NF_TeamID == Target->NF_TeamID;
 }
 
+FLinearColor UNF_MinimapWidget::GetTeamColor(int32 TeamID, FLinearColor Fallback) const
+{
+	if (TeamID >= 1 && IsValid(TeamColorDataAsset))
+	{
+		if (const FLinearColor* Color = TeamColorDataAsset->TeamColorMap.Find(TeamID))
+		{
+			return *Color;
+		}
+	}
+	return Fallback;
+}
+
 FLinearColor UNF_MinimapWidget::GetMarkerColor(ENF_MinimapMarkerType Type) const
 {
 	switch (Type)
@@ -206,14 +227,49 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 		const auto DrawMarker = [&](const FNF_MinimapMarker& Marker)
 		{
 			FVector2D Position;
-			if (!Project(Marker.WorldLocation, Position) || Position.ContainsNaN()) { return; }
+			const bool bInside = Project(Marker.WorldLocation, Position);
+			if (Position.ContainsNaN()) { return; }
 			const double IconSize = FMath::Min(static_cast<double>(Marker.Size), Side);
 			UTexture2D* Icon = Marker.Icon.Get();
 			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Boss) { Icon = BossIcon.Get(); }
 			if (!Icon && Marker.Type == ENF_MinimapMarkerType::RevealedEnemy) { Icon = EnemyIcon.Get(); }
 			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Ping) { Icon = PingIcon.Get(); }
 			FSlateBrush Brush; Brush.DrawAs = ESlateBrushDrawType::Image; Brush.SetResourceObject(Icon);
-			Box(Position - FVector2D(IconSize * 0.5), FVector2D(IconSize), Icon ? &Brush : White, GetMarkerColor(Marker.Type), LayerId + 2);
+			FLinearColor Color = GetMarkerColor(Marker.Type);
+			if (Marker.Type == ENF_MinimapMarkerType::Teammate
+				|| Marker.Type == ENF_MinimapMarkerType::RevealedEnemy
+				|| Marker.Type == ENF_MinimapMarkerType::Player)
+			{
+				Color = GetTeamColor(Marker.TeamID, Color);
+			}
+			if (!bInside)
+			{
+				if (!bShowOffscreenArrows || !FMath::IsFinite(OffscreenArrowSize)
+					|| OffscreenArrowSize <= 0.f || !FMath::IsFinite(OffscreenArrowPadding)) { return; }
+				const double ArrowSize = FMath::Min(static_cast<double>(OffscreenArrowSize), Side * 0.5);
+				const double Radius = ArrowSize * 0.5;
+				const FVector2D MapCenter = Offset + FVector2D(Side * 0.5);
+				const FVector2D Delta = Position - MapCenter;
+				const double LongestAxis = FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y));
+				if (!FMath::IsFinite(LongestAxis) || LongestAxis <= UE_SMALL_NUMBER) { return; }
+				// Intersect the center-to-target ray with an inset square so the entire arrow stays visible.
+				const double Padding = FMath::Clamp(static_cast<double>(OffscreenArrowPadding), 0.0, Side * 0.5 - Radius);
+				const double HalfExtent = Side * 0.5 - Radius - Padding;
+				const FVector2D ArrowCenter = MapCenter + Delta * (HalfExtent / LongestAxis);
+				const FVector2D Direction = Delta.GetSafeNormal();
+				const FVector2D Right(-Direction.Y, Direction.X);
+				const FVector2D Tip = ArrowCenter + Direction * Radius;
+				const FVector2D Tail = ArrowCenter - Direction * Radius;
+				const FVector2D Shoulder = ArrowCenter - Direction * Radius * 0.2;
+				TArray<FVector2D> Head { Shoulder + Right * Radius * 0.65, Tip, Shoulder - Right * Radius * 0.65 };
+				TArray<FVector2D> Stem { Tail, Tip };
+				FSlateDrawElement::MakeLines(Elements, LayerId + 2, Geometry.ToPaintGeometry(), Head,
+					ESlateDrawEffect::None, Color * Tint, true, 2.0f);
+				FSlateDrawElement::MakeLines(Elements, LayerId + 2, Geometry.ToPaintGeometry(), Stem,
+					ESlateDrawEffect::None, Color * Tint, true, 2.0f);
+				return;
+			}
+			Box(Position - FVector2D(IconSize * 0.5), FVector2D(IconSize), Icon ? &Brush : White, Color, LayerId + 2);
 		};
 		for (const FNF_MinimapEntry& Entry : Entries)
 		{
@@ -233,7 +289,7 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 			}
 			TArray<FVector2D> Points { Middle + Forward * Radius, Middle - Forward * Radius + Right * Radius * 0.7,
 				Middle - Forward * Radius - Right * Radius * 0.7, Middle + Forward * Radius };
-			FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, LocalPlayerColor * Tint, true, 1.5f);
+			FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, GetTeamColor(LocalTeamID, LocalPlayerColor) * Tint, true, 1.5f);
 		}
 	}
 	return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 4, Style, bParentEnabled);

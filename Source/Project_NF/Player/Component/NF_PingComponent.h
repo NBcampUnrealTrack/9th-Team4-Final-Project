@@ -3,15 +3,17 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
+#include "Engine/NetSerialization.h"
 #include "NF_PingComponent.generated.h"
 
 class APlayerController;
+class ANF_PlayerState;
 class UEnhancedInputComponent;
 class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
 class UInputMappingContext;
 
-// Local ping prototype: temporary E mapping, camera trace and a timed minimap marker.
+// Owns local ping input, server validation, and owner-only delivery to teammates.
 UCLASS(ClassGroup=(Player), meta=(BlueprintSpawnableComponent))
 class PROJECT_NF_API UNF_PingComponent : public UActorComponent
 {
@@ -59,6 +61,15 @@ protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
+	UFUNCTION(Server, Reliable)
+	void ServerRequestTeamPing(FVector_NetQuantize RequestedLocation);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveTeamPing(ANF_PlayerState* Sender, int32 TeamID, FVector_NetQuantize Location, float Lifetime);
+
+	friend class FNF_TeamPingTest;
+	double NextTeamPingTime = 0.0;
+
 	APlayerController* GetLocalController() const;
 	void RefreshInputBinding();
 	void RemoveInputBinding();

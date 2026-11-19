@@ -106,7 +106,9 @@ void UNF_MinimapViewModel::RefreshSnapshot()
             Next.ViewLocation = LocalPawn->GetActorLocation();
             Next.ViewYaw = Controller->GetControlRotation().Yaw;
 
-            if (const auto* Ping = LocalPawn->FindComponentByClass<UNF_PingComponent>())
+            // Generic/test controllers without a valid team keep the local prototype marker.
+            if (const auto* Ping = LocalPawn->FindComponentByClass<UNF_PingComponent>();
+                Ping && (!Controller->IsA<ANF_PlayerController>() || !LocalState || LocalState->NF_TeamID < 1))
             {
                 FVector Location;
                 if (Ping->GetActivePingLocation(Location))
@@ -126,6 +128,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
         {
             LocalTeamID = LocalState->NF_TeamID;
         }
+        Next.LocalTeamID = LocalTeamID;
 
         // 실제 Pawn 위치로 이미 표시한 팀원.
         // 공개 목록의 팀원과 중복 표시하지 않기 위해 사용한다.
@@ -159,6 +162,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
 
                 Marker.WorldLocation = MemberPawn->GetActorLocation();
                 Marker.Type = ENF_MinimapMarkerType::Teammate;
+                Marker.TeamID = MemberState->NF_TeamID;
                 Marker.Size = 20.0f;
             }
         }
@@ -189,6 +193,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
 
         if (IsValid(Registry))
         {
+            Next.Markers.Append(Registry->GetVisibleTeamPings());
             for (const FNF_MinimapRevealMarker& Reveal :Registry->GetVisibleMarkers())
             {
                 if (Reveal.TargetId.IsNone())continue;
@@ -210,6 +215,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
                     FName(*FString::Printf(TEXT("Reveal_%d_%s"),static_cast<int32>(Reveal.Kind),*Reveal.TargetId.ToString()));
 
                 Marker.WorldLocation = Reveal.WorldLocation;
+                Marker.TeamID = Reveal.PlayerTeamID;
                 Marker.Size = 20.0f;
 
                 if (Reveal.Kind == ENF_MinimapRevealKind::EscapeKey)

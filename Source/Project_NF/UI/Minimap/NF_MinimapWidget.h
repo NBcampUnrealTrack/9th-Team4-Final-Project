@@ -7,6 +7,7 @@
 #include "NF_MinimapWidget.generated.h"
 
 class APlayerState;
+class UNF_PlayerCosmeticDataAsset;
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 북쪽=+X / 동쪽=+Y 지도 배경·좌표 변환·아이콘 표시. 탐색/복제/GAS는 외부에서 담당한다.
@@ -51,6 +52,7 @@ public:
 	static bool ArePlayerStatesTeammates(const APlayerState* Viewer, const APlayerState* Other);
 
 protected:
+	virtual void NativeConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 
@@ -123,10 +125,21 @@ protected:
 	FLinearColor ObjectiveColor = FLinearColor::Green;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style", meta = (ClampMin = "1.0"))
 	float LocalPlayerSize = 12.0f;
+	// Only markers already supplied by the VM are eligible; this does not reveal hidden enemies.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge")
+	bool bShowOffscreenArrows = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "1.0"))
+	float OffscreenArrowSize = 16.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "0.0"))
+	float OffscreenArrowPadding = 4.0f;
 
 private:
 	friend class FNF_MinimapSnapshotTest;
 	FLinearColor GetMarkerColor(ENF_MinimapMarkerType Type) const;
+	FLinearColor GetTeamColor(int32 TeamID, FLinearColor Fallback) const;
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_PlayerCosmeticDataAsset> TeamColorDataAsset;
+	int32 LocalTeamID = INDEX_NONE;
 	UPROPERTY(Transient)
 	TArray<FNF_MinimapEntry> Entries;
 	bool bSnapshotDriven = false;
