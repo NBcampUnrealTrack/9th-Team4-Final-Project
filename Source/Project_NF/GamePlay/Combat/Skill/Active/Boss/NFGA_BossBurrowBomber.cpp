@@ -5,17 +5,19 @@
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossLineExplosionChain.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
-#include "GamePlay/Combat/Projectiles/NF_BossAreaProjectile.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -24,8 +26,7 @@ UNFGA_BossBurrowBomber::UNFGA_BossBurrowBomber()
 {
 	DamageDataTag = NFTag_BossDamage::BurrowBomber_Bomb;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
-	BombProjectileClass = ANF_BossAreaProjectile::StaticClass();
-	BombImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_BurrowBomber_Impact;
+	EmergeCueTag = NFGameplayCueTags::GameplayCue_Boss_BurrowBomber_Emerge;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LineTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	PathWarningMaterial = LineTelegraph.Object;
@@ -65,6 +66,17 @@ bool UNFGA_BossBurrowBomber::SampleTrajectory(const float AnimTime, FVector& Out
 	return true;
 }
 
+float UNFGA_BossBurrowBomber::ResolveEmergeTime() const
+{
+	if (EmergeTime >= 0.0f) return EmergeTime;
+	// Auto: first baked sample where the body's highest point is above the boss's ground.
+	for (int32 Index = 0; Index < LeapTrajectory.Num(); ++Index)
+	{
+		if (LeapTrajectory[Index].Z >= 0.0f) return Index * TrajectorySampleInterval;
+	}
+	return 0.0f;
+}
+
 FVector UNFGA_BossBurrowBomber::ProjectToGround(const FVector& Location) const
 {
 	UWorld* World = GetWorld();
@@ -102,14 +114,15 @@ void UNFGA_BossBurrowBomber::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	const FGameplayEventData* TriggerEventData)
 {
 	ANF_BossBase* Boss = GetBoss();
-	if (!Boss || !ActorInfo || !ActorInfo->IsNetAuthority() || !CommitAbility(Handle, ActorInfo, ActivationInfo))
+	if (!Boss || !ActorInfo || !ActorInfo->IsNetAuthority() || !PathWarningMaterial
+		|| !CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 	if (LeapTrajectory.IsEmpty())
 	{
-		UE_LOG(LogTemp, Error, TEXT("[BossBurrowBomber] %s has no baked LeapTrajectory; bombs cannot be placed."),
+		UE_LOG(LogTemp, Error, TEXT("[BossBurrowBomber] %s has no baked LeapTrajectory; the line cannot be placed."),
 			*GetNameSafe(GetClass()));
 	}
 	StartYaw = Boss->GetActorRotation().Yaw;
@@ -158,44 +171,61 @@ void UNFGA_BossBurrowBomber::ShowPathWarning()
 	// The boss does not move or turn during the leap, so this transform maps every baked sample to the world.
 	LeapTransform = FTransform(FRotator(0.0f, Boss->GetActorRotation().Yaw, 0.0f), Boss->GetActorLocation());
 
-	// Warn exactly the ground strip the bombs of this leap can land on.
+	// The line spans the ground the body travels over between PathStartTime and PathEndTime.
 	const FVector LeapDir = FRotator(0.0f, LeapYawOffset, 0.0f).Vector();
 	const FVector SideDir = FRotator(0.0f, LeapYawOffset + 90.0f, 0.0f).Vector();
 	float MinAlong = TNumericLimits<float>::Max(), MaxAlong = TNumericLimits<float>::Lowest();
-	float MinSide = TNumericLimits<float>::Max(), MaxSide = TNumericLimits<float>::Lowest();
-	const int32 Count = FMath::Max(BombCount, 1);
-	for (int32 Index = 0; Index < Count; ++Index)
+	float SideSum = 0.0f;
+	int32 SampleCount = 0;
+	const float Step = FMath::Max(TrajectorySampleInterval, 0.001f);
+	const float FromTime = FMath::Min(PathStartTime, PathEndTime);
+	const float ToTime = FMath::Max(PathStartTime, PathEndTime);
+	for (float Time = FromTime; Time <= ToTime + KINDA_SMALL_NUMBER; Time += Step)
 	{
-		const float Alpha = Count > 1 ? static_cast<float>(Index) / (Count - 1) : 0.0f;
 		FVector Local;
-		if (!SampleTrajectory(FMath::Lerp(BombDropStartTime, BombDropEndTime, Alpha), Local) || Local.Z < MinDropHeight) continue;
+		if (!SampleTrajectory(Time, Local)) break;
 		const FVector Flat(Local.X, Local.Y, 0.0f);
-		MinAlong = FMath::Min(MinAlong, FVector::DotProduct(Flat, LeapDir));
-		MaxAlong = FMath::Max(MaxAlong, FVector::DotProduct(Flat, LeapDir));
-		MinSide = FMath::Min(MinSide, FVector::DotProduct(Flat, SideDir));
-		MaxSide = FMath::Max(MaxSide, FVector::DotProduct(Flat, SideDir));
+		const float Along = FVector::DotProduct(Flat, LeapDir);
+		MinAlong = FMath::Min(MinAlong, Along);
+		MaxAlong = FMath::Max(MaxAlong, Along);
+		SideSum += FVector::DotProduct(Flat, SideDir);
+		++SampleCount;
 	}
 
 	DestroyPathWarning();
-	if (MinAlong <= MaxAlong)
+	bHasLine = SampleCount > 0;
+	if (bHasLine)
 	{
-		const float Pad = FMath::Max(BombRadius, 1.0f);
-		const float HalfLength = (MaxAlong - MinAlong) * 0.5f + Pad;
-		const float HalfWidth = (MaxSide - MinSide) * 0.5f + Pad + PathWidthMargin;
-		const FVector LocalCenter = LeapDir * ((MinAlong + MaxAlong) * 0.5f) + SideDir * ((MinSide + MaxSide) * 0.5f);
-		const FVector Center = ProjectToGround(LeapTransform.TransformPosition(LocalCenter) + FVector(0.0f, 0.0f, 400.0f));
-		const FTransform DecalTransform(FRotator(-90.0f, LeapTransform.Rotator().Yaw + LeapYawOffset, 0.0f), Center);
+		const float Side = SideSum / SampleCount;
+		const float Pad = FMath::Max(LineEndPadding, 0.0f);
+		const FVector LocalStart = LeapDir * (MinAlong - Pad) + SideDir * Side;
+		const FVector LocalEnd = LeapDir * (MaxAlong + Pad) + SideDir * Side;
+		const FVector Lift(0.0f, 0.0f, 400.0f);
+		LineStart = ProjectToGround(LeapTransform.TransformPosition(LocalStart) + Lift);
+		LineEnd = ProjectToGround(LeapTransform.TransformPosition(LocalEnd) + Lift);
+		const float Yaw = LeapTransform.Rotator().Yaw + LeapYawOffset;
+		const FVector Center = (LineStart + LineEnd) * 0.5f;
+		const float HalfLength = FVector::Dist2D(LineStart, LineEnd) * 0.5f;
+		LineExtent = FVector(FMath::Max(HalfLength, 1.0f), FMath::Max(LineWidth, 1.0f) * 0.5f, FMath::Max(LineHalfHeight, 1.0f));
+		LineBoxTransform = FTransform(FRotator(0.0f, Yaw, 0.0f), Center);
+
+		const FTransform DecalTransform(FRotator(-90.0f, Yaw, 0.0f), Center);
 		PathWarning = World->SpawnActorDeferred<ANF_BossLineTelegraph>(ANF_BossLineTelegraph::StaticClass(),
 			DecalTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (PathWarning)
 		{
-			PathWarning->Initialize(PathWarningMaterial, FVector(HalfLength, HalfWidth, 300.0f));
+			PathWarning->Initialize(PathWarningMaterial, LineExtent);
 			PathWarning->FinishSpawning(DecalTransform);
+		}
+		else
+		{
+			// Never damage a line that was not warned.
+			bHasLine = false;
 		}
 	}
 	else
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[BossBurrowBomber] No bomb drop point is above MinDropHeight; check the baked trajectory and drop times."));
+		UE_LOG(LogTemp, Warning, TEXT("[BossBurrowBomber] No trajectory samples for the line; check the baked trajectory."));
 	}
 
 	if (PathWarningLeadTime > 0.0f)
@@ -219,33 +249,60 @@ void UNFGA_BossBurrowBomber::StartLeap()
 	if (!IsActive()) return;
 
 	FTimerManager& Timers = World->GetTimerManager();
-	for (FTimerHandle& Timer : BombTimers) Timers.ClearTimer(Timer);
-	const int32 Count = FMath::Max(BombCount, 1);
-	BombTimers.SetNum(Count);
-	for (int32 Index = 0; Index < Count; ++Index)
-	{
-		const float Alpha = Count > 1 ? static_cast<float>(Index) / (Count - 1) : 0.0f;
-		const float Delay = ToGameTime(FMath::Lerp(BombDropStartTime, BombDropEndTime, Alpha));
-		Timers.SetTimer(BombTimers[Index], FTimerDelegate::CreateUObject(this, &ThisClass::DropBomb, Index),
-			FMath::Max(Delay, 0.001f), false);
-	}
-	Timers.SetTimer(PhaseTimer, this, &ThisClass::FinishLeap, FMath::Max(GetLeapGameDuration(), 0.01f), false);
+	Timers.SetTimer(EmergeTimer, this, &ThisClass::PlayEmerge, FMath::Max(ToGameTime(ResolveEmergeTime()), 0.001f), false);
+	Timers.SetTimer(StrikeTimer, this, &ThisClass::StrikeLine, FMath::Max(ToGameTime(LineStrikeTime), 0.001f), false);
+	// Wait for both the montage and the hit before the next repetition.
+	const float Duration = FMath::Max(GetLeapGameDuration(), ToGameTime(LineStrikeTime) + 0.01f);
+	Timers.SetTimer(PhaseTimer, this, &ThisClass::FinishLeap, FMath::Max(Duration, 0.01f), false);
 }
 
-void UNFGA_BossBurrowBomber::DropBomb(const int32 BombIndex)
+void UNFGA_BossBurrowBomber::PlayEmerge()
 {
 	ANF_BossBase* Boss = GetBoss();
-	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
-	const int32 Count = FMath::Max(BombCount, 1);
-	const float Alpha = Count > 1 ? static_cast<float>(BombIndex) / (Count - 1) : 0.0f;
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !EmergeCueTag.IsValid()) return;
 	FVector Local;
-	if (!SampleTrajectory(FMath::Lerp(BombDropStartTime, BombDropEndTime, Alpha), Local) || Local.Z < MinDropHeight) return;
-	const FVector Origin = LeapTransform.TransformPosition(Local);
-	const FVector Ground = ProjectToGround(Origin);
-	if (Origin.Z - Ground.Z < 1.0f) return;
+	const FVector Location = SampleTrajectory(ResolveEmergeTime(), Local)
+		? ProjectToGround(LeapTransform.TransformPosition(FVector(Local.X, Local.Y, 0.0f)) + FVector(0.0f, 0.0f, 400.0f))
+		: Boss->GetActorLocation();
+	// The GC Blueprint (GC_Boss_BurrowBomber_Emerge) chooses the sound in Play Cue Sound.
+	UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] Emerge cue %s at %s"), *EmergeCueTag.ToString(), *Location.ToString());
+	ExecuteBossSoundCue(EmergeCueTag, nullptr, Location);
+}
+
+void UNFGA_BossBurrowBomber::StrikeLine()
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !IsValid(Boss) || !World || !Boss->HasAuthority()) return;
+	if (Boss->IsDefeated())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+	DestroyPathWarning();
+	if (!bHasLine) return;
+	bHasLine = false;
+
+	PlayLineNiagara(CurrentRepeatIndex, LineStart, LineEnd);
+	if (!IsActive()) return;
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, LineBoxTransform.GetLocation(), LineBoxTransform.GetRotation(),
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(LineExtent));
+	TSet<ANF_Player*> Victims;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		if (ANF_Player* Player = Cast<ANF_Player>(Overlap.GetActor()); IsLivingPlayer(Player)) Victims.Add(Player);
+	}
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
-		GetConfiguredDamage(DamageDataTag, BombDamage));
-	SpawnAreaProjectileFrom(BombProjectileClass, Origin, Ground, BombRadius, BombFallSpeed, Spec, BombImpactCueTag);
+		GetConfiguredDamage(DamageDataTag, LineDamage));
+	for (ANF_Player* Player : Victims)
+	{
+		ApplyEffectToActor(Player, Spec);
+		if (!IsActive()) return;
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] Line %d/%d hit %d player(s)"),
+		CurrentRepeatIndex + 1, FMath::Max(RepeatCount, 1), Victims.Num());
 }
 
 void UNFGA_BossBurrowBomber::FinishLeap()
@@ -324,6 +381,20 @@ void UNFGA_BossBurrowBomber::PlayLeapMontage_Implementation(int32 InRepeatIndex)
 	}
 }
 
+void UNFGA_BossBurrowBomber::PlayLineNiagara_Implementation(int32 InRepeatIndex, FVector Start, FVector End)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority() || !ChainNiagaraSystem) return;
+	FNF_BossLineChainParams Params;
+	Params.System = ChainNiagaraSystem;
+	Params.Start = Start;
+	Params.End = End;
+	Params.Spacing = FMath::Max(ChainSpacing, 10.0f);
+	Params.Interval = FMath::Max(ChainInterval, 0.0f);
+	Params.Scale = ChainScale;
+	ANF_BossLineExplosionChain::SpawnChain(Boss, Params);
+}
+
 void UNFGA_BossBurrowBomber::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	const bool bReplicateEndAbility, const bool bWasCancelled)
@@ -333,10 +404,11 @@ void UNFGA_BossBurrowBomber::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		FTimerManager& Timers = World->GetTimerManager();
 		Timers.ClearTimer(PhaseTimer);
 		Timers.ClearTimer(TurnTimer);
-		for (FTimerHandle& Timer : BombTimers) Timers.ClearTimer(Timer);
+		Timers.ClearTimer(EmergeTimer);
+		Timers.ClearTimer(StrikeTimer);
 	}
-	BombTimers.Reset();
 	DestroyPathWarning();
+	bHasLine = false;
 	// Montages already playing on clients are left to finish. A cancelled pattern restores the starting yaw.
 	if (bWasCancelled)
 	{

@@ -59,6 +59,14 @@ public:
 	ANF_BossBase();
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	USkeletalMeshComponent* GetBossSkeletalMesh() const;
+
+	/**
+	 * Server only. true = BossSkeletalMesh stops blocking player capsules (e.g. while a slam animation sweeps
+	 * through players, so they are not shoved onto the boss or flung). Replicated so predicting clients match.
+	 * Hits/traces/projectiles are unaffected. Always set it back to false when the move ends.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Boss|Collision")
+	void SetMeshIgnoresPlayers(bool bIgnore);
 	UFUNCTION(BlueprintPure, Category = "NF|Boss|UI")
 	FText GetBossDisplayName() const { return BossDisplayName; }
 
@@ -206,6 +214,9 @@ protected:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
 	bool bIsFlying = false;
 
+	UPROPERTY(ReplicatedUsing = OnRep_MeshIgnoresPlayers, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
+	bool bMeshIgnoresPlayers = false;
+
 	/** Stage the boss starts in. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation|Stage", meta = (ClampMin = "1"))
 	int32 InitialBossStage = 1;
@@ -236,6 +247,10 @@ private:
 	void OnRep_IsSubmerged();
 
 	void ApplySubmergedPresentation();
+
+	UFUNCTION()
+	void OnRep_MeshIgnoresPlayers();
+	void ApplyMeshPlayerCollision();
 	void BeginDeathSequence();
 	void NotifyCoreBossDefeated();
 	void InitializeBossHealthWidgetForLocalPlayer();

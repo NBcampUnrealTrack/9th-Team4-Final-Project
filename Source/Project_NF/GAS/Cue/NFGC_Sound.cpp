@@ -18,6 +18,8 @@ bool UNFGC_Sound::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueP
 		return false;
 	}
 	const FVector Location = Parameters.Location.IsZero() ? MyTarget->GetActorLocation() : FVector(Parameters.Location);
+	UE_LOG(LogTemp, Display, TEXT("[NFGC_SoundDiag] %s executed on %s at %s"), *GetNameSafe(GetClass()),
+		*GetNameSafe(MyTarget), *Location.ToString());
 	PlayCueSound(MyTarget, Location, Parameters);
 	return true;
 }
