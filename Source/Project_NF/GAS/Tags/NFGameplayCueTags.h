@@ -34,6 +34,10 @@ namespace NFGameplayCueTags
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurstCombo_Hit);
 	// ThreatVolley fire sound (impact sound uses GameplayCue_Boss_ThreatVolley_Impact)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_ThreatVolley_Fire);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_ThreatVolley_Roar);
+	// GroundDamageZone montage sounds: played by UNFGC_Sound children GC_Boss_GroundDamageZone_Warning/_Cast
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_GroundDamageZone_Warning);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_GroundDamageZone_Cast);
 	
 	// @Owner: 용준 | 2026-10-29
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Weapon_Fire);

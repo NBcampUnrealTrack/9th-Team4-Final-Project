@@ -24,6 +24,20 @@ UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Fire;
 	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact;
+	RoarCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Roar;
+}
+
+void UNFGA_BossThreatVolley::PlayRoar()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !RoarCueTag.IsValid()) return;
+	FVector Location = Boss->GetActorLocation();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+		IsValid(Mesh) && !RoarSoundSocket.IsNone() && Mesh->DoesSocketExist(RoarSoundSocket))
+	{
+		Location = Mesh->GetSocketLocation(RoarSoundSocket);
+	}
+	ExecuteBossSoundCue(RoarCueTag, nullptr, Location);
 }
 
 FVector UNFGA_BossThreatVolley::GetFireSoundLocation() const
@@ -130,6 +144,15 @@ void UNFGA_BossThreatVolley::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	// One montage for the whole pre-fire warning (ChargeDuration + TelegraphDuration).
 	PlayWarningMontage();
 	if (!IsActive()) return;
+	if (RoarCueTag.IsValid())
+	{
+		const float RoarDelay = FMath::Max(RoarTime, 0.0f) / FMath::Max(WarningMontagePlayRate, 0.01f);
+		if (RoarDelay > 0.0f)
+		{
+			World->GetTimerManager().SetTimer(RoarTimer, this, &UNFGA_BossThreatVolley::PlayRoar, RoarDelay, false);
+		}
+		else PlayRoar();
+	}
 	GetWorld()->GetTimerManager().SetTimer(ChargeTimer, this,
 		&UNFGA_BossThreatVolley::BeginAimedVolley, FMath::Max(ChargeDuration, 0.0f), false);
 }
@@ -246,6 +269,7 @@ void UNFGA_BossThreatVolley::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		Timers.ClearTimer(ShotTimer);
 		Timers.ClearTimer(RecoveryTimer);
 		Timers.ClearTimer(FacingTimer);
+		Timers.ClearTimer(RoarTimer);
 	}
 	SelectedTarget.Reset();
 	bReturningToStartYaw = false;
