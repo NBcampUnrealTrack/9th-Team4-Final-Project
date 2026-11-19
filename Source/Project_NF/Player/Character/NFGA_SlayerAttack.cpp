@@ -5,7 +5,6 @@
 
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GameFramework/Character.h"
-#include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
@@ -26,6 +25,7 @@ UNFGA_SlayerAttack::UNFGA_SlayerAttack()
 	CancelAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_State_Traversal));
 	CancelAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_Ability_Zoom));
 
+	ActivationRequiredTags.AddTag(NFTag_Player::Player_State_SlayerMode);
 
 	BlockAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_Ability_Fire));
 	BlockAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_Ability_Reload));
@@ -51,7 +51,7 @@ void UNFGA_SlayerAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
 	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 	
-	SwordKeepSocketLocation = NF_Player->SwordMeshComponent->GetSocketLocation(NF_PlayerDataAsset->SwordKeepSocket);
+	/*SwordKeepSocketLocation = NF_Player->SwordMeshComponent->GetSocketLocation(NF_PlayerDataAsset->SwordKeepSocket);
 	
 	const auto& NF_WeaponComponent = NF_Player->NF_WeaponComponent;
 	if (IsValid(NF_WeaponComponent) == true && IsValid(NF_WeaponComponent->GetEquippedWeapon()) == true)
@@ -65,7 +65,7 @@ void UNFGA_SlayerAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 	NF_Player->SetNF_WeaponType(ENF_WeaponType::Sword);
 	
 	if (IsValid(NF_Player->SwordMeshComponent) == false) return Super::EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
-	AttachWeaponToSocket(NF_Player->SwordMeshComponent, NF_PlayerDataAsset->SwordAttackSocket);
+	AttachWeaponToSocket(NF_Player->SwordMeshComponent, NF_PlayerDataAsset->SwordAttackSocket);*/
 	
 	if (NF_Player->IsLocallyControlled() == true)
 	{
@@ -123,19 +123,19 @@ void UNFGA_SlayerAttack::OnComboInput(FGameplayEventData Payload)
 void UNFGA_SlayerAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
                                   const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
-	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+	/*auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
+	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);*/
 	
 	auto* NF_Player = Cast<ANF_Player>(GetAvatarActorFromActorInfo());
 	if (IsValid(NF_Player) == false) return Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled); 
-	if (IsValid(NF_Player->SwordMeshComponent) == false) return Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+	//if (IsValid(NF_Player->SwordMeshComponent) == false) return Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 	
 	if (NF_Player->IsLocallyControlled() == true)
 	{
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(NF_Player, false);
 	}
 	
-	const auto& NF_WeaponComponent = NF_Player->NF_WeaponComponent;
+	/*const auto& NF_WeaponComponent = NF_Player->NF_WeaponComponent;
 	if (IsValid(NF_WeaponComponent) == true && IsValid(NF_WeaponComponent->GetEquippedWeapon()) == true)
 	{
 		AttachWeaponToSocket(NF_WeaponComponent->GetEquippedWeaponMesh(), EquippedWeaponSocketName);
@@ -144,7 +144,7 @@ void UNFGA_SlayerAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, con
 		return Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 	}
 	
-	AttachWeaponToSocket(NF_Player->SwordMeshComponent, NF_PlayerDataAsset->SwordKeepSocket);
+	AttachWeaponToSocket(NF_Player->SwordMeshComponent, NF_PlayerDataAsset->SwordKeepSocket);*/
 	
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

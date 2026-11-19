@@ -126,6 +126,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_02;
 	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> SlayerMode; // TODO 이건 정준님이 다루는 데이터어셋등으로 이관해야함
+	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")
 	TArray<TSubclassOf<UGameplayAbility>> NF_GameplayAbility_Array;

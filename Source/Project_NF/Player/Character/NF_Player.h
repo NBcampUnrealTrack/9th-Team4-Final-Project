@@ -107,6 +107,15 @@ public:
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
 	void SetNF_WeaponType(ENF_WeaponType NewWeaponType) { NF_WeaponType = NewWeaponType; }
 	
+	UFUNCTION(BlueprintCallable)
+	FName GetPreviousWeaponSocketName() { return PreviousWeaponSocketName; }
+	void SetPreviousWeaponSocketName(FName WeaponSocketName) { PreviousWeaponSocketName = WeaponSocketName; }
+	
+	void SetPreviousWeaponMesh(UStaticMeshComponent* CurrentEquippedWeaponMesh) { PreviousWeaponMesh = CurrentEquippedWeaponMesh; }
+	
+	void SetPreviousWeaponType(ENF_WeaponType WeaponType) { PreviousWeaponType = WeaponType; }
+	
+	
 protected:
 	virtual void PostInitializeComponents() override;
 	
@@ -147,6 +156,11 @@ private:
 	int32 TestCustomizedIndex = 0;
 	int32 SkillC_Limit = 0;
 	
+	UPROPERTY()
+	UStaticMeshComponent* PreviousWeaponMesh;
+	FName PreviousWeaponSocketName;
+	ENF_WeaponType PreviousWeaponType = ENF_WeaponType::None;
+	
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
 	FName SwordAttackSocket = "SwordAttackSocket";
@@ -158,7 +172,6 @@ private:
 #pragma region TryAction
 private:
 	void TryMeleeAttack();
-	void TryAttack(ENF_PlayerActionType ActionType);
 	void TryStartFire();
 	void TryStopFire();
 	void TryZoom(ENF_PlayerActionType ActionType);
@@ -183,8 +196,12 @@ private:
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
 	
+	void OnBindTagEvent();
+	
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	
 	
 	void InitAbilitySystem();
 #pragma endregion

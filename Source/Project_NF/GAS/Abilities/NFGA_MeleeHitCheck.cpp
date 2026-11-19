@@ -86,7 +86,7 @@ float UNFGA_MeleeHitCheck::GetDamageMagnitude()
 		DamageMagnitude = NF_PlayerDataAsset->SwordATK;
 		
 		if (NF_Player->NF_WeaponType == ENF_WeaponType::Sword && 
-		GetAbilitySystemComponentFromActorInfo()->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerModeLastAttack))
+		GetAbilitySystemComponentFromActorInfo()->HasMatchingGameplayTag(NFTag_Player::SlayerMode_LastAttack))
 		{
 			float AdditionalPercentDamage = NF_PlayerDataAsset->AdditionalPercentSwordATK;
 			float DefaultDamage = NF_PlayerDataAsset->SwordATK;
