@@ -110,6 +110,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike", meta = (ClampMin = "0.0", Units = "s"))
 	float WarningLeadTime = 0.0f;
 
+	/** true = the boss mesh stops blocking players from the strike montage start until the montage ends, so the
+	 * slam does not shove players onto the boss or fling them. Blocking returns after each strike. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Animation")
+	bool bIgnorePlayersDuringStrike = true;
+
 	// ---- Strike
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike|Animation")
 	TObjectPtr<UAnimMontage> StrikeMontage;

@@ -21,6 +21,7 @@ namespace NFGameplayCueTags
 	// Server -> all clients sound: SourceObject = USoundBase (UNF_SoundLibrary::PlaySoundForAll -> GC_Sound)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Sound);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurrowBomber_Impact);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurrowBomber_Emerge);
 	// RadialSlam sounds: SourceObject = USoundBase (played by UNFGC_Sound children GC_Boss_RadialSlam_*)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_RadialSlam_Windup);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_RadialSlam_Impact);
@@ -28,6 +29,15 @@ namespace NFGameplayCueTags
 	// SpinLineStrike sounds: SourceObject = USoundBase (played by UNFGC_Sound children GC_Boss_SpinLineStrike_*)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_SpinLineStrike_Windup);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_SpinLineStrike_Impact);
+	// BurstCombo sounds: played by UNFGC_Sound children GC_Boss_BurstCombo_* (Play Cue Sound)
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurstCombo_Warning);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_BurstCombo_Hit);
+	// ThreatVolley fire sound (impact sound uses GameplayCue_Boss_ThreatVolley_Impact)
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_ThreatVolley_Fire);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_ThreatVolley_Roar);
+	// GroundDamageZone montage sounds: played by UNFGC_Sound children GC_Boss_GroundDamageZone_Warning/_Cast
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_GroundDamageZone_Warning);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_GroundDamageZone_Cast);
 	
 	// @Owner: 용준 | 2026-10-29
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Weapon_Fire);

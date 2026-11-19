@@ -3,8 +3,10 @@
 #include "AbilitySystemComponent.h"
 #include "GameplayEffectExtension.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
+#include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/Pawn.h"
+#include "Player/Controller/NF_PlayerController.h"
 #include "Player/State/NF_PlayerState.h"
 
 UNF_BossAttributeSet::UNF_BossAttributeSet()
@@ -112,6 +114,18 @@ void UNF_BossAttributeSet::NotifyBossHealthChanged(const FGameplayEffectModCallb
 			InstigatorPlayerState = Cast<ANF_PlayerState>(InstigatorASC->GetOwnerActor());
 		}
 
+		// 플레이어의 무기 투사체로 보스 체력이 감소한 경우 공격자에게 명중 확인 알림
+		const UObject* SourceObject = Data.EffectSpec.GetContext().GetSourceObject();
+		if (IsValid(InstigatorPlayerState) && Cast<ANF_WeaponProjectile>(SourceObject))
+		{
+			auto* AttackerPC = Cast<ANF_PlayerController>(InstigatorPlayerState->GetOwner());
+			if (IsValid(AttackerPC))
+			{
+				AttackerPC->NotifyWeaponHitConfirmed();
+			}
+		}
+
+		// 무기 여부와 관계없이 유효 피해는 계속 기록
 		Boss->RecordDamage(InstigatorPlayerState, EffectiveDamage, HealthAfterGameplayEffect <= 0.0f);
 	}
 
