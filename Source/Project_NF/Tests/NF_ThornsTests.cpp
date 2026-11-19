@@ -4,6 +4,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
+#include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GamePlay/Combat/Skill/Passive/Utility/NFGA_Thorns.h"
 
@@ -24,13 +25,20 @@ bool FNF_ThornsTest::RunTest(const FString& Parameters)
 		auto* Actor = World->SpawnActor<AActor>();
 		auto* ASC = NewObject<UAbilitySystemComponent>(Actor); Actor->AddInstanceComponent(ASC);
 		ASC->RegisterComponent(); ASC->InitAbilityActorInfo(Actor, Actor);
-		ASC->AddAttributeSetSubobject(NewObject<UNF_PlayerStatusAttribute>(Actor)); return ASC;
+		ASC->AddAttributeSetSubobject(NewObject<UNF_PlayerStatusAttribute>(Actor));
+		ASC->AddAttributeSetSubobject(NewObject<UNF_KeyHolderAttributeSet>(Actor));
+		ASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetShieldAttribute(), 0.f);
+		return ASC;
 	};
 	auto* Attacker = MakeASC(); auto* Victim = MakeASC();
 	const auto Health = UNF_PlayerStatusAttribute::GetHealthAttribute();
 	const auto Shield = UNF_PlayerStatusAttribute::GetShieldAttribute();
 	const auto Hit = [](UAbilitySystemComponent* Source, UAbilitySystemComponent* Target, FGameplayAttribute Attribute, float Amount)
 	{
+		if (Attribute == UNF_PlayerStatusAttribute::GetHealthAttribute() && Amount < 0.f)
+		{
+			Attribute = UNF_PlayerStatusAttribute::GetInComingDamageAttribute(); Amount = -Amount;
+		}
 		auto* Effect = NewObject<UGameplayEffect>(GetTransientPackage());
 		Effect->DurationPolicy = EGameplayEffectDurationType::Instant;
 		auto& Modifier = Effect->Modifiers.AddDefaulted_GetRef(); Modifier.Attribute = Attribute;
@@ -46,6 +54,9 @@ bool FNF_ThornsTest::RunTest(const FString& Parameters)
 	Hit(Attacker, Victim, Health, -10);
 	TestTrue(TEXT("Internal cooldown suppresses another reflection"), FMath::IsNearlyEqual(Attacker->GetNumericAttribute(Health), 70.0f));
 	World->Tick(LEVELTICK_TimeOnly, 1.1f);
+	Victim->SetNumericAttributeBase(Shield, 25.f);
+	Hit(Attacker, Victim, Health, -25.f);
+	TestTrue(TEXT("Incoming shield-only damage does not reflect"), FMath::IsNearlyEqual(Attacker->GetNumericAttribute(Health), 70.f));
 	Hit(Attacker, Victim, Shield, -50);
 	TestTrue(TEXT("Shield-only damage does not reflect"), FMath::IsNearlyEqual(Attacker->GetNumericAttribute(Health), 70.0f));
 	Hit(Attacker, Victim, Health, 10);

@@ -5,7 +5,7 @@
 #include "NFGA_Indomitable.generated.h"
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-26
-// 공통 즉시 피해 GE의 적용 전 검사. 플레이어 소스나 Health Setter를 사용하지 않는다.
+// IncomingDamage 즉시 피해 GE의 적용 전 검사. 기존 CommonDamage도 이행 기간에 지원한다.
 struct FActiveGameplayEffectsContainer;
 struct FOnAttributeChangeData;
 UCLASS(Blueprintable)
@@ -22,7 +22,7 @@ public:
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override { return false; }
 
 protected:
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Indomitable", meta = (ClampMin = "0.0", Units = "s", ToolTip = "치명적인 공통 즉시 피해 GE를 차단한 뒤, 같은 피해 GE 경로를 계속 차단하는 시간입니다. 해당 GE의 쉴드 피해도 함께 차단합니다. 직접 체력 변경이나 이미 적용된 지속 피해는 대상이 아닙니다."))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Indomitable", meta = (ClampMin = "0.0", Units = "s", ToolTip = "치명적인 IncomingDamage 즉시 피해 GE를 차단한 뒤, 같은 피해 GE 경로를 계속 차단하는 시간입니다. 해당 GE의 쉴드 피해도 함께 차단합니다. 직접 체력 변경이나 이미 적용된 지속 피해는 대상이 아닙니다."))
 	float ProtectionDuration = 3.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Indomitable", meta = (ClampMin = "0.0", Units = "s", ToolTip = "첫 치명 피해 GE의 적용을 거부한 시점부터 계산하는 서버 내부 재사용 대기시간입니다."))
 	float CooldownDuration = 120.0f;
@@ -37,7 +37,7 @@ private:
 	float GetCooldownReductionRate() const;
 	void OnCooldownReductionRateChanged(const FOnAttributeChangeData& Data);
 	bool AllowGameplayEffect(const FActiveGameplayEffectsContainer& Container, const FGameplayEffectSpec& Spec);
-	bool PredictCommonDamage(const FGameplayEffectSpec& Spec, float& OutHealthDamage, float& OutShieldDamage) const;
+	bool PredictDamage(const FGameplayEffectSpec& Spec, float& OutHealthDamage, float& OutShieldDamage) const;
 	void EmitActivationCues();
 	void EndProtection();
 	TWeakObjectPtr<UAbilitySystemComponent> HealthASC;

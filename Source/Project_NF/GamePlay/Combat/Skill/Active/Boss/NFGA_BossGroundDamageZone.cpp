@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLoopingNiagara.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "NiagaraSystem.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -26,6 +27,48 @@ UNFGA_BossGroundDamageZone::UNFGA_BossGroundDamageZone()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
 	TelegraphMaterial = CircleTelegraph.Object;
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_GroundDamageZone_Warning;
+	CastCueTag = NFGameplayCueTags::GameplayCue_Boss_GroundDamageZone_Cast;
+}
+
+FTransform UNFGA_BossGroundDamageZone::GetBossSocketTransform(const FName SocketName) const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss)) return FTransform::Identity;
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh) && !SocketName.IsNone())
+	{
+		if (Mesh->DoesSocketExist(SocketName))
+		{
+			return Mesh->GetSocketTransform(SocketName);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[BossGroundDamageZone] Socket '%s' not found on %s"),
+			*SocketName.ToString(), *GetNameSafe(Mesh->GetSkeletalMeshAsset()));
+	}
+	return Boss->GetActorTransform();
+}
+
+void UNFGA_BossGroundDamageZone::PlayWarningSound()
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !WarningCueTag.IsValid()) return;
+	ExecuteBossSoundCue(WarningCueTag, nullptr, GetBossSocketTransform(WarningSoundSocket).GetLocation());
+}
+
+void UNFGA_BossGroundDamageZone::PlayCast()
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated()) return;
+	const FTransform SocketTransform = GetBossSocketTransform(CastNiagaraSocket);
+	PlayCastNiagara(SocketTransform.GetLocation(), SocketTransform.Rotator());
+	if (!IsActive()) return;
+	if (CastCueTag.IsValid()) ExecuteBossSoundCue(CastCueTag, nullptr, SocketTransform.GetLocation());
+}
+
+void UNFGA_BossGroundDamageZone::PlayCastNiagara_Implementation(FVector Location, FRotator Rotation)
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss) || !Boss->HasAuthority() || !CastNiagaraSystem) return;
+	ANF_BossNiagaraBurst::SpawnBurst(Boss, CastNiagaraSystem, Location, Rotation, CastNiagaraScale);
 }
 
 void UNFGA_BossGroundDamageZone::PlayBossMontage(UAnimMontage* Montage, const float PlayRate, const FName StartSection) const
@@ -124,6 +167,13 @@ void UNFGA_BossGroundDamageZone::ActivateAbility(const FGameplayAbilitySpecHandl
 	// Montage 1: pattern start, while the warning decals fill.
 	PlayWarningMontage();
 	if (!IsActive()) return;
+	if (WarningCueTag.IsValid())
+	{
+		const float Delay = FMath::Max(WarningSoundTime, 0.0f) / FMath::Max(WarningMontagePlayRate, 0.01f);
+		if (Delay > 0.0f) World->GetTimerManager().SetTimer(WarningSoundTimer, this, &ThisClass::PlayWarningSound, Delay, false);
+		else PlayWarningSound();
+		if (!IsActive()) return;
+	}
 
 	World->GetTimerManager().SetTimer(WarningTimer, this, &ThisClass::BeginDamageZones,
 		FMath::Max(WarningDuration, 0.0f), false);
@@ -145,6 +195,13 @@ void UNFGA_BossGroundDamageZone::BeginDamageZones()
 	// Montage 2: the moment the zones turn on.
 	PlayZoneStartMontage();
 	if (!IsActive()) return;
+	{
+		// Niagara + sound from the boss mesh at CastTime into ZoneStartMontage.
+		const float Delay = FMath::Max(CastTime, 0.0f) / FMath::Max(ZoneStartMontagePlayRate, 0.01f);
+		if (Delay > 0.0f) World->GetTimerManager().SetTimer(CastTimer, this, &ThisClass::PlayCast, Delay, false);
+		else PlayCast();
+		if (!IsActive()) return;
+	}
 
 	bZonesActive = true;
 	DamageTickCount = 0;
@@ -258,6 +315,8 @@ void UNFGA_BossGroundDamageZone::EndAbility(const FGameplayAbilitySpecHandle Han
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(WarningTimer);
+		World->GetTimerManager().ClearTimer(WarningSoundTimer);
+		World->GetTimerManager().ClearTimer(CastTimer);
 	}
 	ClearActiveZones();
 	DestroyZoneEffects();

@@ -1,24 +1,24 @@
-// NF_BuildItemTooltip.cpp
+// NF_BuildItemTooltipWidget.cpp
 
-#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltip.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildItemTooltipWidget.h"
 
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
 
-void UNF_BuildItemTooltip::NativePreConstruct()
+void UNF_BuildItemTooltipWidget::NativePreConstruct()
 {
 	Super::NativePreConstruct();
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
-void UNF_BuildItemTooltip::SetFromCatalogItem(const FNF_BuildShopItemViewData& Item)
+void UNF_BuildItemTooltipWidget::SetFromCatalogItem(const FNF_BuildShopItemViewData& Item)
 {
 	Apply(Item.DisplayName, Item.ItemType, Item.ItemCost, Item.Icon, Item.Description, Item.StatLines);
 }
 
-bool UNF_BuildItemTooltip::SetFromSlot(const FNF_BuildShopSlotViewData& SlotData)
+bool UNF_BuildItemTooltipWidget::SetFromSlot(const FNF_BuildShopSlotViewData& SlotData)
 {
 	if (!SlotData.ItemId.IsNone())
 	{
@@ -34,7 +34,7 @@ bool UNF_BuildItemTooltip::SetFromSlot(const FNF_BuildShopSlotViewData& SlotData
 	return false;
 }
 
-void UNF_BuildItemTooltip::Apply(const FText& Name, ENF_ItemType ItemType, int32 Cost, UTexture2D* Icon,
+void UNF_BuildItemTooltipWidget::Apply(const FText& Name, ENF_ItemType ItemType, int32 Cost, UTexture2D* Icon,
 	const FText& Description, const TArray<FText>& StatLines)
 {
 	if (Text_Name)
@@ -81,7 +81,7 @@ void UNF_BuildItemTooltip::Apply(const FText& Name, ENF_ItemType ItemType, int32
 	OnTooltipContentChanged();
 }
 
-FText UNF_BuildItemTooltip::GetTypeLabel(ENF_ItemType ItemType)
+FText UNF_BuildItemTooltipWidget::GetTypeLabel(ENF_ItemType ItemType)
 {
 	switch (ItemType)
 	{

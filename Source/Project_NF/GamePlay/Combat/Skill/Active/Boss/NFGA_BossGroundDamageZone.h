@@ -53,6 +53,47 @@ protected:
 	AActor* SpawnZoneNiagara(int32 ZoneIndex, FVector GroundLocation, float Radius);
 	virtual AActor* SpawnZoneNiagara_Implementation(int32 ZoneIndex, FVector GroundLocation, float Radius);
 
+	/** Server event at CastTime into ZoneStartMontage. Parent implementation plays CastNiagaraSystem (one-shot)
+	 * at CastNiagaraSocket on the boss skeletal mesh. Cosmetic only. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Ground Damage Zone|Presentation")
+	void PlayCastNiagara(FVector Location, FRotator Rotation);
+	virtual void PlayCastNiagara_Implementation(FVector Location, FRotator Rotation);
+
+	// ---- Warning montage sound
+	/** Montage seconds (at play rate 1) from WarningMontage start to WarningCueTag. Scaled by WarningMontagePlayRate. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Sound", meta = (ClampMin = "0.0", Units = "s"))
+	float WarningSoundTime = 1.2f;
+
+	/** Executed on every client at WarningSoundTime, at WarningSoundSocket (boss location if none).
+	 * GC_Boss_GroundDamageZone_Warning plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WarningCueTag;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Sound")
+	FName WarningSoundSocket;
+
+	// ---- Zone start montage: Niagara + sound from the boss mesh
+	/** Montage seconds (at play rate 1) from ZoneStartMontage start to the cast Niagara + CastCueTag.
+	 * Scaled by ZoneStartMontagePlayRate. Must be shorter than ZoneDuration (the pattern ends with the zones). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Cast", meta = (ClampMin = "0.0", Units = "s"))
+	float CastTime = 1.4f;
+
+	/** One-shot Niagara played at CastTime on the boss skeletal mesh. Empty = no Niagara. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Cast")
+	TObjectPtr<UNiagaraSystem> CastNiagaraSystem;
+
+	/** Boss mesh socket (or bone) for the cast Niagara and sound. None or missing = boss location. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Cast")
+	FName CastNiagaraSocket;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Cast")
+	FVector CastNiagaraScale = FVector::OneVector;
+
+	/** Executed on every client at CastTime, at the cast socket.
+	 * GC_Boss_GroundDamageZone_Cast plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Ground Damage Zone|Cast", meta = (Categories = "GameplayCue"))
+	FGameplayTag CastCueTag;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern", meta = (ClampMin = "1.0", Units = "cm"))
 	float TargetRange = 3000.0f;
 
@@ -128,6 +169,9 @@ private:
 	void ExecuteZoneCue(const FGameplayTag CueTag, const FVector& Location) const;
 	void ClearActiveZones();
 	void DestroyZoneEffects();
+	void PlayWarningSound();
+	void PlayCast();
+	FTransform GetBossSocketTransform(FName SocketName) const;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> ActiveZoneEffects;
@@ -135,6 +179,8 @@ private:
 	TArray<FVector> ZoneLocations;
 	FTimerHandle WarningTimer;
 	FTimerHandle DamageTickTimer;
+	FTimerHandle WarningSoundTimer;
+	FTimerHandle CastTimer;
 	int32 DamageTickCount = 0;
 	int32 MaxDamageTicks = 0;
 	bool bZonesActive = false;

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
+#include "GamePlay/Combat/Skill/Passive/NF_IncomingDamageObserver.h"
 #include "NFGA_Thorns.generated.h"
 
 struct FOnAttributeChangeData;
@@ -36,6 +37,7 @@ private:
 	void OnCooldownReductionRateChanged(const FOnAttributeChangeData& Data);
 	TWeakObjectPtr<UAbilitySystemComponent> HealthASC;
 	FDelegateHandle HealthDelegate;
+	FNF_IncomingDamageObserver IncomingDamageObserver;
 	FDelegateHandle CooldownReductionHandle;
 	double NextReflectionTime = 0;
 	double CooldownStartTime = 0.0f;
