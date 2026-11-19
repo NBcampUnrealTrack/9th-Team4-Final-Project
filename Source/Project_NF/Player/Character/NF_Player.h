@@ -100,8 +100,8 @@ public:
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_NF_WeaponType)
-	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
+	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Sword;
 	
 	UFUNCTION(BlueprintCallable)
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
@@ -123,11 +123,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerCameraCosmeticComponent> NF_PlayerCameraCosmeticComponent;
 
-	
-	//TODO 궁 테스트용도이므로 끝나면 삭제하기
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	bool bIsTest = false;
-	
 	
 private:
 	UFUNCTION()
@@ -163,6 +158,7 @@ private:
 #pragma region TryAction
 private:
 	void TryMeleeAttack();
+	void TryAttack(ENF_PlayerActionType ActionType);
 	void TryStartFire();
 	void TryStopFire();
 	void TryZoom(ENF_PlayerActionType ActionType);

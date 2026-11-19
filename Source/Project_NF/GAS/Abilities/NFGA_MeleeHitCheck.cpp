@@ -1,6 +1,7 @@
 #include "NFGA_MeleeHitCheck.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Abilities/Tasks/AbilityTask_WaitTargetData.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
@@ -9,6 +10,7 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
@@ -78,10 +80,24 @@ float UNFGA_MeleeHitCheck::GetDamageMagnitude()
 	{
 		DamageMagnitude = NF_PlayerDataAsset->MeleeATK;
 	}
-	else if (NF_Player->NF_WeaponType == ENF_WeaponType::Sword)
+	
+	if (NF_Player->NF_WeaponType == ENF_WeaponType::Sword)
 	{
 		DamageMagnitude = NF_PlayerDataAsset->SwordATK;
+		
+		if (NF_Player->NF_WeaponType == ENF_WeaponType::Sword && 
+		GetAbilitySystemComponentFromActorInfo()->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerModeLastAttack))
+		{
+			float AdditionalPercentDamage = NF_PlayerDataAsset->AdditionalPercentSwordATK;
+			float DefaultDamage = NF_PlayerDataAsset->SwordATK;
+		
+			DamageMagnitude = DefaultDamage + ((DefaultDamage * AdditionalPercentDamage) / 100.0f);
+		}
 	}
+	
+	DamageMagnitude = FMath::Clamp(DamageMagnitude, 1.0f, FMath::Floor(DamageMagnitude));
+	
+	UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("DamageMagnitude = %f"), DamageMagnitude));
 	
 	return DamageMagnitude;
 }

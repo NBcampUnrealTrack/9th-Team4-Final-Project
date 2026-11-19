@@ -92,4 +92,7 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-19
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_SlayerMode);
+	
+	// @Owner: 명현 | 2026-11-19
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_SlayerModeLastAttack);
 };

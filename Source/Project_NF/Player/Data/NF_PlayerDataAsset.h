@@ -30,6 +30,9 @@ public:
 	float InteractionDotAngle = 200.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	float AdditionalPercentSwordATK = 50.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
 	float SwordATK = 30.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
@@ -126,6 +129,9 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")
 	TArray<TSubclassOf<UGameplayAbility>> NF_GameplayAbility_Array;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "BP_NFGA_HitStop (BP 적용 용도)")
+	TSubclassOf<UGameplayAbility> BP_NFGA_HitStop;
 	
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;

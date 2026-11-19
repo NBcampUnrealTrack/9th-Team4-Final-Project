@@ -689,6 +689,11 @@ Content/ProjectNF/Dev/Resource/*
 Content/ProjectNF/Dev/Resource/VFX/*
 !Content/ProjectNF/Dev/Resource/VFX/Test/
 
+!Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/
+Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/*
+!Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/NF_Basic/
+
+
 !Content/ProjectNF/Dev/Resource/Material/
 Content/ProjectNF/Dev/Resource/Material/*
 !Content/ProjectNF/Dev/Resource/Material/Level/

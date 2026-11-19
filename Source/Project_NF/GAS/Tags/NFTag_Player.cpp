@@ -92,4 +92,8 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-19
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_SlayerMode, "Player.State.SlayerMode", "슬레이어 모드 일 시 붙는 태그")
+	
+	// @Owner: 명현 | 2026-11-19
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_SlayerModeLastAttack, "Player.State.SlayerModeLastAttack", "슬레이어 모드의 마지막 일격")
+	
 }

@@ -167,14 +167,23 @@ void ANF_Player::ConfigBindDelegate()
 void ANF_Player::OnRep_NF_WeaponType()
 {
 	if (IsValid(MeleeAttackMeshComponent) == false) return;
+	if (IsValid(SwordMeshComponent) == false) return;
 	
-	FName SocketName = MeleeKeepSocket;
+	FName MeleeSocketName = MeleeKeepSocket;
+	FName SwordSocketName = SwordKeepSocket;
+	
 	if (NF_WeaponType == ENF_WeaponType::Dagger)
 	{
-		SocketName = MeleeAttackSocket;
+		MeleeSocketName = MeleeAttackSocket;
 	}
 	
-	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+	if (NF_WeaponType == ENF_WeaponType::Sword)
+	{
+		SwordSocketName = SwordKeepSocket;
+	}
+	
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeSocketName);
+	SwordMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SwordSocketName);
 }
 
 
@@ -242,13 +251,13 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	
 	if (ActionType == ENF_PlayerActionType::Fire)
 	{
-		TryStartFire();
+		TryAttack(ActionType);
 		return;
 	}
 		
 	if (ActionType == ENF_PlayerActionType::StopFire)
 	{
-		TryStopFire();
+		TryAttack(ActionType);
 		return;
 	}
 		
@@ -323,12 +332,10 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	#pragma region TryAction Function
 	void ANF_Player::TryMeleeAttack()
 	{
-			
-	
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
 
-	void ANF_Player::TryStartFire()
+	void ANF_Player::TryAttack(ENF_PlayerActionType ActionType)
 	{
 		if (NF_WeaponType == ENF_WeaponType::Sword)
 		{
@@ -338,6 +345,21 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 			return;
 		}
 	
+		if (ActionType == ENF_PlayerActionType::Fire)
+		{
+			TryStartFire();
+			return;
+		}
+	
+		if (ActionType == ENF_PlayerActionType::StopFire)
+		{
+			TryStopFire();
+			return;
+		}
+	}
+
+	void ANF_Player::TryStartFire()
+	{
 		if (IsEquippedToMainWeapon() == false) return;
 	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
@@ -346,8 +368,6 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryStopFire()
 	{
-		if (NF_WeaponType == ENF_WeaponType::Sword) return;
-	
 		if (IsEquippedToMainWeapon() == false) return;
 	
 		NF_WeaponComponent->StopFire();
