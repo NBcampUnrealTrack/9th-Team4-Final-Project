@@ -11,6 +11,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -23,6 +24,8 @@ UNFGA_BossBurstCombo::UNFGA_BossBurstCombo()
 {
 	DamageDataTag = NFTag_BossDamage::BurstCombo_Front;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_BurstCombo_Warning;
+	HitCueTag = NFGameplayCueTags::GameplayCue_Boss_BurstCombo_Hit;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CircleTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossCircleTelegraph.M_BossCircleTelegraph"));
 	WarningMaterial = CircleTelegraph.Object;
@@ -110,6 +113,7 @@ void UNFGA_BossBurstCombo::BeginStep()
 	// The decal warns the exact circle that is hit; it fills and disappears at the hit.
 	const float WarningLifetime = FMath::Max(Step.WarningLeadTime + ToGameTime(Step, Step.HitDelay), 0.01f);
 	ShowTelegraph(StepCenter, Step.Radius, WarningLifetime, false, WarningLifetime, WarningMaterial.Get());
+	if (WarningCueTag.IsValid()) ExecuteBossSoundCue(WarningCueTag, nullptr, StepCenter);
 	UE_LOG(LogTemp, Display, TEXT("[BossBurstCombo] Step %d/%d warn Center=%s Radius=%.0f Hit in %.2fs"),
 		CurrentStepIndex + 1, Steps.Num(), *StepCenter.ToString(), Step.Radius, WarningLifetime);
 	if (Step.WarningLeadTime > 0.0f)
@@ -153,6 +157,7 @@ void UNFGA_BossBurstCombo::HitStep()
 	const FNF_BossBurstComboStep Step = Steps[CurrentStepIndex];
 	PlayStepNiagara(CurrentStepIndex, StepCenter, Step.Radius);
 	if (!IsActive()) return;
+	if (HitCueTag.IsValid()) ExecuteBossSoundCue(HitCueTag, nullptr, StepCenter);
 
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(Step.DamageTag, Step.Damage));

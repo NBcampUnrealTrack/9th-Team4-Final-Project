@@ -185,6 +185,7 @@ void UNFGA_BossSpinLineStrike::StartStrike()
 		return;
 	}
 	MontageStartTime = World->GetTimeSeconds();
+	if (bIgnorePlayersDuringStrike) Boss->SetMeshIgnoresPlayers(true);
 	PlayStrikeMontage(CurrentRepeatIndex);
 	if (!IsActive()) return;
 	PlayStrikeWindupSound(CurrentRepeatIndex, FVector::ZeroVector);
@@ -245,6 +246,8 @@ void UNFGA_BossSpinLineStrike::Strike()
 void UNFGA_BossSpinLineStrike::FinishRepetition()
 {
 	if (!IsActive()) return;
+	// The strike montage has finished (the head is back up): players are blocked by the body again.
+	if (ANF_BossBase* Boss = GetBoss(); IsValid(Boss)) Boss->SetMeshIgnoresPlayers(false);
 	++CurrentRepeatIndex;
 	if (CurrentRepeatIndex < FMath::Max(RepeatCount, 1))
 	{
@@ -360,6 +363,8 @@ void UNFGA_BossSpinLineStrike::EndAbility(const FGameplayAbilitySpecHandle Handl
 		World->GetTimerManager().ClearTimer(TurnTimer);
 	}
 	DestroyWarning();
+	// Never leave the mesh ignoring players (cancel, death, stage change...).
+	if (ANF_BossBase* Boss = GetBoss(); IsValid(Boss) && Boss->HasAuthority()) Boss->SetMeshIgnoresPlayers(false);
 	// A cancelled pattern still leaves the boss facing its starting direction.
 	if (bWasCancelled)
 	{

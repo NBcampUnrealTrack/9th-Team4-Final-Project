@@ -78,4 +78,8 @@ public:
 	TSubclassOf<UGameplayEffect> ThornsDamageEffectClass;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
 	TSubclassOf<UGameplayEffect> DoubleJumpEffectClass;
+	
+	//슬레이어모드의 지속 시간을 위한 GE 클래스
+	UPROPERTY(EditDefaultsOnly, Category = "GameplayEffects|Player")
+	TSubclassOf<UGameplayEffect> NF_SlayerModeDuration_GEClass;
 };
