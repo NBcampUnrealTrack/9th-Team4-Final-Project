@@ -685,6 +685,8 @@ Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
 
 Content/ProjectNF/Dev/Resource/*
 
+!Content/ProjectNF/Dev/Resource/UI/
+
 !Content/ProjectNF/Dev/Resource/VFX/
 Content/ProjectNF/Dev/Resource/VFX/*
 !Content/ProjectNF/Dev/Resource/VFX/Test/

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/TimerHandle.h"
+#include "Styling/SlateTypes.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "NF_BuildShopScreenWidget.generated.h"
@@ -14,6 +15,12 @@ class UButton;
 class UNF_BuildItemTooltipWidget;
 class UUserWidget;
 class UScrollBox;
+class UTextBlock;
+class UWidgetSwitcher;
+class UNF_BuildShopTabButtonWidget;
+class UNF_BuildShopTabWidget;
+class UWidgetTree;
+class UWidget;
 struct FNF_BuildShopItemViewData;
 
 // @Owner: 황준현 | 2026-11-18. 카탈로그 열 안의 묶음 하나(예: 돌격소총, 머리). 격자 칸 하나가 된다.
@@ -50,6 +57,20 @@ struct FNF_BuildCatalogGroupLayout
 	// 어느 묶음에도 해당하지 않는 항목은 마지막 묶음에 넣는다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
 	TArray<FNF_BuildCatalogGroup> Groups;
+};
+
+// @Owner: 황준현 | 2026-11-19. 상점 상단 탭 하나(무기/장비/스킬). 탭을 누르면 ListNames 목록이 든 카탈로그 열만 보인다.
+USTRUCT(BlueprintType)
+struct FNF_BuildShopCategoryTab
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	FText Label;
+
+	// 이 탭에 넣을 카탈로그 목록(ScrollBox) 이름. 목록이 든 열(VerticalBox)째로 탭 화면에 옮겨진다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	TArray<FName> ListNames;
 };
 
 // @Owner: 황준현 | 2026-10-29. Model을 탐색하지 않는 빌드 상점 View.
@@ -129,6 +150,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildCostWarningPopupWidget> CostWarningPopup;
 
+	// @Owner: 황준현 | 2026-11-19. 액티브 스킬 칸 선택 팝업(WBP_ActiveSlotSelect) 위젯 이름. 부모가 NF_BuildActiveSlotSelectWidget이면 ViewModel을 넘긴다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
+	FName SlotSelectPopupName = TEXT("SlotSelectPopup");
+
 	// 자동 배치할 팝업 WBP(WBP_BuildCostWarningPopup). 비어 있으면 팝업을 만들지 않는다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	TSubclassOf<UNF_BuildCostWarningPopupWidget> CostWarningPopupClass;
@@ -160,7 +185,117 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Groups")
 	FMargin GroupPadding = FMargin(2.f);
 
+	// @Owner: 황준현 | 2026-11-19. 화면 전체를 덮는 큰 프레임 안에 [탭 + 카테고리 화면 | 장착 현황]을 놓는다.
+	// 켜면 bAutoLayoutLoadout(카탈로그 아래 패널) 배치 대신 이 배치를 쓴다. WBP 위젯은 이름으로 찾아 옮긴다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	bool bUseCategoryTabs = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	TArray<FNF_BuildShopCategoryTab> CategoryTabs;
+
+	// 프레임 배경을 복사해 올 기존 배경 Border. 없으면 FallbackFrameColor를 쓴다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FName BackgroundWidgetName = TEXT("Border_0");
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FLinearColor FallbackFrameColor = FLinearColor(0.02f, 0.025f, 0.035f, 0.9f);
+
+	// 프레임과 화면 가장자리 사이 여백, 프레임 안쪽 여백.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FMargin ShopFrameMargin = FMargin(0.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FMargin ShopFramePadding = FMargin(32.f, 24.f);
+
+	// 프레임 맨 위 줄 왼쪽/오른쪽에 놓을 WBP 위젯(제목, 코스트).
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FName TitleWidgetName = TEXT("Text_Title");
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FName CostWidgetName = TEXT("HorizontalBox_Cost");
+
+	// 켜면 원래 코스트 위젯(CostWidgetName)을 숨기고, 장착 현황 제목 옆에 "선택 중 코스트 / 최대 코스트"를 띄운다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	bool bShowCostInLoadout = true;
+
+	// 장착 현황 아래에 놓을 WBP 위젯. 검증 문구는 한 줄, 버튼들은 그 아래 한 줄에 오른쪽 정렬로 놓는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FName ValidationWidgetName = TEXT("Text_Validation");
+
+	// 왼쪽부터 놓을 버튼 순서.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	TArray<FName> FooterButtonNames = {TEXT("BTN_ApplyBuild"), TEXT("BTN_CancelBuild")};
+
+	// 오른쪽 장착 현황 영역이 차지할 가로 비율(0~1).
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs", meta = (ClampMin = "0.15", ClampMax = "0.6"))
+	float LoadoutWidthRatio = 0.3f;
+
+	// 장착 현황 칸을 몇 열 격자로 놓을지. 0이면 WBP 배치 그대로.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs", meta = (ClampMin = "0"))
+	int32 LoadoutGridColumns = 2;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FMargin LoadoutGridPadding = FMargin(6.f);
+
+	// 탭 버튼 모양. bOverrideTabButtonStyle을 켜면 TabButtonStyle(텍스처 등)을 쓴다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	bool bOverrideTabButtonStyle = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs", meta = (EditCondition = "bOverrideTabButtonStyle"))
+	FButtonStyle TabButtonStyle;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FLinearColor TabSelectedColor = FLinearColor(0.85f, 0.66f, 0.2f, 1.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FLinearColor TabIdleColor = FLinearColor(0.12f, 0.12f, 0.12f, 1.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FLinearColor TabLabelSelectedColor = FLinearColor(0.05f, 0.04f, 0.03f, 1.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	FLinearColor TabLabelIdleColor = FLinearColor(0.85f, 0.82f, 0.75f, 1.f);
+
+	// 탭 글자 크기와 버튼 최소 너비. 글꼴은 제목(TitleWidgetName) 글꼴을 따른다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs", meta = (ClampMin = "6"))
+	int32 TabLabelSize = 18;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	float TabMinWidth = 180.f;
+
+	// @Owner: 황준현 | 2026-11-19. 탭 WBP(WBP_BuildShopTab). 정하면 런타임 배치에서도 기본 버튼 대신 이 WBP로 탭을 만든다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout|Tabs")
+	TSubclassOf<UNF_BuildShopTabWidget> TabWidgetClass;
+
+	// 열린 탭. 0부터.
+	UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
+	void SelectCategoryTab(int32 TabIndex);
+
+	UFUNCTION(BlueprintPure, Category = "NF|Build|UI")
+	int32 GetActiveCategoryTab() const { return ActiveTabIndex; }
+
+	// 탭 배치를 WBP 디자이너에 구워 넣으면 생기는 탭 전환기. 있으면 런타임 재배치 없이 연결만 한다.
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UWidgetSwitcher> WidgetSwitcher_Categories;
+
+public:
+	// 탭 배치를 위젯 트리에 적용한다. WBP에 탭 배치가 없을 때 런타임에서 쓴다.
+	// 이미 탭 배치가 있거나 필요한 위젯이 없으면 false.
+	bool BuildTabbedLayoutInTree(UWidgetTree& Tree, TArray<UWidget*>& OutNewWidgets) const;
+
+	// 탭 줄의 기본 버튼(SizeBox_Tab_n/BTN_Tab_n)을 TabClass 인스턴스(Tab_n)로 바꾼다. 바꾼 탭이 하나라도 있으면 true.
+	bool ReplaceTabButtonsInTree(UWidgetTree& Tree, TSubclassOf<UNF_BuildShopTabWidget> TabClass, TArray<UWidget*>& OutNewWidgets) const;
+
+	inline static const FName CategorySwitcherName = TEXT("WidgetSwitcher_Categories");
+	inline static const FName LoadoutPanelWidgetName = TEXT("LoadoutPanel");
+
+	int32 GetLoadoutGridColumns() const { return LoadoutGridColumns; }
+	const FMargin& GetLoadoutGridPadding() const { return LoadoutGridPadding; }
+	bool ShowsCostInLoadout() const { return bShowCostInLoadout; }
+
 private:
+	bool BuildTabbedLayout();
+	void FinishTabbedLayout(UWidgetSwitcher* Switcher);
 	void ApplyCostWarningLayout();
 	void UpdateApplyButton();
 	void ApplyLoadoutLayout();
@@ -186,4 +321,11 @@ private:
 		TArray<TWeakObjectPtr<UScrollBox>> GroupLists;
 	};
 	TArray<FBuiltGroupLayout> BuiltGroupLayouts;
+
+	// BuildTabbedLayout이 만든 탭 화면 전환기와 탭 버튼. WidgetTree가 소유한다.
+	TWeakObjectPtr<UWidgetSwitcher> CategorySwitcher;
+	TArray<TWeakObjectPtr<UNF_BuildShopTabButtonWidget>> TabButtons;
+	TArray<TWeakObjectPtr<UTextBlock>> TabLabels;
+	TArray<TWeakObjectPtr<UNF_BuildShopTabWidget>> TabWidgets;
+	int32 ActiveTabIndex = 0;
 };
