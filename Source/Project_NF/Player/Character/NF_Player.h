@@ -100,12 +100,21 @@ public:
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_NF_WeaponType)
-	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
+	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Sword;
 	
 	UFUNCTION(BlueprintCallable)
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
 	void SetNF_WeaponType(ENF_WeaponType NewWeaponType) { NF_WeaponType = NewWeaponType; }
+	
+	UFUNCTION(BlueprintCallable)
+	FName GetPreviousWeaponSocketName() { return PreviousWeaponSocketName; }
+	void SetPreviousWeaponSocketName(FName WeaponSocketName) { PreviousWeaponSocketName = WeaponSocketName; }
+	
+	void SetPreviousWeaponMesh(UStaticMeshComponent* CurrentEquippedWeaponMesh) { PreviousWeaponMesh = CurrentEquippedWeaponMesh; }
+	
+	void SetPreviousWeaponType(ENF_WeaponType WeaponType) { PreviousWeaponType = WeaponType; }
+	
 	
 protected:
 	virtual void PostInitializeComponents() override;
@@ -116,8 +125,6 @@ protected:
 	
 	virtual void OnRep_PlayerState() override;
 	
-	
-
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
@@ -149,11 +156,18 @@ private:
 	int32 TestCustomizedIndex = 0;
 	int32 SkillC_Limit = 0;
 	
+	UPROPERTY()
+	UStaticMeshComponent* PreviousWeaponMesh;
+	FName PreviousWeaponSocketName;
+	ENF_WeaponType PreviousWeaponType = ENF_WeaponType::None;
+	
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
 	FName SwordAttackSocket = "SwordAttackSocket";
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
+	
+
 	
 #pragma region TryAction
 private:
@@ -182,8 +196,12 @@ private:
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
 	
+	void OnBindTagEvent();
+	
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	
 	
 	void InitAbilitySystem();
 #pragma endregion

@@ -90,6 +90,8 @@ void ANF_PlayerState::GiveDefaultAbility()
 			PlayerASC->GiveAbility(FGameplayAbilitySpec(EachAbility, 1, INDEX_NONE, NF_PlayerDataAsset));
 		}
 	}
+	
+	PlayerASC->GiveAbility(FGameplayAbilitySpec(NF_PlayerDataAsset->BP_NFGA_HitStop, 1, INDEX_NONE, NF_PlayerDataAsset));
 
 	bIsGiveAbility = true;
 }
@@ -149,6 +151,7 @@ void ANF_PlayerState::BeginPlay()
 void ANF_PlayerState::ConfigDataAsset()
 {
 	checkf(IsValid(NF_PlayerDataAsset) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]가  삽입되어있지않습니다."));
+	checkf(IsValid(NF_PlayerDataAsset->BP_NFGA_HitStop) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [BP_NFGA_HitStop]가 삽입되어있지않습니다."));
 }
 
 
@@ -157,6 +160,7 @@ void ANF_PlayerState::PlayerShieldRecovery()
 	if (HasAuthority() == true)
 	{
 		if (bIsApplyShieldRecovery == true) return;
+		if (IsValid(NF_PlayerDataAsset) == false) return;
 		
 		auto NF_ShieldRecovery_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_ShieldRecovery_GEClass);
 		if (IsValid(NF_ShieldRecovery_GEClass) == false) return;
