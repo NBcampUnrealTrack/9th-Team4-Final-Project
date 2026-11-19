@@ -9,6 +9,9 @@
 
 class UNF_BuildShopViewModel;
 class UNF_BuildLoadoutSlotWidget;
+class UTextBlock;
+class UWidget;
+class UWidgetTree;
 
 /**
  * @Owner: 황준현 | 2026-11-10. 빌드 상점 하단의 장착 현황 패널(WBP_BuildLoadoutPanel의 부모).
@@ -24,7 +27,44 @@ class PROJECT_NF_API UNF_BuildLoadoutPanelWidget : public UUserWidget
 public:
 	void SetShopViewModel(UNF_BuildShopViewModel* InViewModel);
 
+	// @Owner: 황준현 | 2026-11-19. 가로 한 줄(SlotsContainerName)로 놓인 칸들을 Columns열 격자로 다시 놓는다.
+	// 상점 오른쪽 세로 영역에 패널을 넣을 때 쓴다. 칸 순서는 무기, 머리, 상의, 하의, 액티브1, 액티브2, 패시브.
+	void ArrangeSlotsInGrid(int32 Columns, const FMargin& CellPadding);
+
+	// 패널 제목(TitleWidgetName) 바로 옆에 "선택 중 코스트 / 최대 코스트"를 띄운다.
+	void ShowCostNextToTitle();
+
+	// 위 두 배치를 위젯 트리에 직접 적용한다. 런타임 트리와 WBP 디자이너 트리(굽기 도구) 양쪽에서 쓴다.
+	static bool ArrangeSlotsInTree(UWidgetTree& Tree, FName ContainerName, int32 Columns,
+		const FMargin& CellPadding, TArray<UWidget*>& OutNewWidgets);
+	static UTextBlock* AddTitleCostInTree(UWidgetTree& Tree, FName TitleName, TArray<UWidget*>& OutNewWidgets);
+
+	// 디자이너에 둘 코스트 글자 이름. 이 이름으로 배치하면 C++이 그 위젯에 코스트를 쓴다.
+	static constexpr const TCHAR* CostTextName = TEXT("Text_Cost");
+
+	FName GetSlotsContainerName() const { return SlotsContainerName; }
+	FName GetTitleWidgetName() const { return TitleWidgetName; }
+
 protected:
+	// 칸들을 담고 있는 WBP 위젯 이름. ArrangeSlotsInGrid가 이 위젯을 격자로 바꾼다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	FName SlotsContainerName = TEXT("HorizontalBox_Slots");
+
+	// 코스트를 옆에 붙일 제목 TextBlock 이름.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	FName TitleWidgetName = TEXT("Text_Title");
+
+	// {0}=선택 중 코스트, {1}=최대 코스트.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI|Text")
+	FText CostFormat = FText::FromString(TEXT("{0} / {1}"));
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI|Color")
+	FLinearColor CostColor = FLinearColor(1.f, 0.78f, 0.25f, 1.f);
+
+	// 선택 중 코스트가 최대를 넘었을 때 색.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI|Color")
+	FLinearColor CostOverColor = FLinearColor(0.95f, 0.25f, 0.22f, 1.f);
+
 	virtual void NativeOnInitialized() override;
 	virtual void NativeDestruct() override;
 
@@ -49,9 +89,17 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Passive;
 
+	// 제목 옆 "선택 중 / 최대" 코스트 글자. 없으면 ShowCostNextToTitle이 런타임에 만든다.
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> Text_Cost;
+
 private:
 	void Refresh();
 	void HandleLoadoutChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
+	void RefreshCost();
+
+	// ShowCostNextToTitle가 만든 코스트 글자. WidgetTree가 소유한다.
+	TWeakObjectPtr<UTextBlock> CostText;
 	void UnbindViewModel();
 	void HandleSlotClicked(UNF_BuildLoadoutSlotWidget* ClickedSlot);
 

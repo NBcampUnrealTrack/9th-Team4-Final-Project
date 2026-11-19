@@ -3,6 +3,7 @@
 #include "Engine/LocalPlayer.h"
 #include "MVVMSubsystem.h"
 #include "MVVMViewModelBase.h"
+#include "NF_BloodScreenWidget.h"
 #include "NF_BossStatusWidget.h"
 #include "NF_EscapeNoticeWidget.h"
 #include "NF_HitMarkerWidget.h"
@@ -124,6 +125,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(WeaponStatusWidget.Get(), WeaponStatusVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(BuffDebuffWidget.Get(), BuffVM)){bAllAssigned = false;}
 	if (!IsValid(HitMarkerWidget.Get())) {bAllAssigned = false;}
+	if (IsValid(BloodScreenWidget.Get()) == false) {bAllAssigned = false;}
 	
 	if (!bAllAssigned)
 	{
@@ -134,6 +136,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 
 	CrosshairPanelWidget->SetCrosshairViewModel(CrosshairVM.Get());
 	HitMarkerWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
+	BloodScreenWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
 	bViewModelsInitialized = true;
 }
 
@@ -201,6 +204,10 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	if (IsValid(HitMarkerWidget.Get()))
 	{
 		HitMarkerWidget->SetHitFeedbackViewModel(nullptr);
+	}
+	if (IsValid(BloodScreenWidget.Get()))
+	{
+		BloodScreenWidget->SetHitFeedbackViewModel(nullptr);
 	}
 	AssignViewModel(PlayerStatusWidget.Get(), nullptr);
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
