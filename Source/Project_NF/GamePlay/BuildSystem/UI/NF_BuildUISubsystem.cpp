@@ -7,7 +7,7 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "INotifyFieldValueChanged.h"
-#include "NF_BuildShopScreen.h"
+#include "NF_BuildShopScreenWidget.h"
 
 void UNF_BuildUISubSystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -28,7 +28,7 @@ void UNF_BuildUISubSystem::Initialize(FSubsystemCollectionBase& Collection)
 	WorldCleanupHandle = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::HandleWorldCleanup);
 }
 
-void UNF_BuildUISubSystem::ConfigureScreen(TSubclassOf<UNF_BuildShopScreen> InScreenClass)
+void UNF_BuildUISubSystem::ConfigureScreen(TSubclassOf<UNF_BuildShopScreenWidget> InScreenClass)
 {
 	if (ScreenClass != InScreenClass)
 	{
@@ -73,7 +73,7 @@ void UNF_BuildUISubSystem::RefreshScreen()
 
 	if (IsValid(UIManager))
 	{
-		Screen = Cast<UNF_BuildShopScreen>(
+		Screen = Cast<UNF_BuildShopScreenWidget>(
 			UIManager->PushScreen(
 				ScreenClass,
 				ENF_ScreenInputMode::GameAndUI, false));

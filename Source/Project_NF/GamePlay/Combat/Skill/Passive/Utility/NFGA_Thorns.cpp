@@ -39,6 +39,7 @@ void UNFGA_Thorns::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, c
 }
 void UNFGA_Thorns::UnbindHealth()
 {
+	IncomingDamageObserver.Unbind();
 	if (HealthASC.IsValid() && HealthDelegate.IsValid())
 	{
 		HealthASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).Remove(HealthDelegate);
@@ -73,6 +74,7 @@ void UNFGA_Thorns::BindHealth()
 		UE_LOG(LogProject_NF, Warning, TEXT("[Thorns] Player Health AttributeSet is required: %s"), *GetNameSafe(Avatar)); return;
 	}
 	HealthASC = ASC;
+	IncomingDamageObserver.Bind(this, ASC, [this](const FOnAttributeChangeData& Data) { HandleHealthChanged(Data); });
 	HealthDelegate = ASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute())
 		.AddUObject(this, &ThisClass::HandleHealthChanged);
 	CooldownReductionHandle = ASC->GetGameplayAttributeValueChangeDelegate(UNF_KeyHolderAttributeSet::GetCooldownReductionRateAttribute()).AddUObject(this, &ThisClass::OnCooldownReductionRateChanged);
