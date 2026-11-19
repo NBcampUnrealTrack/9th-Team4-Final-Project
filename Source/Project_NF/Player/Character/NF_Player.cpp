@@ -9,7 +9,6 @@
 #include "NFGA_SlayerAttack.h"
 #include "NF_PlayerLevelAttribute.h"
 #include "NF_PlayerStatusAttribute.h"
-#include "Components/SphereComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
@@ -181,7 +180,14 @@ void ANF_Player::OnRep_NF_WeaponType()
 	
 	if (NF_WeaponType == ENF_WeaponType::Sword)
 	{
-		SwordSocketName = SwordKeepSocket;
+		SwordSocketName = SwordAttackSocket;
+		
+		SwordMeshComponent->SetVisibility(true);
+		
+		if (IsValid(PreviousWeaponMesh) == true)
+		{
+			PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GunKeepSocket);
+		}
 	}
 	
 	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeSocketName);
@@ -334,6 +340,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	#pragma region TryAction Function
 	void ANF_Player::TryMeleeAttack()
 	{
+		if (IsSlayerMode() == true) return;
+	
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
 
@@ -369,6 +377,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
+		if (IsSlayerMode() == true) return;
+	
 		if (IsEquippedToMainWeapon() == false) return;
 
 		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
@@ -392,6 +402,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
+		if (IsSlayerMode() == true) return;
+	
 		if (IsEquippedToMainWeapon() == false) return;
 	
 		NF_WeaponComponent->Reload();
@@ -465,6 +477,9 @@ void ANF_Player::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	
 	DOREPLIFETIME(ThisClass, NF_WeaponType);
+	DOREPLIFETIME(ThisClass, PreviousWeaponMesh);
+	DOREPLIFETIME(ThisClass, PreviousWeaponType);
+	DOREPLIFETIME(ThisClass, PreviousWeaponSocketName);
 }
 
 
@@ -570,11 +585,15 @@ void ANF_Player::OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 Ne
 {
 	if (NewCount <=0)
 	{
+		if (IsValid(PreviousWeaponMesh) == false) return;
 		if (IsValid(NF_WeaponComponent) == false) return;
 		if (IsValid(NF_WeaponComponent->GetEquippedWeapon()) == false) return;
 		
-		NF_WeaponComponent->GetEquippedWeaponMesh()->AttachToComponent(
+		PreviousWeaponMesh->AttachToComponent(
 			VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale,  PreviousWeaponSocketName);
+		
+		/*NF_WeaponComponent->GetEquippedWeaponMesh()->AttachToComponent(
+			VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale,  PreviousWeaponSocketName);*/
 		
 		SwordMeshComponent->AttachToComponent(
 			VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SwordKeepSocket);
@@ -584,8 +603,11 @@ void ANF_Player::OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 Ne
 		{
 			SetNF_WeaponType(PreviousWeaponType);
 			
+			GetAbilitySystemComponent()->ExecuteGameplayCue(
+				NFTag_Player::GameplayCue_Player_SpawnSlayerSword, GetAbilitySystemComponent()->MakeEffectContext());
+			
 			FGameplayAbilitySpec* SlayerAttackSpec = GetAbilitySystemComponent()->FindAbilitySpecFromClass(UNFGA_SlayerAttack::StaticClass());
-			if (SlayerAttackSpec != nullptr)
+			if ((SlayerAttackSpec == nullptr) == false)
 			{
 				GetAbilitySystemComponent()->CancelAbilityHandle(SlayerAttackSpec->Handle);
 			}
@@ -703,6 +725,15 @@ void ANF_Player::RestoreSavedBuildOnPossesed()
 	{
 		UE_LOG(LogTemp,Error,TEXT("Player build restoration failed: %s"),*GetName());
 	}
+}
+
+bool ANF_Player::IsSlayerMode()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return false;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == false) return false;
+	
+	return true;
 }
 
 

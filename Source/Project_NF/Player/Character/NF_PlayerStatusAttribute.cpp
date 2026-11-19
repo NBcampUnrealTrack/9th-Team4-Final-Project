@@ -457,9 +457,7 @@ void UNF_PlayerStatusAttribute::OnRep_InComingDamage(const FGameplayAttributeDat
 void UNF_PlayerStatusAttribute::OnRep_AdditionalDamageToBoss(const FGameplayAttributeData& OldAdditionalDamageToBoss)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, AdditionalDamageToBoss, OldAdditionalDamageToBoss);
-	
 }
-
 
 void UNF_PlayerStatusAttribute::OnRep_Defence(const FGameplayAttributeData& OldDefence)
 {

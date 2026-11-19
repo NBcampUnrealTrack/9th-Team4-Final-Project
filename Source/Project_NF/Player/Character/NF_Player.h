@@ -101,7 +101,7 @@ public:
 	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
-	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Sword;
+	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
 	UFUNCTION(BlueprintCallable)
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
@@ -153,13 +153,19 @@ private:
 	
 	void RestoreSavedBuildOnPossesed();
 	
+	bool IsSlayerMode();
+	
+	UPROPERTY(Replicated)
+	UStaticMeshComponent* PreviousWeaponMesh;
+	
+	UPROPERTY(Replicated)
+	FName PreviousWeaponSocketName;
+	
+	UPROPERTY(Replicated)
+	ENF_WeaponType PreviousWeaponType = ENF_WeaponType::None;
+	
 	int32 TestCustomizedIndex = 0;
 	int32 SkillC_Limit = 0;
-	
-	UPROPERTY()
-	UStaticMeshComponent* PreviousWeaponMesh;
-	FName PreviousWeaponSocketName;
-	ENF_WeaponType PreviousWeaponType = ENF_WeaponType::None;
 	
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
