@@ -4,6 +4,8 @@
 #include "AbilitySystemComponent.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "Components/SceneComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "Components/StaticMeshComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
@@ -201,32 +203,32 @@ FName ANF_WeaponBase::GetScopeSocketName() const
 	return IsValid(WeaponData) ? WeaponData->ScopeSocketName : GetDefault<UNF_WeaponDataAsset>()->ScopeSocketName;
 }
 
-FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) const
+bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool bDrawDebug) const
 {
+	AimPoint = FVector::ZeroVector;
+	AimHit = FHitResult();
+	if (!GetWorld()) return false;
 	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
 	
 	if (OwnerPawn == nullptr)
 	{
-		return MuzzleTransform.GetRotation().GetForwardVector();
+		return false;
 	}
 	
 	const AController* Controller = Cast<AController>(OwnerPawn->GetController());
 	
 	if (Controller == nullptr)
 	{
-		return MuzzleTransform.GetRotation().GetForwardVector();
+		return false;
 	}
 
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
 	const FVector ViewDirection = ViewRotation.Vector();
-	const FVector MuzzleLocation = MuzzleTransform.GetLocation();
 
-	// 총구를 카메라 시선 위로 투영한 지점에서 트레이스 시작
-	// (카메라와 캐릭터 사이의 물체에 조준점이 걸리는 것을 방지, 시선 위이므로 크로스헤어 정렬은 유지)
-	const float StartOffset = FMath::Max(0.f, FVector::DotProduct(MuzzleLocation - ViewLocation, ViewDirection));
-	const FVector TraceStart = ViewLocation + ViewDirection * StartOffset;
+	// 카메라 위치에서 시선 방향으로 조준 대상을 탐색한다.
+	const FVector TraceStart = ViewLocation;
 	const float AimTraceDistance = IsValid(WeaponData)
 		? WeaponData->AimTraceDistance : GetDefault<UNF_WeaponDataAsset>()->AimTraceDistance;
 	const FVector TraceEnd = TraceStart + ViewDirection * FMath::Max(AimTraceDistance, 1.f);
@@ -246,7 +248,7 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 		UEngineTypes::ConvertToTraceType(ECC_Visibility),
 		false,                          // bTraceComplex
 		ActorsToIgnore,
-		EDrawDebugTrace::ForDuration,   // 끄려면 None
+		(bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None),   // 끄려면 None
 		Hit,
 		true,                           // bIgnoreSelf
 		FLinearColor::Green,            // 충돌 전 구간
@@ -259,45 +261,69 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 		bHit = UKismetSystemLibrary::LineTraceSingle(
 			this, TraceStart, TraceEnd,
 			UEngineTypes::ConvertToTraceType(ECC_Visibility),
-			false, ActorsToIgnore, EDrawDebugTrace::ForDuration, Hit, true,
+			false, ActorsToIgnore, (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None), Hit, true,
 			FLinearColor::Green, FLinearColor::Red, DebugDuration);
 	}
 
-	const FVector AimPoint = bHit ? Hit.ImpactPoint : TraceEnd;
-	const FVector MuzzleToTarget = AimPoint - MuzzleLocation;
+	AimPoint = bHit ? Hit.ImpactPoint : TraceEnd;
+	AimHit = Hit;
+	if (bDrawDebug)
+		DrawDebugSphere(GetWorld(), ViewLocation, 8.f, 12, FColor::Blue, false, DebugDuration);
+	return true;
+}
 
-	// 파랑: 카메라 위치
-	DrawDebugSphere(
-		GetWorld(), ViewLocation, 8.f, 12,
-		FColor::Blue, false, DebugDuration);
+FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) const
+{
+	FVector AimPoint;
+	FHitResult AimHit;
+	if (!ResolveAimPoint(AimPoint, AimHit, true))
+		return MuzzleTransform.GetRotation().GetForwardVector();
+	const FVector MuzzleLocation = MuzzleTransform.GetLocation();
+	DrawDebugSphere(GetWorld(), MuzzleLocation, 8.f, 12, FColor::Yellow, false, 3.f);
+	DrawDebugSphere(GetWorld(), AimPoint, 10.f, 12,
+		AimHit.bBlockingHit ? FColor::Red : FColor::White, false, 3.f);
+	DrawDebugLine(GetWorld(), MuzzleLocation, AimPoint, FColor::Cyan, false, 3.f, 0, 2.f);
+	return (AimPoint - MuzzleLocation).GetSafeNormal();
+}
 
-	// 회색: 트레이스에서 건너뛴 구간 (카메라 → 트레이스 시작점)
-	DrawDebugLine(
-		GetWorld(), ViewLocation, TraceStart,
-		FColor::Silver, false, DebugDuration, 0, 1.f);
+bool ANF_WeaponBase::QueryShotObstruction(FVector& BlockedLocation) const
+{
+	BlockedLocation = FVector::ZeroVector;
+	if (!GetWorld() || !IsValid(WeaponMeshComponent) || !IsValid(WeaponData) || !WeaponData->ProjectileClass)
+		return false;
+	if (!WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName())) return false;
 
-	// 노랑: 총구 위치 (예상 발사 시작점)
-	DrawDebugSphere(
-		GetWorld(), MuzzleLocation, 8.f, 12,
-		FColor::Yellow, false, DebugDuration);
+	FVector AimPoint;
+	FHitResult AimHit;
+	if (!ResolveAimPoint(AimPoint, AimHit)) return false;
 
-	// 빨강: 트레이스 충돌 지점, 미충돌 시 흰색으로 끝점 표시
-	DrawDebugSphere(
-		GetWorld(), AimPoint, 10.f, 12,
-		bHit ? FColor::Red : FColor::White, false, DebugDuration);
+	const ANF_WeaponProjectile* ProjectileDefaults = WeaponData->ProjectileClass.GetDefaultObject();
+	const UCapsuleComponent* Capsule = ProjectileDefaults->FindComponentByClass<UCapsuleComponent>();
+	if (!Capsule) return false;
+	const FVector MuzzleLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());
+	const FQuat Rotation = (AimPoint - MuzzleLocation).ToOrientationQuat();
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(
+		Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponShotObstruction), false, this);
+	Params.AddIgnoredActor(GetOwner());
+	Params.AddIgnoredActor(GetInstigator());
+	Params.bFindInitialOverlaps = true;
+	// Projectile BeginPlay의 응답과 동일하게 설정한다 (CDO 응답은 다를 수 있다).
+	FCollisionResponseParams Responses(ECR_Block);
+	Responses.CollisionResponse.SetResponse(NF_WeaponProjectileChannel, ECR_Ignore);
+	FHitResult Hit;
+	if (!GetWorld()->SweepSingleByChannel(Hit, MuzzleLocation, AimPoint, Rotation,
+		NF_WeaponProjectileChannel, Shape, Params, Responses)) return false;
 
-	// 청록: 총구에서 조준점까지의 선
-	DrawDebugLine(
-		GetWorld(), MuzzleLocation, AimPoint,
-		FColor::Cyan, false, DebugDuration, 0, 2.f);
-
-	// 가까운 장애물 때문에 탄환이 뒤로 발사되는 것을 방지
-	if (FVector::DotProduct(MuzzleToTarget, ViewDirection) <= KINDA_SMALL_NUMBER)
+	// 시작점 관통은 조준 대상 액터와 같더라도 총구 위치에 표시한다.
+	if (Hit.bStartPenetrating)
 	{
-		return ViewDirection;
+		BlockedLocation = MuzzleLocation;
+		return true;
 	}
-
-	return MuzzleToTarget.GetSafeNormal();
+	if (Hit.GetActor() == AimHit.GetActor()) return false;
+	BlockedLocation = Hit.ImpactPoint;
+	return true;
 }
 
 bool ANF_WeaponBase::FireProjectile()
