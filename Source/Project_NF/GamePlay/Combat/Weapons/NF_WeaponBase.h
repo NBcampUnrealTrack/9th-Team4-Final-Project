@@ -59,6 +59,10 @@ public:
 	FName GetMuzzleSocketName() const;
 	FName GetScopeSocketName() const;
 
+	// 카메라 조준점 계산에 성공하면 true. 미충돌 시 AimHit은 비어 있다.
+	bool ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool bDrawDebug = false) const;
+	bool QueryShotObstruction(FVector& BlockedLocation) const;
+
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	int32 GetCurrentAmmo() const { return CurrentAmmo; }
 
