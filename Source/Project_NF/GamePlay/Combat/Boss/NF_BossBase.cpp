@@ -20,6 +20,9 @@
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossTelegraphMarker.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossLoopingNiagara.h"
+#include "NiagaraSystem.h"
+#include "TimerManager.h"
 #include "Animation/AnimMontage.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/StateTreeComponent.h"
@@ -521,9 +524,95 @@ FString ANF_BossBase::GetEncounterNotReadyReason() const
 	return FString::Join(Reasons, TEXT(", "));
 }
 
+float ANF_BossBase::PlayPresentation(const FNF_BossPresentation& Presentation, FTimerHandle& NiagaraTimer)
+{
+	float MontageLength = 0.0f;
+	if (Presentation.Montage && IsValid(BossSkeletalMesh))
+	{
+		const float Rate = FMath::Max(Presentation.PlayRate, 0.01f);
+		// Replicated relay: plays on every relevant client, synced to server time (late joiners start mid-way).
+		ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Presentation.Montage, Rate, NAME_None);
+		MontageLength = Presentation.Montage->GetPlayLength() / Rate;
+	}
+	if (Presentation.Niagara)
+	{
+		GetWorldTimerManager().ClearTimer(NiagaraTimer);
+		if (Presentation.NiagaraDelay > 0.0f)
+		{
+			GetWorldTimerManager().SetTimer(NiagaraTimer,
+				FTimerDelegate::CreateUObject(this, &ThisClass::SpawnPresentationNiagara, Presentation),
+				Presentation.NiagaraDelay, false);
+		}
+		else SpawnPresentationNiagara(Presentation);
+	}
+	return MontageLength;
+}
+
+void ANF_BossBase::SpawnPresentationNiagara(const FNF_BossPresentation Presentation)
+{
+	if (!HasAuthority() || !Presentation.Niagara) return;
+	FTransform Transform = GetActorTransform();
+	if (IsValid(BossSkeletalMesh) && !Presentation.NiagaraSocket.IsNone())
+	{
+		if (BossSkeletalMesh->DoesSocketExist(Presentation.NiagaraSocket))
+		{
+			Transform = BossSkeletalMesh->GetSocketTransform(Presentation.NiagaraSocket);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[BossPresentation] Socket '%s' not found on %s; using the actor location."),
+				*Presentation.NiagaraSocket.ToString(), *GetName());
+		}
+	}
+	Transform.SetScale3D(FVector::OneVector);
+	// Server-controlled lifetime: portal/explosion systems may loop forever, so the relay actor is destroyed
+	// after the duration, which removes the effect on every client.
+	ANF_BossLoopingNiagara* Effect = ANF_BossLoopingNiagara::SpawnEffect(this, Presentation.Niagara,
+		Transform.TransformPosition(Presentation.NiagaraOffset), Transform.Rotator(), Presentation.NiagaraScale,
+		NAME_None, 0.0f);
+	if (!IsValid(Effect)) return;
+	float Duration = Presentation.NiagaraDuration;
+	if (Duration <= 0.0f)
+	{
+		const float MontageLength = Presentation.Montage
+			? Presentation.Montage->GetPlayLength() / FMath::Max(Presentation.PlayRate, 0.01f) : 0.0f;
+		Duration = FMath::Max(MontageLength - Presentation.NiagaraDelay, 1.0f);
+	}
+	Effect->SetLifeSpan(Duration);
+}
+
+void ANF_BossBase::StartSpawnPresentation()
+{
+	if (!HasAuthority() || bIsDefeated) return;
+	PlaySpawnPresentation();
+}
+
+void ANF_BossBase::PlaySpawnPresentation_Implementation()
+{
+	if (!HasAuthority() || bIsDefeated) return;
+	const float Length = PlayPresentation(SpawnPresentation, SpawnNiagaraTimer);
+	SpawnPresentationEndTime = GetWorld() ? GetWorld()->GetTimeSeconds() + Length : 0.0;
+	UE_LOG(LogTemp, Display, TEXT("[BossPresentation] Spawn Boss=%s Montage=%s Niagara=%s Length=%.2f"),
+		*GetName(), *GetNameSafe(SpawnPresentation.Montage.Get()), *GetNameSafe(SpawnPresentation.Niagara.Get()), Length);
+}
+
+void ANF_BossBase::PlayDeathPresentation_Implementation()
+{
+	if (!HasAuthority()) return;
+	GetWorldTimerManager().ClearTimer(SpawnNiagaraTimer);
+	const float Length = PlayPresentation(DeathPresentation, DeathNiagaraTimer);
+	DeathPresentationEndTime = GetWorld() ? GetWorld()->GetTimeSeconds() + Length : 0.0;
+	UE_LOG(LogTemp, Display, TEXT("[BossPresentation] Death Boss=%s Montage=%s Niagara=%s Length=%.2f"),
+		*GetName(), *GetNameSafe(DeathPresentation.Montage.Get()), *GetNameSafe(DeathPresentation.Niagara.Get()), Length);
+}
+
 void ANF_BossBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(BossHealthWidgetInitTimer);
+	GetWorldTimerManager().ClearTimer(SpawnNiagaraTimer);
+	GetWorldTimerManager().ClearTimer(DeathNiagaraTimer);
+	GetWorldTimerManager().ClearTimer(DeferredWakeTimer);
+	GetWorldTimerManager().ClearTimer(DeathDestroyTimer);
 	if (UWorld* World = GetWorld())
 	{
 		if (UNF_BossRegistrySubsystem* BossRegistry = World->GetSubsystem<UNF_BossRegistrySubsystem>())
@@ -570,6 +659,19 @@ bool ANF_BossBase::WakeBoss()
 			*GetName(), HasAuthority() ? 1 : 0, bIsDefeated ? 1 : 0, bIsAwake ? 1 : 0,
 			*GetPathNameSafe(BossStateTree));
 		return false;
+	}
+	// Still playing the spawn animation: wake (and start attacking) only once it has finished.
+	if (const UWorld* World = GetWorld(); World && World->GetTimeSeconds() < SpawnPresentationEndTime)
+	{
+		if (!GetWorldTimerManager().IsTimerActive(DeferredWakeTimer))
+		{
+			const float Remaining = static_cast<float>(SpawnPresentationEndTime - World->GetTimeSeconds());
+			GetWorldTimerManager().SetTimer(DeferredWakeTimer,
+				FTimerDelegate::CreateWeakLambda(this, [this]() { WakeBoss(); }), FMath::Max(Remaining, 0.01f), false);
+			UE_LOG(LogTemp, Display, TEXT("[BossPresentation] WakeBoss deferred %.2fs until the spawn animation ends Boss=%s"),
+				Remaining, *GetName());
+		}
+		return true;
 	}
 
 	bIsAwake = true;
@@ -775,10 +877,13 @@ void ANF_BossBase::BeginDeathSequence()
 	bIsDefeated = true;
 	OnRep_IsDefeated();
 	NotifyCoreBossDefeated();
+	GetWorldTimerManager().ClearTimer(DeferredWakeTimer);
 	if (AbilitySystemComponent)
 	{
 		AbilitySystemComponent->CancelAllAbilities();
 	}
+	// After cancelling patterns so the death montage is the last one started on the mesh.
+	PlayDeathPresentation();
 	if (BossStateTree && StateTreeComponent && StateTreeComponent->IsRunning())
 	{
 		// The StateTree task observes bIsDefeated and runs the last-gasp ability.
@@ -849,6 +954,20 @@ void ANF_BossBase::CompleteDeathSequence()
 	}
 	if (bDestroyWhenDeathSequenceCompletes)
 	{
+		// Let the death montage (and DeathDestroyDelay) finish before removing the boss.
+		const UWorld* World = GetWorld();
+		const float Remaining = DeathPresentation.Montage && World
+			? static_cast<float>(DeathPresentationEndTime - World->GetTimeSeconds()) + DeathDestroyDelay : 0.0f;
+		if (Remaining > 0.0f)
+		{
+			if (!GetWorldTimerManager().IsTimerActive(DeathDestroyTimer))
+			{
+				GetWorldTimerManager().SetTimer(DeathDestroyTimer,
+					FTimerDelegate::CreateWeakLambda(this, [this]() { if (!IsActorBeingDestroyed()) Destroy(); }),
+					Remaining, false);
+			}
+			return;
+		}
 		Destroy();
 	}
 }

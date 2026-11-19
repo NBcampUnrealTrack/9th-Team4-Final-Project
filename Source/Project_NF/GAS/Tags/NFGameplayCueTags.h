@@ -38,6 +38,11 @@ namespace NFGameplayCueTags
 	// GroundDamageZone montage sounds: played by UNFGC_Sound children GC_Boss_GroundDamageZone_Warning/_Cast
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_GroundDamageZone_Warning);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_GroundDamageZone_Cast);
+	// LineStrike / HomingVolley sounds: played by UNFGC_Sound children (Play Cue Sound)
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_LineStrike_Warning);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_LineStrike_Strike);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_HomingVolley_Launch);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Boss_HomingVolley_Explode);
 	
 	// @Owner: 용준 | 2026-10-29
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Weapon_Fire);

@@ -124,6 +124,15 @@ protected:
 	/** Re-trace the floor at every explosion so the chain follows slopes. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Explosion Chain")
 	bool bChainSnapToGround = true;
+
+	/** Executed on every client once per cycle when the line warnings are created, at the boss's ground point.
+	 * GC_Boss_LineStrike_Warning plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Sound", meta=(Categories="GameplayCue"))
+	FGameplayTag WarningCueTag;
+	/** Executed on every client once per cycle when the lines strike, at the boss's ground point.
+	 * GC_Boss_LineStrike_Strike plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Sound", meta=(Categories="GameplayCue"))
+	FGameplayTag StrikeCueTag;
 private:
 	void BeginCycle();
 	void UpdateTurn();
@@ -144,6 +153,7 @@ private:
 	TArray<FVector> StrikeExtents;
 	TArray<FVector> StrikeStarts;
 	TArray<FVector> StrikeEnds;
+	FVector StrikeOrigin = FVector::ZeroVector;
 	UPROPERTY(Transient) TArray<TObjectPtr<ANF_BossLineTelegraph>> Warnings;
 	FTimerHandle WarningTimer;
 	FTimerHandle StrikeTimer;
