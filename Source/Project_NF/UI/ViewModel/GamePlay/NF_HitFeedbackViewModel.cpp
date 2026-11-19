@@ -8,16 +8,19 @@
 void UNF_HitFeedbackViewModel::OnInitializeViewModel()
 {
 	RefreshHitSubscription();
+	RefreshDamageSubscription();
 }
 
 void UNF_HitFeedbackViewModel::OnViewModelContextChanged()
 {
 	RefreshHitSubscription();
+	RefreshDamageSubscription();
 }
 
 void UNF_HitFeedbackViewModel::OnDeinitializeViewModel()
 {
 	RemoveHitSubscription();
+	RemoveDamageSubscription();
 }
 
 void UNF_HitFeedbackViewModel::RefreshHitSubscription()
@@ -59,4 +62,41 @@ void UNF_HitFeedbackViewModel::RemoveHitSubscription()
 void UNF_HitFeedbackViewModel::HandleWeaponHitConfirmed()
 {
 	OnHitFeedbackRequested.Broadcast();
+}
+
+void UNF_HitFeedbackViewModel::RefreshDamageSubscription()
+{
+	RemoveDamageSubscription();
+
+	APlayerController* PC = GetViewModelContext().PlayerController.Get();
+
+	if (IsValid(PC) == false || PC->IsLocalController() == false) return;
+
+	UWorld* World = PC->GetWorld();
+	if (IsValid(World) == false)return;
+
+	auto* Subsystem =World->GetSubsystem<UNF_PlayerActionDelegateSubsystem>();
+
+	if (IsValid(Subsystem) == false)return;
+
+	DamageSubsystem = Subsystem;
+	//DamageReceivedHandle = Subsystem->OnDamageReceived.AddUObject(this,&ThisClass::HandleDamageReceived);
+}
+
+void UNF_HitFeedbackViewModel::RemoveDamageSubscription()
+{
+	if (auto* Subsystem = DamageSubsystem.Get())
+	{
+		//Subsystem->OnDamageReceived.Remove(DamageReceivedHandle);
+	}
+
+	DamageReceivedHandle.Reset();
+	DamageSubsystem.Reset();
+}
+
+void UNF_HitFeedbackViewModel::HandleDamageReceived(APlayerController* DamagedController)
+{
+	if (DamagedController != GetViewModelContext().PlayerController.Get())return;
+
+	OnDamageFeedbackRequested.Broadcast();
 }

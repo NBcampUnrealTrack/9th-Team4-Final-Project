@@ -4,12 +4,16 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_ViewModelSubsystem;
+class UMVVMViewModelBase;
+class UNF_ViewModelBase;
+
 class UNF_HitFeedbackViewModel;
 class UNF_HitMarkerWidget;
 class UNF_BuffDebuffViewModel;
-class UMVVMViewModelBase;
-class UNF_ViewModelBase;
-class UNF_ViewModelSubsystem;
+class UNF_TeamPanelViewModel;
+class UNF_WeaponStatusViewModel;
+class UNF_CrosshairViewModel;
 
 class UNF_PlayerStatusWidget;
 class UNF_SkillSlotWidget;
@@ -21,10 +25,8 @@ class UNF_BossStatusWidget;
 class UNF_PhaseNotifyWidget;
 class UNF_MatchStatusWidget;
 class UNF_EscapeNoticeWidget;
+class UNF_BloodScreenWidget;
 
-class UNF_TeamPanelViewModel;
-class UNF_WeaponStatusViewModel;
-class UNF_CrosshairViewModel;
 
 // 인게임 HUD 구성과 자식 위젯의 ViewModel 연결을 담당
 UCLASS(Abstract, Blueprintable)
@@ -94,6 +96,9 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_HitMarkerWidget> HitMarkerWidget;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_BloodScreenWidget> BloodScreenWidget;
+	
 private:
 	void InitializeHUDViewModels();
 	void ReleaseHUDViewModels();

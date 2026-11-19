@@ -560,34 +560,38 @@ void ANF_Player::GainExpToKiller()
 	
 	auto* VictimPlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>();
 	if (IsValid(VictimPlayerLevelAttribute) == false) return;
+	
+	auto* VictimPlayerState = GetPlayerState<APlayerState>();
+	if (IsValid(VictimPlayerState) == false) return;
 		
 	auto* NF_KillerPlayerState = Cast<ANF_PlayerState>(VictimPlayerStatusAttribute->GetLethalDamageInstigatorPlayerState());
-	if (IsValid(NF_KillerPlayerState) == true)
+	if (IsValid(NF_KillerPlayerState) == false) return;
+	if (IsValid(NF_KillerPlayerState->NF_PlayerDataAsset) == false) return;
+	
+	if (NF_KillerPlayerState == VictimPlayerState) return;
+	
+	auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
+	const auto& NF_IncomingExp_GEClass = 
+		UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
+	
+	float VictimPlayerDropExpOnDeath = VictimPlayerLevelAttribute->GetDatatableFromPlayerLevel().DropExpOnDeath;
+	
+	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
+		NF_KillerPlayerASC, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath,NFTag_Player::Data_InComingEXP);
+	
+	
+#pragma region 명우님 요청으로 주석
+	//TODO 명우님 요청 사항으로 주석 된 내용
+	/*if (UWorld* World = GetWorld())
 	{
-		if (IsValid(NF_KillerPlayerState->NF_PlayerDataAsset) == false) return;
-		
-		auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
-		const auto& NF_IncomingExp_GEClass = 
-			UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
-		
-		float VictimPlayerDropExpOnDeath = VictimPlayerLevelAttribute->GetDatatableFromPlayerLevel().DropExpOnDeath;
-		
-		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-			NF_KillerPlayerASC, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath,NFTag_Player::Data_InComingEXP);
-		
-		
-		#pragma region 명우님 요청으로 주석
-		//TODO 명우님 요청 사항으로 주석 된 내용
-		/*if (UWorld* World = GetWorld())
+		if (auto* GameMode = World->GetAuthGameMode<ANF_GameMode>())
 		{
-			if (auto* GameMode = World->GetAuthGameMode<ANF_GameMode>())
-			{
-				GameMode->HandlePlayerEliminated(
-					GetPlayerState<ANF_PlayerState>(), KillerPlayerState, GetActorLocation(), this);
-			}
-		}*/
-		#pragma endregion 
-	}
+			GameMode->HandlePlayerEliminated(
+				GetPlayerState<ANF_PlayerState>(), KillerPlayerState, GetActorLocation(), this);
+		}
+	}*/
+#pragma endregion 
+	
 }
 
 
