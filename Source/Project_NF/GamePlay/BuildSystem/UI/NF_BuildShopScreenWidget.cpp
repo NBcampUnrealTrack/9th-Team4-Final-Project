@@ -24,11 +24,18 @@
 #include "Components/UniformGridSlot.h"
 #include "Components/VerticalBox.h"
 #include "UI/Data/NF_BuildShopItemViewData.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildShopTabButtonWidget.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildShopTabWidget.h"
+#include "Components/HorizontalBox.h"
+#include "Components/Spacer.h"
+#include "Components/WidgetSwitcher.h"
+#include "Components/WidgetSwitcherSlot.h"
+#include "Components/ButtonSlot.h"
 
 UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	// 기본 묶음. 권총은 한 종류뿐이라 기관단총과 같은 칸에 둔다. WBP Class Defaults에서 바꿀 수 있다.
+	// 기본 묶음. WBP Class Defaults에서 바꿀 수 있다.
 	auto AddLayout = [this](const TCHAR* ListName, int32 Columns) -> FNF_BuildCatalogGroupLayout&
 	{
 		FNF_BuildCatalogGroupLayout& Layout = CatalogGroupLayouts.AddDefaulted_GetRef();
@@ -45,17 +52,29 @@ UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& O
 		Group.ArmorSlots = ArmorSlots;
 	};
 
-	FNF_BuildCatalogGroupLayout& Weapons = AddLayout(TEXT("ScrollBox_Weapons"), 2);
+	// 탭 화면은 가로가 넓으므로 종류·부위별 묶음을 한 줄로 나란히 놓는다.
+	FNF_BuildCatalogGroupLayout& Weapons = AddLayout(TEXT("ScrollBox_Weapons"), 5);
+	AddGroup(Weapons, TEXT("권총"), {ENF_WeaponType::Pistol}, {});
+	AddGroup(Weapons, TEXT("기관단총"), {ENF_WeaponType::SMG}, {});
 	AddGroup(Weapons, TEXT("돌격소총"), {ENF_WeaponType::AR}, {});
-	AddGroup(Weapons, TEXT("기관단총 · 권총"), {ENF_WeaponType::SMG, ENF_WeaponType::Pistol}, {});
+	AddGroup(Weapons, TEXT("저격총"), {ENF_WeaponType::SR}, {});
 	AddGroup(Weapons, TEXT("산탄총"), {ENF_WeaponType::SG}, {});
-	AddGroup(Weapons, TEXT("저격소총"), {ENF_WeaponType::SR}, {});
 
-	// 장비는 세 부위를 위아래로 쌓는다.
-	FNF_BuildCatalogGroupLayout& Armor = AddLayout(TEXT("ScrollBox_Armor"), 1);
+	FNF_BuildCatalogGroupLayout& Armor = AddLayout(TEXT("ScrollBox_Armor"), 3);
 	AddGroup(Armor, TEXT("머리"), {}, {ENF_ArmorSlot::HeadArmor});
 	AddGroup(Armor, TEXT("상의"), {}, {ENF_ArmorSlot::BodyArmor});
 	AddGroup(Armor, TEXT("하의"), {}, {ENF_ArmorSlot::LegArmor});
+
+	// 스킬 탭은 원래 있던 액티브/패시브 두 열을 나란히 보여 준다.
+	auto AddTab = [this](const TCHAR* Label, std::initializer_list<FName> ListNames)
+	{
+		FNF_BuildShopCategoryTab& Tab = CategoryTabs.AddDefaulted_GetRef();
+		Tab.Label = FText::FromString(Label);
+		Tab.ListNames = ListNames;
+	};
+	AddTab(TEXT("무기"), {TEXT("ScrollBox_Weapons")});
+	AddTab(TEXT("장비"), {TEXT("ScrollBox_Armor")});
+	AddTab(TEXT("스킬"), {TEXT("ScrollBox_Active"), TEXT("ScrollBox_Passive")});
 }
 
 bool UNF_BuildShopScreenWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewModel)
@@ -136,7 +155,15 @@ void UNF_BuildShopScreenWidget::UpdateApplyButton()
 void UNF_BuildShopScreenWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	ApplyLoadoutLayout();
+	if (IsValid(WidgetSwitcher_Categories))
+	{
+		// WBP 디자이너에 탭 배치를 구워 둔 경우: 위젯은 이미 제자리에 있으니 연결만 한다.
+		FinishTabbedLayout(WidgetSwitcher_Categories);
+	}
+	else if (!bUseCategoryTabs || !BuildTabbedLayout())
+	{
+		ApplyLoadoutLayout();
+	}
 	BuildCatalogGroups();
 	ApplyCostWarningLayout();
 	UpdateApplyButton();
@@ -531,6 +558,419 @@ void UNF_BuildShopScreenWidget::DistributeGroupedEntries()
 			{
 				NewSlot->SetPadding(EntryPadding);
 				NewSlot->SetHorizontalAlignment(HAlign);
+			}
+		}
+	}
+}
+
+namespace
+{
+	FSlateChildSize MakeFillSize(float Weight)
+	{
+		FSlateChildSize Size(ESlateSizeRule::Fill);
+		Size.Value = Weight;
+		return Size;
+	}
+}
+
+namespace
+{
+	template <typename WidgetT>
+	WidgetT* ConstructNamed(UWidgetTree& Tree, TArray<UWidget*>& OutNewWidgets, const FString& Name,
+		TSubclassOf<WidgetT> WidgetClass = WidgetT::StaticClass())
+	{
+		WidgetT* Widget = Tree.ConstructWidget<WidgetT>(WidgetClass, FName(*Name));
+		if (Widget)
+		{
+			OutNewWidgets.Add(Widget);
+		}
+		return Widget;
+	}
+
+	UWidget* DetachFromTree(UWidgetTree& Tree, FName WidgetName)
+	{
+		UWidget* Widget = WidgetName.IsNone() ? nullptr : Tree.FindWidget(WidgetName);
+		if (Widget)
+		{
+			Widget->RemoveFromParent();
+		}
+		return Widget;
+	}
+
+	FString TabButtonName(int32 Index) { return FString::Printf(TEXT("BTN_Tab_%d"), Index); }
+	FString TabLabelName(int32 Index) { return FString::Printf(TEXT("Text_Tab_%d"), Index); }
+	FString TabWrapperName(int32 Index) { return FString::Printf(TEXT("SizeBox_Tab_%d"), Index); }
+	FString TabWidgetName(int32 Index) { return FString::Printf(TEXT("Tab_%d"), Index); }
+}
+
+bool UNF_BuildShopScreenWidget::ReplaceTabButtonsInTree(UWidgetTree& Tree, TSubclassOf<UNF_BuildShopTabWidget> TabClass,
+	TArray<UWidget*>& OutNewWidgets) const
+{
+	if (!TabClass) return false;
+
+	bool bReplaced = false;
+	for (int32 TabIndex = 0; TabIndex < CategoryTabs.Num(); ++TabIndex)
+	{
+		if (Tree.FindWidget(FName(*TabWidgetName(TabIndex)))) continue;
+
+		// 기본 버튼은 SizeBox_Tab_n로 감싸여 있다. 그 자리(탭 줄 슬롯 여백)를 그대로 이어받는다.
+		UWidget* Old = Tree.FindWidget(FName(*TabWrapperName(TabIndex)));
+		if (!Old)
+		{
+			Old = Tree.FindWidget(FName(*TabButtonName(TabIndex)));
+		}
+		UPanelWidget* Outer = Old ? Old->GetParent() : nullptr;
+		if (!Outer) continue;
+
+		UNF_BuildShopTabWidget* Tab = ConstructNamed<UNF_BuildShopTabWidget>(Tree, OutNewWidgets, TabWidgetName(TabIndex), TabClass);
+		if (!Tab) continue;
+		Tab->SetLabel(CategoryTabs[TabIndex].Label);
+		if (Outer->ReplaceChild(Old, Tab))
+		{
+			bReplaced = true;
+		}
+	}
+	return bReplaced;
+}
+
+// @Owner: 황준현 | 2026-11-19. 화면 전체 프레임 안에
+//   [제목]
+//   [무기][장비][스킬]          | 현재 장착  선택 중 / 최대 코스트
+//   [선택한 탭의 카테고리 열들]  | 장착 칸(격자) / 검증 문구 / 적용·닫기
+// 으로 위젯 트리를 다시 짠다. BP가 엔트리를 채우는 ScrollBox와 MVVM 바인딩은 그대로 두고 위치만 옮긴다.
+// WBP에 탭 배치(WidgetSwitcher_Categories)가 없을 때 런타임에서 쓴다.
+bool UNF_BuildShopScreenWidget::BuildTabbedLayoutInTree(UWidgetTree& Tree, TArray<UWidget*>& OutNewWidgets) const
+{
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(Tree.RootWidget);
+	UPanelWidget* Categories = Cast<UPanelWidget>(Tree.FindWidget(CatalogWidgetName));
+	if (!Canvas || !Categories || CategoryTabs.IsEmpty() || Tree.FindWidget(CategorySwitcherName))
+	{
+		return false;
+	}
+	const TArray<UWidget*> OriginalCanvasChildren = Canvas->GetAllChildren();
+
+	// 1. 화면 전체 프레임. 배경은 기존 배경 Border의 브러시와 색을 그대로 쓴다.
+	UBorder* Frame = ConstructNamed<UBorder>(Tree, OutNewWidgets, TEXT("Border_ShopFrame"));
+	if (const UBorder* OldBackground = Cast<UBorder>(Tree.FindWidget(BackgroundWidgetName)))
+	{
+		Frame->SetBrush(OldBackground->Background);
+		Frame->SetBrushColor(OldBackground->GetBrushColor());
+	}
+	else
+	{
+		Frame->SetBrushColor(FallbackFrameColor);
+	}
+	Frame->SetPadding(ShopFramePadding);
+	Frame->SetHorizontalAlignment(HAlign_Fill);
+	Frame->SetVerticalAlignment(VAlign_Fill);
+	if (UCanvasPanelSlot* FrameSlot = Canvas->AddChildToCanvas(Frame))
+	{
+		FrameSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		FrameSlot->SetOffsets(ShopFrameMargin);
+		FrameSlot->SetAlignment(FVector2D::ZeroVector);
+	}
+
+	UVerticalBox* FrameRoot = ConstructNamed<UVerticalBox>(Tree, OutNewWidgets, TEXT("VerticalBox_Frame"));
+	Frame->SetContent(FrameRoot);
+
+	// 2. 맨 윗줄: 제목. 원래 코스트 위젯은 MVVM 바인딩이 걸려 있어 지우지 않고, 장착 현황에 코스트를 띄우면 숨긴다.
+	UHorizontalBox* HeaderRow = ConstructNamed<UHorizontalBox>(Tree, OutNewWidgets, TEXT("HorizontalBox_Header"));
+	FrameRoot->AddChildToVerticalBox(HeaderRow);
+	FSlateFontInfo TabFont;
+	if (UWidget* Title = DetachFromTree(Tree, TitleWidgetName))
+	{
+		if (const UTextBlock* TitleText = Cast<UTextBlock>(Title))
+		{
+			TabFont = TitleText->GetFont();
+		}
+		HeaderRow->AddChildToHorizontalBox(Title)->SetVerticalAlignment(VAlign_Center);
+	}
+	USpacer* HeaderSpacer = ConstructNamed<USpacer>(Tree, OutNewWidgets, TEXT("Spacer_Header"));
+	HeaderRow->AddChildToHorizontalBox(HeaderSpacer)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	if (UWidget* Cost = DetachFromTree(Tree, CostWidgetName))
+	{
+		HeaderRow->AddChildToHorizontalBox(Cost)->SetVerticalAlignment(VAlign_Center);
+		if (bShowCostInLoadout)
+		{
+			Cost->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+	TabFont.Size = TabLabelSize;
+
+	// 3. 본문: 왼쪽(탭 + 카테고리) | 오른쪽(장착 현황 + 버튼).
+	UHorizontalBox* Body = ConstructNamed<UHorizontalBox>(Tree, OutNewWidgets, TEXT("HorizontalBox_Body"));
+	if (UVerticalBoxSlot* BodySlot = FrameRoot->AddChildToVerticalBox(Body))
+	{
+		BodySlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		BodySlot->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
+	}
+	const float RightRatio = FMath::Clamp(LoadoutWidthRatio, 0.15f, 0.6f);
+
+	UVerticalBox* Left = ConstructNamed<UVerticalBox>(Tree, OutNewWidgets, TEXT("VerticalBox_Left"));
+	if (UHorizontalBoxSlot* LeftSlot = Body->AddChildToHorizontalBox(Left))
+	{
+		LeftSlot->SetSize(MakeFillSize(1.f - RightRatio));
+		LeftSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+
+	// 3-1. 탭 버튼 줄. 클릭 연결은 런타임에 FinishTabbedLayout이 이름(BTN_Tab_n)으로 찾아 한다.
+	UHorizontalBox* TabBar = ConstructNamed<UHorizontalBox>(Tree, OutNewWidgets, TEXT("HorizontalBox_Tabs"));
+	Left->AddChildToVerticalBox(TabBar);
+	for (int32 TabIndex = 0; TabIndex < CategoryTabs.Num(); ++TabIndex)
+	{
+		UNF_BuildShopTabButtonWidget* Button = ConstructNamed<UNF_BuildShopTabButtonWidget>(Tree, OutNewWidgets, TabButtonName(TabIndex));
+		if (bOverrideTabButtonStyle)
+		{
+			Button->SetStyle(TabButtonStyle);
+		}
+		Button->SetBackgroundColor(TabIndex == 0 ? TabSelectedColor : TabIdleColor);
+
+		UTextBlock* Label = ConstructNamed<UTextBlock>(Tree, OutNewWidgets, TabLabelName(TabIndex));
+		Label->SetText(CategoryTabs[TabIndex].Label);
+		Label->SetFont(TabFont);
+		Label->SetJustification(ETextJustify::Center);
+		Label->SetColorAndOpacity(FSlateColor(TabIndex == 0 ? TabLabelSelectedColor : TabLabelIdleColor));
+		Button->SetContent(Label);
+		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
+		{
+			LabelSlot->SetPadding(FMargin(16.f, 6.f));
+		}
+
+		USizeBox* ButtonSize = ConstructNamed<USizeBox>(Tree, OutNewWidgets, FString::Printf(TEXT("SizeBox_Tab_%d"), TabIndex));
+		ButtonSize->SetMinDesiredWidth(TabMinWidth);
+		ButtonSize->SetContent(Button);
+		if (UHorizontalBoxSlot* TabSlot = TabBar->AddChildToHorizontalBox(ButtonSize))
+		{
+			TabSlot->SetPadding(FMargin(0.f, 0.f, 6.f, 0.f));
+		}
+	}
+
+	// 3-2. 카테고리 열들을 탭별 화면으로 나눈다. 카탈로그 루트(CatalogWidgetName)는 그대로 두고
+	// 그 안을 탭 전환기 하나로 바꿔서, 높이·툴팁·묶음 처리가 지금처럼 카탈로그 루트 아래를 찾게 한다.
+	const TArray<UWidget*> Columns = Categories->GetAllChildren();
+	// 떼어낸 위젯은 트리에서 찾을 수 없으므로, 목록 → 열 대응을 먼저 구해 둔다.
+	TMap<FName, UWidget*> ColumnByList;
+	for (const FNF_BuildShopCategoryTab& Tab : CategoryTabs)
+	{
+		for (const FName& ListName : Tab.ListNames)
+		{
+			UWidget* Column = Tree.FindWidget(ListName);
+			while (Column && Column->GetParent() && Column->GetParent() != Categories)
+			{
+				Column = Column->GetParent();
+			}
+			if (Column && Column->GetParent() == Categories)
+			{
+				ColumnByList.Add(ListName, Column);
+			}
+		}
+	}
+	Categories->ClearChildren();
+	Categories->RemoveFromParent();
+	if (UVerticalBoxSlot* CatalogSlot = Left->AddChildToVerticalBox(Categories))
+	{
+		CatalogSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		CatalogSlot->SetPadding(FMargin(0.f, 8.f, 0.f, 0.f));
+	}
+
+	UWidgetSwitcher* Switcher = ConstructNamed<UWidgetSwitcher>(Tree, OutNewWidgets, CategorySwitcherName.ToString());
+	UPanelSlot* SwitcherSlot = Categories->AddChild(Switcher);
+	if (UHorizontalBoxSlot* HSlot = Cast<UHorizontalBoxSlot>(SwitcherSlot))
+	{
+		HSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		HSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	else if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(SwitcherSlot))
+	{
+		VSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
+
+	TSet<UWidget*> PlacedColumns;
+	TArray<UHorizontalBox*> Pages;
+	for (int32 TabIndex = 0; TabIndex < CategoryTabs.Num(); ++TabIndex)
+	{
+		const FNF_BuildShopCategoryTab& Tab = CategoryTabs[TabIndex];
+		UHorizontalBox* Page = ConstructNamed<UHorizontalBox>(Tree, OutNewWidgets, FString::Printf(TEXT("HorizontalBox_Page_%d"), TabIndex));
+		if (UWidgetSwitcherSlot* PageSlot = Cast<UWidgetSwitcherSlot>(Switcher->AddChild(Page)))
+		{
+			PageSlot->SetHorizontalAlignment(HAlign_Fill);
+			PageSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+		Pages.Add(Page);
+
+		for (const FName& ListName : Tab.ListNames)
+		{
+			UWidget* Column = ColumnByList.FindRef(ListName);
+			if (!Column || PlacedColumns.Contains(Column))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("BuildShop: 탭 '%s'의 목록 '%s'를 카탈로그 열에서 찾지 못했습니다."),
+					*Tab.Label.ToString(), *ListName.ToString());
+				continue;
+			}
+			PlacedColumns.Add(Column);
+			if (UHorizontalBoxSlot* ColumnSlot = Page->AddChildToHorizontalBox(Column))
+			{
+				ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				ColumnSlot->SetVerticalAlignment(VAlign_Fill);
+				ColumnSlot->SetPadding(FMargin(4.f, 0.f));
+			}
+		}
+	}
+	// 어느 탭에도 지정되지 않은 열은 사라지지 않도록 마지막 탭에 붙인다.
+	for (UWidget* Column : Columns)
+	{
+		if (PlacedColumns.Contains(Column) || Pages.IsEmpty()) continue;
+		UE_LOG(LogTemp, Warning, TEXT("BuildShop: 탭에 지정되지 않은 카탈로그 열 '%s'를 마지막 탭에 넣었습니다."), *Column->GetName());
+		if (UHorizontalBoxSlot* ColumnSlot = Pages.Last()->AddChildToHorizontalBox(Column))
+		{
+			ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			ColumnSlot->SetVerticalAlignment(VAlign_Fill);
+			ColumnSlot->SetPadding(FMargin(4.f, 0.f));
+		}
+	}
+
+	// 4. 오른쪽: 장착 현황 + 검증 문구 + 버튼.
+	UVerticalBox* Right = ConstructNamed<UVerticalBox>(Tree, OutNewWidgets, TEXT("VerticalBox_Right"));
+	if (UHorizontalBoxSlot* RightSlot = Body->AddChildToHorizontalBox(Right))
+	{
+		RightSlot->SetSize(MakeFillSize(RightRatio));
+		RightSlot->SetVerticalAlignment(VAlign_Fill);
+		RightSlot->SetPadding(FMargin(20.f, 0.f, 0.f, 0.f));
+	}
+
+	UWidget* Panel = DetachFromTree(Tree, LoadoutPanelWidgetName);
+	if (!Panel && LoadoutPanelClass)
+	{
+		Panel = ConstructNamed<UUserWidget>(Tree, OutNewWidgets, LoadoutPanelWidgetName.ToString(), LoadoutPanelClass);
+	}
+	if (Panel)
+	{
+		if (UVerticalBoxSlot* PanelSlot = Right->AddChildToVerticalBox(Panel))
+		{
+			PanelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			PanelSlot->SetHorizontalAlignment(HAlign_Fill);
+			PanelSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BuildShop: LoadoutPanelClass가 비어 있어 장착 현황 패널을 만들지 않았습니다."));
+	}
+
+	if (UWidget* Validation = DetachFromTree(Tree, ValidationWidgetName))
+	{
+		if (UVerticalBoxSlot* ValidationSlot = Right->AddChildToVerticalBox(Validation))
+		{
+			ValidationSlot->SetPadding(FMargin(0.f, 8.f, 0.f, 0.f));
+		}
+	}
+	UHorizontalBox* ButtonRow = ConstructNamed<UHorizontalBox>(Tree, OutNewWidgets, TEXT("HorizontalBox_Footer"));
+	if (UVerticalBoxSlot* ButtonRowSlot = Right->AddChildToVerticalBox(ButtonRow))
+	{
+		ButtonRowSlot->SetHorizontalAlignment(HAlign_Right);
+		ButtonRowSlot->SetPadding(FMargin(0.f, 8.f, 0.f, 0.f));
+	}
+	for (const FName& ButtonName : FooterButtonNames)
+	{
+		if (UWidget* Button = DetachFromTree(Tree, ButtonName))
+		{
+			ButtonRow->AddChildToHorizontalBox(Button)->SetPadding(FMargin(8.f, 0.f, 0.f, 0.f));
+		}
+	}
+
+	// 5. 필요한 위젯을 모두 옮겼으니, Canvas에 남은 예전 배치(배경 Border 등)는 숨긴다(지우지는 않는다).
+	for (UWidget* Child : OriginalCanvasChildren)
+	{
+		if (Child && Child->GetParent() == Canvas && !Child->IsA<UNF_BuildCostWarningPopupWidget>())
+		{
+			Child->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+	ReplaceTabButtonsInTree(Tree, TabWidgetClass, OutNewWidgets);
+	return true;
+}
+
+bool UNF_BuildShopScreenWidget::BuildTabbedLayout()
+{
+	TArray<UWidget*> NewWidgets;
+	if (!WidgetTree || !BuildTabbedLayoutInTree(*WidgetTree, NewWidgets))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BuildShop %s: 루트 CanvasPanel 또는 '%s'가 없어 탭 배치 대신 기존 배치를 씁니다."),
+			*GetName(), *CatalogWidgetName.ToString());
+		return false;
+	}
+	if (!IsValid(LoadoutPanel))
+	{
+		LoadoutPanel = Cast<UNF_BuildLoadoutPanelWidget>(WidgetTree->FindWidget(LoadoutPanelWidgetName));
+	}
+	FinishTabbedLayout(Cast<UWidgetSwitcher>(WidgetTree->FindWidget(CategorySwitcherName)));
+	return true;
+}
+
+// 탭 배치가 트리에 있을 때(런타임에 만들었든 WBP에 구워 뒀든) 클릭 연결과 장착 현황 마무리를 한다.
+void UNF_BuildShopScreenWidget::FinishTabbedLayout(UWidgetSwitcher* Switcher)
+{
+	CategorySwitcher = Switcher;
+	TabButtons.Reset();
+	TabLabels.Reset();
+	TabWidgets.Reset();
+	for (int32 TabIndex = 0; TabIndex < CategoryTabs.Num(); ++TabIndex)
+	{
+		// 탭 WBP(Tab_n)가 있으면 그걸 쓰고, 없으면 기본 버튼(BTN_Tab_n)을 쓴다.
+		UNF_BuildShopTabWidget* TabWidget = Cast<UNF_BuildShopTabWidget>(GetWidgetFromName(FName(*TabWidgetName(TabIndex))));
+		if (TabWidget)
+		{
+			TabWidget->Setup(TabIndex, UNF_BuildShopTabWidget::FOnTabSelected::CreateUObject(this, &ThisClass::SelectCategoryTab));
+		}
+		TabWidgets.Add(TabWidget);
+
+		UNF_BuildShopTabButtonWidget* Button = Cast<UNF_BuildShopTabButtonWidget>(GetWidgetFromName(FName(*TabButtonName(TabIndex))));
+		if (Button)
+		{
+			Button->Setup(TabIndex, UNF_BuildShopTabButtonWidget::FOnTabSelected::CreateUObject(this, &ThisClass::SelectCategoryTab));
+		}
+		TabButtons.Add(Button);
+		TabLabels.Add(Cast<UTextBlock>(GetWidgetFromName(FName(*TabLabelName(TabIndex)))));
+	}
+
+	if (IsValid(LoadoutPanel))
+	{
+		if (bShowCostInLoadout)
+		{
+			LoadoutPanel->ShowCostNextToTitle();
+		}
+		LoadoutPanel->ArrangeSlotsInGrid(LoadoutGridColumns, LoadoutGridPadding);
+	}
+	MakeCatalogScrollable(GetWidgetFromName(CatalogWidgetName));
+	SelectCategoryTab(0);
+}
+
+void UNF_BuildShopScreenWidget::SelectCategoryTab(int32 TabIndex)
+{
+	UWidgetSwitcher* Switcher = CategorySwitcher.Get();
+	if (!Switcher || !CategoryTabs.IsValidIndex(TabIndex)) return;
+
+	ActiveTabIndex = TabIndex;
+	Switcher->SetActiveWidgetIndex(TabIndex);
+	for (int32 Index = 0; Index < TabWidgets.Num(); ++Index)
+	{
+		if (UNF_BuildShopTabWidget* TabWidget = TabWidgets[Index].Get())
+		{
+			TabWidget->SetSelected(Index == TabIndex);
+		}
+	}
+	for (int32 Index = 0; Index < TabButtons.Num(); ++Index)
+	{
+		const bool bSelected = Index == TabIndex;
+		if (UNF_BuildShopTabButtonWidget* Button = TabButtons[Index].Get())
+		{
+			Button->SetBackgroundColor(bSelected ? TabSelectedColor : TabIdleColor);
+		}
+		if (TabLabels.IsValidIndex(Index))
+		{
+			if (UTextBlock* Label = TabLabels[Index].Get())
+			{
+				Label->SetColorAndOpacity(FSlateColor(bSelected ? TabLabelSelectedColor : TabLabelIdleColor));
 			}
 		}
 	}
