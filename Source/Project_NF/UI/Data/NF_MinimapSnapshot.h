@@ -18,6 +18,8 @@ struct PROJECT_NF_API FNF_MinimapSnapshot
 
 	UPROPERTY(BlueprintReadOnly, Category = "Minimap")
 	float ViewYaw = 0.0f;
+	UPROPERTY(BlueprintReadOnly, Category = "Minimap")
+	int32 LocalTeamID = INDEX_NONE;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Minimap")
 	TArray<FNF_MinimapMarker> Markers;
