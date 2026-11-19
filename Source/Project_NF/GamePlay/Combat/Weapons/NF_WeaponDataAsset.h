@@ -61,9 +61,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
 	TObjectPtr<class USoundBase> FireSound = nullptr;
 
-	// MuzzleSocketName 소켓에서 재생할 Cascade 머즐 플래시. 일회성 파티클을 지정한다.
+	// MuzzleSocketName 소켓에서 재생할 나이아가라 머즐 플래시. 일회성 시스템을 지정한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
-	TObjectPtr<class UParticleSystem> MuzzleFlash = nullptr;
+	TObjectPtr<class UNiagaraSystem> MuzzleFlash = nullptr;
 
 	// 무기별 발사 카메라 흔들림 클래스. 사용하지 않으면 None으로 둔다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
@@ -78,17 +78,30 @@ public:
 	FVector2D RecoilPitchRandomRange = FVector2D(0.8f, 1.2f);
 
 	// 환경 명중 및 대상별 파티클이 None일 때 사용할 일회성 Cascade 파티클.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> DefaultImpactParticle = nullptr;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> BossImpactParticle = nullptr;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> MonsterImpactParticle = nullptr;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> PlayerImpactParticle = nullptr;
+
+	// 환경 명중 및 대상별 사운드가 None일 때 사용할 명중 사운드.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> DefaultImpactSound = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> BossImpactSound = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> MonsterImpactSound = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> PlayerImpactSound = nullptr;
 
 	// 무기별 재장전 사운드. 재생할 에셋이 없으면 None으로 둔다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ReloadEffects")

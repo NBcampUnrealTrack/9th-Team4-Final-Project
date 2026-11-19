@@ -65,6 +65,8 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	const class UNF_WeaponDataAsset* GetWeaponData() const { return WeaponData; }
 	
+	class UNF_InteractionPopUpComponent* GetReloadPopUpComponent() const { return ReloadPopUpComponent.Get(); }
+	
 protected:
 	void FinishReload();
 	FVector GetFireDirection(const FTransform& MuzzleTransform) const;
@@ -81,6 +83,9 @@ protected:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
 	bool bIsReloading = false;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload")
+	TObjectPtr<UNF_InteractionPopUpComponent> ReloadPopUpComponent;
+	
 private:
 	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.
 	UFUNCTION(NetMulticast, Unreliable)
