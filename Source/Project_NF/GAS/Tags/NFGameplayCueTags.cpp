@@ -67,4 +67,8 @@ namespace NFGameplayCueTags
 	
 	// @Owner: 지우 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_KeyHolder,"GameplayCue.Reward.KeyHolder","열쇠 보유 중 VFX");
+	
+	// @Owner: 경환 | 2026-11-19
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Monster_Attack_Impact,
+	"GameplayCue.Monster.Attack.Impact", "몬스터 공격이 플레이어에게 적중했을 때 재생.");
 }
