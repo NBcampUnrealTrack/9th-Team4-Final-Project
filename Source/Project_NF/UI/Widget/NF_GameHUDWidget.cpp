@@ -30,6 +30,7 @@
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
+#include "UI/Data/NF_WeaponUIDataAsset.h"
 
 namespace
 {
@@ -51,6 +52,14 @@ void UNF_GameHUDWidget::NativeDestruct()
 void UNF_GameHUDWidget::InitializeHUDViewModels()
 {
 	if (bViewModelsInitialized)return;
+
+	if (!IsValid(WeaponUIData))
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[NF HUD] %s: WeaponUIData가 지정되지 않아 HUD ViewModel 초기화를 중단합니다. HUD BP의 Class Defaults에서 NF_WeaponUIDataAsset을 지정하세요."),
+			*GetName());
+		return;
+	}
 
 	ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
 	if (!IsValid(LocalPlayer))return;
@@ -94,6 +103,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	RegisterOwnedViewModel(TeamPanelVM.Get());
 
 	WeaponStatusVM = NewObject<UNF_WeaponStatusViewModel>(this);
+	WeaponStatusVM->SetUIData(WeaponUIData.Get());
 	RegisterOwnedViewModel(WeaponStatusVM.Get());
 
 	CrosshairVM = NewObject<UNF_CrosshairViewModel>(this);

@@ -34,9 +34,6 @@ void UNFGA_MultiPurposeBase::OnPlayerDisableMovement()
 
 void UNFGA_MultiPurposeBase::AttachWeaponToSocket(UStaticMeshComponent* WeaponMeshComponent, FName WeaponSocketNameToUsed)
 {
-	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
-	if (IsValid(NF_PlayerDataAsset) == false) return;
-	
 	auto* NF_Player = Cast<ANF_Player>(GetAvatarActorFromActorInfo());
 	if (IsValid(NF_Player) == false) return;
 	

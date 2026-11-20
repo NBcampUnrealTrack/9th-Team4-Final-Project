@@ -1,12 +1,15 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Abilities/GameplayAbility.h"
+#include "NFGA_MultiPurposeBase.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "NFGA_MeleeHitCheck.generated.h"
 
 
+enum class ENF_WeaponType : uint8;
+
 UCLASS()
-class PROJECT_NF_API UNFGA_MeleeHitCheck : public UGameplayAbility
+class PROJECT_NF_API UNFGA_MeleeHitCheck : public UNFGA_MultiPurposeBase
 {
 	GENERATED_BODY()
 
@@ -33,8 +36,11 @@ private:
 	
 	UFUNCTION()
 	void OnEndHitCheck(FGameplayEventData EventData);
+	
+	float GetDamageMagnitude();
 
 	TSubclassOf<UGameplayEffect> GameplayEffectClass_CallBack;
 
 	float PayloadMagnitude_CallBack;
+	
 };

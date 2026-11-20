@@ -123,13 +123,16 @@ public:
 	void ClientRPC_NotifyTeamHit(APawn* TargetPawn, double HitServerTime);
 	
 	void NotifyWeaponHitConfirmed();
-	
+	void NotifyDamageReceived();
 	
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
 private:
 	UFUNCTION(Client, Unreliable)
 	void ClientRPC_NotifyWeaponHitConfirmed();
+	
+	UFUNCTION(Client, Reliable)
+	void ClientRPC_NotifyDamageReceived();
 	
 	void CreateGameHUD();
 	void RefreshViewModel();

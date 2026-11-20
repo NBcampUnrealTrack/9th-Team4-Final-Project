@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_WeaponUIDataAsset;
+
 class UNF_ViewModelSubsystem;
 class UMVVMViewModelBase;
 class UNF_ViewModelBase;
@@ -127,4 +129,7 @@ private:
 	
 	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
 	bool bViewModelsInitialized = false;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_WeaponUIDataAsset> WeaponUIData;
 };
