@@ -328,11 +328,12 @@ void UNF_PlayerStatusAttribute::EffectToDownedState(const FGameplayEffectModCall
 			HitReactPayload.InstigatorTags = Data.EffectSpec.GetDynamicAssetTags();
 			
 			UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitReact, 0.0f, HitReactPayload);
+			
+			NotifyVictimDamageReceived(Data);
 		}
 		
 		SetDownedHealth(GetDownedHealth() - GetInComingDamage());
 		NotifyWeaponHitConfirmed(Data);
-		//NotifyVictimDamageReceived(Data);
 		
 		SetInComingDamage(0.0f);
 	}
