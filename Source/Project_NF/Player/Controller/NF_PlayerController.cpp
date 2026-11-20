@@ -380,10 +380,21 @@ void ANF_PlayerController::NotifyWeaponHitConfirmed()
 	}
 }
 
+void ANF_PlayerController::NotifyDamageReceived()
+{
+	if (HasAuthority() == true)
+	{
+		ClientRPC_NotifyDamageReceived();
+	}
+}
+
 
 void ANF_PlayerController::ClientRPC_NotifyWeaponHitConfirmed_Implementation()
 {
-	NF_BROADCAST_TO_PLAYER_DELEGATE(OnWeaponHitConfirmed);
+	if (IsLocalController() == true)
+	{
+		NF_BROADCAST_TO_PLAYER_DELEGATE(OnWeaponHitConfirmed);
+	}
 }
 
 
@@ -412,6 +423,15 @@ void ANF_PlayerController::ClientRPC_NotifyTeamHit_Implementation(APawn* TargetP
 {
 	NF_EnemyStatusDisplayComponent->NotifyTeamHit(TargetPawn,HitServerTime);
 }
+
+void ANF_PlayerController::ClientRPC_NotifyDamageReceived_Implementation()
+{
+	if (IsLocalController() == true)
+	{
+		NF_BROADCAST_TO_PLAYER_DELEGATE_OneParam(OnDamageReceived,this);
+	}
+}
+
 
 void ANF_PlayerController::CreateGameHUD()
 {

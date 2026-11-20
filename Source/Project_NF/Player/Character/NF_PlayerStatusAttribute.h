@@ -171,8 +171,9 @@ private:
 	void IsOutOfShield(const FGameplayEffectModCallbackData& Data);
 	
 	void NotifyAttackerTeam(const FGameplayEffectModCallbackData& Data);
-	
 	void NotifyWeaponHitConfirmed(const FGameplayEffectModCallbackData& Data);
+	void NotifyVictimDamageReceived(const FGameplayEffectModCallbackData& Data);
+	
 	
 	void EffectToDownedState(const FGameplayEffectModCallbackData& Data);
 	void EffectToNormalState(const FGameplayEffectModCallbackData& Data);
