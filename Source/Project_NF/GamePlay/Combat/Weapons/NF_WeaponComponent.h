@@ -78,6 +78,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool IsZooming() const { return bZoomActive; }
 
+
 	// 로컬 줌 상태에서 호출 시점의 머즐로 검사한다. false일 때 위치는 ZeroVector.
 	// UI 연결 시 애니메이션 갱신 이후 호출한다. 조준 준비/보간/무기 교체 상태는 검사하지 않는다.
 	UFUNCTION(BlueprintCallable, Category="Weapon|Zoom")
@@ -135,6 +136,9 @@ private:
 	bool EnsureZoomAbility();
 	void SetZoomActive(bool bActive);
 	void RestoreZoomCamera();
+	void UpdateScopeCameraProjection(bool bApply);
+	bool bScopeCameraProjected = false;
+	FVector UnprojectedCameraRelativeLocation = FVector::ZeroVector;
 	bool bScopeViewActive = false;
 	void UpdateScopeCameraAttachment(bool bAttach);
 	bool bScopeCameraAttached = false;

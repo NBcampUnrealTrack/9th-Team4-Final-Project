@@ -227,8 +227,18 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
 	const FVector ViewDirection = ViewRotation.Vector();
 
-	// 카메라 위치에서 시선 방향으로 조준 대상을 탐색한다.
-	const FVector TraceStart = ViewLocation;
+	// 스코프 조준 중에는 총구를 중앙 조준선에 정사영한 위치부터 탐색한다.
+	FVector TraceStart = ViewLocation;
+	if (IsValid(WeaponData) && WeaponData->ZoomMode == ENF_ZoomMode::Scope)
+	{
+		const UNF_WeaponComponent* WeaponComponent = OwnerPawn->FindComponentByClass<UNF_WeaponComponent>();
+		if (WeaponComponent && WeaponComponent->IsZooming() && WeaponComponent->GetEquippedWeapon() == this &&
+			IsValid(WeaponMeshComponent) && WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName()))
+		{
+			const FVector MuzzleLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());
+			TraceStart += ViewDirection * FVector::DotProduct(MuzzleLocation - ViewLocation, ViewDirection);
+		}
+	}
 	const float AimTraceDistance = IsValid(WeaponData)
 		? WeaponData->AimTraceDistance : GetDefault<UNF_WeaponDataAsset>()->AimTraceDistance;
 	const FVector TraceEnd = TraceStart + ViewDirection * FMath::Max(AimTraceDistance, 1.f);

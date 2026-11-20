@@ -430,6 +430,7 @@ void UNF_WeaponComponent::OnRep_ZoomActive()
 	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Cast<ACharacter>(GetOwner()), bZoomActive);
 	if (!bZoomActive)
 	{
+		UpdateScopeCameraProjection(false);
 		UpdateScopeCameraAttachment(false);
 		UpdateScopedMeshes(false);
 		bScopeViewActive = false;
@@ -526,8 +527,35 @@ void UNF_WeaponComponent::UpdateScopeCameraAttachment(bool bAttach)
 	}
 }
 
+void UNF_WeaponComponent::UpdateScopeCameraProjection(bool bApply)
+{
+	// 이전 보정을 먼저 제거하여 정사영 이동량이 프레임마다 누적되지 않게 한다.
+	if (bScopeCameraProjected)
+	{
+		if (IsValid(ZoomCameraComponent))
+			ZoomCameraComponent->SetRelativeLocation(UnprojectedCameraRelativeLocation);
+		bScopeCameraProjected = false;
+	}
+	if (!bApply || !IsValid(ZoomCameraComponent) || !IsValid(EquippedWeapon)) return;
+
+	const UStaticMeshComponent* Mesh = EquippedWeapon->GetWeaponMesh();
+	const FName MuzzleSocket = EquippedWeapon->GetMuzzleSocketName();
+	if (!IsValid(Mesh) || !Mesh->DoesSocketExist(MuzzleSocket)) return;
+
+	UnprojectedCameraRelativeLocation = ZoomCameraComponent->GetRelativeLocation();
+	const FVector CameraLocation = ZoomCameraComponent->GetComponentLocation();
+	const FVector Direction = ZoomCameraComponent->GetForwardVector();
+	const FVector MuzzleLocation = Mesh->GetSocketLocation(MuzzleSocket);
+	const FVector ProjectedLocation = CameraLocation + Direction *
+		FVector::DotProduct(MuzzleLocation - CameraLocation, Direction);
+	// SetWorldLocation이 부모 좌표계의 상대 오프셋으로 변환한다. 이후 스프링 암을 따라간다.
+	ZoomCameraComponent->SetWorldLocation(ProjectedLocation, false);
+	bScopeCameraProjected = true;
+}
+
 void UNF_WeaponComponent::RestoreZoomCamera()
 {
+	UpdateScopeCameraProjection(false);
 	UpdateScopeCameraAttachment(false);
 	UpdateScopedMeshes(false);
 	if (bControllingZoomCamera && IsValid(ZoomCameraComponent)) ZoomCameraComponent->SetFieldOfView(UnzoomedFieldOfView);
@@ -549,6 +577,7 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UpdateScopeCameraProjection(false);
 	
 	if (GetOwner()->HasAuthority() && bZoomActive && !CanZoom())
 		StopZoom();
@@ -583,6 +612,7 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		const bool bShowScope = bUseScope && (bScopeViewActive ||
 			UUpperBodyLayerLibrary::IsUpperBodyAimReady(Cast<ACharacter>(GetOwner())));
 		UpdateScopeCameraAttachment(bShowScope && ZoomData->bAttachScopeCameraToMuzzle);
+		UpdateScopeCameraProjection(bShowScope && !ZoomData->bAttachScopeCameraToMuzzle);
 		UpdateScopedMeshes(bShowScope && ZoomData->bHideMeshesWhileScoped);
 		bScopeViewActive = bShowScope;
 		const float TargetFOV = bApplyZoom && (!bUseScope || bShowScope)
