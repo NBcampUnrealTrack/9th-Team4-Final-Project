@@ -9,6 +9,16 @@ void FNF_BuildDraft::Reset()
 	PendingActiveSkill = NAME_None;
 }
 
+void FNF_BuildDraft::BeginFromBuild(const TArray<FNF_BuildSelection>& CurrentBuild)
+{
+	Reset();
+	Selections = CurrentBuild;
+	for (const FNF_BuildSelection& Selection : CurrentBuild)
+	{
+		PickedItemIds.Add(Selection.ItemId);
+	}
+}
+
 void FNF_BuildDraft::Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace)
 {
 	Selections.RemoveAll(ShouldReplace);
@@ -108,7 +118,8 @@ bool FNF_BuildDraft::RevertSlot(ENF_ItemType ItemType, int32 SlotIndex, const TA
 		Selections.RemoveAll(
 		    [EquippedId](const FNF_BuildSelection& Selection) { return Selection.ItemId == EquippedId; });
 		Selections.Add(*Equipped);
-		PickedItemIds.Remove(EquippedId);
+		// 되돌린 기존 장착 항목도 빌드에 들어가므로 코스트에 포함한다.
+		PickedItemIds.Add(EquippedId);
 		bChanged = true;
 	}
 

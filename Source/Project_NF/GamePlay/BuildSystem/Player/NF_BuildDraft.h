@@ -24,6 +24,9 @@ struct PROJECT_NF_API FNF_BuildDraft
 	                FResolveItem ResolveItemData);
 
 	void Reset();
+	// @Owner: 황준현 | 2026-11-20. 상점을 열 때 확정 빌드를 그대로 편집 시작점으로 쓴다.
+	// 기존 장착 항목도 이번 빌드의 코스트에 포함되도록 선택 항목으로 기록한다.
+	void BeginFromBuild(const TArray<FNF_BuildSelection>& CurrentBuild);
 	void Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace);
 	bool Remove(FName ItemId);
 	bool Revert(FName ItemId);

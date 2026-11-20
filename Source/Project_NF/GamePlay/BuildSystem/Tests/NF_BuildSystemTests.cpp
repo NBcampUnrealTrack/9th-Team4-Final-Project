@@ -277,7 +277,7 @@ bool FNF_BuildDraftIsolationTest::RunTest(const FString& Parameters)
 	if (First.Selections.Num() != 1)
 		return false;
 	TestEqual(TEXT("확정 슬롯 복원"), First.Selections[0].SlotIndex, 0);
-	TestFalse(TEXT("복원 항목은 재구매로 처리하지 않는다"), First.PickedItemIds.Contains(TEXT("Grenade")));
+	TestTrue(TEXT("복원 항목도 코스트에 포함한다"), First.PickedItemIds.Contains(TEXT("Grenade")));
 	TestEqual(TEXT("확정 빌드는 편집의 영향을 받지 않는다"), Current[1].SlotIndex, 0);
 	TestTrue(TEXT("다른 플레이어의 Draft는 독립적이다"), Second.Selections.IsEmpty());
 
@@ -286,7 +286,11 @@ bool FNF_BuildDraftIsolationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("대기 상태 해제"), First.PendingActiveSkill.IsNone());
 	TestEqual(TEXT("대기 취소는 기존 슬롯을 보존한다"), First.Selections.Num(), 1);
 	First.Reset();
-	TestTrue(TEXT("새 방문은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	TestTrue(TEXT("Reset은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	First.BeginFromBuild(Current);
+	TestEqual(TEXT("새 방문은 확정 빌드에서 시작한다"), First.Selections.Num(), Current.Num());
+	TestTrue(TEXT("확정 빌드 항목은 모두 코스트에 포함한다"),
+		First.PickedItemIds.Contains(TEXT("Rifle")) && First.PickedItemIds.Contains(TEXT("Grenade")));
 	return true;
 }
 

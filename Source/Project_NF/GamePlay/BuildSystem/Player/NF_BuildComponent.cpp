@@ -293,9 +293,16 @@ void UNF_BuildComponent::OnRep_CurrentShop()
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (Pawn && Pawn->IsLocallyControlled())
 	{
-		// 상점을 열 때마다 빈 빌드에서 시작한다. 적용하면 이번에 고른 항목만 남고 이전 빌드는 모두 빠진다.
-		// 적용하지 않고 닫으면 CurrentBuild는 그대로다.
-		Draft.Reset();
+		// @Owner: 황준현 | 2026-11-20. 상점을 열면 확정 빌드(CurrentBuild)가 선택된 상태로 시작한다.
+		// 기존 장착 항목도 코스트에 포함된다. 적용하지 않고 닫으면 CurrentBuild는 그대로다.
+		if (IsValid(CurrentShop))
+		{
+			Draft.BeginFromBuild(CurrentBuild);
+		}
+		else
+		{
+			Draft.Reset();
+		}
 
 		OnDraftChanged.Broadcast();
 	}
