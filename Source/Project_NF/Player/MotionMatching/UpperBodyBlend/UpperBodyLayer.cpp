@@ -115,6 +115,11 @@ void UUpperBodyLayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		AimStartDataAsset = DataAsset;
 	}
+	// 조준 중 무기 DA가 바뀌면(검 → 총 등) 지금 무기 DA로 교체 → 아래 AimIdle 선택에서 새 무기 조준 자세로 바로 블렌드 시작
+	else if (AimStartDataAsset.Get() != DataAsset)
+	{
+		AimStartDataAsset = DataAsset;
+	}
 
 	float AimBlendSpeed = 1000.0f;
 	if (IsValid(DataAsset) == true && DataAsset->AimBlendTime > KINDA_SMALL_NUMBER)
@@ -864,6 +869,22 @@ bool UUpperBodyLayerAnimInstance::IsAimPoseReady() const
 	if (IsValid(DataAsset) == false) return true;
 	if (AimAlpha < 0.99f) return false;
 	if (FMath::Abs(AimResidualYawDegrees) > 15.0f) return false;
+
+	// 지금 재생 중인 포즈 칸과 그 칸의 섞임 정도
+	UAnimSequenceBase* ActivePoseAnimation = PoseAnimationA;
+	float ActivePoseWeight = 1.0f - PoseBlendAlpha;
+	if (bIsPoseBActive == true)
+	{
+		ActivePoseAnimation = PoseAnimationB;
+		ActivePoseWeight = PoseBlendAlpha;
+	}
+
+	// 지금 무기 DA의 AimIdle이 재생 칸에 들어가 있고 블렌드까지 끝났을 때만 준비 완료 (무기별 자세 판정)
+	if (IsValid(DataAsset->AimIdle) == true)
+	{
+		if (ActivePoseAnimation != DataAsset->AimIdle) return false;
+		if (ActivePoseWeight < 0.99f) return false;
+	}
 
 	return true;
 }
