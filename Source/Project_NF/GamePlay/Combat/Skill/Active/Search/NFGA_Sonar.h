@@ -25,7 +25,8 @@ protected:
 		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Sonar", meta = (ClampMin = "1", Units = "cm"))
 	float DetectionRadius = 2000.0f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Sonar")
+	// Sonar always includes all teams; retain the serialized filter for tags/ASC only.
+	UPROPERTY()
 	FNF_TargetFilterSettings TargetFilter;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Sonar|Silhouette")
 	TObjectPtr<UMaterialInterface> SilhouetteMaterial;
