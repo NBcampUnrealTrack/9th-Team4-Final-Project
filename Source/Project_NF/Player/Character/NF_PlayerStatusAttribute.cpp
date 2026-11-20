@@ -276,6 +276,21 @@ void UNF_PlayerStatusAttribute::NotifyWeaponHitConfirmed(const FGameplayEffectMo
 	}
 }
 
+
+void UNF_PlayerStatusAttribute::NotifyVictimDamageReceived(const FGameplayEffectModCallbackData& Data)
+{
+	auto* VictimPS = Cast<ANF_PlayerState>(Data.Target.GetOwnerActor());
+	if (IsValid(VictimPS) == false) return;
+	
+	if (VictimPS->HasAuthority() == false) return;
+
+	auto* VictimPC = Cast<ANF_PlayerController>(VictimPS->GetOwner());
+	if (IsValid(VictimPC) == false) return;
+  
+	VictimPC->NotifyDamageReceived();
+}
+
+
 void UNF_PlayerStatusAttribute::EffectToDownedState(const FGameplayEffectModCallbackData& Data)
 {
 	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
@@ -308,6 +323,7 @@ void UNF_PlayerStatusAttribute::EffectToDownedState(const FGameplayEffectModCall
 			
 			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
 			NotifyWeaponHitConfirmed(Data);
+			NotifyVictimDamageReceived(Data);
 			
 			SetInComingDamage(0.0f);
 		}
@@ -346,9 +362,10 @@ void UNF_PlayerStatusAttribute::EffectToNormalState(const FGameplayEffectModCall
 		
 		SetInComingDamage(0.0f);
 		
-		if (GetHealth() < OldHealth || GetShield() < OldShield)
+		if (OldHealth > GetHealth() || OldShield > GetShield())
 		{
 			NotifyAttackerTeam(Data);
+			NotifyVictimDamageReceived(Data);
 		}
 	}
 }
@@ -457,9 +474,7 @@ void UNF_PlayerStatusAttribute::OnRep_InComingDamage(const FGameplayAttributeDat
 void UNF_PlayerStatusAttribute::OnRep_AdditionalDamageToBoss(const FGameplayAttributeData& OldAdditionalDamageToBoss)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, AdditionalDamageToBoss, OldAdditionalDamageToBoss);
-	
 }
-
 
 void UNF_PlayerStatusAttribute::OnRep_Defence(const FGameplayAttributeData& OldDefence)
 {

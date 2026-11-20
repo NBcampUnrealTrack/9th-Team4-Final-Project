@@ -23,12 +23,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsDebugTest = false;
 	
-	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
 	float InteractionRange = 300.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionDotAngle (실제 상호작용 범위 각)")
 	float InteractionDotAngle = 200.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	float AdditionalPercentSwordATK = 50.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	float SwordATK = 30.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
 	float MeleeATK = 5.0f;
@@ -101,6 +106,9 @@ public:
 	TObjectPtr<UAnimMontage> MeleeAttackMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> SwordAttackMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "DownedDeathMontage (기절 중 사망 몽타주)")
@@ -118,9 +126,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_02;
 	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> SlayerMode; // TODO 이건 정준님이 다루는 데이터어셋등으로 이관해야함
+	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")
 	TArray<TSubclassOf<UGameplayAbility>> NF_GameplayAbility_Array;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "BP_NFGA_HitStop (BP 적용 용도)")
+	TSubclassOf<UGameplayAbility> BP_NFGA_HitStop;
 	
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;
