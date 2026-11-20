@@ -14,8 +14,15 @@ USTRUCT(BlueprintType)
 struct PROJECT_NF_API FNF_SilhouetteStyle
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silhouette")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silhouette", meta = (DisplayName = "Color / Ally Color"))
 	FLinearColor Color = FLinearColor(0.0f, 0.8f, 1.0f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silhouette")
+	FLinearColor EnemyColor = FLinearColor(1.0f, 0.1f, 0.05f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silhouette")
+	FLinearColor MonsterColor = FLinearColor(1.0f, 0.6f, 0.0f);
+	// Enabled by sonar; other users (e.g. drones) retain their single-color behavior.
+	UPROPERTY()
+	bool bUseTeamColors = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silhouette", meta = (ClampMin = "0", ClampMax = "1"))
 	float FillOpacity = 0.45f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silhouette", meta = (ClampMin = "0", ClampMax = "1"))
@@ -45,6 +52,8 @@ class PROJECT_NF_API ANF_SilhouetteView : public AActor
 public:
 	ANF_SilhouetteView();
 	static ANF_SilhouetteView* FindOrCreate(APlayerController* Recipient);
+	// 0 = ally, 1 = enemy, 2 = target has no valid NF team.
+	static int32 GetTargetColorGroup(const ACharacter* Target, int32 ViewerTeamID);
 	void UpdateRequest(FGuid SourceId, const TArray<TObjectPtr<ACharacter>>& Targets, double ExpiresAt,
 		UMaterialInterface* Material, const FNF_SilhouetteStyle& Style);
 	void RemoveRequest(FGuid SourceId);
@@ -64,6 +73,7 @@ private:
 	void ReconcileMeshes();
 	void ClearMeshes();
 	TMap<FGuid, FRequest> Requests;
+	const FRequest* GetAppearance() const;
 	uint64 NextOrder = 1;
 	int32 StencilValue = 240;
 	UPROPERTY(Transient)

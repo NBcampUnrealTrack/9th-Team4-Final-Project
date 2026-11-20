@@ -50,6 +50,9 @@ protected:
 	bool bAlignToSurfaceOnStick = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && bAlignToSurfaceOnStick && Mode == ENF_DetonationMode::Fuse"))
 	FRotator StickRotationOffset = FRotator::ZeroRotator;
+	// 점착 후 최종 액터 회전 기준 로컬 XYZ 이동량(cm). 스케일은 적용하지 않는다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Sticky", meta = (EditCondition = "bStickOnImpact && Mode == ENF_DetonationMode::Fuse", Units = "cm"))
+	FVector StickPositionOffset = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	TObjectPtr<UParticleSystem> ExplosionEffect;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
