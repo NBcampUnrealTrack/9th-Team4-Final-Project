@@ -397,6 +397,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "MotionMatching|Sound|Footstep")
 	bool CanPlayFootstepSounds() const;
 
+	// 걸음 소리 노티파이(BP_AnimNotify_FoleyEvent)용: NF_AudioSubsystem으로 재생해서 SFX 볼륨 옵션 적용 (2026-11-20 김명현)
+	UFUNCTION(BlueprintCallable, Category = "MotionMatching|Sound|Footstep")
+	void PlayFootstepSoundAtLocation(USoundBase* Sound, FVector Location, float VolumeMultiplier = 1.0f, float PitchMultiplier = 1.0f) const;
+
 	// [추가] 액터에서 MotionMatchingComponent를 찾는다 (없으면 nullptr). 노티파이·외부 BP용
 	UFUNCTION(BlueprintPure, Category = "MotionMatching", meta = (DefaultToSelf = "Actor"))
 	static UMotionMatchingComponent* FindMotionMatchingComponent(const AActor* Actor);
