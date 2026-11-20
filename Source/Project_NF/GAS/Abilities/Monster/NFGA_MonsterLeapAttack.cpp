@@ -10,6 +10,7 @@
 #include "Monster/AI/NF_MonsterAIController.h"
 #include "Monster/NF_Monster.h"
 #include "DrawDebugHelpers.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 
 UNFGA_MonsterLeapAttack::UNFGA_MonsterLeapAttack()
 {
@@ -316,6 +317,19 @@ void UNFGA_MonsterLeapAttack::HandleMonsterLanded(
 		2.0f,
 		0,
 		2.0f);
+	
+	// Beast 착지 VFX Cue 호출
+	if (UAbilitySystemComponent* MonsterASC = Monster->GetAbilitySystemComponent())
+	{
+		FGameplayCueParameters CueParameters;
+		CueParameters.Location = LandingLocation;
+		CueParameters.Normal = FVector::UpVector;
+		CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+
+		MonsterASC->ExecuteGameplayCue(
+			NFGameplayCueTags::GameplayCue_Monster_Attack_Landing,
+			CueParameters);
+	}
 	
 	Monster->ApplyLandingDamage(
 		LandingLocation,

@@ -8,6 +8,7 @@
 #include "GAS/Tags/NFTag_Monster.h"
 #include "Monster/NF_Monster.h"
 #include "Monster/NF_MonsterProjectile.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 
 UNFGA_MonsterRangedAttack::UNFGA_MonsterRangedAttack()
 {
@@ -164,6 +165,16 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
 
     Projectile->FinishSpawning(SpawnTransform);
 
+    // Range 총구 섬광 Cue호출
+    FGameplayCueParameters CueParameters;
+    CueParameters.Location = SpawnLocation;
+    CueParameters.Normal = SpawnRotation.Vector();
+    CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+
+    AbilitySystem->ExecuteGameplayCue(
+        NFGameplayCueTags::GameplayCue_Monster_Attack_Muzzle,
+        CueParameters);
+    
     return true;
 }
 

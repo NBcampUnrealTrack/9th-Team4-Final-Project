@@ -8,6 +8,8 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
+#include "Player/Character/NF_PlayerStatusAttribute.h"
 
 ANF_MonsterProjectile::ANF_MonsterProjectile()
 {
@@ -77,10 +79,25 @@ void ANF_MonsterProjectile::HandleProjectileHit(
     FVector NormalImpulse,
     const FHitResult& Hit)
 {
-    if (HasAuthority())
+    // 벽 충돌 시 Cue 호출 후 제거
+    if (!HasAuthority()) { return; }
+
+    if (IAbilitySystemInterface* Source = Cast<IAbilitySystemInterface>(GetOwner()))
     {
-        Destroy();
+        if (UAbilitySystemComponent* SourceASC = Source->GetAbilitySystemComponent())
+        {
+            FGameplayCueParameters CueParameters;
+            CueParameters.Location = Hit.ImpactPoint;
+            CueParameters.Normal = Hit.ImpactNormal;
+            CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+
+            SourceASC->ExecuteGameplayCue(
+                NFGameplayCueTags::GameplayCue_Monster_Attack_WallImpact,
+                CueParameters);
+        }
     }
+
+    Destroy();
 }
 
 void ANF_MonsterProjectile::HandleProjectileOverlap(
@@ -161,9 +178,28 @@ void ANF_MonsterProjectile::ApplyDamageToPlayer(
     NFTag_BossCombat::Data_Damage,
     FMath::Max(DamageAmount, 0.0f));
 
+    // 투사체가 플레이어 맞혔을 때 GE적용, Cue 호출 및 제거
+    const FGameplayAttribute HealthAttribute = UNF_PlayerStatusAttribute::GetHealthAttribute();
+    const FGameplayAttribute ShieldAttribute = UNF_PlayerStatusAttribute::GetShieldAttribute();
+    const float HealthBefore = TargetASC->GetNumericAttribute(HealthAttribute);
+    const float ShieldBefore = TargetASC->GetNumericAttribute(ShieldAttribute);
+
     SourceASC->ApplyGameplayEffectSpecToTarget(
         *EffectSpecHandle.Data.Get(),
         TargetASC);
+
+    if (TargetASC->GetNumericAttribute(HealthAttribute) < HealthBefore
+        || TargetASC->GetNumericAttribute(ShieldAttribute) < ShieldBefore)
+    {
+        FGameplayCueParameters CueParameters;
+        CueParameters.Location = GetActorLocation();
+        CueParameters.Normal = GetActorForwardVector();
+        CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+
+        SourceASC->ExecuteGameplayCue(
+            NFGameplayCueTags::GameplayCue_Monster_Attack_Impact,
+            CueParameters);
+    }
 
     Destroy();
 }

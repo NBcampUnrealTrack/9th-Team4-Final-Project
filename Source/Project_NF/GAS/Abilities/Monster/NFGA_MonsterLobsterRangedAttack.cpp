@@ -13,6 +13,7 @@
 #include "Monster/AI/NF_MonsterAIController.h"
 #include "Monster/NF_Monster.h"
 #include "Monster/NF_MonsterProjectile.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 
 UNFGA_MonsterLobsterRangedAttack::UNFGA_MonsterLobsterRangedAttack()
 {
@@ -178,6 +179,16 @@ void UNFGA_MonsterLobsterRangedAttack::HandleFireEvent(FGameplayEventData Payloa
 		bHasFired = true;
 		Projectile->InitializeProjectile(Attributes->GetAttackPower(), DamageEffect);
 		Projectile->FinishSpawning(SpawnTransform);
+		
+		// 원거리 muzzle Cue 호출
+		FGameplayCueParameters CueParameters;
+		CueParameters.Location = SpawnLocation;
+		CueParameters.Normal = SpawnRotation.Vector();
+		CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+
+		MonsterASC->ExecuteGameplayCue(
+			NFGameplayCueTags::GameplayCue_Monster_Attack_Muzzle,
+			CueParameters);
 	}
 }
 
