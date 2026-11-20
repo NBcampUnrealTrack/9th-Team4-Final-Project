@@ -237,6 +237,20 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelf
 }
 
 
+FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelf(
+	UAbilitySystemComponent* AbilitySystemComponent, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level)
+{
+	if (IsValid(AbilitySystemComponent) == false) return FActiveGameplayEffectHandle();
+	if (GameplayEffectClass == nullptr) return FActiveGameplayEffectHandle();
+
+	FGameplayEffectSpecHandle SpecHandle = AbilitySystemComponent->MakeOutgoingSpec(
+		GameplayEffectClass, Level, AbilitySystemComponent->MakeEffectContext());
+	if (SpecHandle.IsValid() == false) return FActiveGameplayEffectHandle();
+
+	return AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+
 FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTargetWithSetByCaller(
 	UAbilitySystemComponent* SourceAbilitySystemComponent, AActor* TargetActor, 
 	TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, FGameplayTag DataTag, float Level)
@@ -252,6 +266,24 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarg
 	if (SpecHandle.IsValid() == false) return FActiveGameplayEffectHandle();
 
 	SpecHandle.Data->SetSetByCallerMagnitude(DataTag, Magnitude);
+
+	return SourceAbilitySystemComponent->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetAbilitySystemComponent);
+}
+
+
+FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarget(
+	UAbilitySystemComponent* SourceAbilitySystemComponent, AActor* TargetActor, 
+	TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level)
+{
+	if (IsValid(SourceAbilitySystemComponent) == false) return FActiveGameplayEffectHandle();
+	if (GameplayEffectClass == nullptr) return FActiveGameplayEffectHandle();
+
+	UAbilitySystemComponent* TargetAbilitySystemComponent = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(TargetActor);
+	if (IsValid(TargetAbilitySystemComponent) == false) return FActiveGameplayEffectHandle();
+
+	FGameplayEffectSpecHandle SpecHandle = SourceAbilitySystemComponent->MakeOutgoingSpec(
+		GameplayEffectClass, Level, SourceAbilitySystemComponent->MakeEffectContext());
+	if (SpecHandle.IsValid() == false) return FActiveGameplayEffectHandle();
 
 	return SourceAbilitySystemComponent->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetAbilitySystemComponent);
 }
