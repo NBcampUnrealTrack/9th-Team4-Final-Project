@@ -97,12 +97,12 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
 {
     ANF_Monster* Monster =
         Cast<ANF_Monster>(CurrentActorInfo->AvatarActor.Get());
-    UAbilitySystemComponent* AbilitySystem =
+    UAbilitySystemComponent* MonsterASC =
         CurrentActorInfo->AbilitySystemComponent.Get();
-    if (!IsValid(Monster) || !IsValid(AbilitySystem)
-        || AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Dead)
-        || AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned)
-        || AbilitySystem->HasMatchingGameplayTag(NFTag_Monster::State_Monster_HitReact))
+    if (!IsValid(Monster) || !IsValid(MonsterASC)
+        || MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Dead)
+        || MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned)
+        || MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_HitReact))
     {
         return false;
     }
@@ -115,7 +115,7 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
         : nullptr;
 
     const UNF_MonsterAttributeSet* MonsterAttributeSet =
-        AbilitySystem->GetSet<
+        MonsterASC->GetSet<
             UNF_MonsterAttributeSet>();
 
     if (!IsValid(TargetActor) || !MonsterAttributeSet)
@@ -171,7 +171,7 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
     CueParameters.Normal = SpawnRotation.Vector();
     CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
 
-    AbilitySystem->ExecuteGameplayCue(
+    MonsterASC->ExecuteGameplayCue(
         NFGameplayCueTags::GameplayCue_Monster_Attack_Muzzle,
         CueParameters);
     
