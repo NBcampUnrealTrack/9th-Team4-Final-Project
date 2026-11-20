@@ -154,6 +154,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
 	FName SlotSelectPopupName = TEXT("SlotSelectPopup");
 
+	// @Owner: 황준현 | 2026-11-20. 1920x1080 기준으로 그려 ScaleBox로 창 크기에 맞추는 캔버스 이름. 자동 팝업도 이 안에 놓는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	FName ScaledCanvasName = TEXT("CanvasPanel_Shop");
+
 	// 자동 배치할 팝업 WBP(WBP_BuildCostWarningPopup). 비어 있으면 팝업을 만들지 않는다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	TSubclassOf<UNF_BuildCostWarningPopupWidget> CostWarningPopupClass;
