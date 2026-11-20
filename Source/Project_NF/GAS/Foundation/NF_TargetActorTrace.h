@@ -57,7 +57,7 @@ protected:
 	
 	void ResetMeleeTrace();
 
-	float MeleeTraceRadius = 20.0f;
+	float TraceRadius = 0.0f;
 	FName MeleeSocket_Start = "MeleeSocket_Start";
 	FName MeleeSocket_End = "MeleeSocket_End";
 	
