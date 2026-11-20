@@ -81,7 +81,12 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 		SetInComingDamage(GetInComingDamage() * NFGetSkillDamageMultiplier(GetOwningAbilitySystemComponent()));
 	}
 	
-	EffectToDownedState(Data);
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
+	{
+		EffectToDownedState(Data);
+		return;
+	}
+	
 	EffectToNormalState(Data);
 	
 	IsOutOfHealth(Data);
@@ -293,49 +298,46 @@ void UNF_PlayerStatusAttribute::NotifyVictimDamageReceived(const FGameplayEffect
 
 void UNF_PlayerStatusAttribute::EffectToDownedState(const FGameplayEffectModCallbackData& Data)
 {
-	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true)
+	if (Data.EvaluatedData.Attribute == GetHealthAttribute())
 	{
-		if (Data.EvaluatedData.Attribute == GetHealthAttribute())
-		{
-			IsOutOfHealth(Data);
-			return;
-		}
-
-		//데미지에 대한 처리
-		if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
-		{
-			if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_Player::Player_State_Invincible) == true)
-			{
-				SetInComingDamage(0.0f);
-				return;
-			}
-			
-			if (Data.EffectSpec.GetPeriod() <= 0.0f)
-			{
-				//데미지 GE의 Context(HitResult 포함)를 NFGA_HitReact로 넘겨 GameplayCue_Player_HitReact에서 사용
-				FGameplayEventData HitReactPayload;
-				HitReactPayload.ContextHandle = Data.EffectSpec.GetContext();
-				//공격 종류 태그(Attack.Type.Melee 등)를 NFGA_HitReact로 넘김
-				HitReactPayload.InstigatorTags = Data.EffectSpec.GetDynamicAssetTags();
-				
-				UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitReact, 0.0f, HitReactPayload);
-			}
-			
-			SetDownedHealth(GetDownedHealth() - GetInComingDamage());
-			NotifyWeaponHitConfirmed(Data);
-			NotifyVictimDamageReceived(Data);
-			
-			SetInComingDamage(0.0f);
-		}
-		
-		if (GetDownedHealth() <= 0.0f)
-		{
-			GetOwningAbilitySystemComponent()->SetLooseGameplayTagCount(
-				NFTag_Player::Player_State_DownedDeath, 1, EGameplayTagReplicationState::TagAndCountToAll);
-		}
-		
+		IsOutOfHealth(Data);
 		return;
 	}
+
+	//데미지에 대한 처리
+	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
+	{
+		if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_Player::Player_State_Invincible) == true)
+		{
+			SetInComingDamage(0.0f);
+			return;
+		}
+		
+		if (Data.EffectSpec.GetPeriod() <= 0.0f)
+		{
+			//데미지 GE의 Context(HitResult 포함)를 NFGA_HitReact로 넘겨 GameplayCue_Player_HitReact에서 사용
+			FGameplayEventData HitReactPayload;
+			HitReactPayload.ContextHandle = Data.EffectSpec.GetContext();
+			//공격 종류 태그(Attack.Type.Melee 등)를 NFGA_HitReact로 넘김
+			HitReactPayload.InstigatorTags = Data.EffectSpec.GetDynamicAssetTags();
+			
+			UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(this, NFTag_Player::Player_Event_HitReact, 0.0f, HitReactPayload);
+		}
+		
+		SetDownedHealth(GetDownedHealth() - GetInComingDamage());
+		NotifyWeaponHitConfirmed(Data);
+		NotifyVictimDamageReceived(Data);
+		
+		SetInComingDamage(0.0f);
+	}
+	
+	if (GetDownedHealth() <= 0.0f)
+	{
+		GetOwningAbilitySystemComponent()->SetLooseGameplayTagCount(
+			NFTag_Player::Player_State_DownedDeath, 1, EGameplayTagReplicationState::TagAndCountToAll);
+	}
+	
+	return;
 }
 
 void UNF_PlayerStatusAttribute::EffectToNormalState(const FGameplayEffectModCallbackData& Data)
