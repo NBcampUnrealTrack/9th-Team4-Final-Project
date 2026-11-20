@@ -76,6 +76,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> KillFeedWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_MinimapWidget> MinimapWidget;
