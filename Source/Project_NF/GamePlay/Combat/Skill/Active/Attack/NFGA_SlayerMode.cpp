@@ -76,6 +76,7 @@ void UNFGA_SlayerMode::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(NF_Player, false);
 	}
 	
+	//정준님 이 부분의 몽타주 변수 위치는 본인 스킬 꾸러미 데이터어셋이 있다면 그걸로 사용하셔도 됩니다.
 	UNF_GASFunctionLibrary::NF_PlayMontageAndWaitWithEndAbility(this, NF_PlayerDataAsset->SlayerMode);
 }
 

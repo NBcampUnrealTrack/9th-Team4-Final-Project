@@ -8,6 +8,9 @@
 struct FNF_PlayerLevelDataTable;
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnLevelUp, int32);
 
+DECLARE_MULTICAST_DELEGATE(FOnActiveSkillCUnLocked);
+DECLARE_MULTICAST_DELEGATE(FOnPassiveSkillCUnLocked);
+
 UCLASS()
 class PROJECT_NF_API UNF_PlayerLevelAttribute : public UAttributeSet
 {
@@ -68,12 +71,20 @@ public:
 	FNF_PlayerLevelDataTable GetDatatableFromPlayerLevel() const;
 	int32 GetDatatableSizeFromPlayerLevel() const;
 	
+	
+#pragma region Skill_UnLocked
+	FOnActiveSkillCUnLocked OnActiveSkillCUnLocked;
+	FOnPassiveSkillCUnLocked OnPassiveSkillCUnLocked;
+	
 	UPROPERTY(Replicated)
 	bool bIsActiveSkillC_UnLocked = false;
 	
 	UPROPERTY(Replicated)
 	bool bIsPassiveSkillB_UnLocked = false;
+#pragma endregion 
+	
 	
 private:
 	void IsLevelUpCondition();
+	void OnSkillUnlockIfLimitReached();
 };

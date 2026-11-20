@@ -20,21 +20,24 @@
 #include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Component/NF_MatchResultPresenterComponent.h"
+#include "Player/Component/NF_TeamSpectatorComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "UI/Component/NF_EnemyStatusDisplayComponent.h"
 #include "UI/Component/NF_EnemyStatusWidgetComponent.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Widget/NF_GameHUDWidget.h"
-
-
+#include "UI/Widget/NF_ScoreboardWidget.h"
 
 
 ANF_PlayerController::ANF_PlayerController()
 {
 	NF_MatchResultPresenterComponent = CreateDefaultSubobject<UNF_MatchResultPresenterComponent>("NF_MatchResultPresenterComponent");
+	
 	NF_EnemyStatusDisplayComponent = CreateDefaultSubobject<UNF_EnemyStatusDisplayComponent>("NF_EnemyStatusDisplayComponent");
 	NF_EnemyStatusWidgetComponent = CreateDefaultSubobject<UNF_EnemyStatusWidgetComponent>("NF_EnemyStatusWidgetComponent");
+	
+	TeamSpectatorComponent = CreateDefaultSubobject<UNF_TeamSpectatorComponent>(TEXT("TeamSpectatorComponent"));
 }
 
 
@@ -122,6 +125,7 @@ void ANF_PlayerController::SetupInputComponent()
 	UMotionMatchingInputLibrary::BindMotionMatchingInput(this, MotionMatchingInputDataAsset);
 	
 	BindInputButton();
+	BindTeamSpectatorFunction();
 }
 
 void ANF_PlayerController::AddYawInput(float Val)
@@ -221,6 +225,14 @@ void ANF_PlayerController::BindInputButton()
 		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Next);
 	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Pre_Button, ETriggerEvent::Started, this,
 		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Pre);
+	
+	//스코어보드
+	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Started, this, 
+	&ThisClass::TryAction, ENF_PlayerActionType::ScoreboardOn);
+	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Completed, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::ScoreBoardOff);
+	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Canceled, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::ScoreBoardOff);
 }
 
 
@@ -245,6 +257,8 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 	void ANF_PlayerController::IsCombatAction(ENF_PlayerActionType PlayerActionType)
 	{
 		if (CurrentBuildShopType == ENF_BuildShopUIState::BuildOpened) return;
+		if (IsFromScoreboardButton(PlayerActionType) == true) return;
+		
 	
 		//Toggle 옵션 키 (test용도)
 		if (PlayerActionType == ENF_PlayerActionType::ToggleSettingButton)
@@ -454,6 +468,36 @@ void ANF_PlayerController::RefreshViewModel()
 
 	ViewModelSubsystem->RefreshViewModelContext();
 }
+
+bool ANF_PlayerController::IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType)
+{
+	if (IsLocalController() == true)
+	{
+		if (PlayerActionType == ENF_PlayerActionType::ScoreboardOn)
+		{
+			if (IsValid(ScoreboardWidget) == false)
+			{
+				if (NF_PlayerControllerDataAsset->ScoreboardWidget == nullptr) return true;
+
+				ScoreboardWidget = CreateWidget<UNF_ScoreboardWidget>(this, NF_PlayerControllerDataAsset->ScoreboardWidget);
+				ScoreboardWidget->AddToViewport();
+			}
+
+			ScoreboardWidget->ShowBoard();
+			return true;
+		}
+	
+		if (PlayerActionType == ENF_PlayerActionType::ScoreBoardOff)
+		{
+			if (IsValid(ScoreboardWidget) == true)
+			{
+				ScoreboardWidget->HideBoard();
+			}
+			return true;
+		}
+	}
+	return false;
+}
 #pragma endregion 
 
 
@@ -519,3 +563,16 @@ void ANF_PlayerController::ClientHandleMatchCompleted_Implementation(const FNF_M
 	NF_MatchResultPresenterComponent->RequestReturnToMatchmaking(Result);
 }
 #pragma endregion
+
+
+#pragma region Spectator
+void ANF_PlayerController::BindTeamSpectatorFunction()
+{
+	if (IsValid(TeamSpectatorComponent) == true)
+	{
+		auto* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
+		TeamSpectatorComponent->BindSpectatorInput(EnhancedInputComponent);
+	}
+	
+}
+#pragma endregion 
