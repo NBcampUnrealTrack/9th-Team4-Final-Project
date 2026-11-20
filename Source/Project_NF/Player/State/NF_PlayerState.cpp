@@ -122,6 +122,7 @@ void ANF_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ThisClass, NF_TeamID);
+	DOREPLIFETIME(ThisClass, MatchCombatStats);
 }
 
 
@@ -214,3 +215,38 @@ void ANF_PlayerState::OnRep_NFTeamID()
 {
 	OnTeamIDChanged.Broadcast();
 }
+
+
+#pragma region UI
+void ANF_PlayerState::AuthorityAddKill()
+{
+	if (HasAuthority() == true)
+	{
+		MatchCombatStats.KillCount++;
+		OnScoreboardDataChanged.Broadcast();
+	}
+}
+
+
+void ANF_PlayerState::AuthorityAddDeath()
+{
+	if (HasAuthority() == true)
+	{
+		MatchCombatStats.DeathCount++;
+		OnScoreboardDataChanged.Broadcast();
+	}
+}
+
+
+void ANF_PlayerState::OnRep_MatchCombatStats()
+{
+	OnScoreboardDataChanged.Broadcast();
+}
+
+
+void ANF_PlayerState::OnRep_PlayerName()
+{
+	Super::OnRep_PlayerName();
+	OnScoreboardDataChanged.Broadcast();
+}
+#pragma endregion 
