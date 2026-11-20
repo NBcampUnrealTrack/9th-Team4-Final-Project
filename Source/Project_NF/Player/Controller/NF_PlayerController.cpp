@@ -20,6 +20,7 @@
 #include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Component/NF_MatchResultPresenterComponent.h"
+#include "Player/Component/NF_TeamSpectatorComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "UI/Component/NF_EnemyStatusDisplayComponent.h"
 #include "UI/Component/NF_EnemyStatusWidgetComponent.h"
@@ -32,8 +33,11 @@
 ANF_PlayerController::ANF_PlayerController()
 {
 	NF_MatchResultPresenterComponent = CreateDefaultSubobject<UNF_MatchResultPresenterComponent>("NF_MatchResultPresenterComponent");
+	
 	NF_EnemyStatusDisplayComponent = CreateDefaultSubobject<UNF_EnemyStatusDisplayComponent>("NF_EnemyStatusDisplayComponent");
 	NF_EnemyStatusWidgetComponent = CreateDefaultSubobject<UNF_EnemyStatusWidgetComponent>("NF_EnemyStatusWidgetComponent");
+	
+	TeamSpectatorComponent = CreateDefaultSubobject<UNF_TeamSpectatorComponent>(TEXT("TeamSpectatorComponent"));
 }
 
 
@@ -121,6 +125,7 @@ void ANF_PlayerController::SetupInputComponent()
 	UMotionMatchingInputLibrary::BindMotionMatchingInput(this, MotionMatchingInputDataAsset);
 	
 	BindInputButton();
+	BindTeamSpectatorFunction();
 }
 
 void ANF_PlayerController::AddYawInput(float Val)
@@ -558,3 +563,16 @@ void ANF_PlayerController::ClientHandleMatchCompleted_Implementation(const FNF_M
 	NF_MatchResultPresenterComponent->RequestReturnToMatchmaking(Result);
 }
 #pragma endregion
+
+
+#pragma region Spectator
+void ANF_PlayerController::BindTeamSpectatorFunction()
+{
+	if (IsValid(TeamSpectatorComponent) == true)
+	{
+		auto* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
+		TeamSpectatorComponent->BindSpectatorInput(EnhancedInputComponent);
+	}
+	
+}
+#pragma endregion 
