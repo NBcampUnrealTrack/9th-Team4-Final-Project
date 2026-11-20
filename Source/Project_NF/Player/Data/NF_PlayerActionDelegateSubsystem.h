@@ -13,10 +13,11 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPlayerAction, APlayerController*, ENF_Pl
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPlayerBindingSkill, APlayerController*, ENF_PlayerActionType);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInteractBuildShop, APlayerController*, ENF_BuildShopUIState);
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnDamageReceived, APlayerController*);
+
 DECLARE_MULTICAST_DELEGATE(FNF_OnWeaponHitConfirmed);
 
 
-//DECLARE_MULTICAST_DELEGATE_OneParam(FOnInteractBuildShop, ENF_BuildShopUIState);
 
 UCLASS()
 class PROJECT_NF_API UNF_PlayerActionDelegateSubsystem : public UWorldSubsystem
@@ -40,8 +41,10 @@ public:
 	FOnPlayerAction OnPlayerAction;
 	FOnPlayerBindingSkill OnPlayerBindingSkill;
 	FOnInteractBuildShop OnInteractBuildShop;
-	FNF_OnWeaponHitConfirmed OnWeaponHitConfirmed;
 	
+	FNF_OnDamageReceived OnDamageReceived;
+	
+	FNF_OnWeaponHitConfirmed OnWeaponHitConfirmed;
 };
 
 

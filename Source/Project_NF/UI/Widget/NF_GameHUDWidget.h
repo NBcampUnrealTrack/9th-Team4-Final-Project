@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_WeaponUIDataAsset;
+
 class UNF_ViewModelSubsystem;
 class UMVVMViewModelBase;
 class UNF_ViewModelBase;
@@ -64,7 +66,13 @@ protected:
 	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotTwo;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotThree;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlot;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlotTwo;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
@@ -127,4 +135,7 @@ private:
 	
 	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
 	bool bViewModelsInitialized = false;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_WeaponUIDataAsset> WeaponUIData;
 };

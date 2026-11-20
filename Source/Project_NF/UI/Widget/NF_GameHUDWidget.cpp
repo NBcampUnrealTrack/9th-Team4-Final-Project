@@ -30,6 +30,7 @@
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
+#include "UI/Data/NF_WeaponUIDataAsset.h"
 
 namespace
 {
@@ -52,6 +53,14 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 {
 	if (bViewModelsInitialized)return;
 
+	if (!IsValid(WeaponUIData))
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[NF HUD] %s: WeaponUIData가 지정되지 않아 HUD ViewModel 초기화를 중단합니다. HUD BP의 Class Defaults에서 NF_WeaponUIDataAsset을 지정하세요."),
+			*GetName());
+		return;
+	}
+
 	ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
 	if (!IsValid(LocalPlayer))return;
 
@@ -73,9 +82,17 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	ActiveSkillTwoVM->ConfigureSlot(ENF_ItemType::ActiveSkill, 1);
 	RegisterOwnedViewModel(ActiveSkillTwoVM);
 
+	UNF_SkillSlotViewModel* ActiveSkillThreeVM = NewObject<UNF_SkillSlotViewModel>(this);
+	ActiveSkillThreeVM->ConfigureSlot(ENF_ItemType::ActiveSkill, 2);
+	RegisterOwnedViewModel(ActiveSkillThreeVM);
+
 	UNF_SkillSlotViewModel* PassiveSkillVM = NewObject<UNF_SkillSlotViewModel>(this);
 	PassiveSkillVM->ConfigureSlot(ENF_ItemType::PassiveSkill, 0);
 	RegisterOwnedViewModel(PassiveSkillVM);
+
+	UNF_SkillSlotViewModel* PassiveSkillTwoVM = NewObject<UNF_SkillSlotViewModel>(this);
+	PassiveSkillTwoVM->ConfigureSlot(ENF_ItemType::PassiveSkill, 1);
+	RegisterOwnedViewModel(PassiveSkillTwoVM);
 
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
 	RegisterOwnedViewModel(GameFlowVM);
@@ -94,6 +111,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	RegisterOwnedViewModel(TeamPanelVM.Get());
 
 	WeaponStatusVM = NewObject<UNF_WeaponStatusViewModel>(this);
+	WeaponStatusVM->SetUIData(WeaponUIData.Get());
 	RegisterOwnedViewModel(WeaponStatusVM.Get());
 
 	CrosshairVM = NewObject<UNF_CrosshairViewModel>(this);
@@ -114,7 +132,9 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotOne.Get(), ActiveSkillOneVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotTwo.Get(), ActiveSkillTwoVM)){bAllAssigned = false;}
+	if (!AssignViewModel(ActiveSkillSlotThree.Get(), ActiveSkillThreeVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PassiveSkillSlot.Get(), PassiveSkillVM)){bAllAssigned = false;}
+	if (!AssignViewModel(PassiveSkillSlotTwo.Get(), PassiveSkillTwoVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PhaseNotifyWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MatchStatusWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
@@ -213,7 +233,9 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotOne.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotTwo.Get(), nullptr);
+	AssignViewModel(ActiveSkillSlotThree.Get(), nullptr);
 	AssignViewModel(PassiveSkillSlot.Get(), nullptr);
+	AssignViewModel(PassiveSkillSlotTwo.Get(), nullptr);
 	AssignViewModel(MatchStatusWidget.Get(), nullptr);
 	AssignViewModel(DeathStatusWidget.Get(), nullptr);
 	AssignViewModel(MinimapWidget.Get(), nullptr);

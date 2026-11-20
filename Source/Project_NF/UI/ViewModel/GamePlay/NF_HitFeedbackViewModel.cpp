@@ -80,14 +80,14 @@ void UNF_HitFeedbackViewModel::RefreshDamageSubscription()
 	if (IsValid(Subsystem) == false)return;
 
 	DamageSubsystem = Subsystem;
-	//DamageReceivedHandle = Subsystem->OnDamageReceived.AddUObject(this,&ThisClass::HandleDamageReceived);
+	DamageReceivedHandle = Subsystem->OnDamageReceived.AddUObject(this,&ThisClass::HandleDamageReceived);
 }
 
 void UNF_HitFeedbackViewModel::RemoveDamageSubscription()
 {
 	if (auto* Subsystem = DamageSubsystem.Get())
 	{
-		//Subsystem->OnDamageReceived.Remove(DamageReceivedHandle);
+		Subsystem->OnDamageReceived.Remove(DamageReceivedHandle);
 	}
 
 	DamageReceivedHandle.Reset();

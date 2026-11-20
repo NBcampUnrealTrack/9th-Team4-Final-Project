@@ -123,13 +123,16 @@ public:
 	void ClientRPC_NotifyTeamHit(APawn* TargetPawn, double HitServerTime);
 	
 	void NotifyWeaponHitConfirmed();
-	
+	void NotifyDamageReceived();
 	
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
 private:
 	UFUNCTION(Client, Unreliable)
 	void ClientRPC_NotifyWeaponHitConfirmed();
+	
+	UFUNCTION(Client, Reliable)
+	void ClientRPC_NotifyDamageReceived();
 	
 	void CreateGameHUD();
 	void RefreshViewModel();
@@ -144,10 +147,6 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "PlayerController|Minimap|Reveal")
 	UNF_MinimapRevealRegistry* GetMinimapRevealRegistry();
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerController|Minimap|Reveal")
-	bool bRevealNearbyEnemies = true;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerController|Minimap|Reveal", meta = (ClampMin = "0.0", Units = "cm"))
-	float NearbyEnemyRevealDistance = 2000.f;
 	
 private:
 	// Server keeps disclosure reasons; only the owning client receives the snapshot.
