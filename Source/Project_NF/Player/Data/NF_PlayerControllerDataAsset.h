@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "NF_PlayerControllerDataAsset.generated.h"
 
+class UNF_ScoreboardWidget;
 class UNF_GameHUDWidget;
 class UInputAction;
 class UInputMappingContext;
@@ -22,6 +23,9 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
 	TSubclassOf<UNF_GameHUDWidget> GameHUDClass;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|UI")
+	TSubclassOf<UNF_ScoreboardWidget> ScoreboardWidget;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
 	TSubclassOf<UUserWidget> OptionsWidgetClass;
@@ -61,6 +65,9 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> ZoomToggleSettingButton;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
+	TObjectPtr<UInputAction> ScoreboardButton;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputAction> TestVisualMesh_Next_Button;

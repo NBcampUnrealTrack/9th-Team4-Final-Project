@@ -11,6 +11,7 @@
 #include "NF_PlayerController.generated.h"
 
 
+class UNF_ScoreboardWidget;
 class UNF_EnemyStatusWidgetComponent;
 class UNF_EnemyStatusDisplayComponent;
 class UNF_MatchResultPresenterComponent;
@@ -125,6 +126,9 @@ public:
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_ScoreboardWidget> ScoreboardWidget;
+	
 	UFUNCTION(Client, Unreliable)
 	void ClientRPC_NotifyWeaponHitConfirmed();
 	
@@ -133,6 +137,8 @@ private:
 	
 	void CreateGameHUD();
 	void RefreshViewModel();
+	
+	bool IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType);
 #pragma endregion 
 	
 

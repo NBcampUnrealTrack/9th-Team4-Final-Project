@@ -26,8 +26,7 @@
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Widget/NF_GameHUDWidget.h"
-
-
+#include "UI/Widget/NF_ScoreboardWidget.h"
 
 
 ANF_PlayerController::ANF_PlayerController()
@@ -221,6 +220,14 @@ void ANF_PlayerController::BindInputButton()
 		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Next);
 	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Pre_Button, ETriggerEvent::Started, this,
 		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Pre);
+	
+	//스코어보드
+	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Started, this, 
+	&ThisClass::TryAction, ENF_PlayerActionType::ScoreboardOn);
+	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Completed, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::ScoreBoardOff);
+	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Canceled, this, 
+		&ThisClass::TryAction, ENF_PlayerActionType::ScoreBoardOff);
 }
 
 
@@ -245,6 +252,8 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 	void ANF_PlayerController::IsCombatAction(ENF_PlayerActionType PlayerActionType)
 	{
 		if (CurrentBuildShopType == ENF_BuildShopUIState::BuildOpened) return;
+		if (IsFromScoreboardButton(PlayerActionType) == true) return;
+		
 	
 		//Toggle 옵션 키 (test용도)
 		if (PlayerActionType == ENF_PlayerActionType::ToggleSettingButton)
@@ -453,6 +462,36 @@ void ANF_PlayerController::RefreshViewModel()
 	if (IsValid(ViewModelSubsystem) == false) return;
 
 	ViewModelSubsystem->RefreshViewModelContext();
+}
+
+bool ANF_PlayerController::IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType)
+{
+	if (IsLocalController() == true)
+	{
+		if (PlayerActionType == ENF_PlayerActionType::ScoreboardOn)
+		{
+			if (IsValid(ScoreboardWidget) == false)
+			{
+				if (NF_PlayerControllerDataAsset->ScoreboardWidget == nullptr) return true;
+
+				ScoreboardWidget = CreateWidget<UNF_ScoreboardWidget>(this, NF_PlayerControllerDataAsset->ScoreboardWidget);
+				ScoreboardWidget->AddToViewport();
+			}
+
+			ScoreboardWidget->ShowBoard();
+			return true;
+		}
+	
+		if (PlayerActionType == ENF_PlayerActionType::ScoreBoardOff)
+		{
+			if (IsValid(ScoreboardWidget) == true)
+			{
+				ScoreboardWidget->HideBoard();
+			}
+			return true;
+		}
+	}
+	return false;
 }
 #pragma endregion 
 
