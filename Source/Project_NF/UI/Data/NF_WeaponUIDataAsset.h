@@ -17,5 +17,5 @@ public:
 	FLinearColor LowAmmoColor = FLinearColor(0.5f, 0.1f, 0.1f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float LowAmmoThreshold = 0.1f;
+	float LowAmmoThreshold = 0.3f;
 };
