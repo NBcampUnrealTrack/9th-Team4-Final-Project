@@ -76,11 +76,17 @@ public:
 	FOnActiveSkillCUnLocked OnActiveSkillCUnLocked;
 	FOnPassiveSkillCUnLocked OnPassiveSkillCUnLocked;
 	
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_ActiveSkillCUnLocked)
 	bool bIsActiveSkillC_UnLocked = false;
 	
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_PassiveSkillCUnLocked)
 	bool bIsPassiveSkillB_UnLocked = false;
+	
+	UFUNCTION()
+	void OnRep_ActiveSkillCUnLocked();
+	
+	UFUNCTION()
+	void OnRep_PassiveSkillCUnLocked();
 #pragma endregion 
 	
 	

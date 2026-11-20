@@ -70,13 +70,11 @@ void UNF_PlayerLevelAttribute::OnSkillUnlockIfLimitReached()
 	if (GetCurrentLevel() >= NF_PlayerState->NF_PlayerDataAsset->ActiveSkillC_Limit)
 	{
 		bIsActiveSkillC_UnLocked = true;
-		OnActiveSkillCUnLocked.Broadcast();
 	}
 		
 	if (GetCurrentLevel() >= NF_PlayerState->NF_PlayerDataAsset->PassiveSkillB_Limit)
 	{
 		bIsPassiveSkillB_UnLocked = true;
-		OnPassiveSkillCUnLocked.Broadcast();
 	}
 }
 
@@ -169,3 +167,23 @@ void UNF_PlayerLevelAttribute::OnRep_CurrentCost(const FGameplayAttributeData& O
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, CurrentCost, OldCurrentCost);
 }
+
+
+
+#pragma region Skill_UnLocked
+void UNF_PlayerLevelAttribute::OnRep_ActiveSkillCUnLocked()
+{
+	if (bIsActiveSkillC_UnLocked == true)
+	{
+		OnActiveSkillCUnLocked.Broadcast();
+	}
+}
+
+void UNF_PlayerLevelAttribute::OnRep_PassiveSkillCUnLocked()
+{
+	if (bIsPassiveSkillB_UnLocked == true)
+	{
+		OnPassiveSkillCUnLocked.Broadcast();
+	}
+}
+#pragma endregion 
