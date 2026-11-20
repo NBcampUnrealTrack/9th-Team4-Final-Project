@@ -40,6 +40,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
 	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "SwordMeleeTraceRadius (궁 근접공격 폭 범위)")
+	float SwordMeleeTraceRadius = 25.0f;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
 	
