@@ -359,6 +359,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	
 		if (IsEquippedToMainWeapon() == false) return;
 	
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
@@ -370,6 +372,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return;
 	
 		if (IsEquippedToMainWeapon() == false) return;
+	
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
 	
 		NF_WeaponComponent->StopFire();
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
@@ -533,7 +537,6 @@ void ANF_Player::OnBindTagEvent()
 		NFTag_Player::Player_State_SlayerMode, EGameplayTagEventType::NewOrRemoved);
 	SlayerModeTagEvent.RemoveAll(this);
 	SlayerModeTagEvent.AddUObject(this, &ThisClass::OnSlayerModeTagChanged);
-		
 }
 
 
@@ -604,7 +607,7 @@ void ANF_Player::OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 Ne
 			SetNF_WeaponType(PreviousWeaponType);
 			
 			GetAbilitySystemComponent()->ExecuteGameplayCue(
-				NFTag_Player::GameplayCue_Player_SpawnSlayerSword, GetAbilitySystemComponent()->MakeEffectContext());
+				NFTag_Player::GameplayCue_Slayer_UnEquip, GetAbilitySystemComponent()->MakeEffectContext());
 			
 			FGameplayAbilitySpec* SlayerAttackSpec = GetAbilitySystemComponent()->FindAbilitySpecFromClass(UNFGA_SlayerAttack::StaticClass());
 			if ((SlayerAttackSpec == nullptr) == false)
