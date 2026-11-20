@@ -51,4 +51,9 @@ namespace NFGameplayCueTags
 	
 	// @Owner: 경환 | 2026-11-19
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Monster_Attack_Impact);
+
+	// @Owner: 경환 | 2026-11-20
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Monster_Attack_Landing);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Monster_Attack_Muzzle);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Monster_Attack_WallImpact);
 }
