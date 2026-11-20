@@ -75,6 +75,12 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 	Super::PostGameplayEffectExecute(Data);
 	
 	if (IsDamagedByTeam(Data)) return;
+	
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
+	{
+		SetInComingDamage(0.0f);
+		return;
+	}
 
 	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
 	{
