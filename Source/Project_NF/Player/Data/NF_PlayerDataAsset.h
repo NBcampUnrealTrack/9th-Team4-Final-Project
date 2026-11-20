@@ -10,7 +10,6 @@ class UGameplayAbility;
 class UGameplayEffect;
 class UAnimMontage; 
 class UDataTable;
-class UNiagaraSystem;
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_PlayerDataAsset : public UDataAsset
@@ -88,18 +87,6 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName HitStopSocket_GC = "HitStopSocket_GC";
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	TObjectPtr<UNiagaraSystem> HitVFX_Dagger;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	float HitVFXScale_Dagger = 0.12f;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	TObjectPtr<UNiagaraSystem> HitVFX_Sword;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	float HitVFXScale_Sword = 0.12f;
 	
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")

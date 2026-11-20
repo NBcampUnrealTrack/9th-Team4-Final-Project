@@ -72,6 +72,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitVFX, "GameplayCue.Player.HitVFX", "플레이어가 가하는 Hit 액션")
 	
+	// @Owner: 명현 | 2026-11-20
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitStopVFX, "GameplayCue.Player.HitStopVFX", "히트 스톱 시 공격자 무기 소켓에 생성되는 VFX (GameplayCue.Player.HitVFX 대체)");
+	
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitReactSound, "GameplayCue.Player.HitReactSound", "피격 시 히트 리액션과 함께 재생되는 큐 (사운드, 피, 카메라 흔들림)");
 	
