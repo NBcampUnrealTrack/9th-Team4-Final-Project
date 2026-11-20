@@ -49,6 +49,7 @@ void UNF_ScoreboardViewModel::RebuildEntries()
         Entries.Add(Entry);
     }
     UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(Entries);
+    OnEntriesChanged.Broadcast();
 }
 
 void UNF_ScoreboardViewModel::ReleaseEntries()
@@ -72,6 +73,7 @@ void UNF_ScoreboardViewModel::CloseScoreboard()
 
     ReleaseEntries();
     UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(Entries);
+    OnEntriesChanged.Broadcast();
 }
 
 void UNF_ScoreboardViewModel::OnDeinitializeViewModel()

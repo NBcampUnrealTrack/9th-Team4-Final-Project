@@ -12,6 +12,9 @@ class PROJECT_NF_API UNF_ScoreboardViewModel : public UNF_ViewModelBase
     GENERATED_BODY()
 
 public:
+    DECLARE_EVENT(UNF_ScoreboardViewModel, FOnEntriesChanged);
+    FOnEntriesChanged OnEntriesChanged;
+
     UFUNCTION(BlueprintCallable, Category = "Scoreboard")
     void OpenScoreboard(ANF_GameState* GameState);
 
