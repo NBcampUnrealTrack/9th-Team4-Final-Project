@@ -66,10 +66,19 @@ protected:
 	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotTwo;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotThree;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlot;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlotTwo;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> KillFeedWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_MinimapWidget> MinimapWidget;

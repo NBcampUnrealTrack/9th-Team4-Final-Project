@@ -1,6 +1,7 @@
 // NF_SkillSlotViewModel.cpp
 
 #include "NF_SkillSlotViewModel.h"
+#include "Player/Character/NF_PlayerLevelAttribute.h"
 
 #include "AbilitySystemComponent.h"
 #include "Abilities/GameplayAbility.h"
@@ -33,11 +34,11 @@ bool UNF_SkillSlotViewModel::ConfigureSlot(ENF_ItemType InSlotType, int32 InSlot
 	switch (InSlotType)
 	{
 	case ENF_ItemType::ActiveSkill:
-		if (InSlotIndex < 0 || InSlotIndex > 1) { return false; }
+		if (InSlotIndex < 0 || InSlotIndex > 2) { return false; }
 		break;
 
 	case ENF_ItemType::PassiveSkill:
-		if (InSlotIndex != 0) { return false; }
+		if (InSlotIndex < 0 || InSlotIndex > 1) { return false; }
 		break;
 
 	default:
@@ -45,6 +46,7 @@ bool UNF_SkillSlotViewModel::ConfigureSlot(ENF_ItemType InSlotType, int32 InSlot
 	}
 
 	StopRefreshTimer();
+	if (IsViewModelInitialized()) { UnbindSources(); }
 
 	SlotType = InSlotType;
 	SlotIndex = InSlotIndex;
@@ -57,9 +59,15 @@ bool UNF_SkillSlotViewModel::ConfigureSlot(ENF_ItemType InSlotType, int32 InSlot
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetSkillIconOpacity);
 	}
 
-	if (IsViewModelInitialized()) { StartRefreshTimer(); }
-
-	RefreshSlot();
+	if (IsViewModelInitialized())
+	{
+		BindSources();
+		StartRefreshTimer();
+	}
+	else
+	{
+		RefreshUnlockState();
+	}
 	return true;
 }
 
@@ -124,7 +132,6 @@ void UNF_SkillSlotViewModel::OnInitializeViewModel()
 
 	BindSources();
 	StartRefreshTimer();
-	RefreshSlot();
 }
 
 void UNF_SkillSlotViewModel::OnViewModelContextChanged()
@@ -136,7 +143,6 @@ void UNF_SkillSlotViewModel::OnViewModelContextChanged()
 
 	BindSources();
 	StartRefreshTimer();
-	RefreshSlot();
 }
 
 void UNF_SkillSlotViewModel::OnDeinitializeViewModel()
@@ -155,7 +161,6 @@ void UNF_SkillSlotViewModel::RefreshFromAbilitySystem()
 void UNF_SkillSlotViewModel::BindSources()
 {
 	APawn* Pawn = GetViewModelContext().Pawn.Get();
-	APlayerController* Controller = GetViewModelContext().PlayerController.Get();
 
 	if (IsValid(Pawn))
 	{
@@ -166,6 +171,19 @@ void UNF_SkillSlotViewModel::BindSources()
 	{
 		Build->OnBuildChanged.AddUniqueDynamic(this, &ThisClass::RefreshSlot);
 	}
+
+	if (IsLevelLockedSlot())
+	{
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+		{
+			BoundLevelAttribute = ASC->GetSet<UNF_PlayerLevelAttribute>();
+			if (const UNF_PlayerLevelAttribute* Level = BoundLevelAttribute.Get())
+			{
+				//UnlockChangedHandle = Level->OnSkillSlotUnlockChanged.AddUObject(this, &ThisClass::RefreshUnlockState);
+			}
+		}
+	}
+	RefreshUnlockState();
 }
 
 void UNF_SkillSlotViewModel::UnbindSources()
@@ -176,6 +194,47 @@ void UNF_SkillSlotViewModel::UnbindSources()
 	}
 	
 	BuildComponent.Reset();
+	if (const UNF_PlayerLevelAttribute* Level = BoundLevelAttribute.Get())
+	{
+		//Level->OnSkillSlotUnlockChanged.Remove(UnlockChangedHandle);
+	}
+	UnlockChangedHandle.Reset();
+	BoundLevelAttribute.Reset();
+}
+
+bool UNF_SkillSlotViewModel::IsLevelLockedSlot() const
+{
+	return (SlotType == ENF_ItemType::ActiveSkill && SlotIndex == 2)
+		|| (SlotType == ENF_ItemType::PassiveSkill && SlotIndex == 1);
+}
+
+ESlateVisibility UNF_SkillSlotViewModel::GetLockVisibility() const
+{
+	if (bIsUnlocked) { return ESlateVisibility::Collapsed; }
+	return ESlateVisibility::HitTestInvisible;
+}
+
+void UNF_SkillSlotViewModel::RefreshUnlockState()
+{
+	bool bNewUnlocked = SlotIndex != INDEX_NONE && !IsLevelLockedSlot();
+	if (const UNF_PlayerLevelAttribute* Level = BoundLevelAttribute.Get())
+	{
+		if (SlotType == ENF_ItemType::ActiveSkill)
+		{
+			bNewUnlocked = Level->bIsActiveSkillC_UnLocked;
+		}
+		else
+		{
+			bNewUnlocked = Level->bIsPassiveSkillB_UnLocked;
+		}
+	}
+
+	if (bIsUnlocked != bNewUnlocked)
+	{
+		bIsUnlocked = bNewUnlocked;
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetLockVisibility);
+	}
+	RefreshSlot();
 }
 
 void UNF_SkillSlotViewModel::RefreshSlot()
@@ -193,7 +252,7 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 
 	// 현재 적용된 빌드에서 이 슬롯의 스킬을 찾는다.
 	// 상점에서 수정 중인 DraftBuild는 HUD에 표시하지 않는다.
-	if (SlotIndex >= 0 && IsValid(Build))
+	if (bIsUnlocked && SlotIndex >= 0 && IsValid(Build))
 	{
 		for (const FNF_BuildSelection& Selection : Build->GetCurrentBuild())
 		{
