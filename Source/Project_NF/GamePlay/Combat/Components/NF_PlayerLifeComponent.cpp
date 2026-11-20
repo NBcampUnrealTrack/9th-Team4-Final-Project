@@ -570,6 +570,22 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 			ANF_PlayerState* VictimPlayerState =VictimPawn->GetPlayerState<ANF_PlayerState>();
 			ANF_PlayerState* KillerPlayerState =Cast<ANF_PlayerState>(CreditedKillerPlayerState.Get());
 
+			if (IsValid(VictimPlayerState))
+			{
+				//VictimPlayerState->AuthorityAddDeath();
+
+				if (IsValid(KillerPlayerState) && KillerPlayerState != VictimPlayerState)
+				{
+					const int32 KillerTeam = KillerPlayerState->GetNFTeamID();
+					const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
+
+					if (KillerTeam > 0 && VictimTeam > 0 && KillerTeam != VictimTeam)
+					{
+						//KillerPlayerState->AuthorityAddKill();
+					}
+				}
+			}
+			
 			UWorld* World = GetWorld();
 
 			if (IsValid(World))
