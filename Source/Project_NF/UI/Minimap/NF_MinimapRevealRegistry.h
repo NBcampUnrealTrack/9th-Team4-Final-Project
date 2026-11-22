@@ -15,7 +15,7 @@ class UNF_MinimapRevealDataAsset;
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 천리안/열쇠가 공유하는 수신자별 공개 목록. UObject 자체는 복제하지 않는다.
 UENUM(BlueprintType)
-enum class ENF_MinimapRevealKind : uint8 { Clairvoyance, EscapeKey, NearbyEnemy, CameraVisibleEnemy };
+enum class ENF_MinimapRevealKind : uint8 { Clairvoyance, EscapeKey, NearbyEnemy, CameraVisibleEnemy, Drone };
 
 USTRUCT(BlueprintType)
 struct PROJECT_NF_API FNF_MinimapRevealMarker
