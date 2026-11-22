@@ -10,10 +10,11 @@ class UAnimMontage;
 class UGameplayEffect;
 class UMaterialInterface;
 class UNiagaraSystem;
+class USoundBase;
 
 /**
  * Radial slam. Repeats RepeatCount times, turning TurnStepDegrees between repetitions:
- *   1) circle warning centred CircleForwardOffset in front of the boss (CircleWarningDuration)
+ *   1) circle warning centred CircleForwardOffset in front of the boss mesh (MeshForwardAxis) (CircleWarningDuration)
  *   2) slam montage; after StrikeDelay the circle is hit (damage + circle Niagara)
  *   3) three line warnings from the circle centre at LineAngles relative to the boss facing (LineWarningDuration)
  *   4) lines hit (damage + explosion chain), then the boss turns TurnStepDegrees (TurnDuration)
@@ -50,6 +51,50 @@ protected:
 	void PlayLineNiagara(int32 RepeatIndex, int32 LineIndex, FVector Start, FVector End);
 	virtual void PlayLineNiagara_Implementation(int32 RepeatIndex, int32 LineIndex, FVector Start, FVector End);
 
+	/**
+	 * Server event right before the slam hits the ground (same moment as PlaySlamMontage).
+	 * Parent implementation executes WindupCueTag (GC_Boss_RadialSlam_Windup) with WindupSound on every client.
+	 * Callable from Blueprint too; Location zero = WindupSoundSocket on the boss mesh, else the boss location.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "NF|Boss|Radial Slam|Sound")
+	void PlaySlamWindupSound(int32 RepeatIndex, FVector Location);
+	virtual void PlaySlamWindupSound_Implementation(int32 RepeatIndex, FVector Location);
+
+	/**
+	 * Server event at the moment the slam hits the ground (circle hit).
+	 * Parent implementation executes ImpactCueTag (GC_Boss_RadialSlam_Impact) with ImpactSound on every client.
+	 * Callable from Blueprint too; Location zero = the boss location.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "NF|Boss|Radial Slam|Sound")
+	void PlaySlamImpactSound(int32 RepeatIndex, FVector Location);
+	virtual void PlaySlamImpactSound_Implementation(int32 RepeatIndex, FVector Location);
+
+	// ---- Sound
+	/** Played right before the slam hits the ground, at the start of each repetition's slam montage. Empty = none. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Sound")
+	TObjectPtr<USoundBase> WindupSound;
+
+	/** Played when the slam hits the ground (at the circle centre). Empty = none. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Sound")
+	TObjectPtr<USoundBase> ImpactSound;
+
+	/** Boss mesh socket used as the wind-up sound location. Empty/missing = boss location. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Sound")
+	FName WindupSoundSocket;
+
+	/** Cue that receives WindupSound. Its GC (UNFGC_Sound child) can override Play Cue Sound for custom logic. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WindupCueTag;
+
+	/** Cue that receives ImpactSound. Its GC (UNFGC_Sound child) can override Play Cue Sound for custom logic. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ImpactCueTag;
+
+	/** Executed once when the lines hit (after the circle slam), at the circle centre where the lines start.
+	 * GC_Boss_RadialSlam_Line plays its sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag LineCueTag;
+
 	// ---- Repetition / facing
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (ClampMin = "1", ClampMax = "10"))
 	int32 RepeatCount = 3;
@@ -65,6 +110,11 @@ protected:
 	/** Pause after the line hit before the boss starts turning. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam", meta = (ClampMin = "0.0", Units = "s"))
 	float RepeatInterval = 0.3f;
+
+	/** The mesh's front (head direction) in mesh component space. Scolopendra faces +Y. Circle and lines use it,
+	 * and it stays correct if the mesh component is rotated in the boss Blueprint. Zero = actor forward. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Radial Slam|Facing")
+	FVector MeshForwardAxis = FVector(0.0f, 1.0f, 0.0f);
 
 	// ---- Circle
 	/** Distance from the boss to the circle centre along the boss facing. */
@@ -174,6 +224,7 @@ private:
 	void FinishPattern();
 	void DestroyLineWarnings();
 	FVector ProjectToGround(const FVector& Location) const;
+	FVector GetMeshForward2D() const;
 	static bool IsLivingPlayer(ANF_Player* Player);
 
 	int32 CurrentRepeatIndex = 0;

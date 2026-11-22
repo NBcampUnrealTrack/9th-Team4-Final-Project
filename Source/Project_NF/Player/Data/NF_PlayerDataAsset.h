@@ -10,7 +10,6 @@ class UGameplayAbility;
 class UGameplayEffect;
 class UAnimMontage; 
 class UDataTable;
-class UNiagaraSystem;
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_PlayerDataAsset : public UDataAsset
@@ -23,7 +22,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsDebugTest = false;
 	
-	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
 	float InteractionRange = 300.0f;
 	
@@ -31,10 +29,19 @@ public:
 	float InteractionDotAngle = 200.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	float AdditionalPercentSwordATK = 50.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	float SwordATK = 30.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
 	float MeleeATK = 5.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "SwordMeleeTraceRadius (궁 근접공격 폭 범위)")
+	float SwordMeleeTraceRadius = 25.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
@@ -84,18 +91,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName HitStopSocket_GC = "HitStopSocket_GC";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	TObjectPtr<UNiagaraSystem> HitVFX_Dagger;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	float HitVFXScale_Dagger = 0.12f;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	TObjectPtr<UNiagaraSystem> HitVFX_Sword;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	float HitVFXScale_Sword = 0.12f;
-	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "SlayerAttackComboMontage (슬레이어 콤보 몽타주, 0번부터 순서대로)")
+	TArray<TObjectPtr<UAnimMontage>> SlayerAttackComboMontageArray;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> MeleeAttackMontage;
@@ -118,9 +116,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_02;
 	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	TObjectPtr<UAnimMontage> SlayerMode; // TODO 이건 정준님이 다루는 데이터어셋등으로 이관해야함
+	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "GameplayAbility (Play 전 적용 될 GA_Class)")
 	TArray<TSubclassOf<UGameplayAbility>> NF_GameplayAbility_Array;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "PlayerState|GA_Class", DisplayName = "BP_NFGA_HitStop (BP 적용 용도)")
+	TSubclassOf<UGameplayAbility> BP_NFGA_HitStop;
 	
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;

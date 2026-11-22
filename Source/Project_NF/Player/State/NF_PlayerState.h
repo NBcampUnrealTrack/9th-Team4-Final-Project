@@ -14,8 +14,20 @@ class UNF_PlayerDataAsset;
 class UNF_PlayerStatusAttribute;
 class UNF_AbilitySystemComponent;
 
-// generated.h include 아래, 클래스 선언 위
 DECLARE_MULTICAST_DELEGATE(FNF_OnTeamIDChanged);
+DECLARE_MULTICAST_DELEGATE(FNF_OnScoreboardDataChanged);
+
+USTRUCT()
+struct FNF_MatchCombatStats
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	int32 KillCount = 0;
+
+	UPROPERTY()
+	int32 DeathCount = 0;
+};
 
 UCLASS()
 class PROJECT_NF_API ANF_PlayerState : public APlayerState, public IAbilitySystemInterface
@@ -92,4 +104,24 @@ private:
 	
 	float GetAdditionalHP();
 	float GetAdditionalShield();
+	
+	
+#pragma region UI
+public:
+	const FNF_MatchCombatStats& GetMatchCombatStats() const { return MatchCombatStats; }
+	void AuthorityAddKill();
+	void AuthorityAddDeath();
+	
+	FNF_OnScoreboardDataChanged OnScoreboardDataChanged;
+	
+protected:
+	virtual void OnRep_PlayerName() override;
+	
+private:
+	UPROPERTY(ReplicatedUsing = OnRep_MatchCombatStats)
+	FNF_MatchCombatStats MatchCombatStats;
+	
+	UFUNCTION()
+	void OnRep_MatchCombatStats(); 
+#pragma endregion 
 };

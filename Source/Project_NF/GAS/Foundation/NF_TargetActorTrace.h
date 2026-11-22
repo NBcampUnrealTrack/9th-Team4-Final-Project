@@ -2,7 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbilityTargetActor.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "NF_TargetActorTrace.generated.h"
+
+enum class ENF_WeaponType : uint8;
 
 UCLASS()
 class PROJECT_NF_API ANF_TargetActorTrace : public AGameplayAbilityTargetActor
@@ -14,6 +17,10 @@ public:
 	
 	virtual  void StartTargeting(UGameplayAbility* Ability) override;
 	virtual void ConfirmTargetingAndContinue() override;
+	
+private:
+	ENF_WeaponType CurrentWeaponType = ENF_WeaponType::None;
+	
 	
 	
 protected:
@@ -50,7 +57,7 @@ protected:
 	
 	void ResetMeleeTrace();
 
-	float MeleeTraceRadius = 20.0f;
+	float TraceRadius = 0.0f;
 	FName MeleeSocket_Start = "MeleeSocket_Start";
 	FName MeleeSocket_End = "MeleeSocket_End";
 	

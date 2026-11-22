@@ -5,16 +5,168 @@
 #include "GamePlay/BuildSystem/UI/NF_BuildLoadoutSlotWidget.h"
 #include "UI/ViewModel/BuildShop/NF_BuildShopViewModel.h"
 #include "UI/Data/NF_BuildShopSlotViewData.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/PanelWidget.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/UniformGridSlot.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/TextBlock.h"
+
+namespace
+{
+	const TCHAR* const LoadoutSlotNames[] = {
+		TEXT("Slot_Weapon"), TEXT("Slot_Head"), TEXT("Slot_Top"), TEXT("Slot_Bottom"),
+		TEXT("Slot_Active1"), TEXT("Slot_Active2"), TEXT("Slot_Passive"), TEXT("Slot_Active3"), TEXT("Slot_Passive2")
+	};
+}
+
+// 런타임 위젯 트리와 WBP 디자이너 트리 양쪽에서 쓴다. 새로 만든 위젯은 OutNewWidgets에 담는다.
+bool UNF_BuildLoadoutPanelWidget::ArrangeSlotsInTree(UWidgetTree& Tree, FName ContainerName, int32 Columns,
+	const FMargin& CellPadding, TArray<UWidget*>& OutNewWidgets)
+{
+	if (Columns <= 0) return false;
+
+	UPanelWidget* Container = Cast<UPanelWidget>(Tree.FindWidget(ContainerName));
+	UPanelWidget* Outer = Container ? Container->GetParent() : nullptr;
+	if (!Outer) return false;
+
+	// 칸 위젯이 SizeBox 등에 감싸여 있으면 그 감싼 위젯째로 옮긴다.
+	TArray<UWidget*> Cells;
+	for (const TCHAR* SlotName : LoadoutSlotNames)
+	{
+		UWidget* Cell = Tree.FindWidget(SlotName);
+		while (Cell && Cell->GetParent() && Cell->GetParent() != Container)
+		{
+			Cell = Cell->GetParent();
+		}
+		if (Cell && Cell->GetParent() == Container)
+		{
+			Cells.AddUnique(Cell);
+		}
+	}
+	if (Cells.IsEmpty()) return false;
+
+	UUniformGridPanel* Grid = Tree.ConstructWidget<UUniformGridPanel>(UUniformGridPanel::StaticClass(), TEXT("UniformGrid_Slots"));
+	Grid->SetSlotPadding(CellPadding);
+	// 원래 컨테이너가 있던 슬롯(여백·정렬)을 그대로 이어받는다.
+	if (!Outer->ReplaceChild(Container, Grid)) return false;
+	OutNewWidgets.Add(Grid);
+
+	for (int32 Index = 0; Index < Cells.Num(); ++Index)
+	{
+		Cells[Index]->RemoveFromParent();
+		if (UUniformGridSlot* Cell = Grid->AddChildToUniformGrid(Cells[Index], Index / Columns, Index % Columns))
+		{
+			Cell->SetHorizontalAlignment(HAlign_Fill);
+			Cell->SetVerticalAlignment(VAlign_Fill);
+		}
+	}
+	if (UVerticalBoxSlot* GridSlot = Cast<UVerticalBoxSlot>(Grid->Slot))
+	{
+		GridSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		GridSlot->SetHorizontalAlignment(HAlign_Fill);
+		GridSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	return true;
+}
+
+UTextBlock* UNF_BuildLoadoutPanelWidget::AddTitleCostInTree(UWidgetTree& Tree, FName TitleName, TArray<UWidget*>& OutNewWidgets)
+{
+	if (UTextBlock* Existing = Cast<UTextBlock>(Tree.FindWidget(CostTextName)))
+	{
+		return Existing;
+	}
+	UTextBlock* Title = Cast<UTextBlock>(Tree.FindWidget(TitleName));
+	UPanelWidget* Outer = Title ? Title->GetParent() : nullptr;
+	if (!Outer) return nullptr;
+
+	// 제목 자리에 [제목  코스트] 한 줄을 넣는다. 원래 슬롯(여백·정렬)은 그대로 이어받는다.
+	UHorizontalBox* Row = Tree.ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("HorizontalBox_TitleRow"));
+	if (!Outer->ReplaceChild(Title, Row)) return nullptr;
+	OutNewWidgets.Add(Row);
+	Row->AddChildToHorizontalBox(Title)->SetVerticalAlignment(VAlign_Center);
+
+	UTextBlock* Cost = Tree.ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), CostTextName);
+	Cost->SetFont(Title->GetFont());
+	Cost->SetText(FText::FromString(TEXT("0 / 0")));
+	Cost->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.78f, 0.25f, 1.f)));
+	if (UHorizontalBoxSlot* CostSlot = Row->AddChildToHorizontalBox(Cost))
+	{
+		CostSlot->SetVerticalAlignment(VAlign_Center);
+		CostSlot->SetPadding(FMargin(16.f, 0.f, 0.f, 0.f));
+	}
+	OutNewWidgets.Add(Cost);
+	return Cost;
+}
+
+void UNF_BuildLoadoutPanelWidget::ArrangeSlotsInGrid(int32 Columns, const FMargin& CellPadding)
+{
+	if (Columns <= 0 || !WidgetTree) return;
+	// WBP에 이미 격자로 배치돼 있으면(디자이너에서 구워 둔 경우) 할 일이 없다.
+	if (Slot_Weapon && Cast<UUniformGridPanel>(Slot_Weapon->GetParent())) return;
+
+	TArray<UWidget*> NewWidgets;
+	if (!ArrangeSlotsInTree(*WidgetTree, SlotsContainerName, Columns, CellPadding, NewWidgets))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("LoadoutPanel %s: '%s'를 찾지 못해 칸을 격자로 바꾸지 않았습니다."),
+			*GetName(), *SlotsContainerName.ToString());
+	}
+}
 
 void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	static const TCHAR* const SlotNames[] = {
-		TEXT("Slot_Weapon"), TEXT("Slot_Head"), TEXT("Slot_Top"), TEXT("Slot_Bottom"),
-		TEXT("Slot_Active1"), TEXT("Slot_Active2"), TEXT("Slot_Passive")
-	};
-	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> Slots = GetSlotWidgets();
+	// 기존 7칸 WBP에도 같은 슬롯 위젯 클래스로 추가 칸을 구성한다.
+	if (WidgetTree && Slot_Passive)
+	{
+		UPanelWidget* Container = Cast<UPanelWidget>(WidgetTree->FindWidget(SlotsContainerName));
+		if (!Container)
+		{
+			Container = Slot_Passive->GetParent();
+			while (Container && !Container->IsA<UUniformGridPanel>()) Container = Container->GetParent();
+		}
+		auto AddMissingSlot = [&](TObjectPtr<UNF_BuildLoadoutSlotWidget>& Slot, FName Name)
+		{
+			if (Slot || !Container) return;
+			Slot = WidgetTree->ConstructWidget<UNF_BuildLoadoutSlotWidget>(Slot_Passive->GetClass(), Name);
+			if (UUniformGridPanel* Grid = Cast<UUniformGridPanel>(Container))
+			{
+				int32 Columns = 1;
+				int32 LastRow = 0;
+				int32 LastColumn = 0;
+				for (UWidget* Child : Grid->GetAllChildren())
+				{
+					if (const auto* Cell = Cast<UUniformGridSlot>(Child->Slot))
+					{
+						Columns = FMath::Max(Columns, Cell->GetColumn() + 1);
+						if (Cell->GetRow() > LastRow || (Cell->GetRow() == LastRow && Cell->GetColumn() > LastColumn))
+						{
+							LastRow = Cell->GetRow();
+							LastColumn = Cell->GetColumn();
+						}
+					}
+				}
+				const int32 Next = LastRow * Columns + LastColumn + 1;
+				Grid->AddChildToUniformGrid(Slot, Next / Columns, Next % Columns);
+			}
+			else
+			{
+				Container->AddChild(Slot);
+			}
+		};
+		AddMissingSlot(Slot_Active3, TEXT("Slot_Active3"));
+		AddMissingSlot(Slot_Passive2, TEXT("Slot_Passive2"));
+	}
+
+	// 디자이너에 코스트 글자(Text_Cost)를 둔 경우 그 위젯을 쓴다.
+	if (Text_Cost)
+	{
+		CostText = Text_Cost;
+	}
+	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> Slots = GetSlotWidgets();
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
 		if (Slots[Index])
@@ -25,7 +177,7 @@ void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 		else
 		{
 			UE_LOG(LogTemp, Warning, TEXT("LoadoutPanel %s: '%s' 칸 위젯이 없습니다. NF_BuildLoadoutSlotWidget을 이 이름으로 배치하세요."),
-				*GetName(), SlotNames[Index]);
+				*GetName(), LoadoutSlotNames[Index]);
 		}
 	}
 	Refresh();
@@ -37,11 +189,11 @@ void UNF_BuildLoadoutPanelWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> UNF_BuildLoadoutPanelWidget::GetSlotWidgets() const
+TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> UNF_BuildLoadoutPanelWidget::GetSlotWidgets() const
 {
 	return {
 		Slot_Weapon.Get(), Slot_Head.Get(), Slot_Top.Get(), Slot_Bottom.Get(),
-		Slot_Active1.Get(), Slot_Active2.Get(), Slot_Passive.Get()
+		Slot_Active1.Get(), Slot_Active2.Get(), Slot_Passive.Get(), Slot_Active3.Get(), Slot_Passive2.Get()
 	};
 }
 
@@ -62,8 +214,46 @@ void UNF_BuildLoadoutPanelWidget::SetShopViewModel(UNF_BuildShopViewModel* InVie
 			ViewModel->AddFieldValueChangedDelegate(Field,
 				INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleLoadoutChanged));
 		}
+		for (const TCHAR* CostField : {TEXT("CurrentCost"), TEXT("MaxCost")})
+		{
+			const UE::FieldNotification::FFieldId Id = ViewModel->GetFieldNotificationDescriptor().GetField(
+				ViewModel->GetClass(), CostField);
+			if (Id.IsValid())
+			{
+				ViewModel->AddFieldValueChangedDelegate(Id,
+					INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
+						[this](UObject*, UE::FieldNotification::FFieldId) { RefreshCost(); }));
+			}
+		}
 	}
 	Refresh();
+	RefreshCost();
+}
+
+void UNF_BuildLoadoutPanelWidget::ShowCostNextToTitle()
+{
+	if (CostText.IsValid() || !WidgetTree) return;
+
+	TArray<UWidget*> NewWidgets;
+	CostText = AddTitleCostInTree(*WidgetTree, TitleWidgetName, NewWidgets);
+	if (!CostText.IsValid())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("LoadoutPanel %s: 제목 '%s'를 찾지 못해 코스트를 표시하지 않았습니다."),
+			*GetName(), *TitleWidgetName.ToString());
+		return;
+	}
+	RefreshCost();
+}
+
+void UNF_BuildLoadoutPanelWidget::RefreshCost()
+{
+	UTextBlock* Cost = CostText.Get();
+	if (!Cost) return;
+
+	const int32 Current = IsValid(ViewModel) ? ViewModel->GetCurrentCost() : 0;
+	const int32 Max = IsValid(ViewModel) ? ViewModel->GetMaxCost() : 0;
+	Cost->SetText(FText::Format(CostFormat, FText::AsNumber(Current), FText::AsNumber(Max)));
+	Cost->SetColorAndOpacity(FSlateColor(Max > 0 && Current > Max ? CostOverColor : CostColor));
 }
 
 void UNF_BuildLoadoutPanelWidget::UnbindViewModel()
@@ -87,7 +277,7 @@ void UNF_BuildLoadoutPanelWidget::Refresh()
 
 	// 상점을 처음 열었을 때는 강조하지 않고, 이후 변경분만 깜빡인다.
 	const bool bAnimate = bHasShownOnce;
-	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> Slots = GetSlotWidgets();
+	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> Slots = GetSlotWidgets();
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
 		if (Slots[Index])

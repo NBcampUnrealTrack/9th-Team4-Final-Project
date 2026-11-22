@@ -678,16 +678,25 @@ Content/ProjectNF/Persnal/Jiyoo/
 Content/ProjectNF/Persnal/JunHyun/
 Content/ProjectNF/Dev/Player/MotionMatching/*
 !Content/ProjectNF/Dev/Player/MotionMatching/UpperBodyBlend/
+!Content/ProjectNF/Dev/Player/MotionMatching/Audio/
 !Content/ProjectNF/Dev/Player/MotionMatching/Animation/
 Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
 !Content/ProjectNF/Dev/Player/MotionMatching/Animation/ABP_SandboxCharacter.uasset
+!Content/ProjectNF/Dev/Player/MotionMatching/Animation/Notifies/
 
 
 Content/ProjectNF/Dev/Resource/*
 
+!Content/ProjectNF/Dev/Resource/UI/
+
 !Content/ProjectNF/Dev/Resource/VFX/
 Content/ProjectNF/Dev/Resource/VFX/*
 !Content/ProjectNF/Dev/Resource/VFX/Test/
+
+!Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/
+Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/*
+!Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/NF_Basic/
+
 
 !Content/ProjectNF/Dev/Resource/Material/
 Content/ProjectNF/Dev/Resource/Material/*

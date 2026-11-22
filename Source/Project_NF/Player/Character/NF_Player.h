@@ -100,12 +100,21 @@ public:
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_NF_WeaponType)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
 	UFUNCTION(BlueprintCallable)
 	ENF_WeaponType GetNF_WeaponType() { return NF_WeaponType; }
 	void SetNF_WeaponType(ENF_WeaponType NewWeaponType) { NF_WeaponType = NewWeaponType; }
+	
+	UFUNCTION(BlueprintCallable)
+	FName GetPreviousWeaponSocketName() { return PreviousWeaponSocketName; }
+	void SetPreviousWeaponSocketName(FName WeaponSocketName) { PreviousWeaponSocketName = WeaponSocketName; }
+	
+	void SetPreviousWeaponMesh(UStaticMeshComponent* CurrentEquippedWeaponMesh) { PreviousWeaponMesh = CurrentEquippedWeaponMesh; }
+	
+	void SetPreviousWeaponType(ENF_WeaponType WeaponType) { PreviousWeaponType = WeaponType; }
+	
 	
 protected:
 	virtual void PostInitializeComponents() override;
@@ -116,8 +125,6 @@ protected:
 	
 	virtual void OnRep_PlayerState() override;
 	
-	
-
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|MotionMatching")
 	TObjectPtr<UMotionMatchingComponent> MotionMatchingComponent;
@@ -146,8 +153,24 @@ private:
 	
 	void RestoreSavedBuildOnPossesed();
 	
+	bool IsSlayerMode();
+	
+	UPROPERTY(Replicated)
+	UStaticMeshComponent* PreviousWeaponMesh;
+	
+	UPROPERTY(Replicated)
+	FName PreviousWeaponSocketName;
+	
+	UPROPERTY(Replicated)
+	ENF_WeaponType PreviousWeaponType = ENF_WeaponType::None;
+	
 	int32 TestCustomizedIndex = 0;
 	int32 SkillC_Limit = 0;
+	
+	int32 SlayerComboIndex = 0;
+	// 슬레이어 공격 중 콤보윈도우 밖에서 누른 클릭을 기억
+	bool bIsSlayerComboInputBuffered = false;
+	
 	
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
@@ -155,9 +178,12 @@ private:
 	FName MeleeKeepSocket = "MeleeKeepSocket";
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
+
+	
 #pragma region TryAction
 private:
 	void TryMeleeAttack();
+	bool IsCanSlayerAttack();
 	void TryStartFire();
 	void TryStopFire();
 	void TryZoom(ENF_PlayerActionType ActionType);
@@ -182,8 +208,18 @@ private:
 	UFUNCTION()
 	void OnLevelUpCpp(int32 NewLevel);
 	
+	void OnBindTagEvent();
+	
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	// 콤보윈도우가 열리는 순간 기억해 둔 클릭이 있으면 다음 타 전송
+	void OnComboWindowTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	// 슬레이어 공격이 끝나는 순간 기억해 둔 클릭이 있으면 다음 타 전송 (3타 뒤면 지움)
+	void OnSlayerAttackTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	// 기억해 둔 클릭으로 다음 콤보 번호 전송 (다음 프레임에 실행)
+	void SendBufferedSlayerComboInput();
+	
 	
 	void InitAbilitySystem();
 #pragma endregion

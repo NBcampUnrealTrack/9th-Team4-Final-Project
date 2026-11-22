@@ -3,9 +3,14 @@
 #include "Engine/LocalPlayer.h"
 #include "MVVMSubsystem.h"
 #include "MVVMViewModelBase.h"
+#include "NF_BloodScreenWidget.h"
+#include "NF_BossStatusWidget.h"
+#include "NF_EscapeNoticeWidget.h"
+#include "NF_HitMarkerWidget.h"
+#include "NF_MatchStatusWidget.h"
+#include "NF_PhaseNotifyWidget.h"
 #include "View/MVVMView.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/Minimap/NF_MinimapWidget.h"
 #include "UI/Widget/NF_PlayerStatusWidget.h"
@@ -16,13 +21,17 @@
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "UI/ViewModel/GamePlay/NF_GameFlowViewModel.h"
 #include "UI/ViewModel/GamePlay/NF_CrosshairViewModel.h"
+#include "UI/ViewModel/GamePlay/NF_HitFeedbackViewModel.h"
+#include "UI/ViewModel/GamePlay/NF_KillFeedViewModel.h"
 #include "UI/ViewModel/GamePlay/NF_MinimapViewModel.h"
 #include "UI/ViewModel/Slots/NF_SkillSlotViewModel.h"
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
 #include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
+#include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
+#include "UI/Data/NF_WeaponUIDataAsset.h"
 
 namespace
 {
@@ -45,6 +54,14 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 {
 	if (bViewModelsInitialized)return;
 
+	if (!IsValid(WeaponUIData))
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[NF HUD] %s: WeaponUIData가 지정되지 않아 HUD ViewModel 초기화를 중단합니다. HUD BP의 Class Defaults에서 NF_WeaponUIDataAsset을 지정하세요."),
+			*GetName());
+		return;
+	}
+
 	ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
 	if (!IsValid(LocalPlayer))return;
 
@@ -66,15 +83,26 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	ActiveSkillTwoVM->ConfigureSlot(ENF_ItemType::ActiveSkill, 1);
 	RegisterOwnedViewModel(ActiveSkillTwoVM);
 
+	UNF_SkillSlotViewModel* ActiveSkillThreeVM = NewObject<UNF_SkillSlotViewModel>(this);
+	ActiveSkillThreeVM->ConfigureSlot(ENF_ItemType::ActiveSkill, 2);
+	RegisterOwnedViewModel(ActiveSkillThreeVM);
+
 	UNF_SkillSlotViewModel* PassiveSkillVM = NewObject<UNF_SkillSlotViewModel>(this);
 	PassiveSkillVM->ConfigureSlot(ENF_ItemType::PassiveSkill, 0);
 	RegisterOwnedViewModel(PassiveSkillVM);
+
+	UNF_SkillSlotViewModel* PassiveSkillTwoVM = NewObject<UNF_SkillSlotViewModel>(this);
+	PassiveSkillTwoVM->ConfigureSlot(ENF_ItemType::PassiveSkill, 1);
+	RegisterOwnedViewModel(PassiveSkillTwoVM);
 
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
 	RegisterOwnedViewModel(GameFlowVM);
 
 	UNF_DeathStatusViewModel* DeathStatusVM = NewObject<UNF_DeathStatusViewModel>(this);
 	RegisterOwnedViewModel(DeathStatusVM);
+
+	UNF_KillFeedViewModel* KillFeedVM = NewObject<UNF_KillFeedViewModel>(this);
+	RegisterOwnedViewModel(KillFeedVM);
 
 	UNF_MinimapViewModel* MinimapVM = NewObject<UNF_MinimapViewModel>(this);
 	RegisterOwnedViewModel(MinimapVM);
@@ -87,25 +115,42 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	RegisterOwnedViewModel(TeamPanelVM.Get());
 
 	WeaponStatusVM = NewObject<UNF_WeaponStatusViewModel>(this);
+	WeaponStatusVM->SetUIData(WeaponUIData.Get());
 	RegisterOwnedViewModel(WeaponStatusVM.Get());
 
 	CrosshairVM = NewObject<UNF_CrosshairViewModel>(this);
 	RegisterOwnedViewModel(CrosshairVM.Get());
 	
+	HitFeedbackVM = NewObject<UNF_HitFeedbackViewModel>(this);
+	RegisterOwnedViewModel(HitFeedbackVM.Get());    
+	
 	// 각 자식 WBP에 이름이 ViewModel인 Manual MVVM 슬롯 필요
 	bool bAllAssigned = true;
+
+	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel()))
+	{
+		bAllAssigned = false;
+	}
+
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotOne.Get(), ActiveSkillOneVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotTwo.Get(), ActiveSkillTwoVM)){bAllAssigned = false;}
+	if (!AssignViewModel(ActiveSkillSlotThree.Get(), ActiveSkillThreeVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PassiveSkillSlot.Get(), PassiveSkillVM)){bAllAssigned = false;}
+	if (!AssignViewModel(PassiveSkillSlotTwo.Get(), PassiveSkillTwoVM)){bAllAssigned = false;}
+	if (!AssignViewModel(PhaseNotifyWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MatchStatusWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(DeathStatusWidget.Get(), DeathStatusVM)){bAllAssigned = false;}
+	if (!AssignViewModel(KillFeedWidget.Get(), KillFeedVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(CrosshairPanelWidget.Get(), CrosshairVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(WeaponStatusWidget.Get(), WeaponStatusVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(BuffDebuffWidget.Get(), BuffVM)){bAllAssigned = false;}
+	if (!IsValid(HitMarkerWidget.Get())) {bAllAssigned = false;}
+	if (IsValid(BloodScreenWidget.Get()) == false) {bAllAssigned = false;}
 	
 	if (!bAllAssigned)
 	{
@@ -115,6 +160,8 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	}
 
 	CrosshairPanelWidget->SetCrosshairViewModel(CrosshairVM.Get());
+	HitMarkerWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
+	BloodScreenWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
 	bViewModelsInitialized = true;
 }
 
@@ -179,19 +226,30 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	{
 		CrosshairPanelWidget->SetCrosshairViewModel(nullptr);
 	}
-
+	if (IsValid(HitMarkerWidget.Get()))
+	{
+		HitMarkerWidget->SetHitFeedbackViewModel(nullptr);
+	}
+	if (IsValid(BloodScreenWidget.Get()))
+	{
+		BloodScreenWidget->SetHitFeedbackViewModel(nullptr);
+	}
 	AssignViewModel(PlayerStatusWidget.Get(), nullptr);
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotOne.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotTwo.Get(), nullptr);
+	AssignViewModel(ActiveSkillSlotThree.Get(), nullptr);
 	AssignViewModel(PassiveSkillSlot.Get(), nullptr);
+	AssignViewModel(PassiveSkillSlotTwo.Get(), nullptr);
 	AssignViewModel(MatchStatusWidget.Get(), nullptr);
 	AssignViewModel(DeathStatusWidget.Get(), nullptr);
+	AssignViewModel(KillFeedWidget.Get(), nullptr);
 	AssignViewModel(MinimapWidget.Get(), nullptr);
 	AssignViewModel(TeamPanelWidget.Get(), nullptr);
 	AssignViewModel(CrosshairPanelWidget.Get(), nullptr);
 	AssignViewModel(WeaponStatusWidget.Get(), nullptr);
 	AssignViewModel(BuffDebuffWidget.Get(), nullptr);
+	AssignViewModel(BossStatusWidget.Get(), nullptr);
 }
 
 void UNF_GameHUDWidget::ReleaseHUDViewModels()
@@ -220,6 +278,7 @@ void UNF_GameHUDWidget::ReleaseHUDViewModels()
 	TeamPanelVM = nullptr;
 	WeaponStatusVM = nullptr;
 	CrosshairVM = nullptr;
+	HitFeedbackVM = nullptr;
 	ViewModelSubsystem.Reset();
 	bViewModelsInitialized = false;
 }

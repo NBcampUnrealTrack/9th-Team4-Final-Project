@@ -26,8 +26,32 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.GroundDamageZone.End", "보스 지속 피해 장판이 사라질 때 재생하는 연출.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurrowBomber_Impact,
 		"GameplayCue.Boss.BurrowBomber.Impact", "BurrowBomber 패턴 폭탄이 바닥에 떨어져 폭발할 때 재생하는 연출.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurrowBomber_Emerge,
+		"GameplayCue.Boss.BurrowBomber.Emerge", "BurrowBomber 패턴 보스가 바닥에서 튀어나올 때 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_AreaVolley_Launch,
 		"GameplayCue.Boss.AreaVolley.Launch", "AreaVolley 패턴 투사체 발사 순간(ProjectileLaunchDelay)에 재생하는 발사음.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_RadialSlam_Windup,
+		"GameplayCue.Boss.RadialSlam.Windup", "RadialSlam 패턴 바닥을 내리치기 직전(슬램 몽타주 시작)에 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_RadialSlam_Impact,
+		"GameplayCue.Boss.RadialSlam.Impact", "RadialSlam 패턴 바닥을 내리친 순간(원형 타격)에 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_RadialSlam_Line,
+		"GameplayCue.Boss.RadialSlam.Line", "RadialSlam 패턴 원형 타격 후 라인이 폭발(라인 타격)할 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SpinLineStrike_Windup,
+		"GameplayCue.Boss.SpinLineStrike.Windup", "SpinLineStrike 패턴 내려치기 몽타주가 시작될 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SpinLineStrike_Impact,
+		"GameplayCue.Boss.SpinLineStrike.Impact", "SpinLineStrike 패턴 바닥을 내리친 순간(라인 타격)에 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurstCombo_Warning,
+		"GameplayCue.Boss.BurstCombo.Warning", "BurstCombo 패턴 각 단계의 원형 경고 데칼이 생길 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_BurstCombo_Hit,
+		"GameplayCue.Boss.BurstCombo.Hit", "BurstCombo 패턴 각 단계가 공격(원형 타격)할 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_ThreatVolley_Fire,
+		"GameplayCue.Boss.ThreatVolley.Fire", "ThreatVolley 패턴 투사체를 한 발 발사할 때마다 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_ThreatVolley_Roar,
+		"GameplayCue.Boss.ThreatVolley.Roar", "ThreatVolley 패턴 경고 몽타주(Roar)에서 보스가 함성을 지를 때 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GroundDamageZone_Warning,
+		"GameplayCue.Boss.GroundDamageZone.Warning", "GroundDamageZone 패턴 WarningMontage 재생 후 WarningSoundTime(기본 1.2초)에 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GroundDamageZone_Cast,
+		"GameplayCue.Boss.GroundDamageZone.Cast", "GroundDamageZone 패턴 ZoneStartMontage 재생 후 CastTime(기본 1.4초)에 보스 메시 Niagara와 함께 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Sound,
 		"GameplayCue.Sound", "서버 전용 코드의 사운드를 모든 클라이언트에서 재생. SourceObject = 사운드 에셋 (PlaySoundForAll).");
 	

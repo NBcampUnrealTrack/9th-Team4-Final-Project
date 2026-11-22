@@ -1,8 +1,15 @@
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 
+#include "AbilitySystemComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GamePlay/Component/NF_InteractionPopUpComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
+#include "GAS/Tags/NFTag_LifeState.h"
+#include "GAS/Tags/NFTag_Player.h"
+#include "UI/Data/NF_WeaponUIDataAsset.h"
 
 namespace
 {
@@ -30,12 +37,15 @@ void UNF_WeaponStatusViewModel::OnInitializeViewModel()
 {
 	Super::OnInitializeViewModel();
 	BindWeaponComponent();
+	RefreshReloadPopUp();
 }
 
 void UNF_WeaponStatusViewModel::OnViewModelContextChanged()
 {
+	HideReloadPopUp();
 	Super::OnViewModelContextChanged();
 	BindWeaponComponent();
+	RefreshReloadPopUp();
 }
 
 void UNF_WeaponStatusViewModel::OnDeinitializeViewModel()
@@ -91,15 +101,18 @@ void UNF_WeaponStatusViewModel::SetObservedWeapon(ANF_WeaponBase* NewWeapon)
 
 	BoundWeapon = NewWeapon;
 	NewWeapon->OnCurrentAmmoChanged.AddUObject(this, &ThisClass::HandleCurrentAmmoChanged);
+	NewWeapon->OnWeaponDataChanged.AddUObject(this, &ThisClass::HandleWeaponDataChanged);
 	RefreshWeapon();
 }
 
 void UNF_WeaponStatusViewModel::UnbindWeapon()
 {
+	HideReloadPopUp();
 	ANF_WeaponBase* Weapon = BoundWeapon.Get();
 	if (IsValid(Weapon))
 	{
 		Weapon->OnCurrentAmmoChanged.RemoveAll(this);
+		Weapon->OnWeaponDataChanged.RemoveAll(this);
 	}
 
 	BoundWeapon.Reset();
@@ -141,10 +154,27 @@ void UNF_WeaponStatusViewModel::RefreshWeapon()
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMagazineSizeText);
 	}
 	UE_MVVM_SET_PROPERTY_VALUE(bHasWeapon, true);
+
+	if (!IsValid(WeaponUIData))
+	{
+		RefreshReloadPopUp();
+		return;
+	}
+
+	const float LowAmmoThreshold = WeaponUIData->LowAmmoThreshold;
+	const bool bNewLowAmmo = bHasWeapon && MagazineSize > 0
+		&& static_cast<double>(MagazineAmmo) <= static_cast<double>(MagazineSize) * LowAmmoThreshold;
+	if (UE_MVVM_SET_PROPERTY_VALUE(bLowAmmo, bNewLowAmmo))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMagazineAmmoColor);
+	}
+
+	RefreshReloadPopUp();
 }
 
 void UNF_WeaponStatusViewModel::ClearWeapon()
 {
+	HideReloadPopUp();
 	UE_MVVM_SET_PROPERTY_VALUE(bHasWeapon, false);
 	UE_MVVM_SET_PROPERTY_VALUE(WeaponName, NSLOCTEXT("NFHUD", "NoWeapon", "무기 없음"));
 	if (UE_MVVM_SET_PROPERTY_VALUE(MagazineAmmo, 0))
@@ -155,6 +185,138 @@ void UNF_WeaponStatusViewModel::ClearWeapon()
 	{
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMagazineSizeText);
 	}
+	if (UE_MVVM_SET_PROPERTY_VALUE(bLowAmmo, false))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMagazineAmmoColor);
+	}
+}
+
+void UNF_WeaponStatusViewModel::BindAbilitySystemDelegates()
+{
+	Super::BindAbilitySystemDelegates();
+
+	const auto Delegate = FOnGameplayEffectTagCountChanged::FDelegate::CreateUObject(
+		this, &ThisClass::HandleReloadPromptTagChanged);
+
+	BindGameplayTagChanged(NFTag_Player::Player_State_Reload, Delegate);
+	BindGameplayTagChanged(NFTag_LifeState::State_Life_Dead, Delegate);
+	BindGameplayTagChanged(NFTag_Player::Player_State_Death, Delegate);
+}
+
+void UNF_WeaponStatusViewModel::RefreshFromAbilitySystem()
+{
+	Super::RefreshFromAbilitySystem();
+	RefreshReloadPopUp();
+}
+
+void UNF_WeaponStatusViewModel::HandleReloadPromptTagChanged(
+	FGameplayTag /*Tag*/, int32 /*NewCount*/)
+{
+	RefreshReloadPopUp();
+}
+
+void UNF_WeaponStatusViewModel::HandleWeaponDataChanged()
+{
+	RefreshWeapon();
+}
+
+bool UNF_WeaponStatusViewModel::ShouldShowReloadPopUp() const
+{
+	APlayerController* Controller = GetViewModelContext().PlayerController.Get();
+	if (!IsValid(Controller) || !Controller->IsLocalController())
+	{
+		return false;
+	}
+
+	const UWorld* World = Controller->GetWorld();
+	if (!IsValid(World) || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return false;
+	}
+
+	ANF_WeaponBase* Weapon = BoundWeapon.Get();
+	UNF_WeaponComponent* Component = BoundWeaponComponent.Get();
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!IsValid(Weapon) || !IsValid(Component) || !IsValid(ASC))
+	{
+		return false;
+	}
+
+	// 컨텍스트 교체 도중 이전 Pawn의 무기를 표시하지 않는다.
+	if (Component != GetViewModelContext().WeaponComponent.Get()
+		|| Component->GetEquippedWeapon() != Weapon)
+	{
+		return false;
+	}
+
+	const UNF_WeaponDataAsset* Data = Weapon->GetWeaponData();
+	if (!IsValid(Data) || Data->MagazineSize <= 0 || Weapon->GetCurrentAmmo() > 0)
+	{
+		return false;
+	}
+
+	// bIsReloading은 별도 변경 알림이 없으므로 UI는 GAS 태그를 구독한다.
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Reload)
+		|| ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead)
+		|| ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+void UNF_WeaponStatusViewModel::RefreshReloadPopUp()
+{
+	if (!ShouldShowReloadPopUp())
+	{
+		HideReloadPopUp();
+		return;
+	}
+
+	ANF_WeaponBase* Weapon = BoundWeapon.Get();
+	APlayerController* Controller = GetViewModelContext().PlayerController.Get();
+	UNF_InteractionPopUpComponent* PopUp = Weapon->GetReloadPopUpComponent();
+	if (!IsValid(PopUp))
+	{
+		HideReloadPopUp();
+		return;
+	}
+
+	if (ShownReloadPopUp.Get() == PopUp
+		&& ShownReloadController.Get() == Controller
+		&& PopUp->IsVisible())
+	{
+		return;
+	}
+
+	HideReloadPopUp();
+	PopUp->ShowPopUp(Controller);
+	if (PopUp->IsVisible())
+	{
+		ShownReloadPopUp = PopUp;
+		ShownReloadController = Controller;
+	}
+}
+
+void UNF_WeaponStatusViewModel::HideReloadPopUp()
+{
+	UNF_InteractionPopUpComponent* PopUp = ShownReloadPopUp.Get();
+	APlayerController* Controller = ShownReloadController.Get();
+	if (IsValid(PopUp))
+	{
+		if (IsValid(Controller))
+		{
+			PopUp->HidePopUp(Controller);
+		}
+		else
+		{
+			PopUp->SetVisibility(false);
+		}
+	}
+
+	ShownReloadPopUp.Reset();
+	ShownReloadController.Reset();
 }
 
 FText UNF_WeaponStatusViewModel::GetMagazineAmmoText() const
@@ -165,4 +327,30 @@ FText UNF_WeaponStatusViewModel::GetMagazineAmmoText() const
 FText UNF_WeaponStatusViewModel::GetMagazineSizeText() const
 {
 	return FText::AsNumber(FMath::Max(0, MagazineSize));
+}
+
+FSlateColor UNF_WeaponStatusViewModel::GetMagazineAmmoColor() const
+{
+	checkf(IsValid(WeaponUIData),
+		TEXT("[NF HUD] 잔탄 색상 조회 전에 유효한 WeaponUIData를 지정해야 합니다."));
+
+	if (bLowAmmo)
+	{
+		return FSlateColor(WeaponUIData->LowAmmoColor);
+	}
+
+	return FSlateColor(WeaponUIData->NormalAmmoColor);
+}
+
+void UNF_WeaponStatusViewModel::SetUIData(UNF_WeaponUIDataAsset* NewData)
+{
+	if (!IsValid(NewData))
+	{
+		UE_LOG(LogTemp, Error, TEXT("[NF HUD] SetUIData에 유효한 NF_WeaponUIDataAsset이 필요합니다."));
+		return;
+	}
+
+	WeaponUIData = NewData;
+	RefreshWeapon();
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMagazineAmmoColor);
 }

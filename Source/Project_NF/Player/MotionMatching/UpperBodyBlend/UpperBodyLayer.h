@@ -123,6 +123,33 @@ public:
 	// 조준 자세일 때만 보이는 메시 ABP별 오른 팔꿈치를 밀어낼 양(cm, lowerarm_r 뼈 기준). 키 = 보이는 메시 ABP, 표에 없는 ABP는 보정 없음
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "4. Visual Mesh Elbow (보이는 메시 팔꿈치)", meta = (DisplayName = "Aim Right Elbow Offset By Visual Anim Class"))
 	TMap<TSubclassOf<UAnimInstance>, FVector> AimRightElbowOffsetByVisualAnimClass;
+
+	// ─ 5. Aim Convergence (조준점 보정) ─ 총구가 카메라 방향과 평행하지 않고 카메라 정면 선 위 고정 거리 지점을 향하게 함 (조준 중에만, 보이는 자세만 바뀜. 명중 판정은 무기 쪽 카메라 트레이스)
+
+	// 조준점 보정 켜기/끄기 (끄면 기존처럼 카메라 방향과 평행)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "5. Aim Convergence (조준점 보정)", meta = (DisplayName = "Use Aim Convergence"))
+	bool bUseAimConvergence = true;
+
+	// 총구가 향할 지점까지의 거리(cm, 카메라 기준). 적 유무와 상관없이 카메라 정면 선 위 이 거리 지점을 항상 향함
+	// 이 거리에서 총구와 크로스헤어가 정확히 일치. 기본값 400 = 권총에서 맞춘 값(근거리 우선), 다른 무기도 우선 이 값 사용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "5. Aim Convergence (조준점 보정)", meta = (DisplayName = "Aim Convergence Distance", ClampMin = "1.0"))
+	float AimConvergenceDistance = 400.0f;
+
+	// 보정 각도를 잴 기준 본 (총을 드는 쪽 어깨). 없는 본이면 눈높이 사용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "5. Aim Convergence (조준점 보정)", meta = (DisplayName = "Aim Origin Bone"))
+	FName AimOriginBoneName = TEXT("upperarm_r");
+
+	// 보정 각도 최대값(도, 좌우·위아래 각각)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "5. Aim Convergence (조준점 보정)", meta = (DisplayName = "Max Aim Correction Angle", ClampMin = "0.0", ClampMax = "90.0"))
+	float MaxAimCorrectionAngle = 45.0f;
+
+	// 계산된 보정 위에 더하는 좌우 미세 조정(도). + = 오른쪽. 눈으로 보며 맞출 때 사용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "5. Aim Convergence (조준점 보정)", meta = (DisplayName = "Aim Yaw Offset", ClampMin = "-30.0", ClampMax = "30.0"))
+	float AimYawOffset = 10.0f;
+
+	// 계산된 보정 위에 더하는 위아래 미세 조정(도). + = 위
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "5. Aim Convergence (조준점 보정)", meta = (DisplayName = "Aim Pitch Offset", ClampMin = "-30.0", ClampMax = "30.0"))
+	float AimPitchOffset = 5.0f;
 };
 
 
@@ -290,6 +317,7 @@ private:
 	bool CallSprintBlock(ACharacter* Character, bool bIsSprintEnabled) const;
 	bool IsSprintFeatureEnabled(const ACharacter* Character) const;
 	void UpdateTurnTwist(const ACharacter* Character);
+	void UpdateAimConvergence(const ACharacter* Character, const UUpperBodyLayer* DataAsset);
 	void UpdatePoseAnimation(UAnimSequenceBase* TargetAnimation);
 	void UpdateLeftHandIK(const UUpperBodyLayer* DataAsset, float DeltaSeconds);
 	void UpdateAimLocomotion(const UUpperBodyLayer* DataAsset, int32 StateIndex, float DeltaSeconds, float AimBlendSpeed);
@@ -304,6 +332,9 @@ private:
 	bool bHasRequestedAim = false;
 	bool bHasBlockedSprint = false;
 	float AimResidualYawDegrees = 0.0f;
+
+	// 조준점 보정 각도 (카메라 방향 → 실제 조준점 방향, AimAlpha 곱한 값). Yaw = 허리 비틀기, Pitch = Aim Offset 위아래에 더함
+	FRotator AimCorrectionRotation = FRotator::ZeroRotator;
 	bool bIsZoomHeld = false;
 	bool bIsFireHeld = false;
 	float CombatTimeRemaining = 0.0f;
