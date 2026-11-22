@@ -105,6 +105,16 @@ void UNF_BuildComponent::ServerCloseBuildSession_Implementation()
 void UNF_BuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, TickFunction);
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	if (IsValid(CurrentShop) && Pawn && Pawn->IsLocallyControlled())
+	{
+		const auto Access = GetSkillSlotAccess();
+		if (Access.bActiveC != ObservedSlotAccess.bActiveC || Access.bPassiveB != ObservedSlotAccess.bPassiveB)
+		{
+			ObservedSlotAccess = Access;
+			OnDraftChanged.Broadcast();
+		}
+	}
 	if (GetOwner()->HasAuthority() && !Session.CanContinue(GetOwner(), CurrentShop, AbilitySystem))
 	{
 		CloseBuildSession();
@@ -116,10 +126,17 @@ UNF_BuildSystemSubsystem* UNF_BuildComponent::GetBuildService() const
 	return GetWorld() ? GetWorld()->GetSubsystem<UNF_BuildSystemSubsystem>() : nullptr;
 }
 
+FNF_BuildSkillSlotAccess UNF_BuildComponent::GetSkillSlotAccess() const
+{
+	const UAbilitySystemComponent* ASC = ResolveAbilitySystem();
+	const auto* Level = ASC ? ASC->GetSet<UNF_PlayerLevelAttribute>() : nullptr;
+	return {Level && Level->bIsActiveSkillC_UnLocked, Level && Level->bIsPassiveSkillB_UnLocked};
+}
+
 FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
 {
 	return {GetRules(),          CostLimit,    bEntitlementsInitialized, CurrentBuild, Draft.Selections,
-	        Draft.PickedItemIds, EquippedItems};
+	        Draft.PickedItemIds, EquippedItems, GetSkillSlotAccess()};
 }
 
 UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::FindItemDefinition(FName ItemId) const
@@ -206,12 +223,13 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	if (IsValid(Rules) && ResolveItemData(ItemId, Data))
 	{
-		TArray<int32, TInlineAllocator<2>> CandidateSlots;
-		if (Data.ItemType == ENF_ItemType::ActiveSkill)
+		const auto Access = GetSkillSlotAccess();
+		TArray<int32, TInlineAllocator<3>> CandidateSlots;
+		if (Data.ItemType == ENF_ItemType::ActiveSkill || (Data.ItemType == ENF_ItemType::PassiveSkill && Access.bPassiveB))
 		{
-			for (int32 SlotIndex = 0; SlotIndex < Rules->ActiveSkillSlots; ++SlotIndex)
+			for (int32 SlotIndex = 0; SlotIndex < Rules->GetSlotCount(Data.ItemType); ++SlotIndex)
 			{
-				CandidateSlots.Add(SlotIndex);
+				if (Access.Allows(Data.ItemType, SlotIndex)) CandidateSlots.Add(SlotIndex);
 			}
 		}
 		else
@@ -224,7 +242,7 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 		}
 	}
 	const bool bChanged = Draft.SelectItem(
-	    ItemId, GetRules(), [this](FName Id, FNF_BuildItemData& Data) { return ResolveItemData(Id, Data); });
+	    ItemId, GetRules(), [this](FName Id, FNF_BuildItemData& Data) { return ResolveItemData(Id, Data); }, GetSkillSlotAccess().bPassiveB);
 	if (bChanged)
 		OnDraftChanged.Broadcast();
 	return bChanged;
@@ -232,13 +250,18 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 
 bool UNF_BuildComponent::AssignSelectedActiveSkill(int32 SlotIndex)
 {
-	if (!CanEditDraft())
+	return AssignSelectedSkill(ENF_ItemType::ActiveSkill, SlotIndex);
+}
+
+bool UNF_BuildComponent::AssignSelectedSkill(ENF_ItemType Type, int32 SlotIndex)
+{
+	if (!CanEditDraft() || Draft.PendingType != Type || !GetSkillSlotAccess().Allows(Type, SlotIndex))
 		return false;
 	// 고른 칸에 놓으면 코스트 상한을 넘는 경우 칸 선택 대기를 유지한 채 거절한다.
 	const int32 TargetSlot[] = {SlotIndex};
-	if (!Draft.PendingActiveSkill.IsNone() && RejectOverCostPlacement(Draft.PendingActiveSkill, TargetSlot))
+	if (!Draft.PendingSkill.IsNone() && RejectOverCostPlacement(Draft.PendingSkill, TargetSlot))
 		return false;
-	const bool bChanged = Draft.AssignActiveSkill(
+	const bool bChanged = Draft.AssignSkill(
 	    SlotIndex, GetRules(), [this](FName Id, FNF_BuildItemData& Data) { return ResolveItemData(Id, Data); });
 	if (bChanged)
 		OnDraftChanged.Broadcast();
@@ -279,7 +302,7 @@ bool UNF_BuildComponent::RevertDraftSlot(ENF_ItemType ItemType, int32 SlotIndex)
 
 void UNF_BuildComponent::ApplyDraftBuild()
 {
-	if (CanEditDraft() && Draft.PendingActiveSkill.IsNone() &&
+	if (CanEditDraft() && Draft.PendingSkill.IsNone() &&
 	    PreviewBuild(Draft.Selections).Result == ENF_BuildResult::Success)
 	{
 		bAwaitingBuildResult = true;
@@ -297,6 +320,7 @@ void UNF_BuildComponent::OnRep_CurrentShop()
 		// 기존 장착 항목도 코스트에 포함된다. 적용하지 않고 닫으면 CurrentBuild는 그대로다.
 		if (IsValid(CurrentShop))
 		{
+			ObservedSlotAccess = GetSkillSlotAccess();
 			Draft.BeginFromBuild(CurrentBuild);
 		}
 		else
@@ -304,6 +328,7 @@ void UNF_BuildComponent::OnRep_CurrentShop()
 			Draft.Reset();
 		}
 
+		SetComponentTickEnabled(IsValid(CurrentShop));
 		OnDraftChanged.Broadcast();
 	}
 
@@ -461,7 +486,7 @@ bool UNF_BuildComponent::ApplyFallbackBuildForMatchStart(ANF_BuildShopZone* Shop
 	TArray<FNF_BuildSelection> Selections;
 	const ENF_BuildFallbackAction Action = Service->PrepareFallbackBuild(
 	    Shop, GetOwner(), CostLimit, CurrentBuild,
-	    AbilitySystem->HasMatchingGameplayTag(NFTag_Build::State_Build_Ready), Selections);
+	    AbilitySystem->HasMatchingGameplayTag(NFTag_Build::State_Build_Ready), Selections, GetSkillSlotAccess());
 	if (Action == ENF_BuildFallbackAction::Reject)
 		return false;
 	if (Action == ENF_BuildFallbackAction::KeepCurrent)
@@ -580,8 +605,8 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 		return Fail(ENF_BuildResult::InvalidRules, TEXT("빌드 서브시스템이 준비되지 않았습니다."));
 	// 확정 장비 복원은 재구매 비용을 부과하지 않고 슬롯과 원본의 유효성을 검사한다.
 	Validation = bRestoring
-		? Service->ValidateSelections(Rules, CostLimit, Selections, &SelectedData, &Selections)
-		: Service->ValidateBuild(Rules, CostLimit, Selections, CurrentBuild, PaidItemIds, &SelectedData);
+		? Service->ValidateSelections(Rules, CostLimit, Selections, &SelectedData, &Selections, GetSkillSlotAccess())
+		: Service->ValidateBuild(Rules, CostLimit, Selections, CurrentBuild, PaidItemIds, &SelectedData, GetSkillSlotAccess());
 	if (Validation.Result != ENF_BuildResult::Success)
 	{
 		return Validation;

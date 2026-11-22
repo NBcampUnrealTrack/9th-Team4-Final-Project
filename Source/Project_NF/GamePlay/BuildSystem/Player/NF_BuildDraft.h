@@ -15,11 +15,12 @@ struct PROJECT_NF_API FNF_BuildDraft
 	TArray<FNF_BuildSelection> Selections;
 
 	TSet<FName> PickedItemIds;
-	FName PendingActiveSkill = NAME_None;
+	ENF_ItemType PendingType = ENF_ItemType::ActiveSkill;
+	FName PendingSkill = NAME_None;
 
 	using FResolveItem = TFunctionRef<bool(FName, FNF_BuildItemData&)>;
-	bool SelectItem(FName ItemId, const UNF_BuildRulesDataAsset* Rules, FResolveItem ResolveItemData);
-	bool AssignActiveSkill(int32 SlotIndex, const UNF_BuildRulesDataAsset* Rules, FResolveItem ResolveItemData);
+	bool SelectItem(FName ItemId, const UNF_BuildRulesDataAsset* Rules, FResolveItem ResolveItemData, bool bChoosePassiveSlot = false);
+	bool AssignSkill(int32 SlotIndex, const UNF_BuildRulesDataAsset* Rules, FResolveItem ResolveItemData);
 	bool RevertSlot(ENF_ItemType ItemType, int32 SlotIndex, const TArray<FNF_BuildSelection>& CurrentBuild,
 	                FResolveItem ResolveItemData);
 

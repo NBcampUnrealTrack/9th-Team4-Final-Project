@@ -993,6 +993,18 @@ void UNF_BuildShopScreenWidget::SelectCategoryTab(int32 TabIndex)
 
 FReply UNF_BuildShopScreenWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	if (Event.GetKey() == EKeys::Three && IsValid(ShopViewModel.Get()))
+	{
+		const bool bCanChooseC = ShopViewModel->GetLoadoutSlots().ContainsByPredicate([](const FNF_BuildShopSlotViewData& Slot)
+		{
+			return Slot.ItemType == ENF_ItemType::ActiveSkill && Slot.SlotIndex == 2 && Slot.bCanChooseSlot;
+		});
+		if (bCanChooseC)
+		{
+			ShopViewModel->AssignSelectedActiveSkill(2);
+			return FReply::Handled();
+		}
+	}
 	if (Event.GetKey() == EKeys::Escape && IsValid(ShopViewModel.Get()))
 	{
 		ShopViewModel->RequestClose();

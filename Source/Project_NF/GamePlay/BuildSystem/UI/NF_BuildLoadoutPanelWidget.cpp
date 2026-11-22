@@ -18,7 +18,7 @@ namespace
 {
 	const TCHAR* const LoadoutSlotNames[] = {
 		TEXT("Slot_Weapon"), TEXT("Slot_Head"), TEXT("Slot_Top"), TEXT("Slot_Bottom"),
-		TEXT("Slot_Active1"), TEXT("Slot_Active2"), TEXT("Slot_Passive")
+		TEXT("Slot_Active1"), TEXT("Slot_Active2"), TEXT("Slot_Passive"), TEXT("Slot_Active3"), TEXT("Slot_Passive2")
 	};
 }
 
@@ -119,12 +119,54 @@ void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
+	// 기존 7칸 WBP에도 같은 슬롯 위젯 클래스로 추가 칸을 구성한다.
+	if (WidgetTree && Slot_Passive)
+	{
+		UPanelWidget* Container = Cast<UPanelWidget>(WidgetTree->FindWidget(SlotsContainerName));
+		if (!Container)
+		{
+			Container = Slot_Passive->GetParent();
+			while (Container && !Container->IsA<UUniformGridPanel>()) Container = Container->GetParent();
+		}
+		auto AddMissingSlot = [&](TObjectPtr<UNF_BuildLoadoutSlotWidget>& Slot, FName Name)
+		{
+			if (Slot || !Container) return;
+			Slot = WidgetTree->ConstructWidget<UNF_BuildLoadoutSlotWidget>(Slot_Passive->GetClass(), Name);
+			if (UUniformGridPanel* Grid = Cast<UUniformGridPanel>(Container))
+			{
+				int32 Columns = 1;
+				int32 LastRow = 0;
+				int32 LastColumn = 0;
+				for (UWidget* Child : Grid->GetAllChildren())
+				{
+					if (const auto* Cell = Cast<UUniformGridSlot>(Child->Slot))
+					{
+						Columns = FMath::Max(Columns, Cell->GetColumn() + 1);
+						if (Cell->GetRow() > LastRow || (Cell->GetRow() == LastRow && Cell->GetColumn() > LastColumn))
+						{
+							LastRow = Cell->GetRow();
+							LastColumn = Cell->GetColumn();
+						}
+					}
+				}
+				const int32 Next = LastRow * Columns + LastColumn + 1;
+				Grid->AddChildToUniformGrid(Slot, Next / Columns, Next % Columns);
+			}
+			else
+			{
+				Container->AddChild(Slot);
+			}
+		};
+		AddMissingSlot(Slot_Active3, TEXT("Slot_Active3"));
+		AddMissingSlot(Slot_Passive2, TEXT("Slot_Passive2"));
+	}
+
 	// 디자이너에 코스트 글자(Text_Cost)를 둔 경우 그 위젯을 쓴다.
 	if (Text_Cost)
 	{
 		CostText = Text_Cost;
 	}
-	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> Slots = GetSlotWidgets();
+	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> Slots = GetSlotWidgets();
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
 		if (Slots[Index])
@@ -147,11 +189,11 @@ void UNF_BuildLoadoutPanelWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> UNF_BuildLoadoutPanelWidget::GetSlotWidgets() const
+TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> UNF_BuildLoadoutPanelWidget::GetSlotWidgets() const
 {
 	return {
 		Slot_Weapon.Get(), Slot_Head.Get(), Slot_Top.Get(), Slot_Bottom.Get(),
-		Slot_Active1.Get(), Slot_Active2.Get(), Slot_Passive.Get()
+		Slot_Active1.Get(), Slot_Active2.Get(), Slot_Passive.Get(), Slot_Active3.Get(), Slot_Passive2.Get()
 	};
 }
 
@@ -235,7 +277,7 @@ void UNF_BuildLoadoutPanelWidget::Refresh()
 
 	// 상점을 처음 열었을 때는 강조하지 않고, 이후 변경분만 깜빡인다.
 	const bool bAnimate = bHasShownOnce;
-	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> Slots = GetSlotWidgets();
+	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> Slots = GetSlotWidgets();
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
 		if (Slots[Index])
