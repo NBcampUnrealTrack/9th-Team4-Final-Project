@@ -167,6 +167,11 @@ private:
 	int32 TestCustomizedIndex = 0;
 	int32 SkillC_Limit = 0;
 	
+	int32 SlayerComboIndex = 0;
+	// 슬레이어 공격 중 콤보윈도우 밖에서 누른 클릭을 기억
+	bool bIsSlayerComboInputBuffered = false;
+	
+	
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
 	FName SwordAttackSocket = "SwordAttackSocket";
@@ -178,6 +183,7 @@ private:
 #pragma region TryAction
 private:
 	void TryMeleeAttack();
+	bool IsCanSlayerAttack();
 	void TryStartFire();
 	void TryStopFire();
 	void TryZoom(ENF_PlayerActionType ActionType);
@@ -207,6 +213,12 @@ private:
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	// 콤보윈도우가 열리는 순간 기억해 둔 클릭이 있으면 다음 타 전송
+	void OnComboWindowTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	// 슬레이어 공격이 끝나는 순간 기억해 둔 클릭이 있으면 다음 타 전송 (3타 뒤면 지움)
+	void OnSlayerAttackTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	// 기억해 둔 클릭으로 다음 콤보 번호 전송 (다음 프레임에 실행)
+	void SendBufferedSlayerComboInput();
 	
 	
 	void InitAbilitySystem();

@@ -609,7 +609,6 @@ void UMotionMatchingComponent::SetWantsToAim(bool bIsWantsToAim)
 	UpdateCharacterInputState(NewCharacterInputState);
 }
 
-
 void UMotionMatchingComponent::ToggleCrouch()
 {
 	if (bIsCrouchEnabled == false) return; // [추가] v0.0.6
@@ -1414,7 +1413,6 @@ void UMotionMatchingComponent::ServerRPC_UpdateInputState_Implementation(const F
 {
 	CharacterInputState = NewCharacterInputState;
 }
-
 
 // 클라이언트가 시작한 트래버설을 서버에서 한 번 실행하고, 다른 클라이언트에 복제
 void UMotionMatchingComponent::ServerRPC_PerformTraversal_Implementation(const FMotionMatchingTraversalCheckResult& NewTraversalResult)
