@@ -14,6 +14,9 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
+#include "Player/Controller/NF_PlayerController.h"
+#include "Player/State/NF_PlayerState.h"
+#include "UI/Minimap/NF_MinimapRevealRegistry.h"
 
 ANF_ReconDrone::ANF_ReconDrone()
 {
@@ -59,6 +62,7 @@ bool ANF_ReconDrone::InitializeDrone(AActor* Source, APlayerController* Recipien
  TArray<TObjectPtr<ACharacter>> Empty;
  if (!Reveal || !Reveal->Initialize(Recipient, Empty, Duration, SilhouetteMaterial, SilhouetteStyle)) return false;
  EndsAt = GetWorld()->GetTimeSeconds() + Duration;
+ MinimapRevealSourceId = FGuid::NewGuid();
  SetLifeSpan(Duration); Scan();
  GetWorld()->GetTimerManager().SetTimer(ScanTimer, this, &ThisClass::Scan, ScanInterval, true);
  return true;
@@ -95,6 +99,66 @@ void ANF_ReconDrone::Scan()
   }
  }
  Reveal->UpdateTargets(Targets);
+ UpdateMinimapTargets(Targets);
+}
+
+void ANF_ReconDrone::UpdateMinimapTargets(const TArray<TObjectPtr<ACharacter>>& Targets)
+{
+ if (!HasAuthority() || !GetWorld()) return;
+ const auto* SourcePawn = Cast<APawn>(SourceAvatar.Get());
+ const auto* SourceState = SourcePawn ? SourcePawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+ const float Remaining = static_cast<float>(EndsAt - GetWorld()->GetTimeSeconds());
+ if (!IsValid(SourceState) || SourceState->NF_TeamID < 1 || !MinimapRevealSourceId.IsValid() || Remaining <= 0.f)
+ {
+  ClearMinimapTargets(); return;
+ }
+ TArray<AActor*> PlayerTargets;
+ for (ACharacter* Target : Targets)
+ {
+  const auto* State = IsValid(Target) ? Target->GetPlayerState<ANF_PlayerState>() : nullptr;
+  if (IsValid(State) && State->NF_TeamID >= 1 && State->NF_TeamID != SourceState->NF_TeamID)
+  {
+   PlayerTargets.AddUnique(Target);
+  }
+ }
+ TArray<TWeakObjectPtr<UNF_MinimapRevealRegistry>> CurrentRecipients;
+ const float Lifetime = FMath::Min(Remaining, FMath::Max(ScanInterval * 3.f, 0.6f));
+ // Reuse owner-only minimap snapshots. Enemy controllers never receive drone positions.
+ for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+ {
+  auto* Controller = Cast<ANF_PlayerController>(It->Get());
+  if (!IsValid(Controller)) continue;
+  const auto* State = Controller->GetPlayerState<ANF_PlayerState>();
+  if (!State)
+  {
+   APawn* Pawn = Controller->GetPawn();
+   State = IsValid(Pawn) ? Pawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+  }
+  if (!IsValid(State) || State->NF_TeamID != SourceState->NF_TeamID) continue;
+  auto* Registry = Controller->GetMinimapRevealRegistry();
+  if (!IsValid(Registry)) continue;
+  Registry->UpdateRevealSource(MinimapRevealSourceId, PlayerTargets, ENF_MinimapRevealKind::Drone, Lifetime);
+  CurrentRecipients.Add(Registry);
+ }
+ // Also handles recipients changing teams or a player switching controllers.
+ for (const auto& Previous : MinimapRecipients)
+ {
+  if (Previous.IsValid() && !CurrentRecipients.Contains(Previous))
+  {
+   Previous->RemoveRevealSource(MinimapRevealSourceId);
+  }
+ }
+ MinimapRecipients = MoveTemp(CurrentRecipients);
+}
+
+void ANF_ReconDrone::ClearMinimapTargets()
+{
+ if (!HasAuthority()) return;
+ for (const auto& Registry : MinimapRecipients)
+ {
+  if (Registry.IsValid()) Registry->RemoveRevealSource(MinimapRevealSourceId);
+ }
+ MinimapRecipients.Reset();
 }
 float ANF_ReconDrone::TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer)
 {
@@ -109,6 +173,7 @@ void ANF_ReconDrone::HandleDepleted() { if (HasAuthority() && bDestructible) Des
 void ANF_ReconDrone::EndPlay(EEndPlayReason::Type Reason)
 {
  GetWorld()->GetTimerManager().ClearTimer(ScanTimer);
+ ClearMinimapTargets();
  if (HasAuthority() && IsValid(Reveal)) Reveal->StopReveal();
  Super::EndPlay(Reason);
 }

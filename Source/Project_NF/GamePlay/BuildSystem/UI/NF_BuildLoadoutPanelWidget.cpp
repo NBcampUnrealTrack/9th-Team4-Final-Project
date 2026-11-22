@@ -128,10 +128,10 @@ void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 			Container = Slot_Passive->GetParent();
 			while (Container && !Container->IsA<UUniformGridPanel>()) Container = Container->GetParent();
 		}
-		auto AddMissingSlot = [&](TObjectPtr<UNF_BuildLoadoutSlotWidget>& Slot, FName Name)
+		auto AddMissingSlot = [&](TObjectPtr<UNF_BuildLoadoutSlotWidget>& SlotWidget, FName Name)
 		{
-			if (Slot || !Container) return;
-			Slot = WidgetTree->ConstructWidget<UNF_BuildLoadoutSlotWidget>(Slot_Passive->GetClass(), Name);
+			if (SlotWidget || !Container) return;
+			SlotWidget = WidgetTree->ConstructWidget<UNF_BuildLoadoutSlotWidget>(Slot_Passive->GetClass(), Name);
 			if (UUniformGridPanel* Grid = Cast<UUniformGridPanel>(Container))
 			{
 				int32 Columns = 1;
@@ -150,11 +150,11 @@ void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 					}
 				}
 				const int32 Next = LastRow * Columns + LastColumn + 1;
-				Grid->AddChildToUniformGrid(Slot, Next / Columns, Next % Columns);
+				Grid->AddChildToUniformGrid(SlotWidget, Next / Columns, Next % Columns);
 			}
 			else
 			{
-				Container->AddChild(Slot);
+				Container->AddChild(SlotWidget);
 			}
 		};
 		AddMissingSlot(Slot_Active3, TEXT("Slot_Active3"));
