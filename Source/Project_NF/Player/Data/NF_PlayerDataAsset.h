@@ -92,11 +92,11 @@ public:
 	FName HitStopSocket_GC = "HitStopSocket_GC";
 	
 	
-	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
-	TObjectPtr<UAnimMontage> MeleeAttackMontage;
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "SlayerAttackComboMontage (슬레이어 콤보 몽타주, 0번부터 순서대로)")
+	TArray<TObjectPtr<UAnimMontage>> SlayerAttackComboMontageArray;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
-	TObjectPtr<UAnimMontage> SwordAttackMontage;
+	TObjectPtr<UAnimMontage> MeleeAttackMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;
