@@ -10,7 +10,6 @@ class UGameplayAbility;
 class UGameplayEffect;
 class UAnimMontage; 
 class UDataTable;
-class UNiagaraSystem;
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_PlayerDataAsset : public UDataAsset
@@ -40,6 +39,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeTraceRadius (근접공격 폭 범위)")
 	float MeleeTraceRadius = 20.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "SwordMeleeTraceRadius (궁 근접공격 폭 범위)")
+	float SwordMeleeTraceRadius = 25.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec", DisplayName = "DownedCrawlSpeed (기절 중 기어가기 최대 속도)", meta = (ClampMin = "0.0"))
 	float DownedCrawlSpeed = 45.0f;
@@ -89,24 +91,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName HitStopSocket_GC = "HitStopSocket_GC";
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	TObjectPtr<UNiagaraSystem> HitVFX_Dagger;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	float HitVFXScale_Dagger = 0.12f;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	TObjectPtr<UNiagaraSystem> HitVFX_Sword;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|HitVFX")
-	float HitVFXScale_Sword = 0.12f;
-	
+	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "SlayerAttackComboMontage (슬레이어 콤보 몽타주, 0번부터 순서대로)")
+	TArray<TObjectPtr<UAnimMontage>> SlayerAttackComboMontageArray;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> MeleeAttackMontage;
-	
-	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
-	TObjectPtr<UAnimMontage> SwordAttackMontage;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;

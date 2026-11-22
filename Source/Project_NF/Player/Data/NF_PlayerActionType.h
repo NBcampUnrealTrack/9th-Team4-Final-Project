@@ -14,13 +14,15 @@ enum class ENF_PlayerActionType : uint8
 	ZoomOut UMETA(DisplayName = "ZoomOut"),
 	Reload UMETA(DisplayName = "Reload"),
 	Interaction UMETA(DisplayName = "Interaction"),	
-	OpenOption UMETA(DisplayName = "Interaction"),	
+	OpenOption UMETA(DisplayName = "OpenOption"),	
+	ScoreboardOn UMETA(DisplayName = "ScoreboardOn"),	
+	ScoreBoardOff UMETA(DisplayName = "ScoreBoardOff"),	
 	UseItem UMETA(DisplayName = "UseItem"),
 	SkillA UMETA(DisplayName = "SkillA"),
 	SkillB UMETA(DisplayName = "SkillB"),
 	SkillC UMETA(DisplayName = "SkillC"),
-	TestMeshSwap_Pre UMETA(DisplayName = "SkillB"),
-	TestMeshSwap_Next UMETA(DisplayName = "SkillB"),
+	TestMeshSwap_Pre UMETA(DisplayName = "TestMeshSwap_Pre"),
+	TestMeshSwap_Next UMETA(DisplayName = "TestMeshSwap_Next"),
 	ToggleSettingButton UMETA(DisplayName = "ToggleSettingButton")
 	
 	
