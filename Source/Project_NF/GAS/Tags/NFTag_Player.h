@@ -94,9 +94,6 @@ namespace NFTag_Player
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ComboWindow_Open);
 	
 	// @Owner: 명현 | 2026-11-18
-	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ComboWindow_Close);
-	
-	// @Owner: 명현 | 2026-11-18
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_Event_ComboInput);
 	
 	// @Owner: 명현 | 2026-11-19
@@ -104,4 +101,7 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-19
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SlayerMode_LastAttack);
+	
+	// @Owner: 명현 | 2026-11-21
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_SlayerAttack);
 };

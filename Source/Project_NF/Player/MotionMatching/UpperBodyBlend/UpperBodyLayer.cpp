@@ -7,6 +7,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
 
 namespace UpperBodyLayerState
 {
@@ -116,7 +117,8 @@ void UUpperBodyLayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		AimStartDataAsset = DataAsset;
 	}
 	// 조준 중 무기 DA가 바뀌면(검 → 총 등) 지금 무기 DA로 교체 → 아래 AimIdle 선택에서 새 무기 조준 자세로 바로 블렌드 시작
-	else if (AimStartDataAsset.Get() != DataAsset)
+	//변경: 줌·사격 키를 실제로 누르고 있을 때만 교체 (근접공격이 끝나 조준이 1프레임 늦게 꺼지는 동안 총 조준 자세로 튀지 않게)
+	else if (AimStartDataAsset.Get() != DataAsset && (bIsZoomHeld == true || bIsFireHeld == true))
 	{
 		AimStartDataAsset = DataAsset;
 	}
@@ -187,6 +189,7 @@ void UUpperBodyLayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	UpdateAimLocomotion(DataAsset, StateIndex, DeltaSeconds, AimBlendSpeed);
 	UpdateRelaxedAimOffset(DataAsset, StateIndex, DeltaSeconds);
+	UpdateAimConvergence(Character, DataAsset);
 	UpdateTurnTwist(Character);
 	UpdateAimOffset(Character, DataAsset, DeltaSeconds);
 	UpdateLeftHandIK(DataAsset, DeltaSeconds);
@@ -608,10 +611,60 @@ void UUpperBodyLayerAnimInstance::UpdateTurnTwist(const ACharacter* Character)
 		}
 
 		TurnTwistYawDegrees = LagYaw * AimAlpha;
-		AimResidualYawDegrees = FRotator::NormalizeAxis(Character->GetBaseAimRotation().Yaw - (BodyYaw + TurnTwistYawDegrees));
+
+		// 조준점 보정 좌우 각도를 허리 비틀기에 더함 (Aim Offset에 좌우 샘플이 없는 무기도 적용됨)
+		TurnTwistYawDegrees = TurnTwistYawDegrees + AimCorrectionRotation.Yaw;
+
+		// 남은 각도도 보정된 조준 방향 기준 (NotifyFire·IsAimPoseReady의 15° 판정이 보정 때문에 어긋나지 않게)
+		AimResidualYawDegrees = FRotator::NormalizeAxis(Character->GetBaseAimRotation().Yaw + AimCorrectionRotation.Yaw - (BodyYaw + TurnTwistYawDegrees));
 	}
 
 	TurnTwistRotation = FRotator(0.0f, TurnTwistYawDegrees / UpperBodyLayerTurnTwist::BoneCount, 0.0f);
+}
+
+
+// 총구가 카메라 방향과 평행하지 않고 카메라 정면 선 위 고정 거리 지점을 향하도록 보정 각도 계산 (조준 중에만, 적 유무와 상관없이 항상 같은 기준)
+// 카메라 위치는 스프링암 공식으로 직접 계산 → 본인(카메라 방향)·다른 클라이언트(캡슐 Yaw + 복제 Pitch) 모두 같은 공식, 네트워크 전송 없음 (카메라 랙은 제외)
+void UUpperBodyLayerAnimInstance::UpdateAimConvergence(const ACharacter* Character, const UUpperBodyLayer* DataAsset)
+{
+	AimCorrectionRotation = FRotator::ZeroRotator;
+	if (IsValid(DataAsset) == false) return;
+	if (DataAsset->bUseAimConvergence == false) return;
+	if (AimAlpha <= 0.0f) return;
+
+	const USpringArmComponent* SpringArmComponent = Character->FindComponentByClass<USpringArmComponent>();
+	if (IsValid(SpringArmComponent) == false) return;
+
+	const FRotator AimRotation = Character->GetBaseAimRotation();
+	const FVector ArmOrigin = SpringArmComponent->GetComponentLocation() + SpringArmComponent->TargetOffset;
+	FVector CameraLocation = ArmOrigin - AimRotation.Vector() * SpringArmComponent->TargetArmLength;
+	CameraLocation = CameraLocation + FRotationMatrix(AimRotation).TransformVector(SpringArmComponent->SocketOffset);
+
+	// 카메라 정면 선 위 고정 거리 지점 = 총구가 향할 지점
+	const FVector ConvergenceLocation = CameraLocation + AimRotation.Vector() * DataAsset->AimConvergenceDistance;
+
+	// 기준점 = 총을 드는 쪽 어깨 본 (없으면 눈높이)
+	FVector AimOriginLocation = Character->GetPawnViewLocation();
+	const USkeletalMeshComponent* MeshComponent = GetSkelMeshComponent();
+	if (IsValid(MeshComponent) == true && MeshComponent->DoesSocketExist(DataAsset->AimOriginBoneName) == true)
+	{
+		AimOriginLocation = MeshComponent->GetSocketLocation(DataAsset->AimOriginBoneName);
+	}
+
+	const FVector AimVector = ConvergenceLocation - AimOriginLocation;
+	if (AimVector.IsNearlyZero() == true) return;
+
+	FRotator CorrectionRotation = (AimVector.Rotation() - AimRotation).GetNormalized();
+
+	// 미세 조정 각도를 더한 뒤 상한 적용
+	CorrectionRotation.Yaw = CorrectionRotation.Yaw + DataAsset->AimYawOffset;
+	CorrectionRotation.Pitch = CorrectionRotation.Pitch + DataAsset->AimPitchOffset;
+
+	CorrectionRotation.Yaw = FMath::Clamp(CorrectionRotation.Yaw, -DataAsset->MaxAimCorrectionAngle, DataAsset->MaxAimCorrectionAngle);
+	CorrectionRotation.Pitch = FMath::Clamp(CorrectionRotation.Pitch, -DataAsset->MaxAimCorrectionAngle, DataAsset->MaxAimCorrectionAngle);
+	CorrectionRotation.Roll = 0.0f;
+
+	AimCorrectionRotation = CorrectionRotation * AimAlpha;
 }
 
 
@@ -632,7 +685,8 @@ void UUpperBodyLayerAnimInstance::UpdateAimOffset(const ACharacter* Character, c
 	}
 
 	const float TargetYaw = FMath::Clamp(AimDelta.Yaw, -MaxAimYaw, MaxAimYaw);
-	const float TargetPitch = FMath::Clamp(AimDelta.Pitch, -90.0f, 90.0f);
+	// 위아래는 조준점 보정 각도를 더함 (좌우는 허리 비틀기가 처리)
+	const float TargetPitch = FMath::Clamp(AimDelta.Pitch + AimCorrectionRotation.Pitch, -90.0f, 90.0f);
 
 	if (DataAsset->AimInterpSpeed > KINDA_SMALL_NUMBER)
 	{
