@@ -15,9 +15,9 @@
 
 UNFGA_MeleeAttack::UNFGA_MeleeAttack()
 {
-	// BPToCPP Auto-Generated Tag Setup Begin
 	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	
+	// BPToCPP Auto-Generated Tag Setup Begin
 	ActivationOwnedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_MeleeAttack));
 	ActivationOwnedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Attack));
 	

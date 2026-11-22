@@ -169,6 +169,14 @@ void UMotionMatchingComponent::ApplyFeatureEnabled(EMotionMatchingFeature Featur
 	default: break;
 	}
 
+	// [SprintDiag] 임시 진단 로그 - 리스폰 후 질주 불가 버그 해결되면 삭제 (2026-11-20 김명현)
+	if (Feature == EMotionMatchingFeature::Sprint)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[SprintDiag] ApplyFeatureEnabled Owner=%s NetMode=%d Role=%d Enabled=%d"),
+			*GetNameSafe(GetOwner()), static_cast<int32>(GetNetMode()), static_cast<int32>(GetOwnerRole()), bIsEnabled);
+	}
+	// [SprintDiag] End
+
 	ClearDisabledFeatureStates();
 }
 
@@ -223,6 +231,11 @@ void UMotionMatchingComponent::ServerRPC_SetFeatureEnabled_Implementation(EMotio
 // [추가] v0.0.6: 서버에서 바뀐 값이 도착하면 이 화면의 상태도 정리
 void UMotionMatchingComponent::OnRep_FeatureFlags()
 {
+	// [SprintDiag] 임시 진단 로그 - 리스폰 후 질주 불가 버그 해결되면 삭제 (2026-11-20 김명현)
+	UE_LOG(LogTemp, Warning, TEXT("[SprintDiag] OnRep_FeatureFlags Owner=%s SprintEnabled=%d"),
+		*GetNameSafe(GetOwner()), bIsSprintEnabled);
+	// [SprintDiag] End
+
 	ClearDisabledFeatureStates();
 }
 #pragma endregion
@@ -275,6 +288,11 @@ void UMotionMatchingComponent::UpdateMovement_PreCMC()
 	Gait = GetDesiredGait();
 	if (Gait != PreviousGait)
 	{
+		// [SprintDiag] 임시 진단 로그 - 리스폰 후 질주 불가 버그 해결되면 삭제 (2026-11-20 김명현)
+		UE_LOG(LogTemp, Warning, TEXT("[SprintDiag] GaitChanged Owner=%s NetMode=%d Gait=%d SprintEnabled=%d"),
+			*GetNameSafe(GetOwner()), static_cast<int32>(GetNetMode()), static_cast<int32>(Gait), bIsSprintEnabled);
+		// [SprintDiag] End
+
 		OnGaitChanged.Broadcast(Gait, PreviousGait);
 	}
 
@@ -515,6 +533,11 @@ void UMotionMatchingComponent::ApplyMoveWorldSpaceInput(const FVector2D& InputVa
 
 void UMotionMatchingComponent::SetWantsToSprint(bool bIsWantsToSprint)
 {
+	// [SprintDiag] 임시 진단 로그 - 리스폰 후 질주 불가 버그 해결되면 삭제 (2026-11-20 김명현)
+	UE_LOG(LogTemp, Warning, TEXT("[SprintDiag] SetWantsToSprint Owner=%s Input=%d SprintEnabled=%d"),
+		*GetNameSafe(GetOwner()), bIsWantsToSprint, bIsSprintEnabled);
+	// [SprintDiag] End
+
 	if (bIsWantsToSprint == true && bIsSprintEnabled == false) return; // [추가] v0.0.6
 
 	ACharacter* OwnerCharacter = GetOwnerCharacter();
@@ -585,7 +608,6 @@ void UMotionMatchingComponent::SetWantsToAim(bool bIsWantsToAim)
 	NewCharacterInputState.bIsWantsToAim = bIsWantsToAim;
 	UpdateCharacterInputState(NewCharacterInputState);
 }
-
 
 void UMotionMatchingComponent::ToggleCrouch()
 {
@@ -1348,6 +1370,18 @@ void UMotionMatchingComponent::PlaySoundAtOwnerMesh(USoundBase* Sound, float Vol
 }
 
 
+// 걸음 소리 재생. Attenuation 인자를 비워 두면 사운드 에셋에 지정된 ATT가 적용됨 (데디 서버 체크와 SFX/Master 볼륨은 서브시스템이 처리)
+void UMotionMatchingComponent::PlayFootstepSoundAtLocation(USoundBase* Sound, FVector Location, float VolumeMultiplier, float PitchMultiplier) const
+{
+	if (IsValid(Sound) == false) return;
+
+	UNF_AudioSubsystem* AudioSubsystem = UNF_AudioSubsystem::Get(this);
+	if (IsValid(AudioSubsystem) == false) return;
+
+	AudioSubsystem->PlaySFXAtLocation(Sound, Location, FRotator::ZeroRotator, VolumeMultiplier, PitchMultiplier);
+}
+
+
 // [추가] A-5: 땅 위에 있거나 트래버설 중일 때만 걸음 소리 재생 (기존 CBP CanPlayFootstepSounds와 동일)
 bool UMotionMatchingComponent::CanPlayFootstepSounds() const
 {
@@ -1379,7 +1413,6 @@ void UMotionMatchingComponent::ServerRPC_UpdateInputState_Implementation(const F
 {
 	CharacterInputState = NewCharacterInputState;
 }
-
 
 // 클라이언트가 시작한 트래버설을 서버에서 한 번 실행하고, 다른 클라이언트에 복제
 void UMotionMatchingComponent::ServerRPC_PerformTraversal_Implementation(const FMotionMatchingTraversalCheckResult& NewTraversalResult)

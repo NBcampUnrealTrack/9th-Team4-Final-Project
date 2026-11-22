@@ -7,6 +7,7 @@
 class UCurveFloat;
 enum class ENF_CustomVisualMeshType : uint8;
 class UNF_CustomVisualMeshDataAsset;
+class UNF_WeaponTeamColorDataAsset;
 
 UCLASS()
 class PROJECT_NF_API UNF_PlayerCosmeticDataAsset : public UDataAsset
@@ -55,4 +56,8 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "Cosmetic|Team", DisplayName = "TeamColorMap (팀 ID별 옷 색, 키는 1부터)")
 	TMap<int32, FLinearColor> TeamColorMap;
+	
+	//추가: 용검 메쉬·바꿀 머티리얼·팀별 색 (검 VFX 색도 여기 TeamColorMap 사용)
+	UPROPERTY(EditAnywhere, Category = "Cosmetic|Team", DisplayName = "SwordTeamColorData (용검 메쉬·머티리얼·팀 색 설정)")
+	TObjectPtr<UNF_WeaponTeamColorDataAsset> SwordTeamColorData;
 };
