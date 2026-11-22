@@ -995,9 +995,9 @@ FReply UNF_BuildShopScreenWidget::NativeOnPreviewKeyDown(const FGeometry& Geomet
 {
 	if (Event.GetKey() == EKeys::Three && IsValid(ShopViewModel.Get()))
 	{
-		const bool bCanChooseC = ShopViewModel->GetLoadoutSlots().ContainsByPredicate([](const FNF_BuildShopSlotViewData& Slot)
+		const bool bCanChooseC = ShopViewModel->GetLoadoutSlots().ContainsByPredicate([](const FNF_BuildShopSlotViewData& SlotData)
 		{
-			return Slot.ItemType == ENF_ItemType::ActiveSkill && Slot.SlotIndex == 2 && Slot.bCanChooseSlot;
+			return SlotData.ItemType == ENF_ItemType::ActiveSkill && SlotData.SlotIndex == 2 && SlotData.bCanChooseSlot;
 		});
 		if (bCanChooseC)
 		{
