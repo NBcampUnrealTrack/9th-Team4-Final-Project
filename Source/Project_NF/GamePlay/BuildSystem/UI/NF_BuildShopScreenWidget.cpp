@@ -190,7 +190,12 @@ void UNF_BuildShopScreenWidget::ApplyCostWarningLayout()
 		return;
 	}
 
-	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	// 화면 크기에 맞춰 비율 그대로 줄고 늘어나는 캔버스(ScaleBox 안)가 있으면 팝업도 그 안에 둔다.
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetWidgetFromName(ScaledCanvasName));
+	if (!Canvas)
+	{
+		Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	}
 	if (!Canvas)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("BuildShop %s: 루트가 CanvasPanel이 아니어서 코스트 초과 팝업을 배치하지 않았습니다."), *GetName());
@@ -988,6 +993,18 @@ void UNF_BuildShopScreenWidget::SelectCategoryTab(int32 TabIndex)
 
 FReply UNF_BuildShopScreenWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	if (Event.GetKey() == EKeys::Three && IsValid(ShopViewModel.Get()))
+	{
+		const bool bCanChooseC = ShopViewModel->GetLoadoutSlots().ContainsByPredicate([](const FNF_BuildShopSlotViewData& SlotData)
+		{
+			return SlotData.ItemType == ENF_ItemType::ActiveSkill && SlotData.SlotIndex == 2 && SlotData.bCanChooseSlot;
+		});
+		if (bCanChooseC)
+		{
+			ShopViewModel->AssignSelectedActiveSkill(2);
+			return FReply::Handled();
+		}
+	}
 	if (Event.GetKey() == EKeys::Escape && IsValid(ShopViewModel.Get()))
 	{
 		ShopViewModel->RequestClose();

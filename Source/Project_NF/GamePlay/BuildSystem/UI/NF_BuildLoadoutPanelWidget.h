@@ -89,6 +89,12 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Passive;
 
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Active3;
+
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Passive2;
+
 	// 제목 옆 "선택 중 / 최대" 코스트 글자. 없으면 ShowCostNextToTitle이 런타임에 만든다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> Text_Cost;
@@ -104,7 +110,7 @@ private:
 	void HandleSlotClicked(UNF_BuildLoadoutSlotWidget* ClickedSlot);
 
 	// ViewModel LoadoutSlots와 같은 순서.
-	TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> GetSlotWidgets() const;
+	TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> GetSlotWidgets() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_BuildShopViewModel> ViewModel;

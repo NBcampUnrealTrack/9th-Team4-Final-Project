@@ -81,7 +81,7 @@ EDataValidationResult UNF_BuildRulesDataAsset::IsDataValid(FDataValidationContex
 
 	if (!HasFixedSlotCounts())
 	{
-		AddError(TEXT("슬롯 수는 무기 1, 방어구 3, 액티브 2, 패시브 1로 고정입니다."));
+		AddError(TEXT("슬롯 수는 무기 1, 방어구 3, 액티브 3, 패시브 2로 고정입니다."));
 	}
 
 	// 카탈로그: 중복 ID, 원본 누락·조회 실패, 부위 미지정 방어구. 런타임 검증기는 이런 항목을 조용히 제외한다.
