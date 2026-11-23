@@ -194,6 +194,7 @@ void ANF_SkillCastVisual::TryPlay()
 		const float Step = static_cast<float>(Elapsed) / Steps;
 		for (int32 Index = 0; Index < Steps; ++Index) { Travel += EvaluatePlayRate((Index + 0.5f) * Step) * Step; }
 	}
+	Travel *= Montage->RateScale;
 	const float Position = StartPosition + (bLoopUntilStopped && LoopLength > 0.f ? FMath::Fmod(Travel, LoopLength) : Travel);
 	const float InitialRate = EvaluatePlayRate(static_cast<float>(Elapsed));
 	// An old cast becoming relevant must not restart from its first frame.
@@ -220,13 +221,19 @@ void ANF_SkillCastVisual::TryPlay()
 				AnimInstance->Montage_SetNextSection(Montage->GetSectionName(Index), Montage->GetSectionName(Next), Montage);
 			}
 		}
-		if (bStopMontageOnEnd || PlayRateCurve)
+		// Remember our exact playback so completion/cancellation cannot affect a newer montage instance.
 		{
 			PlayingAnimInstance = AnimInstance;
 			if (const auto* Instance = AnimInstance->GetActiveInstanceForMontage(Montage))
 			{
 				PlayingMontageInstanceID = Instance->GetInstanceID();
 			}
+		}
+		if (CompletionCallback.IsBound() || bTrackCompletion)
+		{
+			FOnMontageEnded EndDelegate;
+			EndDelegate.BindUObject(this, &ThisClass::HandleMontageEnded);
+			AnimInstance->Montage_SetEndDelegate(EndDelegate, Montage);
 		}
 		if (PlayRateCurve)
 		{
@@ -248,6 +255,95 @@ float ANF_SkillCastVisual::EvaluatePlayRate(float Elapsed) const
 	return FMath::IsFinite(Rate) ? FMath::Clamp(Rate, 0.01f, 100.f) : PlayRate;
 }
 
+void ANF_SkillCastVisual::BeginCompletionTracking(FNF_SkillMontageFinished Callback)
+{
+	if (!HasAuthority() || !GetWorld() || !Montage || bLoopUntilStopped) { Callback.ExecuteIfBound(true); return; }
+	CompletionCallback = MoveTemp(Callback);
+	bTrackCompletion = true;
+	CompletionStartedAt = GetWorld()->GetTimeSeconds();
+	CompletionElapsed = 0.0;
+	CompletionTravel = 0.0;
+	if (UAnimInstance* Instance = PlayingAnimInstance.Get())
+	{
+		const auto* Playback = Instance->GetActiveInstanceForMontage(Montage);
+		if (Playback && Playback->GetInstanceID() == PlayingMontageInstanceID)
+		{
+			FOnMontageEnded EndDelegate;
+			EndDelegate.BindUObject(this, &ThisClass::HandleMontageEnded);
+			Instance->Montage_SetEndDelegate(EndDelegate, Montage);
+		}
+	}
+	// Bound also covers a rate curve that becomes constant after its final key.
+	float LastCurveTime = 0.f;
+	if (PlayRateCurve)
+	{
+		float FirstCurveTime;
+		PlayRateCurve->GetTimeRange(FirstCurveTime, LastCurveTime);
+	}
+	const float Remaining = Montage->GetPlayLength() - StartPosition;
+	const float Bound = FMath::Max(0.f, LastCurveTime) + Remaining / (EvaluatePlayRate(LastCurveTime) * Montage->RateScale);
+	SetLifeSpan(FMath::Max(2.f, Bound + 1.f));
+	GetWorld()->GetTimerManager().SetTimer(CompletionTimer, this, &ThisClass::PollCompletion, 1.f / 60.f, true);
+}
+
+void ANF_SkillCastVisual::PollCompletion()
+{
+	if (!CompletionCallback.IsBound()) { return; }
+	if (!IsValid(GetOwner()) || GetOwner()->IsActorBeingDestroyed() || !IsValid(Montage)) { ReportCompletion(true); return; }
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		// Rendering servers use the real completion/interruption delegate, including blend-out.
+		if ((!bPlayed && RetryCount > 10) || (bPlayed && PlayingMontageInstanceID == INDEX_NONE)) { ReportCompletion(true); }
+		return;
+	}
+	if (AdvanceCompletionClock(GetWorld()->GetTimeSeconds() - CompletionStartedAt)) { ReportCompletion(false); }
+}
+
+bool ANF_SkillCastVisual::AdvanceCompletionClock(double Elapsed)
+{
+	Elapsed = FMath::Max(CompletionElapsed, Elapsed);
+	const double Delta = Elapsed - CompletionElapsed;
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Delta * 120.0), 1, 4096);
+	const double Step = Delta / Steps;
+	for (int32 Index = 0; Index < Steps; ++Index)
+	{
+		CompletionTravel += EvaluatePlayRate(static_cast<float>(CompletionElapsed + (Index + .5) * Step)) * Montage->RateScale * Step;
+	}
+	CompletionElapsed = Elapsed;
+	return CompletionTravel >= Montage->GetPlayLength() - StartPosition;
+}
+
+void ANF_SkillCastVisual::HandleMontageEnded(UAnimMontage* EndedMontage, bool bInterrupted)
+{
+	if (EndedMontage != Montage) { return; }
+	if (HasAuthority()) { ReportCompletion(bInterrupted); }
+	else if (bTrackCompletion && bInterrupted)
+	{
+		const auto* Pawn = Cast<APawn>(GetOwner());
+		if (Pawn && Pawn->IsLocallyControlled()) { ServerNotifyMontageInterrupted(); }
+	}
+}
+
+void ANF_SkillCastVisual::ServerNotifyMontageInterrupted_Implementation()
+{
+	const auto* Pawn = Cast<APawn>(GetOwner());
+	if (Pawn && Pawn->IsPlayerControlled() && CompletionCallback.IsBound()) { ReportCompletion(true); }
+}
+
+void ANF_SkillCastVisual::ReportCompletion(bool bInterrupted)
+{
+	FNF_SkillMontageFinished Callback = MoveTemp(CompletionCallback);
+	CancelCompletionTracking();
+	Callback.ExecuteIfBound(bInterrupted);
+}
+
+void ANF_SkillCastVisual::CancelCompletionTracking()
+{
+	CompletionCallback.Unbind();
+	bTrackCompletion = false;
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(CompletionTimer); }
+}
+
 void ANF_SkillCastVisual::UpdateMontagePlayRate()
 {
 	UAnimInstance* AnimInstance = PlayingAnimInstance.Get();
@@ -266,6 +362,8 @@ void ANF_SkillCastVisual::UpdateMontagePlayRate()
 
 void ANF_SkillCastVisual::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// Unexpected relay removal must never execute the pending gameplay effect.
+	ReportCompletion(true);
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(RetryTimer);
@@ -292,6 +390,7 @@ void ANF_SkillCastVisual::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ChargeSettings, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, ChargeDuration, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, Montage, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bTrackCompletion, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bLoopUntilStopped, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, bStopMontageOnEnd, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_SkillCastVisual, MeshName, COND_InitialOnly);

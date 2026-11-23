@@ -85,6 +85,7 @@ void UNFGA_MeleeStun::ActivateAbility(FGameplayAbilitySpecHandle Handle, const F
 }
 void UNFGA_MeleeStun::ExecuteSkill()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::ExecuteSkill))) { return; }
  if (!IsActive()) return;
  AActor* Avatar = OriginalAvatar.Get();
  auto* ASC = GetAbilitySystemComponentFromActorInfo();

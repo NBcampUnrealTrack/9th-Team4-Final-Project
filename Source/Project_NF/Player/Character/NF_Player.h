@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_PingComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
 class UNF_DownedStatusComponent;
@@ -98,6 +99,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
+	TObjectPtr<UNF_PingComponent> NF_PingComponent;
 	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
@@ -191,6 +195,7 @@ private:
 	void TrySkillActionWithInputID(int32 InputID);
 	void TryInteraction(APlayerController* SendController);
 	void TryUseItem();
+	void TryPing();
 	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
