@@ -478,7 +478,7 @@ void ANF_Player::TryStartFire()
 	void ANF_Player::TryPing()
 	{
 		if (IsValid(NF_PingComponent) == false) return;
-		//NF_PingComponent->TryPing();
+		NF_PingComponent->TryPing();
 	}
 
 
