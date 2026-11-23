@@ -49,6 +49,7 @@ void UNFGA_DamageReduction::ActivateAbility(FGameplayAbilitySpecHandle Handle, c
 }
 void UNFGA_DamageReduction::ExecuteSkill()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::ExecuteSkill))) { return; }
  if (!IsActive()) return;
  AActor* Avatar = OriginalAvatar.Get();
  auto* ASC = GetAbilitySystemComponentFromActorInfo();

@@ -58,6 +58,7 @@ void UNFGA_EMP::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const F
 
 void UNFGA_EMP::EmitPulse()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::EmitPulse))) { return; }
 	if (!IsActive()) { return; }
 	AActor* Avatar = OriginalAvatar.Get();
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();

@@ -80,6 +80,7 @@ void UNFGA_Portal::FailPlacement(const TCHAR* Reason)
 }
 void UNFGA_Portal::CreatePortalPair()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::CreatePortalPair))) { return; }
 	if (!IsActive()) { return; }
 	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
 	const FGameplayAbilityTargetDataHandle TargetData = GetConfirmedTargetData();
