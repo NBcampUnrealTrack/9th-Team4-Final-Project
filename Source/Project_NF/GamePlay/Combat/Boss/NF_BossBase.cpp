@@ -40,6 +40,28 @@
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "Blueprint/UserWidget.h"
 
+namespace
+{
+	/**
+	 * Boss 로딩 범위(Farming 중 프리로드)에서 이미 메모리에 올라온 에셋을 우선 사용한다.
+	 * 프리로드되지 않았다면 경고를 남기고 기존처럼 동기 로드로 대체한다.
+	 * → 경고가 보이면 Boss 매니페스트에 해당 에셋을 추가할 것.
+	 */
+	template <typename T>
+	T* FindPreloadedBossAsset(const TCHAR* ObjectPath)
+	{
+		if (T* Preloaded = FindObject<T>(nullptr, ObjectPath))
+		{
+			return Preloaded;
+		}
+
+		UE_LOG(LogTemp, Warning,
+			TEXT("[Loading] Boss asset was not preloaded; falling back to synchronous load. Add it to the Boss manifest: %s"),
+			ObjectPath);
+		return LoadObject<T>(nullptr, ObjectPath);
+	}
+}
+
 ANF_BossBase::ANF_BossBase()
 {
 	BossDisplayName = NSLOCTEXT("NF_BossBase", "DefaultBossDisplayName", "Boss");
@@ -247,7 +269,7 @@ void ANF_BossBase::BeginPlay()
 	bHasActiveCombatData = false;
 	if (!BossCombatDataTable)
 	{
-		BossCombatDataTable = LoadObject<UDataTable>(nullptr,
+		BossCombatDataTable = FindPreloadedBossAsset<UDataTable>(
 			TEXT("/Game/ProjectNF/Dev/Data/Boss/DT_BossCombat.DT_BossCombat"));
 	}
 	if (BossCombatDataTable)
@@ -303,7 +325,7 @@ void ANF_BossBase::BeginPlay()
 
 	if (!BossStateTree)
 	{
-		BossStateTree = LoadObject<UStateTree>(nullptr,
+		BossStateTree = FindPreloadedBossAsset<UStateTree>(
 			TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/ST_BossPatternCycle.ST_BossPatternCycle"));
 	}
 

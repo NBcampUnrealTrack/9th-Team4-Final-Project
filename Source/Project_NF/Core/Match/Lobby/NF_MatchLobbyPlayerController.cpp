@@ -3,6 +3,8 @@
 #include "NF_MatchLobbyPlayerController.h"
 
 #include "Components/InputComponent.h"
+#include "Core/Lobby/NF_LobbyCameraDirector.h"
+#include "EngineUtils.h"
 #include "InputCoreTypes.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
@@ -34,19 +36,36 @@ void ANF_MatchLobbyPlayerController::BeginPlay()
 		}
 	}
 
-	if (IsLocalPlayerController())
+	// 로비 연출 카메라가 있는 레벨(L_Lobby)에서는 연출이 끝나고 매칭 시작 버튼을 눌렀을 때 띄운다.
+	if (IsLocalPlayerController() && !TActorIterator<ANF_LobbyCameraDirector>(GetWorld()))
 	{
-		ULocalPlayer* LocalPlayer = GetLocalPlayer();
-		UNF_UIManagerSubsystem* UIManager = IsValid(LocalPlayer)
-			? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
-		if (IsValid(UIManager))
-		{
-			MatchmakingWidget = Cast<UNF_MatchmakingWidget>(
-				UIManager->PushScreen(
-					UNF_MatchmakingWidget::StaticClass(),
-					ENF_ScreenInputMode::GameAndUI));
-		}
+		ShowMatchmakingScreen();
 	}
+}
+
+UNF_MatchmakingWidget* ANF_MatchLobbyPlayerController::ShowMatchmakingScreen()
+{
+	if (!IsLocalPlayerController())
+	{
+		return nullptr;
+	}
+	// UI 매니저는 화면을 자기 레이어(Overlay)의 자식으로 붙이므로 부모 유무로 표시 여부를 본다.
+	if (IsValid(MatchmakingWidget) && MatchmakingWidget->GetParent())
+	{
+		return MatchmakingWidget;
+	}
+
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	UNF_UIManagerSubsystem* UIManager = IsValid(LocalPlayer)
+		? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (IsValid(UIManager))
+	{
+		MatchmakingWidget = Cast<UNF_MatchmakingWidget>(
+			UIManager->PushScreen(
+				UNF_MatchmakingWidget::StaticClass(),
+				ENF_ScreenInputMode::GameAndUI));
+	}
+	return MatchmakingWidget;
 }
 
 void ANF_MatchLobbyPlayerController::PostNetInit()

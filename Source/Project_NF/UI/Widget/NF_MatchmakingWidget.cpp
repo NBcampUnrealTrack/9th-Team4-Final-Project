@@ -326,6 +326,7 @@ void UNF_MatchmakingWidget::HandleStartButtonClicked()
 	{
 		MatchmakingViewModel->StartMatchmaking();
 	}
+	OnStartRequested.Broadcast();
 }
 
 void UNF_MatchmakingWidget::HandleCancelButtonClicked()
@@ -334,4 +335,5 @@ void UNF_MatchmakingWidget::HandleCancelButtonClicked()
 	{
 		MatchmakingViewModel->CancelMatchmaking();
 	}
+	OnCancelRequested.Broadcast();
 }
