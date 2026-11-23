@@ -10,17 +10,36 @@
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemUtils.h"
 #include "Core/Match/Lobby/NF_MatchLobbyPlayerController.h"
+#include "Core/Match/NF_MatchSettings.h"
+#include "GameMapsSettings.h"
 #include "Player/State/NF_PlayerState.h"
 #include "Player/Controller/NF_PlayerController.h"
 #include "TimerManager.h"
+#include "AbilitySystemComponent.h"
+#include "GameFramework/Pawn.h"
+#include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 
 namespace
 {
-	constexpr int32 ExpectedPlayerCount = 8;
-	constexpr int32 ExpectedTeamCount = 4;
-	constexpr int32 PlayersPerTeam = 2;
+	constexpr int32 ExpectedPlayerCount = NF_MatchRules::PlayerCount;
+	constexpr int32 ExpectedTeamCount = NF_MatchRules::TeamCount;
+	constexpr int32 PlayersPerTeam = NF_MatchRules::PlayersPerTeam;
 	constexpr float ServerExitDelaySeconds = 3.0f;
 	const FName DedicatedMatchSessionName = NAME_GameSession;
+}
+
+void UNF_DedicatedMatchSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	if (!IsRunningDedicatedServer()) return;
+
+	// GameInstance subsystems initialize before UGameInstance::StartGameInstance reads the default map,
+	// so this decides which map the dedicated server boots into when none is given on the command line.
+	const FString MatchMapPackage = UNF_MatchSettings::ResolveMatchMapPackageName();
+	UGameMapsSettings::SetGameDefaultMap(MatchMapPackage);
+	UE_LOG(LogProject_NF, Display,
+		TEXT("[MatchSettings] Dedicated server default map set to %s (a map on the command line overrides this)."),
+		*MatchMapPackage);
 }
 
 void UNF_DedicatedMatchSubsystem::Deinitialize()
@@ -245,6 +264,11 @@ void UNF_DedicatedMatchSubsystem::TryApplyTeamAssignments()
 			return;
 		}
 		ConnectedStates.Add(PlayerState);
+		APawn* Pawn = PlayerState->GetPawn();
+		UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
+		// Clients retry submission while Waiting. Do not consume the one-shot event before GAS/Pawns are ready.
+		if (!IsValid(Pawn) || !IsValid(ASC) || ASC->GetAvatarActor() != Pawn ||
+			!Pawn->FindComponentByClass<UNF_PlayerLifeComponent>()) return;
 	}
 	if (ConnectedStates.Num() != ExpectedPlayerCount)
 	{
