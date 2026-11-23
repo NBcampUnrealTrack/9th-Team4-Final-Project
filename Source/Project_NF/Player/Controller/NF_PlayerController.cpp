@@ -2,6 +2,7 @@
 #include "NF_PlayerController.h"
 
 #include "AbilitySystemComponent.h"
+#include "Core/Input/NF_KeyBindingSubsystem.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
 #include "Engine/GameInstance.h"
 
@@ -108,6 +109,19 @@ void ANF_PlayerController::InputConfig()
 		if (IsValid(EILPS) == false) return;
 		
 		EILPS->AddMappingContext(NF_PlayerControllerDataAsset->NF_PlayerIMC, 0);
+		ApplyUserKeyBindings();
+	}
+}
+
+
+void ANF_PlayerController::ApplyUserKeyBindings()
+{
+	if (IsLocalController() == false) return;
+
+	// 원본 IMC를 사용자 키가 적용된 복제본으로 교체한다.
+	if (auto* KeyBinding = ULocalPlayer::GetSubsystem<UNF_KeyBindingSubsystem>(GetLocalPlayer()))
+	{
+		KeyBinding->ApplyToPlayerController(this);
 	}
 }
 
@@ -126,6 +140,7 @@ void ANF_PlayerController::SetupInputComponent()
 	
 	BindInputButton();
 	BindTeamSpectatorFunction();
+	ApplyUserKeyBindings();
 }
 
 void ANF_PlayerController::AddYawInput(float Val)

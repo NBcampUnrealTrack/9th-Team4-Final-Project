@@ -77,6 +77,9 @@ public:
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	
 	void InputConfig();
+
+	/** 키 바인딩 서브시스템의 사용자 키를 등록된 IMC에 반영 */
+	void ApplyUserKeyBindings();
 	
 	void BindInputButton();
 	
