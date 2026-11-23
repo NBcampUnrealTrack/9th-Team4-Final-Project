@@ -100,13 +100,11 @@ void UNF_PingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 void UNF_PingComponent::HandlePingInput()
 {
-	FVector Location;
-	TryPing(Location);
+	TryPing();
 }
 
-bool UNF_PingComponent::TryPing(FVector& OutLocation)
+bool UNF_PingComponent::TryPing()
 {
-	OutLocation = FVector::ZeroVector;
 	auto* Controller = GetLocalController();
 	if (!Controller || !GetWorld() || !FMath::IsFinite(TraceDistance) || TraceDistance <= 0.f) { return false; }
 	FVector Start;
@@ -132,7 +130,6 @@ bool UNF_PingComponent::TryPing(FVector& OutLocation)
 	LastPingController = Controller;
 	const float Lifetime = FMath::IsFinite(PingMarkerLifetime) ? FMath::Max(PingMarkerLifetime, 0.1f) : 5.f;
 	PingExpiresAt = GetWorld()->GetTimeSeconds() + static_cast<double>(Lifetime);
-	OutLocation = LastPingLocation;
 	ServerRequestTeamPing(LastPingLocation);
 	const float Duration = FMath::IsFinite(DebugDuration) ? FMath::Max(DebugDuration, 0.1f) : 5.f;
 	const FString Message = FString::Printf(TEXT("[Ping] %s | X=%.1f Y=%.1f Z=%.1f | Target=%s"),
