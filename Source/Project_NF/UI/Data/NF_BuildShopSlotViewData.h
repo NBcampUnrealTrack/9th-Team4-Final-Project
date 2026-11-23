@@ -34,10 +34,6 @@ struct FNF_BuildShopSlotViewData
 
 	UPROPERTY(BlueprintReadOnly)
 	bool bCanChooseSlot = false;
-
-	// @Owner: 황준현 | 2026-11-23. 스킬 칸이 해금됐는지. 장비 칸은 항상 true.
-	UPROPERTY(BlueprintReadOnly)
-	bool bIsUnlocked = true;
     
 	// 스킬만 원본 아이콘이 있다. 없으면 nullptr.
 	UPROPERTY(BlueprintReadOnly)
