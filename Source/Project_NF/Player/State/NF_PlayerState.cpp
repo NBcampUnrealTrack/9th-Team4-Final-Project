@@ -32,6 +32,7 @@ ANF_PlayerState::ANF_PlayerState()
 	KeyHolderAttributeSet = CreateDefaultSubobject<UNF_KeyHolderAttributeSet>(TEXT("KeyHolderAttributeSet"));
 }
 
+
 void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 {
 	if (IsValid(PlayerASC) == false) return;
@@ -53,6 +54,11 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 			//Health가 바뀔 때마다(GE, SetHealth 모두) 저체력 비네트 큐 판정. 리스폰마다 다시 불리므로 먼저 해제해서 중복 연결 방지
 			PlayerASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).RemoveAll(PlayerStatusAttribute.Get());
 			PlayerASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).AddUObject(PlayerStatusAttribute.Get(), &UNF_PlayerStatusAttribute::UpdateLowHealthVignetteCue);
+			
+			PlayerStatusAttribute->OnDamagedByInstigator.RemoveAll(this);
+			PlayerStatusAttribute->OnDamagedByInstigator.AddUObject(this, &ThisClass::RecordKillerPlayerState);
+			PlayerStatusAttribute->OnOutOfDownedHealth.RemoveAll(this);
+			PlayerStatusAttribute->OnOutOfDownedHealth.AddUObject(this, &ThisClass::SelectAssistPlayerState);
 			
 			PlayerStatusAttribute->SetInComingDamage(0.0f);
 			PlayerStatusAttribute->SetHealth(PlayerStatusAttribute->GetMaxHealth());
@@ -208,6 +214,59 @@ float ANF_PlayerState::GetAdditionalShield()
 {
 	return PlayerStatusAttribute->GetShield() + 
 			(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield - PlayerStatusAttribute->GetMaxShield());
+}
+
+
+void ANF_PlayerState::RecordKillerPlayerState(AActor* InstigatorActor, float Damage)
+{
+	if (IsValid(InstigatorActor) == false) return;
+	
+	//피해자 = 이 PlayerState 자신 (DownedHP가 스스로 깎이는 경우)
+	if (InstigatorActor == this) return;
+	
+	//킬러가 플레이어가 아니면 무효
+	KillerPlayerState = Cast<APlayerState>(InstigatorActor);
+	if (KillerPlayerState == nullptr) return;
+	
+	float AccumulatedDamage = DamageInstigatorPlayerState_Map.FindRef(KillerPlayerState);
+	
+	DamageInstigatorPlayerState_Map.Add(KillerPlayerState, AccumulatedDamage + Damage);
+}
+
+
+void ANF_PlayerState::SelectAssistPlayerState()
+{
+	AssistPlayerState = nullptr;
+	
+	if (KillerPlayerState.IsValid() == false) return;
+	
+	//최대 누적 데미지
+	float MaxCumulativeDamage = 0.0f;
+	
+	//킬러를 뺀 사람 중 누적 데미지가 가장 큰 사람을 어시스트로
+	for (const auto& DamageInstigatorPlayerState : DamageInstigatorPlayerState_Map)
+	{
+		if (DamageInstigatorPlayerState.Key.IsValid() == false) continue;
+		
+		//어시스트 후보에서 제외
+		if (DamageInstigatorPlayerState.Key == KillerPlayerState) continue;
+		if (DamageInstigatorPlayerState.Value <= MaxCumulativeDamage) continue;
+		
+		MaxCumulativeDamage = DamageInstigatorPlayerState.Value;
+		AssistPlayerState = DamageInstigatorPlayerState.Key;
+	}
+}
+
+
+APlayerState* ANF_PlayerState::GetKillerPlayerState() const
+{
+	return KillerPlayerState.Get();
+}
+
+
+APlayerState* ANF_PlayerState::GetAssistPlayerState() const
+{
+	return AssistPlayerState.Get();
 }
 
 
