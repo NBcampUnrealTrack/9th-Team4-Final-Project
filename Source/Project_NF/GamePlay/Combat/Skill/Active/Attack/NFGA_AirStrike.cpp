@@ -95,6 +95,7 @@ void UNFGA_AirStrike::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 void UNFGA_AirStrike::StartStrike()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartStrike))) { return; }
 	if (!IsActive())
 	{
 		return;

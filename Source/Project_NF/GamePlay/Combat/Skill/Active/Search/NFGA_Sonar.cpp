@@ -47,6 +47,7 @@ void UNFGA_Sonar::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const
 
 void UNFGA_Sonar::EmitPulse()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::EmitPulse))) { return; }
 	if (!IsActive()) { return; }
 	AActor* Avatar = OriginalAvatar.Get();
 	APlayerController* Recipient = CurrentActorInfo ? CurrentActorInfo->PlayerController.Get() : nullptr;

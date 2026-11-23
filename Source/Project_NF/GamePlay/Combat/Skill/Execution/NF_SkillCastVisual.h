@@ -10,6 +10,8 @@ class UAnimInstance;
 class UNiagaraComponent;
 class UCurveFloat;
 
+DECLARE_DELEGATE_OneParam(FNF_SkillMontageFinished, bool /*bInterrupted*/);
+
 // @Owner: 이정준 (구현: Codex) | 2026-10-28
 // 서버 시전 연출을 전달한다. 반복 몽타주는 GA 종료, 차징 몽타주는 차징 종료에 맞춰 정지한다.
 UCLASS(NotBlueprintable, Transient)
@@ -22,16 +24,34 @@ public:
 		float PlayRate, FName StartSection, FName AnimInstanceTag = NAME_None, bool bLoopUntilStopped = false, bool bStopOnEnd = false,
 		UCurveFloat* PlayRateCurve = nullptr);
 	static ANF_SkillCastVisual* SpawnForCharge(AActor* Avatar, const FNF_SkillChargeVisualSettings& Settings, float Duration);
+	// Called only on the server. Dedicated servers advance the same montage clock without rendering.
+	void BeginCompletionTracking(FNF_SkillMontageFinished Callback);
+	void CancelCompletionTracking();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
+	friend class FNF_SkillMontageCompletionTest;
 	void TryPlay();
 	void TryPlayCharge();
 	void StopCharge();
 	float EvaluatePlayRate(float Elapsed) const;
 	void UpdateMontagePlayRate();
+	void PollCompletion();
+	bool AdvanceCompletionClock(double Elapsed);
+	void HandleMontageEnded(UAnimMontage* EndedMontage, bool bInterrupted);
+	// The owning client may cancel a wait, but can never authorize early effect execution.
+	UFUNCTION(Server, Reliable)
+	void ServerNotifyMontageInterrupted();
+	void ReportCompletion(bool bInterrupted);
+	FNF_SkillMontageFinished CompletionCallback;
+	FTimerHandle CompletionTimer;
+	double CompletionStartedAt = 0.0;
+	double CompletionElapsed = 0.0;
+	double CompletionTravel = 0.0;
+	UPROPERTY(Replicated)
+	bool bTrackCompletion = false;
 	FTimerHandle PlayRateTimer;
 	double LocalPlaybackStartTime = 0.0;
 	float InitialPlaybackElapsed = 0.f;
