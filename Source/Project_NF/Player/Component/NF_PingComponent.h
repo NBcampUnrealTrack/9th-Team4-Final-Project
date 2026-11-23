@@ -23,9 +23,10 @@ public:
 	UNF_PingComponent();
 	virtual void Deactivate() override;
 
-	// False means no valid locally controlled pawn/view. A trace miss still returns its endpoint.
+	// Calculates the ping location internally and requests team sharing.
+	// Returns false if the local request cannot be made; true does not confirm server acceptance.
 	UFUNCTION(BlueprintCallable, Category = "NF|Ping")
-	bool TryPing(FVector& OutLocation);
+	bool TryPing();
 
 	UFUNCTION(BlueprintPure, Category = "NF|Ping|Minimap")
 	bool GetActivePingLocation(FVector& OutLocation) const;

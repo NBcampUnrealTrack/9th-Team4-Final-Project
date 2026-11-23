@@ -14,6 +14,7 @@ enum class ENF_PlayerActionType : uint8
 	ZoomOut UMETA(DisplayName = "ZoomOut"),
 	Reload UMETA(DisplayName = "Reload"),
 	Interaction UMETA(DisplayName = "Interaction"),	
+	Ping UMETA(DisplayName = "Ping"),	
 	OpenOption UMETA(DisplayName = "OpenOption"),	
 	ScoreboardOn UMETA(DisplayName = "ScoreboardOn"),	
 	ScoreBoardOff UMETA(DisplayName = "ScoreBoardOff"),	

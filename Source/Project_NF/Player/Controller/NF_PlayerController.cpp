@@ -220,6 +220,8 @@ void ANF_PlayerController::BindInputButton()
 		&ThisClass::TryAction, ENF_PlayerActionType::UseItem);
 	EIC->BindAction(NF_PlayerControllerDataAsset->OpenOptionButton, ETriggerEvent::Started, this,
 		&ThisClass::TryAction, ENF_PlayerActionType::OpenOption);
+	EIC->BindAction(NF_PlayerControllerDataAsset->PingButton, ETriggerEvent::Started, this,
+		&ThisClass::TryAction, ENF_PlayerActionType::Ping);
 	
 	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Next_Button, ETriggerEvent::Started, this,
 		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Next);
