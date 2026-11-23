@@ -12,6 +12,8 @@
 #include "NF_PlayerController.generated.h"
 
 
+class UNF_TeamSpectatorComponent;
+class UNF_ScoreboardWidget;
 class UNF_EnemyStatusWidgetComponent;
 class UNF_EnemyStatusDisplayComponent;
 class UNF_MatchResultPresenterComponent;
@@ -31,7 +33,6 @@ class PROJECT_NF_API ANF_PlayerController : public APlayerController
 public:
 	ANF_PlayerController();
 	
-
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -98,8 +99,6 @@ public:
 	
 private:
 	void OpenOption(ENF_PlayerActionType PlayerActionType);
-	
-	
 #pragma endregion 
 
 	
@@ -133,6 +132,9 @@ public:
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_ScoreboardWidget> ScoreboardWidget;
+	
 	UFUNCTION(Client, Unreliable)
 	void ClientRPC_NotifyWeaponHitConfirmed();
 	
@@ -141,6 +143,8 @@ private:
 	
 	void CreateGameHUD();
 	void RefreshViewModel();
+	
+	bool IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType);
 #pragma endregion 
 	
 
@@ -164,5 +168,16 @@ private:
 	void ClientReceiveMinimapReveals(const TArray<FNF_MinimapRevealMarker>& Markers);
 	
 	void RefreshMiniMap();
+#pragma endregion 
+	
+	
+#pragma region Spectator
+public:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Spectator", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_TeamSpectatorComponent> TeamSpectatorComponent;
+	
+private:
+	void BindTeamSpectatorFunction();
+
 #pragma endregion 
 };

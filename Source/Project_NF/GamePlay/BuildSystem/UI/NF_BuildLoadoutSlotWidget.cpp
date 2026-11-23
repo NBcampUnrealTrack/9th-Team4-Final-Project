@@ -46,7 +46,9 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 
 	if (Text_SlotName)
 	{
-		Text_SlotName->SetText(SlotLabel);
+		const bool bExtraSkillSlot = (SlotData.ItemType == ENF_ItemType::ActiveSkill && SlotData.SlotIndex == 2)
+			|| (SlotData.ItemType == ENF_ItemType::PassiveSkill && SlotData.SlotIndex == 1);
+		Text_SlotName->SetText(bExtraSkillSlot ? SlotData.SlotName : SlotLabel);
 	}
 
 	if (Text_ItemName)

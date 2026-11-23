@@ -66,6 +66,7 @@ void UNFGA_Acceleration::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 
 void UNFGA_Acceleration::StartAcceleration()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartAcceleration))) { return; }
 	if (!IsActive()) { return; }
 	AActor* Avatar = OriginalAvatar.Get();
 	UMotionMatchingComponent* Movement = MovementComponent.Get();

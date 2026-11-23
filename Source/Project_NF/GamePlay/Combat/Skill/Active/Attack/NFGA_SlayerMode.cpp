@@ -76,6 +76,7 @@ void UNFGA_SlayerMode::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(NF_Player, false);
 	}
 	
+	//정준님 이 부분의 몽타주 변수 위치는 본인 스킬 꾸러미 데이터어셋이 있다면 그걸로 사용하셔도 됩니다.
 	UNF_GASFunctionLibrary::NF_PlayMontageAndWaitWithEndAbility(this, NF_PlayerDataAsset->SlayerMode);
 }
 
@@ -99,11 +100,17 @@ void UNFGA_SlayerMode::EndAbility(const FGameplayAbilitySpecHandle Handle, const
 		UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 		if (IsValid(ASC) == true)
 		{
-			ASC->ExecuteGameplayCue(NFTag_Player::GameplayCue_Player_SpawnSlayerSword, ASC->MakeEffectContext());
+			
+			ASC->ExecuteGameplayCue(NFTag_Player::GameplayCue_Slayer_Equip, ASC->MakeEffectContext());
 		}
 	}
 	
+	
+	//이게 지금 모드의 지속시간을 결정하는 GE 클래스 입니다.
+	//정준님이 리팩토링 하신 내용으로 지속시간 및 쿨타임 반영하시면 됩니다.
+	//GE클래스는 GE매니저의 Skill데이터어셋에 있습니다. (에디터 경로도 마찬가지입니다.)
 	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelf(GetAbilitySystemComponentFromActorInfo(), NF_SlayerModeDuration_GEClass);
+	
 	
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

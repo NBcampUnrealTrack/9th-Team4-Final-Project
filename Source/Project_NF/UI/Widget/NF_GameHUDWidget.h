@@ -4,6 +4,7 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_ShotBlockedIndicator;
 class UNF_WeaponUIDataAsset;
 
 class UNF_ViewModelSubsystem;
@@ -46,16 +47,15 @@ public:
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
-
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	
 protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> BuffDebuffWidget;
 	
-	// WBP_NF_GameHUD의 자식 위젯 이름과 일치해야 한다.
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_PlayerStatusWidget> PlayerStatusWidget;
 
-	// PlayerStatusVM을 공유해 PlayerTeamId를 표시
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> PlayerTeamIdWidget;
 
@@ -66,10 +66,19 @@ protected:
 	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotTwo;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotThree;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlot;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlotTwo;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> KillFeedWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_MinimapWidget> MinimapWidget;
@@ -82,6 +91,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_CrosshairPanelWidget> CrosshairPanelWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_ShotBlockedIndicator> ShotBlockedIndicator;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_BossStatusWidget> BossStatusWidget;
@@ -120,16 +132,17 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|UI")
 	TSubclassOf<UNF_BuffDebuffViewModel> BuffDebuffVM;
 	
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_HitFeedbackViewModel> HitFeedbackVM;
+	
+private:
+	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
+	bool bViewModelsInitialized = false;
+	
 	// HUD가 생성한 VM만 등록 해제
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UNF_ViewModelBase>> OwnedViewModels;
 	
-	UPROPERTY(Transient)
-	TObjectPtr<UNF_HitFeedbackViewModel> HitFeedbackVM;
-	
-	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
-	bool bViewModelsInitialized = false;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UNF_WeaponUIDataAsset> WeaponUIData;
 };

@@ -121,6 +121,10 @@ public:
 	bool bRequiresConfirmedTargetData = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage")
 	TObjectPtr<class UAnimMontage> CastMontage;
+	// Keep the ability active, but defer its gameplay execution until the cast montage finishes.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (DisplayName = "Execute After Cast Montage Completes", ToolTip = "After Cast Time, play Cast Montage and wait before applying gameplay effects. Requires a non-looping montage with automatic blend-out. Interruption cancels execution."))
+	bool bExecuteAfterCastMontage = false;
+	bool HasValidMontageCompletionSettings() const;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (ClampMin = "0.01"))
 	float CastMontagePlayRate = 1.f;
 	// X: montage 시작 후 경과 초, Y: 재생속도(배율). None이면 고정 Play Rate 사용.

@@ -1,6 +1,7 @@
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimMontage.h"
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
@@ -54,12 +55,32 @@ void UNF_SkillDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
 	}
 }
 
+bool UNF_ActiveSkillDataAsset::HasValidMontageCompletionSettings() const
+{
+	if (!bExecuteAfterCastMontage) { return true; }
+	if (!CastMontage || bLoopCastMontage || CastMontage->HasRootMotion() || !CastMontage->bEnableAutoBlendOut
+		|| !FMath::IsFinite(CastMontage->RateScale) || CastMontage->RateScale <= 0.f
+		|| !FMath::IsFinite(CastMontage->GetPlayLength()) || CastMontage->GetPlayLength() <= 0.f
+		|| !FMath::IsFinite(CastMontagePlayRate) || CastMontagePlayRate <= 0.f) { return false; }
+	const int32 StartIndex = CastMontageStartSection.IsNone() ? 0 : CastMontage->GetSectionIndex(CastMontageStartSection);
+	if (!CastMontageStartSection.IsNone() && StartIndex == INDEX_NONE) { return false; }
+	// The replicated cosmetic clock follows linear playback. Reject asset section loops/jumps for this mode.
+	for (int32 Index = StartIndex; Index < CastMontage->CompositeSections.Num(); ++Index)
+	{
+		const FName ExpectedNext = Index + 1 < CastMontage->CompositeSections.Num()
+			? CastMontage->GetSectionName(Index + 1) : NAME_None;
+		if (CastMontage->CompositeSections[Index].NextSectionName != ExpectedNext) { return false; }
+	}
+	return true;
+}
+
 bool UNF_SkillDataAsset::HasValidSettings() const
 {
 	if (!AbilityClass || AbilityClass->HasAnyClassFlags(CLASS_Abstract) || AbilityLevel < 1 || BuildCost < 0 || !HasValidCooldownSettings()) { return false; }
 	if (const auto* Active = Cast<UNF_ActiveSkillDataAsset>(this))
 	{
 		return AbilityClass->IsChildOf(UNFGA_ActiveSkillBase::StaticClass())
+			&& Active->HasValidMontageCompletionSettings()
 			&& FMath::IsFinite(Active->CastTime) && Active->CastTime >= 0.f
 			&& FMath::IsFinite(Active->ExecutionDuration) && Active->ExecutionDuration >= 0.f
 			&& FMath::IsFinite(Active->CastMontagePlayRate) && Active->CastMontagePlayRate > 0.f

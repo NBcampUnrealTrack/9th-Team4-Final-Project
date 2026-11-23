@@ -74,6 +74,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	bool AssignSelectedActiveSkill(int32 SlotIndex);
 
+	bool AssignSelectedSkill(ENF_ItemType Type, int32 SlotIndex);
+	FNF_BuildSkillSlotAccess GetSkillSlotAccess() const;
+	FName GetPendingSkill() const { return Draft.PendingSkill; }
+
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	bool RemoveDraftItem(FName ItemId);
 
@@ -93,7 +97,7 @@ public:
 	TArray<FNF_BuildSelection> GetDraftBuild() const { return Draft.Selections; }
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	FName GetPendingActiveSkill() const { return Draft.PendingActiveSkill; }
+	FName GetPendingActiveSkill() const { return Draft.PendingType == ENF_ItemType::ActiveSkill ? GetPendingSkill() : NAME_None; }
 
 	/** 이번 상점 방문에서 고른 항목. 장착 중인 항목도 다시 고르면 코스트를 낸다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
@@ -184,6 +188,7 @@ protected:
 
 private:
 	UNF_BuildSystemSubsystem* GetBuildService() const;
+	FNF_BuildSkillSlotAccess ObservedSlotAccess;
 	FNF_BuildQueryContext MakeQueryContext() const;
 	void InitializeDefaultBuildEntitlements();
 

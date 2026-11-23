@@ -24,6 +24,9 @@
 #include "GAS/Data/NF_SurvivalGEDataAsset.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
+//민웅 추가
+#include "Core/NF_GameState.h"
+//민웅 추가 끝
 
 UNF_PlayerLifeComponent::UNF_PlayerLifeComponent()
 {
@@ -531,7 +534,73 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 		DownedDrainReviver.Reset();
 	}
 	
+	//민웅 추가
+	if (NewState == ENFPlayerLifeState::Alive)
+	{
+		CreditedKillerPlayerState.Reset();
+	}
+	else if (LifeState == ENFPlayerLifeState::Alive)
+	{
+		// Alive -> Downed 또는 Alive -> Dead에서 귀속 대상 확정
+		CreditedKillerPlayerState.Reset();
+
+		UAbilitySystemComponent* VictimASC =UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+
+		if (IsValid(VictimASC))
+		{
+			const UNF_PlayerStatusAttribute* Attributes =VictimASC->GetSet<UNF_PlayerStatusAttribute>();
+			
+			if (IsValid(Attributes))
+			{
+				CreditedKillerPlayerState =Attributes->GetLethalDamageInstigatorPlayerState();
+			}
+		}
+	}
+	//민웅 추가 끝
+	
 	LifeState = NewState;
+	
+	//민웅 추가
+	if (LifeState == ENFPlayerLifeState::Dead)// 상태를 먼저 Dead로 바꾼 뒤 전달하여 중복 진입 방지
+	{
+		APawn* VictimPawn = Cast<APawn>(GetOwner());
+
+		if (IsValid(VictimPawn))
+		{
+			ANF_PlayerState* VictimPlayerState =VictimPawn->GetPlayerState<ANF_PlayerState>();
+			ANF_PlayerState* KillerPlayerState =Cast<ANF_PlayerState>(CreditedKillerPlayerState.Get());
+
+			if (IsValid(VictimPlayerState))
+			{
+				//VictimPlayerState->AuthorityAddDeath();
+
+				if (IsValid(KillerPlayerState) && KillerPlayerState != VictimPlayerState)
+				{
+					const int32 KillerTeam = KillerPlayerState->GetNFTeamID();
+					const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
+
+					if (KillerTeam > 0 && VictimTeam > 0 && KillerTeam != VictimTeam)
+					{
+						//KillerPlayerState->AuthorityAddKill();
+					}
+				}
+			}
+			
+			UWorld* World = GetWorld();
+
+			if (IsValid(World))
+			{
+				ANF_GameState* GameState =World->GetGameState<ANF_GameState>();
+
+				if (IsValid(GameState))
+				{
+					GameState->AuthorityPublishKillFeed(KillerPlayerState,VictimPlayerState);
+				}
+			}
+		}
+		CreditedKillerPlayerState.Reset();
+	}
+	//민웅 추가 끝
 	
 	// 체력 0 판정 대기 취소
 	bPendingHealthZeroCheck = false;
