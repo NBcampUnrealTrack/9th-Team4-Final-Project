@@ -59,6 +59,9 @@ public:
 	bool ValidateConfirmedTargetData(const FGameplayAbilityTargetDataHandle& TargetData) const;
 	virtual bool ValidateConfirmedTargetData_Implementation(const FGameplayAbilityTargetDataHandle& TargetData) const;
 protected:
+	// Returns true when execution was deferred or canceled; callers must return immediately.
+	bool DeferExecutionForCastMontage(FSimpleDelegate Execution);
+	bool DeferActivationForCastMontage(const FGameplayEventData* TriggerEventData);
 	const UNF_ActiveSkillDataAsset& GetActiveSettings() const;
 	UNF_ActiveSkillDataAsset& GetMutableActiveDefaults();
 	void SetRuntimeExecutionDuration(float Duration);
@@ -100,6 +103,14 @@ private:
 	friend class FNF_SkillChargeVisualTest;
 	friend class FNF_EMPTest;
 	friend class FNF_SkillDeathBlockTest;
+	friend class FNF_SkillMontageCompletionTest;
+	void HandleCastMontageFinished(bool bInterrupted);
+	void CancelCastMontageWait();
+	FSimpleDelegate PendingMontageExecution;
+	bool bCastMontageCompleted = false;
+	bool bWaitingForCastMontage = false;
+	UPROPERTY(Transient)
+	FGameplayEventData DeferredActivationEvent;
 	void PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo);
 	void CheckLocalInputValidity();
 	bool UsesProjectileExecution() const;

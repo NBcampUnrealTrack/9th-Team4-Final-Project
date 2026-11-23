@@ -108,6 +108,7 @@ void UNFGA_Drone::ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGame
 }
 void UNFGA_Drone::ExecuteSkill()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::ExecuteSkill))) { return; }
  if (!IsActive()) return;
  AActor* Avatar = OriginalAvatar.Get();
  auto* ASC = GetAbilitySystemComponentFromActorInfo();

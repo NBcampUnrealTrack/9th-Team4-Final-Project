@@ -86,6 +86,7 @@ void UNFGA_Movement::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 
 void UNFGA_Movement::StartMovement()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartMovement))) { return; }
 	ACharacter* Character = MovingCharacter.Get();
 	if (!IsActive() || !IsValid(Character) || Character != GetAvatarActorFromActorInfo()
 		|| !Character->GetCharacterMovement()->IsActive() || Character->GetCharacterMovement()->MovementMode == MOVE_None || !CanContinueSkillExecution()
