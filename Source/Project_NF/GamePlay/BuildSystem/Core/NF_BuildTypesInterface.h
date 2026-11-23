@@ -214,6 +214,19 @@ struct PROJECT_NF_API FNF_BuildEquippedItem
 };
 
 // 호출 중에만 사용하는 플레이어 상태 참조. 서브시스템에 저장하지 않는다.
+struct FNF_BuildSkillSlotAccess
+{
+	bool bActiveC = false;
+	bool bPassiveB = false;
+
+	bool Allows(ENF_ItemType Type, int32 Index) const
+	{
+		if (Type == ENF_ItemType::ActiveSkill && Index == 2) return bActiveC;
+		if (Type == ENF_ItemType::PassiveSkill && Index == 1) return bPassiveB;
+		return true;
+	}
+};
+
 struct FNF_BuildQueryContext
 {
 	const UNF_BuildRulesDataAsset* Rules;
@@ -223,6 +236,7 @@ struct FNF_BuildQueryContext
 	const TArray<FNF_BuildSelection>& DraftBuild;
 	const TSet<FName>& PickedItemIds;
 	const TArray<FNF_BuildEquippedItem>& EquippedItems;
+	FNF_BuildSkillSlotAccess SkillSlots{};
 };
 
 enum class ENF_BuildFallbackAction : uint8

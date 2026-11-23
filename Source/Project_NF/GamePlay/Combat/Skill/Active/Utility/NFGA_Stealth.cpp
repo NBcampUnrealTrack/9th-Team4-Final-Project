@@ -48,6 +48,7 @@ void UNFGA_Stealth::ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGa
 }
 void UNFGA_Stealth::ExecuteSkill()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::ExecuteSkill))) { return; }
  if (!IsActive()) return;
  AActor* Avatar = OriginalAvatar.Get();
  auto* ASC = GetAbilitySystemComponentFromActorInfo();

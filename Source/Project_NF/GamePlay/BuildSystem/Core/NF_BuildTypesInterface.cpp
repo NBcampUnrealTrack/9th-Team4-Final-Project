@@ -23,7 +23,7 @@ int32 FNF_BuildItemSlots::GetDefaultSlotIndex(const FNF_BuildItemData& Data)
 
 bool FNF_BuildItemSlots::CanUseSlot(const FNF_BuildItemData& Data, int32 SlotIndex)
 {
-	return Data.ItemType == ENF_ItemType::ActiveSkill
-		       ? SlotIndex >= 0 && SlotIndex < 2
-		       : SlotIndex >= 0 && SlotIndex == GetDefaultSlotIndex(Data);
+	if (Data.ItemType == ENF_ItemType::ActiveSkill) return SlotIndex >= 0 && SlotIndex < 3;
+	if (Data.ItemType == ENF_ItemType::PassiveSkill) return SlotIndex >= 0 && SlotIndex < 2;
+	return SlotIndex >= 0 && SlotIndex == GetDefaultSlotIndex(Data);
 }

@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
@@ -168,4 +169,30 @@ void UNF_CrosshairViewModel::BindVisibilityUIManager()
 void UNF_CrosshairViewModel::HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount)
 {
 	RefreshFromAbilitySystem();
+}
+
+void UNF_CrosshairViewModel::RefreshShotBlockedIndicator(APlayerController* OwningPlayer)
+{
+	ESlateVisibility NewVisibility = ESlateVisibility::Collapsed;
+	const UNF_WeaponComponent* WeaponComponent = BoundWeaponComponent.Get();
+
+	// 기존 크로스헤어의 사망 태그 및 메뉴 표시 조건을 함께 따릅니다.
+	if (CrosshairVisibility == ESlateVisibility::HitTestInvisible
+		&& IsValid(OwningPlayer)
+		&& OwningPlayer->IsLocalController()
+		&& IsValid(WeaponComponent))
+	{
+		FVector BlockedLocation;
+		FVector2D WidgetPosition;
+
+		if (WeaponComponent->QueryShotObstruction(BlockedLocation)
+			&& UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(
+				OwningPlayer, BlockedLocation, WidgetPosition, true))
+		{
+			UE_MVVM_SET_PROPERTY_VALUE(ShotBlockedPosition, WidgetPosition);
+			NewVisibility = ESlateVisibility::HitTestInvisible;
+		}
+	}
+
+	UE_MVVM_SET_PROPERTY_VALUE(ShotBlockedVisibility, NewVisibility);
 }

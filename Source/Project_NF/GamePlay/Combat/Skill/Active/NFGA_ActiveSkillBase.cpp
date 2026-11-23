@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
+#include "Animation/AnimMontage.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -161,6 +162,81 @@ void UNFGA_ActiveSkillBase::PlayCastMontage(const FGameplayAbilityActorInfo* Act
 	}
 }
 
+bool UNFGA_ActiveSkillBase::DeferExecutionForCastMontage(FSimpleDelegate Execution)
+{
+	const auto& Settings = GetActiveSettings();
+	if (!Settings.bExecuteAfterCastMontage || bCastMontageCompleted) { return false; }
+	if (bWaitingForCastMontage) { return true; }
+	const auto* Info = GetCurrentActorInfo();
+	if (!IsActive() || !Info || !Info->IsNetAuthority() || !Execution.IsBound()
+		|| !CanContinueSkillExecution() || !Settings.HasValidMontageCompletionSettings())
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[SkillAnimation] Montage wait rejected GA=%s: check authority/state, montage, loop, section links and play rate"), *GetName());
+		if (IsActive()) { EndAbility(CurrentSpecHandle, Info, CurrentActivationInfo, true, true); }
+		return true;
+	}
+	StopChargeVisual();
+	bWaitingForCastMontage = true;
+	bCastMontageRequested = true; // CommitExecute must not replay the completed montage.
+	PendingMontageExecution = MoveTemp(Execution);
+	AActor* Avatar = GetAvatarActorFromActorInfo();
+	USkeletalMeshComponent* Mesh = Info->SkeletalMeshComponent.Get();
+	if (!IsValid(Avatar) || !IsValid(Mesh))
+	{
+		HandleCastMontageFinished(true);
+		return true;
+	}
+	ActiveCastMontageVisual = ANF_SkillCastVisual::SpawnForCast(Avatar, Mesh->GetFName(), Settings.CastMontage,
+		Settings.CastMontagePlayRate, Settings.CastMontageStartSection, Info->AffectedAnimInstanceTag,
+		false, true, Settings.CastMontagePlayRateCurve);
+	if (!IsValid(ActiveCastMontageVisual))
+	{
+		HandleCastMontageFinished(true);
+		return true;
+	}
+	UE_LOG(LogProject_NF, Log, TEXT("[SkillAnimation] Waiting for cast montage GA=%s Montage=%s"), *GetName(), *GetNameSafe(Settings.CastMontage));
+	ActiveCastMontageVisual->BeginCompletionTracking(FNF_SkillMontageFinished::CreateUObject(this, &ThisClass::HandleCastMontageFinished));
+	return true;
+}
+
+bool UNFGA_ActiveSkillBase::DeferActivationForCastMontage(const FGameplayEventData* TriggerEventData)
+{
+	if (!GetActiveSettings().bExecuteAfterCastMontage || bCastMontageCompleted) { return false; }
+	const bool bHasEvent = TriggerEventData != nullptr;
+	if (!bWaitingForCastMontage) { DeferredActivationEvent = bHasEvent ? *TriggerEventData : FGameplayEventData(); }
+	return DeferExecutionForCastMontage(FSimpleDelegate::CreateWeakLambda(this, [this, bHasEvent]()
+	{
+		// Keep the copied event referenced until this resumed activation returns.
+		ActivateAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, bHasEvent ? &DeferredActivationEvent : nullptr);
+	}));
+}
+
+void UNFGA_ActiveSkillBase::HandleCastMontageFinished(bool bInterrupted)
+{
+	if (!bWaitingForCastMontage) { return; }
+	bWaitingForCastMontage = false;
+	FSimpleDelegate Execution = MoveTemp(PendingMontageExecution);
+	PendingMontageExecution.Unbind();
+	if (!IsActive()) { return; }
+	if (bInterrupted || !CanContinueSkillExecution())
+	{
+		UE_LOG(LogProject_NF, Log, TEXT("[SkillAnimation] Cast montage wait canceled GA=%s Interrupted=%d"), *GetName(), bInterrupted);
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+	bCastMontageCompleted = true;
+	UE_LOG(LogProject_NF, Log, TEXT("[SkillAnimation] Cast montage completed; executing GA=%s"), *GetName());
+	Execution.ExecuteIfBound();
+}
+
+void UNFGA_ActiveSkillBase::CancelCastMontageWait()
+{
+	bWaitingForCastMontage = false;
+	bCastMontageCompleted = false;
+	PendingMontageExecution.Unbind();
+	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->CancelCompletionTracking(); }
+}
+
 void UNFGA_ActiveSkillBase::EndLocalPreview()
 {
 	if (IsValid(LocalPreviewActor))
@@ -197,6 +273,7 @@ void UNFGA_ActiveSkillBase::ActivateAbility(const FGameplayAbilitySpecHandle Han
 		return;
 	}
 	// 실행 클래스 미지정 GA의 기존 BP 실행은 유지한다.
+	if (DeferActivationForCastMontage(TriggerEventData)) { return; }
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 }
 
@@ -213,6 +290,7 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 	else { ActiveSkillVisual = nullptr; } // Instant 연출은 자체 타이머로 종료한다.
 	bSkillVisualRequested = false;
 	bSkillVisualInstant = false;
+	CancelCastMontageWait();
 	bCastMontageRequested = false;
 	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->Destroy(); }
 	ActiveCastMontageVisual = nullptr;
@@ -471,6 +549,7 @@ void UNFGA_ActiveSkillBase::ReleaseSkillInput()
 
 void UNFGA_ActiveSkillBase::StartAutomaticExecution()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartAutomaticExecution))) { return; }
 	if (!IsActive()) { return; }
 	StopChargeVisual();
 	const FGameplayAbilityActorInfo* Info = GetCurrentActorInfo();
@@ -599,12 +678,15 @@ bool UNFGA_ActiveSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle
 	const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
 	const auto* Data = Cast<UNF_ActiveSkillDataAsset>(ResolveSkillData(Handle, ActorInfo));
-	if (!Data || !Data->HasValidSettings() || (Data->ExecutionActorClass
+	if (!Data || !Data->HasValidSettings() || ((Data->ExecutionActorClass || Data->bExecuteAfterCastMontage)
 		&& NetExecutionPolicy != EGameplayAbilityNetExecutionPolicy::ServerOnly)) { return false; }
 	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
 }
 void UNFGA_ActiveSkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	CancelCastMontageWait();
+	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->Destroy(); }
+	ActiveCastMontageVisual = nullptr;
 	StopSkillVisual();
 	StopChargeVisual();
 	CancelLocalInput(); ClearConfirmedTargetData();

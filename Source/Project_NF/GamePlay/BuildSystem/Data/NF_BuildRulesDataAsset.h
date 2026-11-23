@@ -58,8 +58,8 @@ public:
 	// 에디터에서 바꿀 수 없게 표시만 하고, 이전에 다른 값으로 저장된 에셋은 PostLoad에서 고정값으로 되돌린다.
 	static constexpr int32 FixedWeaponSlots = 1;
 	static constexpr int32 FixedArmorSlots = 3;
-	static constexpr int32 FixedActiveSkillSlots = 2;
-	static constexpr int32 FixedPassiveSkillSlots = 1;
+	static constexpr int32 FixedActiveSkillSlots = 3;
+	static constexpr int32 FixedPassiveSkillSlots = 2;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Build|Slots")
 	int32 WeaponSlots = FixedWeaponSlots;

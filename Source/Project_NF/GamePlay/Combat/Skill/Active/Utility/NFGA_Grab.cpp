@@ -124,6 +124,7 @@ void UNFGA_Grab::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 void UNFGA_Grab::StartGrab()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartGrab))) { return; }
 	if (!CanContinueHook() || !HasValidSettings() || (bUseExplicitAim && !ValidateTarget(ActiveTarget.Get())))
 	{
 		if (IsActive()) { EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); } return;

@@ -151,9 +151,18 @@ bool FNF_BuildArmorSlotsTest::RunTest(const FString& Parameters)
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Vest"), 0)}).Result,
 	          ENF_BuildResult::InvalidSlot);
-	TestEqual(TEXT("패시브는 두 번째 슬롯을 사용할 수 없다"),
+	TestEqual(TEXT("해금 전에는 두 번째 패시브 슬롯을 사용할 수 없다"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("HealthUp"), 1)}).Result,
+	          ENF_BuildResult::InvalidSlot);
+	const TArray<FNF_BuildSelection> ExtraSlots = {
+		Select(TEXT("Rifle")), Select(TEXT("Grenade"), 2), Select(TEXT("HealthUp"), 1)
+	};
+	TestEqual(TEXT("각각 해금된 추가 슬롯에 장착 가능"),
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, ExtraSlots, nullptr, nullptr, {true, true}).Result,
+	          ENF_BuildResult::Success);
+	TestEqual(TEXT("액티브 해금만으로 패시브 B를 쓸 수 없다"),
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, ExtraSlots, nullptr, nullptr, {true, false}).Result,
 	          ENF_BuildResult::InvalidSlot);
 	UNF_BuildItemDefinitionDataAsset* OtherHead = MakeItem(Rules, TEXT("OtherHelmet"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, OtherHead).ArmorSlot = ENF_ArmorSlot::HeadArmor;
@@ -269,24 +278,28 @@ bool FNF_BuildDraftIsolationTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("액티브 선택"), First.SelectItem(TEXT("Grenade"), Rules, Resolve));
 	TestTrue(TEXT("슬롯 선택 전에는 Draft에 배치하지 않는다"), First.Selections.IsEmpty());
-	TestFalse(TEXT("범위 밖 슬롯 거절"), First.AssignActiveSkill(2, Rules, Resolve));
-	TestTrue(TEXT("다른 슬롯에 배치"), First.AssignActiveSkill(1, Rules, Resolve));
+	TestFalse(TEXT("범위 밖 슬롯 거절"), First.AssignSkill(3, Rules, Resolve));
+	TestTrue(TEXT("다른 슬롯에 배치"), First.AssignSkill(1, Rules, Resolve));
 	TestTrue(TEXT("다시 선택한 장착 항목은 유료 선택으로 기록한다"), First.PickedItemIds.Contains(TEXT("Grenade")));
 	TestTrue(TEXT("원래 슬롯으로 복원"), First.RevertSlot(ENF_ItemType::ActiveSkill, 0, Current, Resolve));
 	TestEqual(TEXT("같은 스킬이 두 슬롯에 중복되지 않는다"), First.Selections.Num(), 1);
 	if (First.Selections.Num() != 1)
 		return false;
 	TestEqual(TEXT("확정 슬롯 복원"), First.Selections[0].SlotIndex, 0);
-	TestFalse(TEXT("복원 항목은 재구매로 처리하지 않는다"), First.PickedItemIds.Contains(TEXT("Grenade")));
+	TestTrue(TEXT("복원 항목도 코스트에 포함한다"), First.PickedItemIds.Contains(TEXT("Grenade")));
 	TestEqual(TEXT("확정 빌드는 편집의 영향을 받지 않는다"), Current[1].SlotIndex, 0);
 	TestTrue(TEXT("다른 플레이어의 Draft는 독립적이다"), Second.Selections.IsEmpty());
 
 	TestTrue(TEXT("대기 스킬 선택"), First.SelectItem(TEXT("Dash"), Rules, Resolve));
 	TestTrue(TEXT("대기 선택 취소"), First.Revert(TEXT("Dash")));
-	TestTrue(TEXT("대기 상태 해제"), First.PendingActiveSkill.IsNone());
+	TestTrue(TEXT("대기 상태 해제"), First.PendingSkill.IsNone());
 	TestEqual(TEXT("대기 취소는 기존 슬롯을 보존한다"), First.Selections.Num(), 1);
 	First.Reset();
-	TestTrue(TEXT("새 방문은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	TestTrue(TEXT("Reset은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	First.BeginFromBuild(Current);
+	TestEqual(TEXT("새 방문은 확정 빌드에서 시작한다"), First.Selections.Num(), Current.Num());
+	TestTrue(TEXT("확정 빌드 항목은 모두 코스트에 포함한다"),
+		First.PickedItemIds.Contains(TEXT("Rifle")) && First.PickedItemIds.Contains(TEXT("Grenade")));
 	return true;
 }
 

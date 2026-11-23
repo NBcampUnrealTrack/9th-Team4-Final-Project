@@ -9,6 +9,7 @@ class UNF_UIManagerSubsystem;
 class ANF_WeaponBase;
 class UNF_WeaponComponent;
 class UUserWidget;
+class APlayerController;
 
 // 저장할 상태가 아닌 매 발의 UI 연출 요청
 DECLARE_MULTICAST_DELEGATE(FNF_OnCrosshairShotFeedbackRequested);
@@ -57,4 +58,16 @@ private:
 	FDelegateHandle EquippedWeaponChangedHandle;
 	FDelegateHandle ZoomActiveChangedHandle;
 	FDelegateHandle LocalShotFiredHandle;
+	
+#pragma region AimBlocked
+public:
+	void RefreshShotBlockedIndicator(APlayerController* OwningPlayer);
+
+private:
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Crosshair",meta = (AllowPrivateAccess = "true"))
+	ESlateVisibility ShotBlockedVisibility = ESlateVisibility::Collapsed;
+
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Crosshair",meta = (AllowPrivateAccess = "true"))
+	FVector2D ShotBlockedPosition = FVector2D::ZeroVector;
+#pragma endregion
 };

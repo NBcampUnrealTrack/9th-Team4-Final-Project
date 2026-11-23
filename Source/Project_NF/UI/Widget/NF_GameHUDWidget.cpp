@@ -9,6 +9,7 @@
 #include "NF_HitMarkerWidget.h"
 #include "NF_MatchStatusWidget.h"
 #include "NF_PhaseNotifyWidget.h"
+#include "NF_ShotBlockedIndicator.h"
 #include "View/MVVMView.h"
 #include "Data/Enum/NF_ItemTypes.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
@@ -48,6 +49,16 @@ void UNF_GameHUDWidget::NativeDestruct()
 {
 	ReleaseHUDViewModels();
 	Super::NativeDestruct();
+}
+
+void UNF_GameHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	
+	if (!IsValid(CrosshairVM.Get())) return;
+	
+	CrosshairVM->RefreshShotBlockedIndicator(GetOwningPlayer());
+	
 }
 
 void UNF_GameHUDWidget::InitializeHUDViewModels()
@@ -127,11 +138,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	// 각 자식 WBP에 이름이 ViewModel인 Manual MVVM 슬롯 필요
 	bool bAllAssigned = true;
 
-	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel()))
-	{
-		bAllAssigned = false;
-	}
-
+	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel())){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(ActiveSkillSlotOne.Get(), ActiveSkillOneVM)){bAllAssigned = false;}
@@ -147,6 +154,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(CrosshairPanelWidget.Get(), CrosshairVM.Get())){bAllAssigned = false;}
+	if (!AssignViewModel(ShotBlockedIndicator.Get(), CrosshairVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(WeaponStatusWidget.Get(), WeaponStatusVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(BuffDebuffWidget.Get(), BuffVM)){bAllAssigned = false;}
 	if (!IsValid(HitMarkerWidget.Get())) {bAllAssigned = false;}
@@ -247,6 +255,7 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(MinimapWidget.Get(), nullptr);
 	AssignViewModel(TeamPanelWidget.Get(), nullptr);
 	AssignViewModel(CrosshairPanelWidget.Get(), nullptr);
+	AssignViewModel(ShotBlockedIndicator.Get(), nullptr);
 	AssignViewModel(WeaponStatusWidget.Get(), nullptr);
 	AssignViewModel(BuffDebuffWidget.Get(), nullptr);
 	AssignViewModel(BossStatusWidget.Get(), nullptr);
