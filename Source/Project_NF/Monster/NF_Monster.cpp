@@ -290,7 +290,7 @@ void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* A
 	UpdateLocalStatusVisibility();
 }
 
-void ANF_Monster::ApplyBasicAttackHit()
+void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 {
 	if (!HasAuthority())
 	{
@@ -405,9 +405,15 @@ void ANF_Monster::ApplyBasicAttackHit()
         return;
     }
 
-    EffectSpecHandle.Data->SetSetByCallerMagnitude(
-    NFTag_BossCombat::Data_Damage,
-FMath::Max(MonsterAttributeSet->GetAttackPower(), 0.0f));
+	float Damage = MonsterAttributeSet->GetAttackPower();
+	if (DamageOverride >= 0.0f)
+	{
+		Damage = DamageOverride;
+	}
+
+	EffectSpecHandle.Data->SetSetByCallerMagnitude(
+		NFTag_BossCombat::Data_Damage,
+		FMath::Max(Damage, 0.0f));
 	
 	const float TargetHealthBefore =
 		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());

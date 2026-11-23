@@ -79,7 +79,7 @@ public:
 		return FMath::Max(BasicAttackHitRange - BasicAttackStartRangeMargin, 0.0f);
 	}
 	
-	void ApplyBasicAttackHit();
+	void ApplyBasicAttackHit(float DamageOverride = -1.0f);
 	
 	void ApplyLandingDamage(
 	const FVector& LandingLocation,
