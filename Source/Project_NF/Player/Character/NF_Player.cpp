@@ -356,37 +356,37 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
 
-bool ANF_Player::IsCanSlayerAttack()
-{
-	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-	if (IsValid(ASC) == false) return false;
-	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true)
+	bool ANF_Player::IsCanSlayerAttack()
 	{
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerAttack) == true)
+		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+		if (IsValid(ASC) == false) return false;
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true)
 		{
-			// 콤보윈도우 밖 클릭은 버리지 않고 기억 (false를 반환하면 총 발사 쪽으로 넘어가므로 true)
-			if (ASC->HasMatchingGameplayTag(NFTag_Player::ComboWindow_Open) == false)
+			if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerAttack) == true)
 			{
-				bIsSlayerComboInputBuffered = true;
-				return true;
+				// 콤보윈도우 밖 클릭은 버리지 않고 기억 (false를 반환하면 총 발사 쪽으로 넘어가므로 true)
+				if (ASC->HasMatchingGameplayTag(NFTag_Player::ComboWindow_Open) == false)
+				{
+					bIsSlayerComboInputBuffered = true;
+					return true;
+				}
+				SlayerComboIndex = ++SlayerComboIndex;
+				SlayerComboIndex = FMath::Clamp(SlayerComboIndex, 0, 2);
 			}
-			SlayerComboIndex = ++SlayerComboIndex;
-			SlayerComboIndex = FMath::Clamp(SlayerComboIndex, 0, 2);
+			else
+			{
+				SlayerComboIndex = 0;
+			}
+				
+			UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(
+						this, NFTag_Player::Player_Event_ComboInput, SlayerComboIndex, FGameplayEventData(), this);
+			return true;
 		}
-		else
-		{
-			SlayerComboIndex = 0;
-		}
-			
-		UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(
-					this, NFTag_Player::Player_Event_ComboInput, SlayerComboIndex, FGameplayEventData(), this);
-		return true;
+		
+		return false;
 	}
-	
-	return false;
-}
 
-void ANF_Player::TryStartFire()
+	void ANF_Player::TryStartFire()
 	{
 		if (IsEquippedToMainWeapon() == false) return;
 	
