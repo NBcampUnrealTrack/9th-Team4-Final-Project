@@ -9,6 +9,7 @@ class UStaticMeshComponent;
 class UNF_DeployableHealthComponent;
 class ANF_SonarReveal;
 class APlayerController;
+class UNF_MinimapRevealRegistry;
 
 UCLASS(Blueprintable)
 class PROJECT_NF_API ANF_ReconDrone : public AActor, public IAbilitySystemInterface
@@ -19,6 +20,7 @@ public:
  virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
  bool InitializeDrone(AActor* Source, APlayerController* Recipient, float Duration);
  bool HasValidSettings() const;
+ float GetDetectionRadius() const { return DetectionRadius; }
  virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer) override;
 protected:
  virtual void BeginPlay() override;
@@ -36,7 +38,12 @@ protected:
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Drone|Silhouette") FNF_SilhouetteStyle SilhouetteStyle;
 private:
  friend class FNF_TacticalSkillTest;
+ friend class FNF_DroneMinimapTest;
  void Scan();
+ void UpdateMinimapTargets(const TArray<TObjectPtr<ACharacter>>& Targets);
+ void ClearMinimapTargets();
+ FGuid MinimapRevealSourceId;
+ TArray<TWeakObjectPtr<UNF_MinimapRevealRegistry>> MinimapRecipients;
  UFUNCTION() void HandleDepleted();
  TWeakObjectPtr<AActor> SourceAvatar;
  UPROPERTY(Transient) TObjectPtr<ANF_SonarReveal> Reveal;
