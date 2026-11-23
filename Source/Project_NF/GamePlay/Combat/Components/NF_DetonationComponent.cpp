@@ -44,6 +44,7 @@ bool UNF_DetonationComponent::HasValidSettings() const
 	return (Mode == ENF_DetonationMode::Fuse || Mode == ENF_DetonationMode::Impact || Mode == ENF_DetonationMode::FuseOrImpact)
 		&& FMath::IsFinite(FuseTime) && FuseTime >= 0.01f && FMath::IsFinite(MaxLifetime) && MaxLifetime >= 0.01f
 		&& (!bStickOnImpact || Mode == ENF_DetonationMode::Fuse)
+		&& (!bStickOnImpact || !StickPositionOffset.ContainsNaN())
 		&& (!bStickOnImpact || !bAlignToSurfaceOnStick || !StickRotationOffset.ContainsNaN());
 }
 float UNF_DetonationComponent::GetPreviewTime() const { return Mode == ENF_DetonationMode::Impact ? MaxLifetime : FuseTime; }
@@ -130,6 +131,11 @@ bool UNF_DetonationComponent::TryStick(UPrimitiveComponent* OtherComponent, cons
 	if (auto* Launch = Owner->FindComponentByClass<UNF_ProjectileLaunchComponent>()) { Launch->StopFlightRotation(); }
 	// 이동과 충돌을 먼저 정지해 표면 정렬 회전이 덮어써지지 않게 한다.
 	if (bAlignToSurfaceOnStick) { Owner->SetActorRotation(SurfaceRotation, ETeleportType::TeleportPhysics); }
+	if (!StickPositionOffset.IsZero())
+	{
+		Owner->SetActorLocation(Owner->GetActorLocation() + Owner->GetActorQuat().RotateVector(StickPositionOffset),
+			false, nullptr, ETeleportType::TeleportPhysics);
+	}
 	if (!IsValid(Owner) || Owner->IsActorBeingDestroyed() || !bArmed || bDetonated) { return true; }
 	if (bRestartFuseOnStick)
 	{

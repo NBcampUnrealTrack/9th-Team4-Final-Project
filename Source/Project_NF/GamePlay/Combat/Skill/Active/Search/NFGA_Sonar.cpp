@@ -58,6 +58,7 @@ void UNFGA_Sonar::EmitPulse()
 	FNF_TargetQuerySettings Settings;
 	Settings.Shape.Shape = ENF_AreaDamageShape::Sphere; Settings.Shape.Radius = DetectionRadius;
 	Settings.Filter = TargetFilter; Settings.Filter.bIncludeSource = false;
+	Settings.Filter.Team = ENF_TargetTeamFilter::All;
 	Settings.ObjectChannels = { ECC_Pawn }; Settings.bRequireLineOfSight = false;
 	TArray<FNF_TargetQueryResult> Results;
 	UNF_TargetQueryComponent::Query(GetWorld(), Avatar, Avatar, FTransform(Avatar->GetActorLocation()), Settings, FNF_AreaDamageTargetFilter(), Results);
@@ -73,7 +74,9 @@ void UNFGA_Sonar::EmitPulse()
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;
 	}
 	if (!IsActive()) { return; }
-	if (!Reveal->Initialize(Recipient, Targets, GetExecutionDuration(), SilhouetteMaterial, SilhouetteStyle))
+	FNF_SilhouetteStyle TeamStyle = SilhouetteStyle;
+	TeamStyle.bUseTeamColors = true;
+	if (!Reveal->Initialize(Recipient, Targets, GetExecutionDuration(), SilhouetteMaterial, TeamStyle))
 	{
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;
 	}

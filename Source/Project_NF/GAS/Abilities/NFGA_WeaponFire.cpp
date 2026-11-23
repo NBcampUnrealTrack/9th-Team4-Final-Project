@@ -12,10 +12,11 @@
 
 UNFGA_WeaponFire::UNFGA_WeaponFire()
 {
-	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Fire);
 	SetAssetTags(AssetTagContainer);
+
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	
 	CancelAbilitiesWithTag.AddTag(NFTag_Player::Player_State_Death);
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Death);
@@ -24,6 +25,8 @@ UNFGA_WeaponFire::UNFGA_WeaponFire()
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Traversal);
 	
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Reload);
+	
+	ActivationOwnedTags.AddTag(NFTag_Player::Player_State_Attack);
 	
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerInitiated;

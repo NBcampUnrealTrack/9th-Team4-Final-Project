@@ -48,8 +48,16 @@ public:
 		FGameplayTag DataTag, float Level = 1.0f);
 	
 	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")
+	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToSelf(UAbilitySystemComponent* AbilitySystemComponent,
+		TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level = 1.0f);
+	
+	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")
 	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToTargetWithSetByCaller(UAbilitySystemComponent* SourceAbilitySystemComponent,
 		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, FGameplayTag DataTag, float Level = 1.0f);
+	
+	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")
+	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToTarget(UAbilitySystemComponent* SourceAbilitySystemComponent,
+		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level = 1.0f);
 
 private:
 	static AActor* CastFromContext(UObject* ContextObject);

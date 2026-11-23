@@ -12,6 +12,10 @@ class UNF_PlayerLifeComponent;
 class APawn;
 class UNF_PlayerLifeDataAsset;
 struct FOnAttributeChangeData;
+//민웅 추가
+class APlayerState;
+//민웅 추가 끝
+
 
 // 플레이어의 생존 상태
 UENUM(BlueprintType)
@@ -174,4 +178,8 @@ private:
 	
 	// Bulid 잠금을 적용한 ASC 추적
 	TWeakObjectPtr<UAbilitySystemComponent> BuildLockASC;
+	
+	//민웅 추가
+	TWeakObjectPtr<APlayerState> CreditedKillerPlayerState; // 킬  귀속 받을 플레이어
+	//민웅 추가 끝
 };
