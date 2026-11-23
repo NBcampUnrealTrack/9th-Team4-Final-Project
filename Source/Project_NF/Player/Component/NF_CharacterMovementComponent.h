@@ -15,6 +15,10 @@ public:
 
 	virtual void JumpOff(AActor* MovementBaseActor) override;
 	virtual FVector GetBestDirectionOffActor(AActor* BaseActor) const override;
+	// Used by pawn input and movement prediction/server replay. Gravity and launches stay enabled.
+	bool IsSkillMovementBlocked() const;
+	virtual FVector ConstrainInputAcceleration(const FVector& InputAcceleration) const override;
+	virtual float GetMaxAcceleration() const override;
 	
 	// 기절(State_Life_Downed) 중에는 질주·걷기 계산 대신 기어가기 속도를 돌려줌
 	virtual float GetMaxSpeed() const override;
