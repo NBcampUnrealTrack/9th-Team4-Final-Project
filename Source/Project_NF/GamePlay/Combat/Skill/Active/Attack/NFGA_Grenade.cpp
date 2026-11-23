@@ -146,6 +146,7 @@ bool UNFGA_Grenade::CalculateThrowParametersForDirection(AActor* Avatar, const F
 
 void UNFGA_Grenade::ThrowGrenade()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::ThrowGrenade))) { return; }
 	if (!IsActive())
 	{
 		return;

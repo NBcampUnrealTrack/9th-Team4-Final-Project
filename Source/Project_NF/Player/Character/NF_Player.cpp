@@ -29,6 +29,7 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Component/NF_DownedStatusComponent.h"
 #include "Player/Component/NF_InteractionComponent.h"
+#include "Player/Component/NF_PingComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
@@ -89,6 +90,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	//Interaction
 	NF_InteractionComponent = CreateDefaultSubobject<UNF_InteractionComponent>(TEXT("NF_InteractionComponent"));
+	NF_PingComponent = CreateDefaultSubobject<UNF_PingComponent>(TEXT("NF_PingComponent"));
 	
 	//Build
 	NF_BuildComponent = CreateDefaultSubobject<UNF_BuildComponent>(TEXT("NF_BuildComponent"));
@@ -121,6 +123,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
 	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
 	
+	//UI
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
 }
@@ -322,6 +325,12 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		return;
 	}
 	
+	if (ActionType == ENF_PlayerActionType::Ping)
+	{
+		TryPing();
+		return;
+	}
+	
 	if (ActionType == ENF_PlayerActionType::TestMeshSwap_Pre)
 	{
 		++TestCustomizedIndex;
@@ -385,6 +394,8 @@ void ANF_Player::TryStartFire()
 		if (IsValid(ASC) == false) return;
 		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
 	
+		if (IsValid(NF_WeaponComponent) == false) return;
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
@@ -399,6 +410,8 @@ void ANF_Player::TryStartFire()
 	
 		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
 	
+		if (IsValid(NF_WeaponComponent) == false) return;
+	
 		NF_WeaponComponent->StopFire();
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
 	}
@@ -410,6 +423,8 @@ void ANF_Player::TryStartFire()
 		if (IsEquippedToMainWeapon() == false) return;
 
 		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
+	
+		if (IsValid(NF_WeaponComponent) == false) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
@@ -434,6 +449,8 @@ void ANF_Player::TryStartFire()
 	
 		if (IsEquippedToMainWeapon() == false) return;
 	
+		if (IsValid(NF_WeaponComponent) == false) return;
+	
 		NF_WeaponComponent->Reload();
 	}
 
@@ -447,6 +464,7 @@ void ANF_Player::TryStartFire()
 
 	void ANF_Player::TryInteraction(APlayerController* SendController)
 	{
+		if (IsValid(NF_InteractionComponent) == false) return;
 		NF_InteractionComponent->TryInteraction(SendController);
 	}
 
@@ -457,9 +475,16 @@ void ANF_Player::TryStartFire()
 		INF_UseItemInterface::Execute_NF_UseItem(NF_ConsumableComponent, 0);
 	}
 
+	void ANF_Player::TryPing()
+	{
+		if (IsValid(NF_PingComponent) == false) return;
+		NF_PingComponent->TryPing();
+	}
+
 
 	void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
+		if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == false) return;
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);
 	}
 	#pragma endregion 

@@ -65,7 +65,7 @@ private:
     void StartRefreshTimer();
     void StopRefreshTimer();
     bool ShouldShowCooldown() const;
-
+    
     UPROPERTY(BlueprintReadOnly, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
     ENF_ItemType SlotType = ENF_ItemType::ActiveSkill;
 
@@ -101,9 +101,10 @@ private:
     float CooldownDurationSeconds = 0.0f;
 
     TWeakObjectPtr<UNF_BuildComponent> BuildComponent;
-    TWeakObjectPtr<const UNF_PlayerLevelAttribute> BoundLevelAttribute;
+    TWeakObjectPtr<UNF_PlayerLevelAttribute> BoundLevelAttribute;
     FDelegateHandle UnlockChangedHandle;
     bool bIsUnlocked = false;
     TWeakObjectPtr<UWorld> TimerWorld;
     FTimerHandle RefreshTimerHandle;
+    
 };
