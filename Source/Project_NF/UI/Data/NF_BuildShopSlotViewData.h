@@ -61,4 +61,7 @@ struct FNF_BuildShopSlotViewData
 	
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FText> StatLines;
+	
+	UPROPERTY(BlueprintReadOnly)
+	bool bIsUnlocked = true;
 };
