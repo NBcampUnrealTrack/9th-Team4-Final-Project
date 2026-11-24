@@ -8,6 +8,7 @@
 #include "NF_WeaponComponent.generated.h"
 
 class ANF_WeaponBase;
+class UNF_WeaponZoomPresentation;
 class UNF_PlayerActionDelegateSubsystem;
 class UNF_WeaponComponentConfigDataAsset;
 class UAbilitySystemComponent;
@@ -143,39 +144,11 @@ private:
 	bool EnsureZoomAbility();
 	void SetZoomActive(bool bActive);
 	void RestoreZoomCamera();
-	void UpdateScopeCameraProjection(bool bApply);
-	bool bScopeCameraProjected = false;
-	FVector UnprojectedCameraRelativeLocation = FVector::ZeroVector;
-	bool bScopeViewActive = false;
-	void UpdateScopeCameraAttachment(bool bAttach);
-	bool bScopeCameraAttached = false;
-	TWeakObjectPtr<USceneComponent> OriginalCameraParent;
-	FName OriginalCameraSocket;
-	FTransform OriginalCameraTransform;
-	bool bOriginalAbsoluteLocation = false;
-	bool bOriginalAbsoluteRotation = false;
-	bool bOriginalAbsoluteScale = false;
-	bool bOriginalUsePawnControlRotation = false;
-	TMap<TWeakObjectPtr<USkeletalMeshComponent>, EVisibilityBasedAnimTickOption> ScopeMeshTickOptions;
-	void UpdateScopedMeshes(bool bHide);
-	TArray<TWeakObjectPtr<UMeshComponent>> HiddenScopeMeshes;
-	TWeakObjectPtr<ANF_WeaponBase> PresentedZoomWeapon;
-	float ActiveZoomInterpSpeed = 12.f;
 	TWeakObjectPtr<UAbilitySystemComponent> ZoomASC;
 	FGameplayAbilitySpecHandle ZoomAbilityHandle;
-	// 참조는 유지하고 줌/복귀 진행 상태만 별도로 관리한다.
-	bool bControllingZoomCamera = false;
-	bool bControllingZoomSpringArm = false;
-	float UnzoomedFieldOfView = 100.f;
-	float CurrentZoomArmLengthOffset = 0.f;
-	float AppliedZoomArmLengthOffset = 0.f;
-	FVector CurrentZoomSocketOffset = FVector::ZeroVector;
 
-	UPROPERTY()
-	TObjectPtr<USpringArmComponent> ZoomSpringArmComponent;
-
-	UPROPERTY()
-	TObjectPtr<UCameraComponent> ZoomCameraComponent;
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_WeaponZoomPresentation> ZoomPresentation;
 
 	UPROPERTY(ReplicatedUsing=OnRep_ZoomActive)
 	bool bZoomActive = false;
