@@ -27,6 +27,11 @@ struct FNF_MatchCombatStats
 
 	UPROPERTY()
 	int32 DeathCount = 0;
+	
+	//민웅 추가: 어시카운트 추가
+	UPROPERTY()
+	int32 AssistCount = 0;
+	//민웅 추가 끝
 };
 
 UCLASS()
@@ -94,6 +99,10 @@ public:
 	void ResetDamageContributors();
 	//민웅 추가 끝
 	
+	//민웅 수정: 팀 전멸로 기절단계 진입 없이 바로 사망하는 경우를 위해 PlayerLifeCompo에서 호출. Public으로 변경
+	void SelectAssistPlayerState();
+	//민웅 수정 끝
+	
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -121,14 +130,16 @@ private:
 	TMap<TWeakObjectPtr<APlayerState>, float> DamageInstigatorPlayerState_Map;
 	
 	void RecordKillerPlayerState(AActor* InstigatorActor, float Damage);
-	
-	void SelectAssistPlayerState();
 
 #pragma region UI
 public:
 	const FNF_MatchCombatStats& GetMatchCombatStats() const { return MatchCombatStats; }
 	void AuthorityAddKill();
 	void AuthorityAddDeath();
+	
+	//민웅 추가: : 어시플레이어 어시회수 기록
+	void AuthorityAddAssist();
+	//민웅 추가 끝
 	
 	FNF_OnScoreboardDataChanged OnScoreboardDataChanged;
 	

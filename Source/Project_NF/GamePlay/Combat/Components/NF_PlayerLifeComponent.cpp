@@ -586,17 +586,29 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 
 			if (IsValid(VictimPlayerState))
 			{
-				//VictimPlayerState->AuthorityAddDeath();
+				VictimPlayerState->SelectAssistPlayerState();
+				VictimPlayerState->AuthorityAddDeath();
 
-				if (IsValid(KillerPlayerState) && KillerPlayerState != VictimPlayerState)
+				auto* ScoreKiller = Cast<ANF_PlayerState>(VictimPlayerState->GetKillerPlayerState());
+				auto* ScoreAssist = Cast<ANF_PlayerState>(VictimPlayerState->GetAssistPlayerState());
+
+				const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
+				auto IsEnemyContributor = [VictimPlayerState, VictimTeam](ANF_PlayerState* Contributor)
 				{
-					const int32 KillerTeam = KillerPlayerState->GetNFTeamID();
-					const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
+					if (!IsValid(Contributor) || Contributor == VictimPlayerState) return false;
 
-					if (KillerTeam > 0 && VictimTeam > 0 && KillerTeam != VictimTeam)
-					{
-						//KillerPlayerState->AuthorityAddKill();
-					}
+					const int32 ContributorTeam = Contributor->GetNFTeamID();
+					return VictimTeam > 0 && ContributorTeam > 0 && ContributorTeam != VictimTeam;
+				};
+
+				if (IsEnemyContributor(ScoreKiller))
+				{
+					ScoreKiller->AuthorityAddKill();
+				}
+
+				if (ScoreAssist != ScoreKiller && IsEnemyContributor(ScoreAssist))
+				{
+					ScoreAssist->AuthorityAddAssist();
 				}
 			}
 			

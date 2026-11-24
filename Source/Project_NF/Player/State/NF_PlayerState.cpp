@@ -309,6 +309,15 @@ void ANF_PlayerState::AuthorityAddDeath()
 	}
 }
 
+//민웅 추가: 어시플레이어 어시회수 기록
+void ANF_PlayerState::AuthorityAddAssist()
+{
+	if (!HasAuthority()) return;
+
+	++MatchCombatStats.AssistCount;
+	OnScoreboardDataChanged.Broadcast();
+}
+//민웅 추가 끝
 
 void ANF_PlayerState::OnRep_MatchCombatStats()
 {
