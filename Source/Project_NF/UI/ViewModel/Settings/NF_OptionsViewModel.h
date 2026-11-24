@@ -56,6 +56,27 @@ public:
 	/** 버튼 하나로 전환할 때 OnClicked에 바인딩 */
 	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleZoomMode();
 
+	/** 달리기 입력 방식. true: 한 번 누르기, false: 누르고 있기 (기본) */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsSprintToggle = false;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText SprintModeText;
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetSprintToggle(bool bEnabled);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleSprintMode();
+
+	/** 걷기 입력 방식. true: 한 번 누르기 (기본), false: 누르고 있기 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsWalkToggle = true;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText WalkModeText;
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetWalkToggle(bool bEnabled);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleWalkMode();
+
+	/** 앉기 입력 방식. true: 한 번 누르기 (기본), false: 누르고 있기 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsCrouchToggle = true;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText CrouchModeText;
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetCrouchToggle(bool bEnabled);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleCrouchMode();
+
+	/** 줌·달리기·걷기·앉기 입력 방식을 모두 기본값으로 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ResetInputModes();
+
 	/** 키 입력 대기 시작/종료 알림 (위젯이 키보드 포커스를 가져가는 용도) */
 	FSimpleMulticastDelegate OnKeyCaptureStarted;
 #pragma endregion

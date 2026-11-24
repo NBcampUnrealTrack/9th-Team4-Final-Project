@@ -2,7 +2,6 @@
 #include "NF_PlayerController.h"
 
 #include "AbilitySystemComponent.h"
-#include "Core/Input/NF_KeyBindingSubsystem.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
 #include "Engine/GameInstance.h"
 
@@ -92,24 +91,9 @@ void ANF_PlayerController::ConfigDataAsset()
 
 void ANF_PlayerController::OnToggleZoomChanged(bool bNewIsToggleZoom)
 {
-	if (IsLocalController() == false) return;
-	if (bIsToggleZoom == bNewIsToggleZoom) return;
-
-	// 토글로 줌을 켜 둔 상태에서 방식이 바뀌면 줌이 풀리지 않으므로 먼저 해제한다.
-	if (bIsZoomIn == true)
+	if (IsLocalController() == true)
 	{
-		bIsZoomIn = false;
-		NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(OnPlayerAction, this, ENF_PlayerActionType::ZoomOut);
-	}
-	bIsToggleZoom = bNewIsToggleZoom;
-}
-
-
-void ANF_PlayerController::SyncInputModeSettings()
-{
-	if (const auto* KeyBinding = ULocalPlayer::GetSubsystem<UNF_KeyBindingSubsystem>(GetLocalPlayer()))
-	{
-		OnToggleZoomChanged(KeyBinding->IsZoomToggleEnabled());
+		bIsToggleZoom = bNewIsToggleZoom;
 	}
 }
 
@@ -124,26 +108,6 @@ void ANF_PlayerController::InputConfig()
 		if (IsValid(EILPS) == false) return;
 		
 		EILPS->AddMappingContext(NF_PlayerControllerDataAsset->NF_PlayerIMC, 0);
-		ApplyUserKeyBindings();
-	}
-}
-
-
-void ANF_PlayerController::ApplyUserKeyBindings()
-{
-	if (IsLocalController() == false) return;
-
-	// 원본 IMC를 사용자 키가 적용된 복제본으로 교체한다.
-	if (auto* KeyBinding = ULocalPlayer::GetSubsystem<UNF_KeyBindingSubsystem>(GetLocalPlayer()))
-	{
-		KeyBinding->ApplyToPlayerController(this);
-
-		// 저장된 줌 입력 방식(토글/홀드)을 반영하고, 옵션창에서 바뀌면 다시 반영한다.
-		if (InputModeChangedHandle.IsValid() == false)
-		{
-			InputModeChangedHandle = KeyBinding->OnInputModeChanged.AddUObject(this, &ThisClass::SyncInputModeSettings);
-		}
-		SyncInputModeSettings();
 	}
 }
 
@@ -162,7 +126,6 @@ void ANF_PlayerController::SetupInputComponent()
 	
 	BindInputButton();
 	BindTeamSpectatorFunction();
-	ApplyUserKeyBindings();
 }
 
 void ANF_PlayerController::AddYawInput(float Val)
@@ -302,15 +265,7 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 		//Toggle 옵션 키 (test용도)
 		if (PlayerActionType == ENF_PlayerActionType::ToggleSettingButton)
 		{
-			// 옵션창 표시와 저장값이 어긋나지 않게 서브시스템을 통해 바꾼다.
-			if (auto* KeyBinding = ULocalPlayer::GetSubsystem<UNF_KeyBindingSubsystem>(GetLocalPlayer()))
-			{
-				KeyBinding->SetZoomToggleEnabled(!bIsToggleZoom);
-			}
-			else
-			{
-				OnToggleZoomChanged(!bIsToggleZoom);
-			}
+			bIsToggleZoom = !bIsToggleZoom;
 			UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("토글 실행 %d"), bIsToggleZoom));
 			return;
 		}
@@ -594,14 +549,6 @@ void ANF_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(MinimapRevealTimer);
 	if (MinimapRevealRegistry) { MinimapRevealRegistry->Clear(); }
-	if (InputModeChangedHandle.IsValid())
-	{
-		if (auto* KeyBinding = ULocalPlayer::GetSubsystem<UNF_KeyBindingSubsystem>(GetLocalPlayer()))
-		{
-			KeyBinding->OnInputModeChanged.Remove(InputModeChangedHandle);
-		}
-		InputModeChangedHandle.Reset();
-	}
 	Super::EndPlay(EndPlayReason);
 }
 

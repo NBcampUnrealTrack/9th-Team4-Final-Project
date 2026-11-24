@@ -233,20 +233,70 @@ void UNF_OptionsViewModel::RefreshInputMode()
 {
 	const UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get();
 	if (!Subsystem) return;
-	const bool bToggle = Subsystem->IsZoomToggleEnabled();
-	UE_MVVM_SET_PROPERTY_VALUE(bIsZoomToggle, bToggle);
-	UE_MVVM_SET_PROPERTY_VALUE(ZoomModeText, FText::FromString(bToggle ? TEXT("한 번 누르기") : TEXT("누르고 있기")));
+	auto ModeText = [](bool bToggle) { return FText::FromString(bToggle ? TEXT("한 번 누르기") : TEXT("누르고 있기")); };
+
+	const bool bZoom = Subsystem->IsZoomToggleEnabled();
+	UE_MVVM_SET_PROPERTY_VALUE(bIsZoomToggle, bZoom);
+	UE_MVVM_SET_PROPERTY_VALUE(ZoomModeText, ModeText(bZoom));
+
+	const bool bSprint = Subsystem->IsSprintToggleEnabled();
+	UE_MVVM_SET_PROPERTY_VALUE(bIsSprintToggle, bSprint);
+	UE_MVVM_SET_PROPERTY_VALUE(SprintModeText, ModeText(bSprint));
+
+	const bool bWalk = Subsystem->IsWalkToggleEnabled();
+	UE_MVVM_SET_PROPERTY_VALUE(bIsWalkToggle, bWalk);
+	UE_MVVM_SET_PROPERTY_VALUE(WalkModeText, ModeText(bWalk));
+
+	const bool bCrouch = Subsystem->IsCrouchToggleEnabled();
+	UE_MVVM_SET_PROPERTY_VALUE(bIsCrouchToggle, bCrouch);
+	UE_MVVM_SET_PROPERTY_VALUE(CrouchModeText, ModeText(bCrouch));
 }
+// 각 Set 함수: 서브시스템 값이 같아 알림이 없더라도 UI를 실제 값으로 맞추기 위해 마지막에 RefreshInputMode를 부른다.
 void UNF_OptionsViewModel::SetZoomToggle(bool bEnabled)
 {
 	if (!bInitialized) return;
 	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get()) Subsystem->SetZoomToggleEnabled(bEnabled);
-	// 서브시스템 값이 같아 알림이 없더라도 UI를 실제 값으로 맞춘다.
 	RefreshInputMode();
 }
 void UNF_OptionsViewModel::ToggleZoomMode()
 {
 	SetZoomToggle(!bIsZoomToggle);
+}
+void UNF_OptionsViewModel::SetSprintToggle(bool bEnabled)
+{
+	if (!bInitialized) return;
+	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get()) Subsystem->SetSprintToggleEnabled(bEnabled);
+	RefreshInputMode();
+}
+void UNF_OptionsViewModel::ToggleSprintMode()
+{
+	SetSprintToggle(!bIsSprintToggle);
+}
+void UNF_OptionsViewModel::SetWalkToggle(bool bEnabled)
+{
+	if (!bInitialized) return;
+	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get()) Subsystem->SetWalkToggleEnabled(bEnabled);
+	RefreshInputMode();
+}
+void UNF_OptionsViewModel::ToggleWalkMode()
+{
+	SetWalkToggle(!bIsWalkToggle);
+}
+void UNF_OptionsViewModel::SetCrouchToggle(bool bEnabled)
+{
+	if (!bInitialized) return;
+	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get()) Subsystem->SetCrouchToggleEnabled(bEnabled);
+	RefreshInputMode();
+}
+void UNF_OptionsViewModel::ToggleCrouchMode()
+{
+	SetCrouchToggle(!bIsCrouchToggle);
+}
+void UNF_OptionsViewModel::ResetInputModes()
+{
+	if (!bInitialized) return;
+	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get()) Subsystem->ResetInputModes();
+	RefreshInputMode();
 }
 void UNF_OptionsViewModel::ShutdownKeyBindings()
 {

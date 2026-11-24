@@ -72,8 +72,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|KeyBinding", meta = (WorldContext = "WorldContextObject"))
 	static UNF_KeyBindingSubsystem* Get(const UObject* WorldContextObject);
 
-	/** 플레이어 컨트롤러가 등록한 원본 IMC를 키가 적용된 복제본으로 교체한다. 여러 번 호출해도 안전하다. */
-	void ApplyToPlayerController(APlayerController* PlayerController);
+	/**
+	 * 플레이어 컨트롤러가 등록한 원본 IMC를 키가 적용된 복제본으로 교체한다. 여러 번 호출해도 안전하다.
+	 * 보통은 직접 부를 필요 없다. Enhanced Input의 매핑 재구성 알림을 받아 서브시스템이 스스로 호출한다.
+	 * @return 원본 IMC를 하나라도 교체했으면 true
+	 */
+	bool ApplyToPlayerController(APlayerController* PlayerController);
 
 	UFUNCTION(BlueprintPure, Category = "NF|KeyBinding")
 	TArray<FNF_KeyBindingInfo> GetBindings() const;
@@ -104,12 +108,43 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|KeyBinding|InputMode")
 	void SetZoomToggleEnabled(bool bEnabled);
 
+	/** 달리기 입력 방식. 기본값 false(누르고 있기) = 현재 동작 */
+	UFUNCTION(BlueprintPure, Category = "NF|KeyBinding|InputMode")
+	bool IsSprintToggleEnabled() const { return bIsSprintToggleEnabled; }
+
+	UFUNCTION(BlueprintCallable, Category = "NF|KeyBinding|InputMode")
+	void SetSprintToggleEnabled(bool bEnabled);
+
+	/** 걷기 입력 방식. 기본값 true(한 번 누르기) = 현재 동작 */
+	UFUNCTION(BlueprintPure, Category = "NF|KeyBinding|InputMode")
+	bool IsWalkToggleEnabled() const { return bIsWalkToggleEnabled; }
+
+	UFUNCTION(BlueprintCallable, Category = "NF|KeyBinding|InputMode")
+	void SetWalkToggleEnabled(bool bEnabled);
+
+	/** 앉기 입력 방식. 기본값 true(한 번 누르기) = 현재 동작 */
+	UFUNCTION(BlueprintPure, Category = "NF|KeyBinding|InputMode")
+	bool IsCrouchToggleEnabled() const { return bIsCrouchToggleEnabled; }
+
+	UFUNCTION(BlueprintCallable, Category = "NF|KeyBinding|InputMode")
+	void SetCrouchToggleEnabled(bool bEnabled);
+
+	/** 입력 방식(토글/홀드) 설정을 모두 기본값으로 */
+	UFUNCTION(BlueprintCallable, Category = "NF|KeyBinding|InputMode")
+	void ResetInputModes();
+
 	/** 입력 방식(토글/홀드) 설정이 바뀌면 호출 */
 	FNF_OnKeyBindingsChanged OnInputModeChanged;
 #pragma endregion
 
 private:
+	/** 입력 방식 값을 바꾸고 저장 후 알림. 값이 같으면 아무것도 안 함 */
+	void SetInputMode(bool& Target, const TCHAR* ConfigKey, bool bEnabled);
+
 	bool bIsZoomToggleEnabled = false;
+	bool bIsSprintToggleEnabled = false;
+	bool bIsWalkToggleEnabled = true;
+	bool bIsCrouchToggleEnabled = true;
 
 	struct FRemappedMapping
 	{
@@ -138,6 +173,13 @@ private:
 
 	UInputMappingContext* GetOrCreateRemappedContext(const UInputMappingContext* Source, const TMap<const UInputAction*, TArray<FName>>& ActionToIds);
 	UEnhancedInputLocalPlayerSubsystem* GetEnhancedInputSubsystem() const;
+
+	/**
+	 * Enhanced Input이 매핑을 다시 만들 때마다 호출된다.
+	 * 컨트롤러가 원본 IMC를 새로 등록했으면 복제본으로 바꿔 끼운다. (컨트롤러 코드 수정 불필요)
+	 */
+	UFUNCTION()
+	void HandleControlMappingsRebuilt();
 
 	/** 기본값과 다른 키만 보관 */
 	TMap<FName, FKey> OverrideKeys;

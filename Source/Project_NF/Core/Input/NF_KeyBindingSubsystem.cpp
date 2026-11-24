@@ -19,6 +19,15 @@ namespace NF_KeyBinding
 	const TCHAR* ConfigSection = TEXT("NF.KeyBindings");
 	const TCHAR* InputModeSection = TEXT("NF.InputMode");
 	const TCHAR* ZoomToggleKey = TEXT("ZoomToggle");
+	const TCHAR* SprintToggleKey = TEXT("SprintToggle");
+	const TCHAR* WalkToggleKey = TEXT("WalkToggle");
+	const TCHAR* CrouchToggleKey = TEXT("CrouchToggle");
+
+	// 입력 방식 기본값 (현재 게임 동작과 같게: 줌·달리기 누르고 있기, 걷기·앉기 한 번 누르기)
+	constexpr bool DefaultZoomToggle = false;
+	constexpr bool DefaultSprintToggle = false;
+	constexpr bool DefaultWalkToggle = true;
+	constexpr bool DefaultCrouchToggle = true;
 
 	using FActionGetter = const UInputAction* (*)(const ANF_PlayerController&);
 
@@ -102,12 +111,23 @@ using namespace NF_KeyBinding;
 
 void UNF_KeyBindingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
+	// Enhanced Input 서브시스템이 먼저 만들어져 있어야 알림을 구독할 수 있다.
+	Collection.InitializeDependency<UEnhancedInputLocalPlayerSubsystem>();
 	Super::Initialize(Collection);
 	LoadSettings();
+
+	if (UEnhancedInputLocalPlayerSubsystem* EnhancedInput = GetEnhancedInputSubsystem())
+	{
+		EnhancedInput->ControlMappingsRebuiltDelegate.AddUniqueDynamic(this, &ThisClass::HandleControlMappingsRebuilt);
+	}
 }
 
 void UNF_KeyBindingSubsystem::Deinitialize()
 {
+	if (UEnhancedInputLocalPlayerSubsystem* EnhancedInput = GetEnhancedInputSubsystem())
+	{
+		EnhancedInput->ControlMappingsRebuiltDelegate.RemoveDynamic(this, &ThisClass::HandleControlMappingsRebuilt);
+	}
 	OnKeyBindingsChanged.Clear();
 	OnInputModeChanged.Clear();
 	RemapInfo.Empty();
@@ -128,14 +148,35 @@ UNF_KeyBindingSubsystem* UNF_KeyBindingSubsystem::Get(const UObject* WorldContex
 
 
 #pragma region Apply
-void UNF_KeyBindingSubsystem::ApplyToPlayerController(APlayerController* PlayerController)
+void UNF_KeyBindingSubsystem::HandleControlMappingsRebuilt()
+{
+	// 복제본으로 교체하면 다시 재구성 → 이 함수가 또 호출되지만, 그때는 원본이 없어 교체가 일어나지 않으므로 반복되지 않는다.
+	const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	if (LocalPlayer == nullptr) return;
+
+	ApplyToPlayerController(LocalPlayer->PlayerController);
+}
+
+bool UNF_KeyBindingSubsystem::ApplyToPlayerController(APlayerController* PlayerController)
 {
 	const ANF_PlayerController* NFController = Cast<ANF_PlayerController>(PlayerController);
-	if (IsValid(NFController) == false || NFController->IsLocalController() == false) return;
-	if (NFController->GetLocalPlayer() != GetLocalPlayer()) return;
+	if (IsValid(NFController) == false || NFController->IsLocalController() == false) return false;
+	if (NFController->GetLocalPlayer() != GetLocalPlayer()) return false;
 
 	UEnhancedInputLocalPlayerSubsystem* EnhancedInput = GetEnhancedInputSubsystem();
-	if (IsValid(EnhancedInput) == false) return;
+	if (IsValid(EnhancedInput) == false) return false;
+
+	TArray<const UInputMappingContext*> Sources;
+	if (NFController->NF_PlayerControllerDataAsset) Sources.Add(NFController->NF_PlayerControllerDataAsset->NF_PlayerIMC);
+	if (NFController->MotionMatchingInputDataAsset) Sources.Add(NFController->MotionMatchingInputDataAsset->MappingContext);
+
+	// 등록된 원본이 없으면 할 일이 없다. (매핑 재구성 때마다 불리므로 빠르게 끝낸다)
+	const bool bHasRegisteredSource = Sources.ContainsByPredicate([EnhancedInput](const UInputMappingContext* Source)
+	{
+		int32 Priority = 0;
+		return IsValid(Source) && EnhancedInput->HasMappingContext(Source, Priority);
+	});
+	if (bHasRegisteredSource == false) return false;
 
 	TMap<const UInputAction*, TArray<FName>> ActionToIds;
 	for (const FDefinition& Def : GetBindingDefinitions())
@@ -146,10 +187,7 @@ void UNF_KeyBindingSubsystem::ApplyToPlayerController(APlayerController* PlayerC
 		}
 	}
 
-	TArray<const UInputMappingContext*> Sources;
-	if (NFController->NF_PlayerControllerDataAsset) Sources.Add(NFController->NF_PlayerControllerDataAsset->NF_PlayerIMC);
-	if (NFController->MotionMatchingInputDataAsset) Sources.Add(NFController->MotionMatchingInputDataAsset->MappingContext);
-
+	bool bSwapped = false;
 	for (const UInputMappingContext* Source : Sources)
 	{
 		if (IsValid(Source) == false) continue;
@@ -163,11 +201,16 @@ void UNF_KeyBindingSubsystem::ApplyToPlayerController(APlayerController* PlayerC
 		{
 			EnhancedInput->RemoveMappingContext(Source);
 			EnhancedInput->AddMappingContext(Remapped, Priority);
+			bSwapped = true;
 		}
 	}
 
-	PushKeysToContexts();
-	RebuildPlayerMappings();
+	if (bSwapped)
+	{
+		PushKeysToContexts();
+		RebuildPlayerMappings();
+	}
+	return bSwapped;
 }
 
 UInputMappingContext* UNF_KeyBindingSubsystem::GetOrCreateRemappedContext(const UInputMappingContext* Source, const TMap<const UInputAction*, TArray<FName>>& ActionToIds)
@@ -441,6 +484,9 @@ void UNF_KeyBindingSubsystem::LoadSettings()
 	if (GConfig == nullptr) return;
 
 	GConfig->GetBool(InputModeSection, ZoomToggleKey, bIsZoomToggleEnabled, GGameUserSettingsIni);
+	GConfig->GetBool(InputModeSection, SprintToggleKey, bIsSprintToggleEnabled, GGameUserSettingsIni);
+	GConfig->GetBool(InputModeSection, WalkToggleKey, bIsWalkToggleEnabled, GGameUserSettingsIni);
+	GConfig->GetBool(InputModeSection, CrouchToggleKey, bIsCrouchToggleEnabled, GGameUserSettingsIni);
 
 	TSet<FKey> UsedKeys;
 	for (const FDefinition& Def : GetBindingDefinitions())
@@ -485,17 +531,46 @@ void UNF_KeyBindingSubsystem::SaveSettings() const
 
 
 #pragma region InputMode
-void UNF_KeyBindingSubsystem::SetZoomToggleEnabled(bool bEnabled)
+void UNF_KeyBindingSubsystem::SetInputMode(bool& Target, const TCHAR* ConfigKey, bool bEnabled)
 {
-	if (bIsZoomToggleEnabled == bEnabled) return;
+	if (Target == bEnabled) return;
 
-	bIsZoomToggleEnabled = bEnabled;
+	Target = bEnabled;
 	if (GConfig)
 	{
-		GConfig->SetBool(InputModeSection, ZoomToggleKey, bIsZoomToggleEnabled, GGameUserSettingsIni);
+		GConfig->SetBool(InputModeSection, ConfigKey, Target, GGameUserSettingsIni);
 		GConfig->Flush(false, GGameUserSettingsIni);
 	}
+	// 컨트롤러는 SyncInputModeSettings, 옵션 ViewModel은 RefreshInputMode로 받는다.
 	OnInputModeChanged.Broadcast();
+}
+
+void UNF_KeyBindingSubsystem::SetZoomToggleEnabled(bool bEnabled)
+{
+	SetInputMode(bIsZoomToggleEnabled, ZoomToggleKey, bEnabled);
+}
+
+void UNF_KeyBindingSubsystem::SetSprintToggleEnabled(bool bEnabled)
+{
+	SetInputMode(bIsSprintToggleEnabled, SprintToggleKey, bEnabled);
+}
+
+void UNF_KeyBindingSubsystem::SetWalkToggleEnabled(bool bEnabled)
+{
+	SetInputMode(bIsWalkToggleEnabled, WalkToggleKey, bEnabled);
+}
+
+void UNF_KeyBindingSubsystem::SetCrouchToggleEnabled(bool bEnabled)
+{
+	SetInputMode(bIsCrouchToggleEnabled, CrouchToggleKey, bEnabled);
+}
+
+void UNF_KeyBindingSubsystem::ResetInputModes()
+{
+	SetZoomToggleEnabled(DefaultZoomToggle);
+	SetSprintToggleEnabled(DefaultSprintToggle);
+	SetWalkToggleEnabled(DefaultWalkToggle);
+	SetCrouchToggleEnabled(DefaultCrouchToggle);
 }
 #pragma endregion
 

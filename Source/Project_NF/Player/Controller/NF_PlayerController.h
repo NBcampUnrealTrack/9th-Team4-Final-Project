@@ -82,14 +82,6 @@ public:
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	
 	void InputConfig();
-
-	/** 키 바인딩 서브시스템의 사용자 키를 등록된 IMC에 반영 */
-	void ApplyUserKeyBindings();
-
-	/** 옵션의 입력 방식(줌 토글/홀드)을 컨트롤러에 반영 */
-	void SyncInputModeSettings();
-
-	FDelegateHandle InputModeChangedHandle;
 	
 	void BindInputButton();
 	
