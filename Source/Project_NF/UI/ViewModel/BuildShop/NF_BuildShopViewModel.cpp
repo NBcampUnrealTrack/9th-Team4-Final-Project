@@ -164,6 +164,11 @@ void UNF_BuildShopViewModel::HandleBuildResult(const FNF_BuildValidation& Valida
 		return;
 	}
 	UE_MVVM_SET_PROPERTY_VALUE(ApplyResultMessage, Validation.Message);
+	
+	if (Validation.Result == ENF_BuildResult::Success)
+	{
+		OnBuildApplied.Broadcast();
+	}
 }
 
 void UNF_BuildShopViewModel::HandleSelectionRejected(const FNF_BuildValidation& Reason)
