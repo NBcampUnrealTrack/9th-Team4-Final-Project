@@ -1,5 +1,8 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponentConfigDataAsset.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
+#include "Player/Data/NF_PlayerActionDelegateSubsystem.h"
+#include "Sound/SoundBase.h"
 
 #include "GameFramework/Character.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -73,6 +76,7 @@ void UNF_WeaponComponent::BeginPlay()
 	{
 		OwnerPawn->ReceiveControllerChangedDelegate.AddDynamic(this, &ThisClass::OnPawnControllerChanged);
 	}
+	RefreshHitConfirmSubscription();
 
 	if (GetOwner()->HasAuthority() == false)
 		return;
@@ -223,9 +227,54 @@ void UNF_WeaponComponent::OnRep_EquippedWeapon()
 
 void UNF_WeaponComponent::OnPawnControllerChanged(APawn* Pawn, AController* OldController, AController* NewController)
 {
+	RefreshHitConfirmSubscription();
 	if (GetOwner()->HasAuthority()) StopZoom();
 	RestoreZoomCamera();
 	SetComponentTickEnabled(bZoomActive);
+}
+
+void UNF_WeaponComponent::RefreshHitConfirmSubscription()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	UNF_PlayerActionDelegateSubsystem* Subsystem = nullptr;
+	if (IsValid(PC) && PC->IsLocalController() && GetWorld())
+	{
+		Subsystem = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>();
+	}
+
+	if (Subsystem && HitConfirmSubsystem.Get() == Subsystem && HitConfirmHandle.IsValid()) return;
+	RemoveHitConfirmSubscription();
+	if (Subsystem)
+	{
+		HitConfirmSubsystem = Subsystem;
+		HitConfirmHandle = Subsystem->OnWeaponHitConfirmed.AddUObject(this, &ThisClass::HandleWeaponHitConfirmed);
+	}
+}
+
+void UNF_WeaponComponent::RemoveHitConfirmSubscription()
+{
+	if (UNF_PlayerActionDelegateSubsystem* Subsystem = HitConfirmSubsystem.Get())
+	{
+		Subsystem->OnWeaponHitConfirmed.Remove(HitConfirmHandle);
+	}
+	HitConfirmHandle.Reset();
+	HitConfirmSubsystem.Reset();
+}
+
+void UNF_WeaponComponent::HandleWeaponHitConfirmed()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	if (!IsValid(PC) || !PC->IsLocalController()) return;
+
+	const UNF_WeaponDataAsset* WeaponData = IsValid(EquippedWeapon) ? EquippedWeapon->GetWeaponData() : nullptr;
+	if (!IsValid(WeaponData) || !IsValid(WeaponData->HitSound)) return;
+
+	if (UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this))
+	{
+		Audio->PlaySFX(WeaponData->HitSound.Get());
+	}
 }
 
 void UNF_WeaponComponent::StartFire()
@@ -665,6 +714,7 @@ void UNF_WeaponComponent::ServerStopZoom_Implementation() { StopZoom(); }
 
 void UNF_WeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	RemoveHitConfirmSubscription();
 	if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
 	{
 		OwnerPawn->ReceiveControllerChangedDelegate.RemoveDynamic(this, &ThisClass::OnPawnControllerChanged);

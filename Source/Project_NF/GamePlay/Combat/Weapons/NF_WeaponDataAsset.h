@@ -103,6 +103,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
 	TObjectPtr<class USoundBase> PlayerImpactSound = nullptr;
 
+	// 무기별 명중 로컬 사운드.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ValidHitEffects")
+	TObjectPtr<class USoundBase> HitSound = nullptr;
+	
 	// 무기별 재장전 사운드. 재생할 에셋이 없으면 None으로 둔다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ReloadEffects")
 	TObjectPtr<class USoundBase> ReloadSound = nullptr;

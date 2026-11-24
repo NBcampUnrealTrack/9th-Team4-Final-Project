@@ -8,6 +8,7 @@
 #include "NF_WeaponComponent.generated.h"
 
 class ANF_WeaponBase;
+class UNF_PlayerActionDelegateSubsystem;
 class UNF_WeaponComponentConfigDataAsset;
 class UAbilitySystemComponent;
 class UNFGA_WeaponFire;
@@ -132,6 +133,12 @@ protected:
 	TObjectPtr<ANF_WeaponBase> EquippedWeapon;
 
 private:
+	void RefreshHitConfirmSubscription();
+	void RemoveHitConfirmSubscription();
+	void HandleWeaponHitConfirmed();
+	TWeakObjectPtr<UNF_PlayerActionDelegateSubsystem> HitConfirmSubsystem;
+	FDelegateHandle HitConfirmHandle;
+
 	friend class UNFGA_WeaponZoom;
 	bool EnsureZoomAbility();
 	void SetZoomActive(bool bActive);
