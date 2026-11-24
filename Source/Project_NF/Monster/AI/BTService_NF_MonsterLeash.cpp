@@ -32,6 +32,7 @@ void UBTService_NF_MonsterLeash::TickNode(
 
 	if (MonsterAIController->HasPersistentDamageAggro())
 	{
+		MonsterAIController->UpdateDamageAggro();
 		return;
 	}
 

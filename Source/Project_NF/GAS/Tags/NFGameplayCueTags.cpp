@@ -67,4 +67,16 @@ namespace NFGameplayCueTags
 	
 	// @Owner: 지우 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Weapon_KeyHolder,"GameplayCue.Reward.KeyHolder","열쇠 보유 중 VFX");
+	
+	// @Owner: 경환 | 2026-11-19
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Monster_Attack_Impact,
+	"GameplayCue.Monster.Attack.Impact", "몬스터 공격이 플레이어에게 적중했을 때 재생.");
+
+	// @Owner: 경환 | 2026-11-20
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Monster_Attack_Landing,
+		"GameplayCue.Monster.Attack.Landing", "몬스터 도약 공격이 착지한 지점에서 먼지 연출을 재생.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Monster_Attack_Muzzle,
+		"GameplayCue.Monster.Attack.Muzzle", "몬스터가 투사체를 발사한 위치에서 발사 섬광을 재생.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Monster_Attack_WallImpact,
+		"GameplayCue.Monster.Attack.WallImpact", "몬스터 투사체가 벽에 충돌한 지점에서 충돌 연출을 재생.");
 }

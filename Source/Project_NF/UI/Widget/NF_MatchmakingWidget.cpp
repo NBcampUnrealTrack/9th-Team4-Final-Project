@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "NF_MatchmakingWidget.h"
+#include "Core/Match/NF_LocalMatchLobbyGameMode.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -106,8 +107,11 @@ void UNF_MatchmakingWidget::NativeConstruct()
 			Subsystem->RegisterViewModel(MatchmakingViewModel);
 		}
 	}
-	IOnlineSubsystem* DefaultSubsystem = IOnlineSubsystem::Get();
-	LogSteamStartupDiagnostics(DefaultSubsystem ? DefaultSubsystem->GetSubsystemName().ToString() : TEXT("none"));
+	if (!Cast<ANF_LocalMatchLobbyPlayerController>(GetOwningPlayer()))
+	{
+		IOnlineSubsystem* DefaultSubsystem = IOnlineSubsystem::Get();
+		LogSteamStartupDiagnostics(DefaultSubsystem ? DefaultSubsystem->GetSubsystemName().ToString() : TEXT("none"));
+	}
 	// Initialization may retain default values without emitting FieldNotify.
 	RefreshDisplay();
 }
@@ -159,7 +163,8 @@ void UNF_MatchmakingWidget::BuildWidgetTree()
 
 	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("MatchmakingContent"));
 	Panel->SetContent(Content);
-	AddLabel(WidgetTree, Content, TEXT("STEAM MATCHMAKING"), 22);
+	AddLabel(WidgetTree, Content, Cast<ANF_LocalMatchLobbyPlayerController>(GetOwningPlayer())
+		? TEXT("LOCAL MATCHMAKING") : TEXT("STEAM MATCHMAKING"), 22);
 	SteamStatusText = AddLabel(WidgetTree, Content, TEXT("Steam 상태 확인 중..."), 14);
 	StateText = AddLabel(WidgetTree, Content, TEXT("대기열에 참가하지 않음"), 16);
 	PlayerCountText = AddLabel(WidgetTree, Content, TEXT("인원 0 / 8"), 28);
@@ -214,6 +219,11 @@ void UNF_MatchmakingWidget::RefreshDisplay()
 
 void UNF_MatchmakingWidget::RefreshSteamStatus()
 {
+	if (Cast<ANF_LocalMatchLobbyPlayerController>(GetOwningPlayer()))
+	{
+		SetSteamStatus(TEXT("로컬 테스트 서버"), FLinearColor(0.25f, 0.9f, 0.4f), false);
+		return;
+	}
 	if (!SteamStatusText) return;
 	if (!IsValid(MatchmakingViewModel))
 	{

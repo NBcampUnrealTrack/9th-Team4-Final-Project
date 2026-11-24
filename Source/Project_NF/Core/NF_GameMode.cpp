@@ -142,6 +142,8 @@ void ANF_GameMode::PostLogin(APlayerController* NewPlayer)
 		SyncKeyMinimapForPlayer(NFPlayerController);
 	}
 
+	// A prestarted dedicated process stays idle until its first participant arrives.
+	if (HasActorBegunPlay() && !bWaitingStarted) StartWaiting();
 	TryStartBuild();
 }
 
@@ -1373,6 +1375,7 @@ void ANF_GameMode::SyncKeyMinimapForPlayer(ANF_PlayerController* PlayerControlle
 void ANF_GameMode::StartWaiting()
 {
 	if (!HasAuthority() || bWaitingStarted || bMatchFinalized)return;
+	if (GetNetMode() == NM_DedicatedServer && GetNumPlayers() == 0) return;
 
 	ANF_GameState* NFGameState = GetNFGameState();
 

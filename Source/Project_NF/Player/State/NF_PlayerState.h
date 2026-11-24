@@ -85,6 +85,10 @@ public:
 	void SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
 	const FNF_SavedPlayerBuild& GetSavedBuild() const { return SavedBuild; }
 	
+	//이 플레이어가 죽었을 때의 킬러 / 어시스트
+	APlayerState* GetKillerPlayerState() const;
+	APlayerState* GetAssistPlayerState() const;
+	
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -104,6 +108,16 @@ private:
 	
 	float GetAdditionalHP();
 	float GetAdditionalShield();
+	
+	TWeakObjectPtr<APlayerState> KillerPlayerState;
+	
+	TWeakObjectPtr<APlayerState> AssistPlayerState;
+	
+	TMap<TWeakObjectPtr<APlayerState>, float> DamageInstigatorPlayerState_Map;
+	
+	void RecordKillerPlayerState(AActor* InstigatorActor, float Damage);
+	
+	void SelectAssistPlayerState();
 	
 	
 #pragma region UI
