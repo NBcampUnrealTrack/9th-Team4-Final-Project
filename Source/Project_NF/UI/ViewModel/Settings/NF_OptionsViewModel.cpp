@@ -43,7 +43,7 @@ void UNF_OptionsViewModel::Initialize(UWorld* InWorld, ULocalPlayer* InLocalPlay
 	UE_MVVM_SET_PROPERTY_VALUE(FrameRateStatus, FText::GetEmpty());
 	UpdateAvailability();
 	// 옵션창을 다시 열면 항상 첫 탭부터 보여준다.
-	UE_MVVM_SET_PROPERTY_VALUE(SelectedTabIndex, 0);
+	SetSelectedTab(0);
 	InitializeKeyBindings(InLocalPlayer ? InLocalPlayer : InWorld->GetFirstLocalPlayerFromController());
 }
 void UNF_OptionsViewModel::Shutdown()
@@ -226,6 +226,27 @@ void UNF_OptionsViewModel::InitializeKeyBindings(ULocalPlayer* InLocalPlayer)
 	UE_MVVM_SET_PROPERTY_VALUE(KeyBindings, Entries);
 
 	KeyBindingsChangedHandle = Subsystem->OnKeyBindingsChanged.AddUObject(this, &ThisClass::RefreshKeyBindings);
+	InputModeChangedHandle = Subsystem->OnInputModeChanged.AddUObject(this, &ThisClass::RefreshInputMode);
+	RefreshInputMode();
+}
+void UNF_OptionsViewModel::RefreshInputMode()
+{
+	const UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get();
+	if (!Subsystem) return;
+	const bool bToggle = Subsystem->IsZoomToggleEnabled();
+	UE_MVVM_SET_PROPERTY_VALUE(bIsZoomToggle, bToggle);
+	UE_MVVM_SET_PROPERTY_VALUE(ZoomModeText, FText::FromString(bToggle ? TEXT("한 번 누르기") : TEXT("누르고 있기")));
+}
+void UNF_OptionsViewModel::SetZoomToggle(bool bEnabled)
+{
+	if (!bInitialized) return;
+	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get()) Subsystem->SetZoomToggleEnabled(bEnabled);
+	// 서브시스템 값이 같아 알림이 없더라도 UI를 실제 값으로 맞춘다.
+	RefreshInputMode();
+}
+void UNF_OptionsViewModel::ToggleZoomMode()
+{
+	SetZoomToggle(!bIsZoomToggle);
 }
 void UNF_OptionsViewModel::ShutdownKeyBindings()
 {
@@ -233,8 +254,10 @@ void UNF_OptionsViewModel::ShutdownKeyBindings()
 	if (UNF_KeyBindingSubsystem* Subsystem = KeyBindingSubsystem.Get())
 	{
 		Subsystem->OnKeyBindingsChanged.Remove(KeyBindingsChangedHandle);
+		Subsystem->OnInputModeChanged.Remove(InputModeChangedHandle);
 	}
 	KeyBindingsChangedHandle.Reset();
+	InputModeChangedHandle.Reset();
 	KeyBindingSubsystem.Reset();
 }
 void UNF_OptionsViewModel::RefreshKeyBindings()
@@ -320,6 +343,12 @@ void UNF_OptionsViewModel::SelectTab(int32 TabIndex)
 	if (!bInitialized || SelectedTabIndex == TabIndex) return;
 	// 키 입력 대기 중에 탭을 바꾸면 보이지 않는 탭에서 키가 소비되므로 먼저 취소한다.
 	CancelKeyRebind();
+	SetSelectedTab(TabIndex);
+}
+void UNF_OptionsViewModel::SetSelectedTab(int32 TabIndex)
+{
 	UE_MVVM_SET_PROPERTY_VALUE(SelectedTabIndex, TabIndex);
+	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectDisplayTab, TabIndex != 0);
+	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectControlsTab, TabIndex != 1);
 }
 #pragma endregion

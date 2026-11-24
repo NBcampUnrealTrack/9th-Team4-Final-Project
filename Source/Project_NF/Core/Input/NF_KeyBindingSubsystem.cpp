@@ -17,6 +17,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogNFKeyBinding, Log, All);
 namespace NF_KeyBinding
 {
 	const TCHAR* ConfigSection = TEXT("NF.KeyBindings");
+	const TCHAR* InputModeSection = TEXT("NF.InputMode");
+	const TCHAR* ZoomToggleKey = TEXT("ZoomToggle");
 
 	using FActionGetter = const UInputAction* (*)(const ANF_PlayerController&);
 
@@ -107,6 +109,7 @@ void UNF_KeyBindingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UNF_KeyBindingSubsystem::Deinitialize()
 {
 	OnKeyBindingsChanged.Clear();
+	OnInputModeChanged.Clear();
 	RemapInfo.Empty();
 	RemappedContexts.Empty();
 	Super::Deinitialize();
@@ -437,6 +440,8 @@ void UNF_KeyBindingSubsystem::LoadSettings()
 	OverrideKeys.Empty();
 	if (GConfig == nullptr) return;
 
+	GConfig->GetBool(InputModeSection, ZoomToggleKey, bIsZoomToggleEnabled, GGameUserSettingsIni);
+
 	TSet<FKey> UsedKeys;
 	for (const FDefinition& Def : GetBindingDefinitions())
 	{
@@ -475,6 +480,22 @@ void UNF_KeyBindingSubsystem::SaveSettings() const
 		}
 	}
 	GConfig->Flush(false, GGameUserSettingsIni);
+}
+#pragma endregion
+
+
+#pragma region InputMode
+void UNF_KeyBindingSubsystem::SetZoomToggleEnabled(bool bEnabled)
+{
+	if (bIsZoomToggleEnabled == bEnabled) return;
+
+	bIsZoomToggleEnabled = bEnabled;
+	if (GConfig)
+	{
+		GConfig->SetBool(InputModeSection, ZoomToggleKey, bIsZoomToggleEnabled, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+	OnInputModeChanged.Broadcast();
 }
 #pragma endregion
 

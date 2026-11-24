@@ -96,7 +96,21 @@ public:
 
 	FNF_OnKeyBindingsChanged OnKeyBindingsChanged;
 
+#pragma region InputMode
+	/** 줌 입력 방식. true: 한 번 누르면 유지(토글), false: 누르고 있는 동안만 */
+	UFUNCTION(BlueprintPure, Category = "NF|KeyBinding|InputMode")
+	bool IsZoomToggleEnabled() const { return bIsZoomToggleEnabled; }
+
+	UFUNCTION(BlueprintCallable, Category = "NF|KeyBinding|InputMode")
+	void SetZoomToggleEnabled(bool bEnabled);
+
+	/** 입력 방식(토글/홀드) 설정이 바뀌면 호출 */
+	FNF_OnKeyBindingsChanged OnInputModeChanged;
+#pragma endregion
+
 private:
+	bool bIsZoomToggleEnabled = false;
+
 	struct FRemappedMapping
 	{
 		FName Id;
