@@ -1,5 +1,11 @@
 # 스킬 컴포넌트 조합 튜토리얼
 
+`NFGA_ShieldBreaker`는 쉴드 피해 증가율을 제공하는 패시브다. 이 클래스를 부모로 GA BP를 만들고 `NF > Shield Breaker > Shield Damage Bonus Percent`를 설정한 뒤 패시브 DA의 Ability Class로 지정한다. 기본값 50은 쉴드 피해 +50%이며 여러 개 부여되면 증가율을 합산한다. 적용하려는 공격의 피해 GE는 별도 클래스 `NFGE_ShieldBreakerDamage` 또는 이를 부모로 만든 GE BP로 지정해야 한다. 이 GE는 CommonDamage의 방어력·받피감 계산 결과에 쉴드 분할을 적용하며, 기존 IncomingDamage GE를 자동으로 대체하지 않는다. 기존 GE의 방어력 계산 순서가 다를 수 있으므로 전역 IncomingDamage 설정을 일괄 교체하지 않는다. Data.Damage SetByCaller를 사용한다. 명중 시 공격자의 장착 상태와 대상의 현재 쉴드를 사용하고, 기본 피해 100·쉴드 50·보너스 50%·방어력/받피감 0이면 쉴드 50을 제거하고 체력에 약 66.7을 넘긴다. 쉴드가 없으면 공통 피해와 같다. PlayerStatusAttribute, DamageLibrary, CommonDamageEffects는 변경하지 않는다. Indomitable의 예측은 전용 계산기를 호출한다. 테스트 `NF.Skills.ShieldBreaker.ShieldOnlyAndHitTime`는 기존 IncomingDamage가 변하지 않는지와 전용 GE의 분할/해제를 확인하며 빌드·실행은 하지 않았다.
+
+`NFGA_ReservePower`는 남은 빌드 코스트에 비례하는 공격 패시브다. 이 클래스를 부모로 만든 GA BP에서 `NF > Reserve Power > Damage Bonus Percent Per Cost`를 설정한다. 기본값 5는 코스트 1당 +5%이며, 남은 코스트 3이면 무기 피해가 1.15배가 된다. 패시브 DA의 Ability Class에 해당 BP를 지정한다. 별도 GE 연결은 필요 없다.
+
+잔여 코스트는 `NFGA_ReservePower::GetRemainingCost()`가 빌드 컴포넌트의 기존 public 함수 `GetCurrentCostToInteractedPlayer()`, `GetCurrentBuild()`, `ResolveItemData()`를 조회해 계산한다. 코스트 상한에서 확정된 장비·스킬의 비용(이 패시브 비용 포함)을 빼며, 빌드 컴포넌트의 private 데이터에는 접근하지 않는다. 미확정 Draft는 제외하고, 초기화되지 않았거나 비용이 유효하지 않으면 보너스를 주지 않는다. 발사 시 `(기본 피해 + 공격력 보너스) × 마탄 배율 × (1 + 잔여 코스트 × 코스트당 증가율 / 100)`을 계산하여 기존 탄환에 저장한다. 빌드 변경·해제는 다음 발사부터 반영한다. 기존 공격력 패시브와 동일한 무기 피해 경로이며, 독립적인 수류탄·레이저 등의 스킬 피해에는 자동 적용되지 않는다. `NF.Skills.ReservePower.ConfirmedCostAndDamage` 테스트 소스를 추가했으며 빌드와 테스트 실행은 하지 않았다.
+
 전용 스킬 가이드: [단방향 포탈](Portal/README.md), [천리안·공통 미니맵 공개](../../../UI/Minimap/REVEAL.md)
 
 작성: 스킬 담당 / Codex · 기준일: 2026-10-14 · Unreal Engine 5.7 · GAS · Dedicated Server
