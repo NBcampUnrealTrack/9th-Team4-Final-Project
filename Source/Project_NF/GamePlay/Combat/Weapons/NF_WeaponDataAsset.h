@@ -61,6 +61,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
 	TObjectPtr<class USoundBase> FireSound = nullptr;
 
+	// 빈 탄창으로 발사를 시도할 때 재생할 사운드. None이면 재생하지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
+	TObjectPtr<class USoundBase> EmptyFireSound = nullptr;
+
 	// MuzzleSocketName 소켓에서 재생할 나이아가라 머즐 플래시. 일회성 시스템을 지정한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
 	TObjectPtr<class UNiagaraSystem> MuzzleFlash = nullptr;
