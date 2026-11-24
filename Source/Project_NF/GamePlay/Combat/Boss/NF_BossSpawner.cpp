@@ -113,5 +113,7 @@ ANF_BossBase* ANF_BossSpawner::SpawnBoss()
 		return nullptr;
 	}
 
+	// Spawn animation + Niagara (configured per boss Blueprint; empty for bosses without one).
+	Boss->StartSpawnPresentation();
 	return Boss;
 }

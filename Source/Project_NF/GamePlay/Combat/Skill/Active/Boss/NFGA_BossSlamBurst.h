@@ -142,6 +142,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	FGameplayTag DamageMagnitudeTag;
 
+	// ---- Sound
+	/** Executed on every client once per slam when the ground is hit and the projectiles fly out, at the impact point.
+	 * GC_Boss_SlamBurst_Impact plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ImpactCueTag;
+
 private:
 	void BeginSlam();
 	void UpdateTurn();
