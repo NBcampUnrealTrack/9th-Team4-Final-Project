@@ -27,6 +27,8 @@ class PROJECT_NF_API UNF_DedicatedMatchSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	/** On a dedicated server, replaces the default map with Project Settings > NF Match > Match Map (command-line map still wins). */
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 	bool SubmitTeamAssignments(APlayerController* Submitter, const FString& ClaimedPlayerId,
 		const TArray<FNFMatchTeamAssignment>& Teams);

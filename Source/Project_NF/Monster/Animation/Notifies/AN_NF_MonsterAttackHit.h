@@ -13,6 +13,9 @@ class PROJECT_NF_API UAN_NF_MonsterAttackHit : public UAnimNotify
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditAnywhere, Category = "Damage", meta = (ClampMin = "-1.0", ToolTip = "Use -1 to keep the monster's Attack Power."))
+	float DamageOverride = -1.0f;
+
 	virtual void Notify(
 		USkeletalMeshComponent* MeshComp,
 		UAnimSequenceBase* Animation,

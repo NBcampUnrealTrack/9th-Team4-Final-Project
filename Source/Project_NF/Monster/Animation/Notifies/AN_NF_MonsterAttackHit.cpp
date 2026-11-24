@@ -25,7 +25,7 @@ void UAN_NF_MonsterAttackHit::Notify(
 		TEXT("ApplyBasicAttackHit called. Monster: %s"),
 		*GetNameSafe(Monster));
 	
-	Monster->ApplyBasicAttackHit();
+	Monster->ApplyBasicAttackHit(DamageOverride);
 }
 
 FString UAN_NF_MonsterAttackHit::GetNotifyName_Implementation() const

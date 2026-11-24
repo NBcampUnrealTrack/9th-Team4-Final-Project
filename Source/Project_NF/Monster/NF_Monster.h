@@ -79,7 +79,7 @@ public:
 		return FMath::Max(BasicAttackHitRange - BasicAttackStartRangeMargin, 0.0f);
 	}
 	
-	void ApplyBasicAttackHit();
+	void ApplyBasicAttackHit(float DamageOverride = -1.0f);
 	
 	void ApplyLandingDamage(
 	const FVector& LandingLocation,
@@ -103,6 +103,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Monster|Death")
 	bool IsDead() const { return bIsDead; }
+
+	void BeginCorpseRemoval();
 	
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Monster|Death")
 	void StartCorpseRemovalVfx(float CorpseDuration);
@@ -240,6 +242,7 @@ protected:
 		ENF_MonsterAttributeProfile::Default;
 	
 private:
+	bool bCorpseRemovalStarted = false;
 	FVector HomeLocation;
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;

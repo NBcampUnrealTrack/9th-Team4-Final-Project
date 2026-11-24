@@ -9,6 +9,10 @@
 class ANF_PlayerState;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnOutOfHealth);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnOutOfShield);
+//누가(InstigatorActor) 얼마나(Damage) 피해를 줬는지 알림 (킬러 갱신용)
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnDamagedByInstigator, AActor* /*InstigatorActor*/, float /*Damage*/);
+//DownedHealth가 0 이하가 됐음을 알림 (어시스트 판정용)
+DECLARE_MULTICAST_DELEGATE(FOnOutOfDownedHealth);
 
 UCLASS()
 class PROJECT_NF_API UNF_PlayerStatusAttribute : public UAttributeSet
@@ -52,6 +56,12 @@ public:
 	
 	UPROPERTY(BlueprintAssignable)
 	mutable FOnOutOfShield OnOutOfShield;
+	
+	//PlayerState가 받아서 RecordKillerPlayerState 실행
+	FOnDamagedByInstigator OnDamagedByInstigator;
+	
+	//PlayerState가 받아서 SelectAssistPlayerState 실행
+	FOnOutOfDownedHealth OnOutOfDownedHealth;
 	
 	
 protected:
@@ -154,7 +164,7 @@ private:
 	//bool bIsOutOfHealth = false;
 	bool bIsOutOfShield = false;
 	
-	//킬러를 의미
+	//기절치명타를 입힌 플레이어를 의미
 	TWeakObjectPtr<APlayerState> LethalDamageInstigatorPlayerState;
 	
 	void ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data);
