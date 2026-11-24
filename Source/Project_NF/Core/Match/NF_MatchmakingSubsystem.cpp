@@ -1,13 +1,21 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "NF_MatchmakingSubsystem.h"
+#include "Core/Match/NF_LocalMatchRules.h"
+#include "Core/Match/NF_LocalMatchLobbyGameMode.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
 #include "UObject/SoftObjectPath.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Core/NF_GameState.h"
+#include "GameFramework/PlayerController.h"
 
 #include "Engine/LocalPlayer.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "UObject/UObjectGlobals.h"
 #include "Project_NF.h"
@@ -33,6 +41,19 @@ namespace
 	const ANSICHAR* LobbyPartyCanceledKey = "NF_CANCELED_PARTY_ID";
 	const ANSICHAR* LobbyMatchStateKey = "NF_MATCH_STATE";
 	const ANSICHAR* LobbyMatchTeamsKey = "NF_MATCH_TEAMS";
+	const ANSICHAR* LobbyServerAddressKey = "NF_SERVER_ADDRESS";
+
+	// Only an endpoint is accepted, never map URLs, travel options or console commands.
+	bool IsServerEndpoint(const FString& Address)
+	{
+		FString Host, Port;
+		if (!Address.Split(TEXT(":"), &Host, &Port) || Host.IsEmpty() || !Port.IsNumeric()) return false;
+		for (TCHAR C : Host)
+		{
+			if (!FChar::IsAlnum(C) && C != TEXT('.') && C != TEXT('-')) return false;
+		}
+		return Port.Len() <= 5 && FCString::Atoi(*Port) > 0 && FCString::Atoi(*Port) <= 65535;
+	}
 	const ANSICHAR* LobbyQueueIdKey = "NF_QUEUE_ID";
 
 	uint64 GetSteamLobbyId(IOnlineSessionPtr Sessions, FName SessionName)
@@ -129,10 +150,38 @@ namespace
 void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	GConfig->GetString(TEXT("NF.Matchmaking"), TEXT("DedicatedServerAddress"), ConfiguredServerAddress, GGameIni);
+	FParse::Value(FCommandLine::Get(), TEXT("NFServerAddress="), ConfiguredServerAddress);
+	ServerHandoffTicker = FTSTicker::GetCoreTicker().AddTicker(
+		FTickerDelegate::CreateUObject(this, &ThisClass::TickServerHandoff), 0.5f);
+	if (GEngine)
+	{
+		HandoffNetworkFailureHandle = GEngine->OnNetworkFailure().AddWeakLambda(this,
+			[this](UWorld* FailedWorld, UNetDriver*, ENetworkFailure::Type, const FString& Error)
+			{
+				if (FailedWorld == GetWorld() && MatchState == ENFMatchState::ServerConnecting)
+					FailServerHandoff(Error);
+			});
+		HandoffTravelFailureHandle = GEngine->OnTravelFailure().AddWeakLambda(this,
+			[this](UWorld* FailedWorld, ETravelFailure::Type, const FString& Error)
+			{
+				if (FailedWorld == GetWorld() && MatchState == ENFMatchState::ServerConnecting)
+					FailServerHandoff(Error);
+			});
+	}
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(
 		this, &ThisClass::HandlePostLoadMap);
 
-	RegisterMatchQueueDefinition(FNFMatchQueueDefinition());
+	FNFMatchQueueDefinition DefaultQueue;
+	FString LocalMatchAddress;
+	if (FParse::Value(FCommandLine::Get(), TEXT("NFLocalMatchAddress="), LocalMatchAddress))
+	{
+		DefaultQueue.PlayerCount = NF_LocalMatchRules::PlayerCount;
+		DefaultQueue.PlayersPerTeam = 1;
+		DefaultQueue.MaxPartySize = 1;
+	}
+	RegisterMatchQueueDefinition(DefaultQueue);
+	ActiveQueueDefinition = DefaultQueue;
 	if (IOnlineSubsystem* OnlineSubsystem = Online::GetSubsystem(GetWorld()))
 	{
 		SessionInterface = OnlineSubsystem->GetSessionInterface();
@@ -152,6 +201,12 @@ void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UNF_MatchmakingSubsystem::Deinitialize()
 {
+	FTSTicker::GetCoreTicker().RemoveTicker(ServerHandoffTicker);
+	if (GEngine)
+	{
+		GEngine->OnNetworkFailure().Remove(HandoffNetworkFailureHandle);
+		GEngine->OnTravelFailure().Remove(HandoffTravelFailureHandle);
+	}
 	FTSTicker::GetCoreTicker().RemoveTicker(CompletionCleanupTicker);
 	if (PostLoadMapHandle.IsValid())
 	{
@@ -178,6 +233,20 @@ void UNF_MatchmakingSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	}
 
 	const FString MapPackageName = LoadedWorld->GetOutermost()->GetName();
+	FString LocalMatchAddress;
+	if (FParse::Value(FCommandLine::Get(), TEXT("NFLocalMatchAddress="), LocalMatchAddress)
+		&& (MatchState == ENFMatchState::ServerConnecting || MatchState == ENFMatchState::LobbyWaiting))
+	{
+		if (MapPackageName.Contains(TEXT("/Engine/Maps/Entry")))
+		{
+			SetMatchState(ENFMatchState::Ended);
+		}
+		else if (UWorld::RemovePIEPrefix(MapPackageName) == (LocalMatchMapPackageName.IsEmpty()
+			? FString(NF_LocalMatchRules::DefaultMatchMapPackage) : LocalMatchMapPackageName))
+		{
+			SetMatchState(ENFMatchState::InProgress);
+		}
+	}
 	UE_LOG(LogProject_NF, Warning,
 		TEXT("[MapDiag] Loaded map: Package=%s World=%s NetMode=%d"),
 		*MapPackageName,
@@ -454,6 +523,23 @@ void UNF_MatchmakingSubsystem::CancelMatchmaking(const FString& PlayerId)
 
 bool UNF_MatchmakingSubsystem::StartLocalMatchmaking()
 {
+	if (ANF_LocalMatchLobbyPlayerController* Controller = GetWorld()
+		? Cast<ANF_LocalMatchLobbyPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+	{
+		QueueDeadline = FDateTime::UtcNow() + FTimespan::FromSeconds(ActiveQueueDefinition.QueueTimeoutSeconds);
+		SetMatchState(ENFMatchState::Queueing);
+		Controller->ServerSetQueued(true);
+		return true;
+	}
+	FString LocalMatchAddress;
+	if (FParse::Value(FCommandLine::Get(), TEXT("NFLocalMatchAddress="), LocalMatchAddress))
+	{
+		APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		if (!IsValid(Controller) || LocalMatchAddress.IsEmpty()) return false;
+		SetMatchState(ENFMatchState::ServerConnecting);
+		Controller->ClientTravel(LocalMatchAddress, TRAVEL_Absolute);
+		return true;
+	}
 	const FString LocalPlayerId = MakeLocalPlayerId();
 	return !LocalPlayerId.IsEmpty() && StartMatchmaking(LocalPlayerId);
 }
@@ -488,7 +574,39 @@ TArray<FNFMatchQueueDefinition> UNF_MatchmakingSubsystem::GetAvailableMatchQueue
 
 void UNF_MatchmakingSubsystem::CancelLocalMatchmaking()
 {
+	if (ANF_LocalMatchLobbyPlayerController* Controller = GetWorld()
+		? Cast<ANF_LocalMatchLobbyPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+	{
+		Controller->ServerSetQueued(false);
+		return;
+	}
 	CancelMatchmaking(MakeLocalPlayerId());
+}
+
+void UNF_MatchmakingSubsystem::UpdateLocalLobbyState(bool bQueued, int32 PlayerCount, const FString& MatchMapPackageName)
+{
+	if (!MatchMapPackageName.IsEmpty())
+	{
+		LocalMatchMapPackageName = MatchMapPackageName;
+	}
+	ActiveQueueDefinition.PlayerCount = NF_LocalMatchRules::PlayerCount;
+	ActiveQueueDefinition.PlayersPerTeam = 1;
+	ActiveQueueDefinition.MaxPartySize = 1;
+	RegisterMatchQueueDefinition(ActiveQueueDefinition);
+	QueuedPlayerCount = FMath::Clamp(PlayerCount, 0, NF_LocalMatchRules::PlayerCount);
+	OnQueueCountChanged.Broadcast(QueuedPlayerCount, NF_LocalMatchRules::PlayerCount);
+	if (bQueued)
+	{
+		if (MatchState != ENFMatchState::Queueing && MatchState != ENFMatchState::LobbyWaiting)
+		{
+			QueueDeadline = FDateTime::UtcNow() + FTimespan::FromSeconds(ActiveQueueDefinition.QueueTimeoutSeconds);
+		}
+		SetMatchState(ENFMatchState::LobbyWaiting);
+	}
+	else if (MatchState != ENFMatchState::Ended && MatchState != ENFMatchState::Canceled)
+	{
+		SetMatchState(ENFMatchState::Canceled);
+	}
 }
 
 bool UNF_MatchmakingSubsystem::HandleDedicatedServerReady(const FString& ConnectAddress)
@@ -499,15 +617,84 @@ bool UNF_MatchmakingSubsystem::HandleDedicatedServerReady(const FString& Connect
 		return false;
 	}
 
-	if (ConnectAddress.IsEmpty())
+	if (!IsServerEndpoint(ConnectAddress))
 	{
 		UE_LOG(LogProject_NF, Warning, TEXT("Dedicated server allocation returned an empty connect address."));
 		return false;
 	}
 
-	PendingDedicatedServerAddress = ConnectAddress;
-	UE_LOG(LogProject_NF, Display, TEXT("Dedicated server address stored for match handoff. Player travel is not implemented yet: %s"), *PendingDedicatedServerAddress);
+	const uint64 LobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
+	if (!SteamMatchmaking() || !SteamUser() || LobbyId == 0 ||
+		SteamMatchmaking()->GetLobbyOwner(CSteamID(LobbyId)) != SteamUser()->GetSteamID()) return false;
+	const FString Published = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
+	if (!Published.IsEmpty()) return Published == ConnectAddress;
+	return SetSteamLobbyData(LobbyId, LobbyServerAddressKey, ConnectAddress);
+}
+
+bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer) return true;
+	if (MatchState != ENFMatchState::ServerPreparing && MatchState != ENFMatchState::ServerConnecting)
+	{
+		ServerHandoffDeadline = 0.0;
+		bServerTravelRequested = false;
+		return true;
+	}
+	if (ServerHandoffDeadline == 0.0) ServerHandoffDeadline = FPlatformTime::Seconds() + 360.0;
+	if (FPlatformTime::Seconds() >= ServerHandoffDeadline)
+	{
+		FailServerHandoff(TEXT("서버 접속 또는 팀 준비가 제한시간 안에 완료되지 않았습니다."));
+		return true;
+	}
+	if (bServerTravelRequested)
+	{
+		const ANF_GameState* State = World->GetGameState<ANF_GameState>();
+		if (World->GetNetMode() == NM_Client && State &&
+			State->GetMatchPhase() != ENF_MatchPhase::Waiting && State->GetMatchPhase() != ENF_MatchPhase::Finished)
+		{
+			SetMatchState(ENFMatchState::InProgress);
+		}
+		return true;
+	}
+	if (!bTeamsAssigned) return true;
+	const uint64 LobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
+	FString Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
+	if (Address.IsEmpty() && bIsLobbyLeader && !ConfiguredServerAddress.IsEmpty())
+	{
+		if (!HandleDedicatedServerReady(ConfiguredServerAddress))
+		{
+			FailServerHandoff(TEXT("서버 주소 게시에 실패했습니다. NFServerAddress 설정을 확인하세요."));
+			return true;
+		}
+		Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
+	}
+	if (Address.IsEmpty()) return true;
+	if (!IsServerEndpoint(Address))
+	{
+		FailServerHandoff(TEXT("로비에서 전달된 서버 주소가 유효하지 않습니다."));
+		return true;
+	}
+	APlayerController* PC = GetGameInstance()->GetFirstLocalPlayerController();
+	if (!PC || !PC->IsLocalController()) return true;
+	PendingDedicatedServerAddress = Address;
+	bServerTravelRequested = true;
+	SetMatchState(ENFMatchState::ServerConnecting);
+	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Connecting to %s with %d teams"), *Address, PendingMatchTeams.Num());
+	PC->ClientTravel(Address, TRAVEL_Absolute);
 	return true;
+}
+
+void UNF_MatchmakingSubsystem::FailServerHandoff(const FString& Reason)
+{
+	FNF_MatchResult Result;
+	Result.Outcome = ENF_MatchOutcome::Aborted;
+	Result.EndReason = ENF_MatchEndReason::RuntimeFailure;
+	Result.WinningTeamId = INDEX_NONE;
+	Result.Message = Reason;
+	UE_LOG(LogProject_NF, Error, TEXT("[MatchHandoff] %s"), *Reason);
+	OnMatchmakingFailed.Broadcast(Reason);
+	if (!RequestReturnToMatchmaking(Result)) CancelLocalMatchmaking();
 }
 
 bool UNF_MatchmakingSubsystem::GetPendingMatchTeams(TArray<FNFMatchTeamAssignment>& OutTeams) const
@@ -721,6 +908,11 @@ void UNF_MatchmakingSubsystem::SetMatchState(ENFMatchState NewState)
 {
 	if (MatchState != NewState)
 	{
+		if (NewState == ENFMatchState::ServerPreparing)
+		{
+			ServerHandoffDeadline = FPlatformTime::Seconds() + 360.0;
+			bServerTravelRequested = false;
+		}
 		MatchState = NewState;
 		OnMatchStateChanged.Broadcast(MatchState);
 	}

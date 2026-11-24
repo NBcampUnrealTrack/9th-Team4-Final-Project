@@ -104,6 +104,7 @@ private:
 	friend class FNF_EMPTest;
 	friend class FNF_SkillDeathBlockTest;
 	friend class FNF_SkillMontageCompletionTest;
+	friend class FNF_JumpPreparationTest;
 	void HandleCastMontageFinished(bool bInterrupted);
 	void CancelCastMontageWait();
 	FSimpleDelegate PendingMontageExecution;
