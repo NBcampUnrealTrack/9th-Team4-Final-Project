@@ -13,6 +13,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -36,6 +37,8 @@ UNFGA_BossLineStrike::UNFGA_BossLineStrike()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	WarningMaterial = Material.Object;
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_LineStrike_Warning;
+	StrikeCueTag = NFGameplayCueTags::GameplayCue_Boss_LineStrike_Strike;
 }
 
 void UNFGA_BossLineStrike::ActivateAbility(FGameplayAbilitySpecHandle Handle,
@@ -152,6 +155,7 @@ void UNFGA_BossLineStrike::BeginWarning()
 	}
 	FVector Origin;
 	FindGroundPoint(Boss, Origin);
+	StrikeOrigin = Origin;
 	const float Length = FMath::Max(LineLength, 1.f);
 	const float StartOffset = FMath::Clamp(LineStartOffset, 0.f, Length - 1.f);
 	for (const float AngleOffset : LineAngles)
@@ -184,6 +188,7 @@ void UNFGA_BossLineStrike::BeginWarning()
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 		return;
 	}
+	if (WarningCueTag.IsValid()) ExecuteBossSoundCue(WarningCueTag, nullptr, StrikeOrigin);
 	GetWorld()->GetTimerManager().SetTimer(WarningTimer, this, &ThisClass::BeginStrikeWindup,
 		FMath::Max(WarningDuration, 0.01f), false);
 }
@@ -219,6 +224,7 @@ void UNFGA_BossLineStrike::Strike()
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike: Areas=%d calling PlayStrikeNiagara"), StrikeTransforms.Num());
 	PlayStrikeNiagara();
 	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	if (StrikeCueTag.IsValid()) ExecuteBossSoundCue(StrikeCueTag, nullptr, StrikeOrigin);
 	// Cosmetic chain per line; damage below hits the whole warned rectangle at once regardless of the chain.
 	const TArray<FVector> Starts = StrikeStarts;
 	const TArray<FVector> Ends = StrikeEnds;
