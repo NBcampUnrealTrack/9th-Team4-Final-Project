@@ -300,6 +300,24 @@ bool FNF_BuildDraftIsolationTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("새 방문은 확정 빌드에서 시작한다"), First.Selections.Num(), Current.Num());
 	TestTrue(TEXT("확정 빌드 항목은 모두 코스트에 포함한다"),
 		First.PickedItemIds.Contains(TEXT("Rifle")) && First.PickedItemIds.Contains(TEXT("Grenade")));
+
+	// @Owner: 황준현 | 2026-11-23. 패시브 2칸이 열려 있으면 빈 칸에 바로 들어가고, 모두 차면 칸 선택을 기다린다.
+	MakeItem(Rules, TEXT("ArmorUp"), ENF_ItemType::PassiveSkill, 1);
+	MakeItem(Rules, TEXT("SpeedUp"), ENF_ItemType::PassiveSkill, 1);
+	FNF_BuildDraft Passive;
+	TestTrue(TEXT("첫 패시브 선택"), Passive.SelectItem(TEXT("HealthUp"), Rules, Resolve, true));
+	TestTrue(TEXT("빈 칸이 있으면 바로 배치"), Passive.PendingSkill.IsNone() && Passive.Selections.Num() == 1);
+	TestTrue(TEXT("두 번째 패시브 선택"), Passive.SelectItem(TEXT("ArmorUp"), Rules, Resolve, true));
+	TestEqual(TEXT("두 번째 패시브는 남은 칸(1)에 배치"), Passive.Selections.Num() == 2 ? Passive.Selections[1].SlotIndex : -1, 1);
+	TestTrue(TEXT("두 패시브 모두 코스트에 포함"), Passive.PickedItemIds.Contains(TEXT("HealthUp")) && Passive.PickedItemIds.Contains(TEXT("ArmorUp")));
+	TestTrue(TEXT("세 번째 패시브 선택"), Passive.SelectItem(TEXT("SpeedUp"), Rules, Resolve, true));
+	TestEqual(TEXT("칸이 모두 차면 칸 선택 대기"), Passive.PendingSkill, FName(TEXT("SpeedUp")));
+	TestTrue(TEXT("고른 칸에 교체 배치"), Passive.AssignSkill(0, Rules, Resolve));
+	TestTrue(TEXT("교체된 패시브는 빠진다"), !Passive.Selections.ContainsByPredicate(
+		[](const FNF_BuildSelection& Selection) { return Selection.ItemId == TEXT("HealthUp"); }));
+	FNF_BuildDraft Single;
+	TestTrue(TEXT("패시브 1칸일 때 선택"), Single.SelectItem(TEXT("HealthUp"), Rules, Resolve, false));
+	TestTrue(TEXT("패시브 1칸이면 0번 칸에 바로 배치"), Single.PendingSkill.IsNone() && Single.Selections.Num() == 1 && Single.Selections[0].SlotIndex == 0);
 	return true;
 }
 
