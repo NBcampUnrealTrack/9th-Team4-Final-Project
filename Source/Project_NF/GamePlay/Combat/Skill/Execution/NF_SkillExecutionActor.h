@@ -102,6 +102,7 @@ protected:
 	void DetonationCosmetic(FVector Location, float Radius);
 private:
 	friend class FNF_EMPTest;
+	friend class FNF_GravityFieldTest;
 	UFUNCTION()
 	void HandleHitEffectsSubmitted(AActor* Target, int32 EffectCount);
 	UFUNCTION()
