@@ -89,6 +89,11 @@ public:
 	APlayerState* GetKillerPlayerState() const;
 	APlayerState* GetAssistPlayerState() const;
 	
+	//민웅 추가: 기절 후 소생 성공 시 이전 피해량 기록을 초기화 하기 위한 함수 
+	////PlayerLifeCompo에서 호출. Public 유지 요망
+	void ResetDamageContributors();
+	//민웅 추가 끝
+	
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -118,8 +123,7 @@ private:
 	void RecordKillerPlayerState(AActor* InstigatorActor, float Damage);
 	
 	void SelectAssistPlayerState();
-	
-	
+
 #pragma region UI
 public:
 	const FNF_MatchCombatStats& GetMatchCombatStats() const { return MatchCombatStats; }

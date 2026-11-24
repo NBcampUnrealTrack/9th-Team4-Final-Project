@@ -215,7 +215,21 @@ bool UNF_PlayerLifeComponent::Revive()
 		return false;
 	}
 	
-	return ChangeLifeState(ENFPlayerLifeState::Alive);
+	//민웅 수정: 플레이어 소생 성공 시 기존 피해량 기록을 초기화 하기 위한 코드
+	//return ChangeLifeState(ENFPlayerLifeState::Alive);
+	if (!ChangeLifeState(ENFPlayerLifeState::Alive))
+	{
+		return false;
+	}
+
+	ANF_PlayerState* RevivedPlayerState = Cast<ANF_PlayerState>(ASC->GetOwnerActor());
+	if (IsValid(RevivedPlayerState))
+	{
+		RevivedPlayerState->ResetDamageContributors();
+	}
+
+	return true;
+	//민웅 수정 끝
 }
 
 void UNF_PlayerLifeComponent::NF_Interaction(const APlayerController* InteractedController)
