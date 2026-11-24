@@ -26,17 +26,16 @@ UNF_WeaponComponent::UNF_WeaponComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
-	ZoomPresentation = CreateDefaultSubobject<UNF_WeaponZoomPresentation>(TEXT("ZoomPresentation"));
 }
 
 void UNF_WeaponComponent::RemoveAppliedZoomArmLength()
 {
-	ZoomPresentation->RemoveAppliedZoomArmLength();
+	if (ZoomPresentation) ZoomPresentation->RemoveAppliedZoomArmLength();
 }
 
 bool UNF_WeaponComponent::IsControllingZoomSpringArm() const
 {
-	return ZoomPresentation->IsControllingZoomSpringArm();
+	return ZoomPresentation && ZoomPresentation->IsControllingZoomSpringArm();
 }
 
 ENF_WeaponType UNF_WeaponComponent::GetEquippedWeaponType() const
@@ -62,7 +61,8 @@ void UNF_WeaponComponent::BeginPlay()
 
 	if (IsValid(Config) == false)
 		return;
-
+	
+	ZoomPresentation = NewObject<UNF_WeaponZoomPresentation>(this);
 	ZoomPresentation->Initialize(*this);
 
 	if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
@@ -470,14 +470,14 @@ void UNF_WeaponComponent::SetZoomActive(bool bActive)
 void UNF_WeaponComponent::OnRep_ZoomActive()
 {
 	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Cast<ACharacter>(GetOwner()), bZoomActive);
-	if (!bZoomActive) ZoomPresentation->ExitScope();
+	if (!bZoomActive && ZoomPresentation) ZoomPresentation->ExitScope();
 	SetComponentTickEnabled(true);
 	OnZoomActiveChanged.Broadcast(bZoomActive);
 }
 
 void UNF_WeaponComponent::RestoreZoomCamera()
 {
-	ZoomPresentation->Restore();
+	if (ZoomPresentation) ZoomPresentation->Restore();
 }
 
 void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -487,7 +487,7 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (GetOwner()->HasAuthority() && bZoomActive && !CanZoom())
 		StopZoom();
 
-	const bool bPresentationNeedsTick = ZoomPresentation->Update(*this, DeltaTime);
+	const bool bPresentationNeedsTick = ZoomPresentation && ZoomPresentation->Update(*this, DeltaTime);
 	SetComponentTickEnabled(bPresentationNeedsTick || (GetOwner()->HasAuthority() && bZoomActive));
 }
 
