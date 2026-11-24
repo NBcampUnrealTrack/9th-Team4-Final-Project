@@ -548,83 +548,12 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 		DownedDrainReviver.Reset();
 	}
 	
-	//민웅 추가
-	if (NewState == ENFPlayerLifeState::Alive)
-	{
-		CreditedKillerPlayerState.Reset();
-	}
-	else if (LifeState == ENFPlayerLifeState::Alive)
-	{
-		// Alive -> Downed 또는 Alive -> Dead에서 귀속 대상 확정
-		CreditedKillerPlayerState.Reset();
-
-		UAbilitySystemComponent* VictimASC =UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
-
-		if (IsValid(VictimASC))
-		{
-			const UNF_PlayerStatusAttribute* Attributes =VictimASC->GetSet<UNF_PlayerStatusAttribute>();
-			
-			if (IsValid(Attributes))
-			{
-				CreditedKillerPlayerState =Attributes->GetLethalDamageInstigatorPlayerState();
-			}
-		}
-	}
-	//민웅 추가 끝
-	
 	LifeState = NewState;
 	
 	//민웅 추가
-	if (LifeState == ENFPlayerLifeState::Dead)// 상태를 먼저 Dead로 바꾼 뒤 전달하여 중복 진입 방지
+	if (LifeState == ENFPlayerLifeState::Dead)
 	{
-		APawn* VictimPawn = Cast<APawn>(GetOwner());
-
-		if (IsValid(VictimPawn))
-		{
-			ANF_PlayerState* VictimPlayerState =VictimPawn->GetPlayerState<ANF_PlayerState>();
-			ANF_PlayerState* KillerPlayerState =Cast<ANF_PlayerState>(CreditedKillerPlayerState.Get());
-
-			if (IsValid(VictimPlayerState))
-			{
-				VictimPlayerState->SelectAssistPlayerState();
-				VictimPlayerState->AuthorityAddDeath();
-
-				auto* ScoreKiller = Cast<ANF_PlayerState>(VictimPlayerState->GetKillerPlayerState());
-				auto* ScoreAssist = Cast<ANF_PlayerState>(VictimPlayerState->GetAssistPlayerState());
-
-				const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
-				auto IsEnemyContributor = [VictimPlayerState, VictimTeam](ANF_PlayerState* Contributor)
-				{
-					if (!IsValid(Contributor) || Contributor == VictimPlayerState) return false;
-
-					const int32 ContributorTeam = Contributor->GetNFTeamID();
-					return VictimTeam > 0 && ContributorTeam > 0 && ContributorTeam != VictimTeam;
-				};
-
-				if (IsEnemyContributor(ScoreKiller))
-				{
-					ScoreKiller->AuthorityAddKill();
-				}
-
-				if (ScoreAssist != ScoreKiller && IsEnemyContributor(ScoreAssist))
-				{
-					ScoreAssist->AuthorityAddAssist();
-				}
-			}
-			
-			UWorld* World = GetWorld();
-
-			if (IsValid(World))
-			{
-				ANF_GameState* GameState =World->GetGameState<ANF_GameState>();
-
-				if (IsValid(GameState))
-				{
-					GameState->AuthorityPublishKillFeed(KillerPlayerState,VictimPlayerState);
-				}
-			}
-		}
-		CreditedKillerPlayerState.Reset();
+		HandlePlayerDeathStats();
 	}
 	//민웅 추가 끝
 	
@@ -710,6 +639,51 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 	
 	return true;
 }
+
+//민웅 추가
+void UNF_PlayerLifeComponent::HandlePlayerDeathStats()
+{
+	APawn* VictimPawn = Cast<APawn>(GetOwner());
+	if (!IsValid(VictimPawn)) return;
+	
+	ANF_PlayerState* VictimPlayerState =VictimPawn->GetPlayerState<ANF_PlayerState>();
+	if (!IsValid(VictimPlayerState)) return;
+	
+	VictimPlayerState->SelectAssistPlayerState();
+	VictimPlayerState->AuthorityAddDeath();
+
+	auto* ScoreKiller = Cast<ANF_PlayerState>(VictimPlayerState->GetKillerPlayerState());
+	auto* ScoreAssist = Cast<ANF_PlayerState>(VictimPlayerState->GetAssistPlayerState());
+
+	const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
+	auto IsEnemyContributor = [VictimPlayerState, VictimTeam](ANF_PlayerState* Contributor)
+	{
+		if (!IsValid(Contributor) || Contributor == VictimPlayerState) return false;
+
+		const int32 ContributorTeam = Contributor->GetNFTeamID();
+		return VictimTeam > 0 && ContributorTeam > 0 && ContributorTeam != VictimTeam;
+	};
+	ANF_PlayerState* CreditedAssist = nullptr;
+	
+	if (ScoreAssist != ScoreKiller && IsEnemyContributor(ScoreAssist))
+	{
+		ScoreAssist->AuthorityAddAssist();
+		CreditedAssist = ScoreAssist;
+	}
+	
+	if (!IsEnemyContributor(ScoreKiller)) return;
+	ScoreKiller->AuthorityAddKill();
+	
+	UWorld* World = GetWorld();
+	if (!IsValid(World)) return;
+
+	ANF_GameState* GameState = World->GetGameState<ANF_GameState>();
+	if (IsValid(GameState))
+	{
+		GameState->AuthorityPublishKillFeed(ScoreKiller, VictimPlayerState, CreditedAssist);
+	}
+}
+//민웅 추가 끝
 
 void UNF_PlayerLifeComponent::CheckDownedTeammateOnTeamWipe()
 {
