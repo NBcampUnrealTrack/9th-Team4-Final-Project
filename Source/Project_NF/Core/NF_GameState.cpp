@@ -380,7 +380,8 @@ void ANF_GameState::MulticastShowKeyAcquiredAnnouncement_Implementation(int32 Ac
 	OnKeyAcquiredAnnouncementReceived.Broadcast(AcquiredTeamId);
 }
 
-void ANF_GameState::AuthorityPublishKillFeed(const ANF_PlayerState* Killer, const ANF_PlayerState* Victim)
+void ANF_GameState::AuthorityPublishKillFeed(
+	const ANF_PlayerState* Killer, const ANF_PlayerState* Victim,  const ANF_PlayerState* Assist)
 {
 	if (!HasAuthority()) return;
 	if (!IsValid(Killer) || !IsValid(Victim)) return;
@@ -392,7 +393,13 @@ void ANF_GameState::AuthorityPublishKillFeed(const ANF_PlayerState* Killer, cons
 	Entry.KillerName = Killer->GetPlayerName();
 	Entry.VictimTeamId = Victim->GetNFTeamID();
 	Entry.VictimName = Victim->GetPlayerName();
-
+	
+	if (IsValid(Assist))
+	{
+		Entry.AssistName = Assist->GetPlayerName();
+		Entry.AssistTeamId = Assist->GetNFTeamID();
+	}
+	
 	MulticastReceiveKillFeed(Entry);
 }
 

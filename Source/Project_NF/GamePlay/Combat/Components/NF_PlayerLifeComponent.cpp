@@ -663,10 +663,12 @@ void UNF_PlayerLifeComponent::HandlePlayerDeathStats()
 		const int32 ContributorTeam = Contributor->GetNFTeamID();
 		return VictimTeam > 0 && ContributorTeam > 0 && ContributorTeam != VictimTeam;
 	};
+	ANF_PlayerState* CreditedAssist = nullptr;
 	
 	if (ScoreAssist != ScoreKiller && IsEnemyContributor(ScoreAssist))
 	{
 		ScoreAssist->AuthorityAddAssist();
+		CreditedAssist = ScoreAssist;
 	}
 	
 	if (!IsEnemyContributor(ScoreKiller)) return;
@@ -678,7 +680,7 @@ void UNF_PlayerLifeComponent::HandlePlayerDeathStats()
 	ANF_GameState* GameState = World->GetGameState<ANF_GameState>();
 	if (IsValid(GameState))
 	{
-		GameState->AuthorityPublishKillFeed(ScoreKiller, VictimPlayerState);
+		GameState->AuthorityPublishKillFeed(ScoreKiller, VictimPlayerState, CreditedAssist);
 	}
 }
 //민웅 추가 끝
