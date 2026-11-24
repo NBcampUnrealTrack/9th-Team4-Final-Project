@@ -84,19 +84,25 @@ UAbilitySystemComponent* ANF_Monster::GetAbilitySystemComponent() const
 	return MonsterASC.Get();
 }
 
+TSubclassOf<UUserWidget> ANF_Monster::GetMonsterStatusWidgetClass() const
+{
+	if (MonsterStatusWidgetClass)
+	{
+		return MonsterStatusWidgetClass.Get();
+	}
+	if (MonsterStatusWidgetComponent->GetWidgetClass())
+	{
+		return MonsterStatusWidgetComponent->GetWidgetClass();
+	}
+	return UNF_MonsterStatusWidget::StaticClass();
+}
+
 void ANF_Monster::BeginPlay()
 {
 	Super::BeginPlay();
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		if (MonsterStatusWidgetClass)
-		{
-			MonsterStatusWidgetComponent->SetWidgetClass(MonsterStatusWidgetClass);
-		}
-		else if (!MonsterStatusWidgetComponent->GetWidgetClass())
-		{
-			MonsterStatusWidgetComponent->SetWidgetClass(UNF_MonsterStatusWidget::StaticClass());
-		}
+		MonsterStatusWidgetComponent->SetWidgetClass(GetMonsterStatusWidgetClass());
 		MonsterStatusWidgetComponent->InitWidget();
 		if (UNF_MonsterStatusWidget* StatusWidget = Cast<UNF_MonsterStatusWidget>(MonsterStatusWidgetComponent->GetUserWidgetObject()))
 		{

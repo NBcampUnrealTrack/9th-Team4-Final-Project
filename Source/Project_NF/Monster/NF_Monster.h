@@ -16,6 +16,7 @@ class ANF_Monster;
 class AActor;
 class ANF_MonsterItemDrop;
 class ANF_MonsterSpawner;
+class UUserWidget;
 class UWidgetComponent;
 class APlayerState;
 class UNF_MonsterStatusWidget;
@@ -111,6 +112,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Monster|UI")
 	FText GetMonsterDisplayName() const { return MonsterDisplayName; }
+
+	const UWidgetComponent* GetMonsterStatusWidgetComponent() const { return MonsterStatusWidgetComponent.Get(); }
+	TSubclassOf<UUserWidget> GetMonsterStatusWidgetClass() const;
 	
 protected:
 	virtual void BeginPlay() override;
