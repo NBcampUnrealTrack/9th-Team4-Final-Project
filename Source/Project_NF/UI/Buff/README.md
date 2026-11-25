@@ -18,6 +18,7 @@
 | `UI.Status.Bleed` | 대상에게 걸린 모든 공격자의 출혈 스택 합계. 디버프 |
 | `UI.Status.Berserker` | 버서커의 현재 스택. 버프 |
 | `UI.Status.Indomitable` | 보호 효과가 유지되는 동안 1스택. 쿨타임은 이 항목에 포함하지 않음 |
+| `UI.Status.OutOfCombatRegen` | 비전투 회복 진행 중 1스택. 전투 재개/최대 체력에서 제거 |
 
 아이콘·이름은 UI에서 EffectTag에 매핑한다. 위 태그는 버프창 식별자이며 실제 ASC에 같은 상태 태그를 부여한다는 의미는 아니다.
 
