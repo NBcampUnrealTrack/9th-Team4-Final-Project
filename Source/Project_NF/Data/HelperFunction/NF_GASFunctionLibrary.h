@@ -43,21 +43,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary", meta = (AutoCreateRefTerm = "GameplayTagContainer"))
 	static bool NF_RemoveLooseGameplayTagContainerFromActor(AActor* TargetActor, const FGameplayTagContainer& GameplayTagContainer, bool bShouldReplicate = false);
 	
-	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToSelfWithSetByCaller(
+	// DynamicAssetTags: Spec에 실을 태그(예: Attack.Type.Melee). 비워 두면 기존과 동일하게 동작
+	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary", meta = (AutoCreateRefTerm = "DynamicAssetTags"))
+	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToSelfWithSetByCaller(
 		UAbilitySystemComponent* AbilitySystemComponent,TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, 
-		FGameplayTag DataTag, float Level = 1.0f);
+		FGameplayTag DataTag, float Level = 1.0f, const FGameplayTagContainer& DynamicAssetTags = FGameplayTagContainer());
 	
 	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")
 	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToSelf(UAbilitySystemComponent* AbilitySystemComponent,
 		TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level = 1.0f);
 	
-	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")
+	// DynamicAssetTags: Spec에 실을 태그(예: Attack.Type.Melee). 비워 두면 기존과 동일하게 동작
+	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary", meta = (AutoCreateRefTerm = "DynamicAssetTags"))
 	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToTargetWithSetByCaller(UAbilitySystemComponent* SourceAbilitySystemComponent,
-		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, FGameplayTag DataTag, float Level = 1.0f);
+		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, FGameplayTag DataTag, float Level = 1.0f,
+		const FGameplayTagContainer& DynamicAssetTags = FGameplayTagContainer());
 	
-	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary")
+	// DynamicAssetTags: Spec에 실을 태그(예: Attack.Type.Melee). 비워 두면 기존과 동일하게 동작
+	UFUNCTION(BlueprintCallable, Category = "NF_GASFunctionLibrary", meta = (AutoCreateRefTerm = "DynamicAssetTags"))
 	static FActiveGameplayEffectHandle NF_ApplyGameplayEffectToTarget(UAbilitySystemComponent* SourceAbilitySystemComponent,
-		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level = 1.0f);
+		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level = 1.0f,
+		const FGameplayTagContainer& DynamicAssetTags = FGameplayTagContainer());
 
 private:
 	static AActor* CastFromContext(UObject* ContextObject);
