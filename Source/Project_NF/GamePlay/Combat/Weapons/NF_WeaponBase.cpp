@@ -2,6 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "Components/SceneComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -155,6 +156,34 @@ void ANF_WeaponBase::StopFire()
 	}
 }
 
+void ANF_WeaponBase::PlayEmptyFireSound()
+{
+	if (!HasAuthority() || CurrentAmmo > 0 || bIsReloading ||
+		!IsValid(WeaponData) || WeaponData->EmptyFireSound == nullptr)
+	{
+		return;
+	}
+
+	AActor* Shooter = GetInstigator();
+	if (!IsValid(Shooter))
+	{
+		Shooter = GetOwner();
+	}
+	if (!IsValid(Shooter))
+	{
+		return;
+	}
+
+	FVector SoundLocation = GetActorLocation();
+	if (IsValid(WeaponMeshComponent) && WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName()))
+	{
+		SoundLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());
+	}
+
+	// 일반 발사음과 동일하게 각 클라이언트의 AudioSubsystem::PlaySFXAtLocation으로 재생한다.
+	UNF_SoundLibrary::PlaySoundForAll(Shooter, WeaponData->EmptyFireSound.Get(), SoundLocation);
+}
+
 bool ANF_WeaponBase::CanFire() const
 {
 	if (IsValid(WeaponData) == false || WeaponData->ProjectileClass == nullptr)
@@ -227,12 +256,12 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
 	const FVector ViewDirection = ViewRotation.Vector();
 
-	// 스코프 조준 중에는 총구를 중앙 조준선에 정사영한 위치부터 탐색한다.
+	// 총구를 카메라 시선 위로 투영한 지점에서 트레이스 시작
 	FVector TraceStart = ViewLocation;
-	if (IsValid(WeaponData) && WeaponData->ZoomMode == ENF_ZoomMode::Scope)
+	if (IsValid(WeaponData))
 	{
 		const UNF_WeaponComponent* WeaponComponent = OwnerPawn->FindComponentByClass<UNF_WeaponComponent>();
-		if (WeaponComponent && WeaponComponent->IsZooming() && WeaponComponent->GetEquippedWeapon() == this &&
+		if (WeaponComponent && WeaponComponent->GetEquippedWeapon() == this &&
 			IsValid(WeaponMeshComponent) && WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName()))
 		{
 			const FVector MuzzleLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());

@@ -139,6 +139,9 @@ protected:
 	void OnRep_LifeState();
 	
 private:
+	//민웅 추가
+	void HandlePlayerDeathStats();
+	//민웅 추가 끝
 	// 서버에서만 생존 상태를 변경하는 내부 함수
 	bool ChangeLifeState(ENFPlayerLifeState NewState);
 	
@@ -179,7 +182,4 @@ private:
 	// Bulid 잠금을 적용한 ASC 추적
 	TWeakObjectPtr<UAbilitySystemComponent> BuildLockASC;
 	
-	//민웅 추가
-	TWeakObjectPtr<APlayerState> CreditedKillerPlayerState; // 킬  귀속 받을 플레이어
-	//민웅 추가 끝
 };

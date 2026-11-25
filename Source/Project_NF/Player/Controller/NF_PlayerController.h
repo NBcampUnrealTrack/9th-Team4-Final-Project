@@ -49,10 +49,10 @@ protected:
 	virtual void AddPitchInput(float Val) override;
 	
 private:
-	void SubmitPendingMatchTeams();
+	/*void SubmitPendingMatchTeams();
 	UFUNCTION(Server, Reliable)
 	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
-	FTimerHandle MatchTeamSubmissionTimer;
+	FTimerHandle MatchTeamSubmissionTimer;*/
 	void ConfigDataAsset();
 	float GetMouseSensitive();
 	

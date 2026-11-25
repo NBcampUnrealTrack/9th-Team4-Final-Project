@@ -15,6 +15,7 @@
 #include "GamePlay/Combat/Components/NF_ApplyEffectComponent.h"
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
 #include "GamePlay/Combat/Components/NF_HitEffectComponent.h"
+#include "GamePlay/Combat/Components/NF_SpawnActorComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -93,6 +94,8 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	TArray<UNF_ApplyEffectComponent*> ApplyEffects;
 	TArray<UNF_TargetQueryComponent*> Queries;
 	TArray<UNF_HitEffectComponent*> Hits;
+	TArray<UNF_SpawnActorComponent*> Spawners;
+	NF_GetCompositionComponents(this, Spawners);
 	NF_GetCompositionComponents(this, ApplyEffects); NF_GetCompositionComponents(this, Queries); NF_GetCompositionComponents(this, Hits);
 	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Detonations);
 	NF_GetCompositionComponents(this, Travels);
@@ -107,6 +110,10 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 			|| (ApplyEffects.Num() == 1 && ApplyEffects[0]->TargetMode == ENF_EffectTargetMode::Self))
 		&& (Areas.IsEmpty() || !ApplyEffects.IsEmpty() || (DamageEffectClass && DamageMagnitudeTag.IsValid() && FMath::IsFinite(DamageMagnitude) && DamageMagnitude >= 0.0f))
 		&& (Health.IsEmpty() || (AbilitySystems.Num() == 1 && !Deployments.IsEmpty()));
+	// Spawn payloads are dispatched exactly once by the detonation path, never by repeat/hit callbacks.
+	bValid &= Spawners.Num() <= 1 && (Spawners.IsEmpty() || (Detonations.Num() == 1
+		&& Launches.Num() + Travels.Num() == 1 && Hits.IsEmpty()));
+	for (auto* Spawner : Spawners) { bValid &= Spawner->HasValidSettings(); }
 	for (auto* Beam : Beams) { bValid &= Beam->HasValidSettings(); }
 	for (auto* Repeat : Repeats) { bValid &= Repeat->HasValidSettings(); }
 	for (auto* Deployment : Deployments) { bValid &= Deployment->HasValidSettings(); }
@@ -152,7 +159,7 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	}
 	if (Beams.IsEmpty()) { for (auto* Area : Areas) { bValid &= Area->HasValidSettings(); } }
 	if (HasActorBegunPlay()) { for (auto* Component : Health) { bValid &= Component->GetHealth() > 0.0f; } }
-	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
+	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
 	return bValid;
 }
 
@@ -532,7 +539,7 @@ EDataValidationResult ANF_SkillExecutionActor::IsDataValid(FDataValidationContex
 	const EDataValidationResult ParentResult = Super::IsDataValid(Context);
 	if (!ValidateComposition())
 	{
-		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check component duplicates, ApplyEffect target/effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
+		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check duplicates, ApplyEffect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
 		return EDataValidationResult::Invalid;
 	}
 	return ParentResult == EDataValidationResult::Invalid ? ParentResult : EDataValidationResult::Valid;
@@ -632,6 +639,9 @@ bool ANF_SkillExecutionActor::GetProjectilePreviewData(AActor* Avatar, FNF_Skill
 		// Direction input is shared with thrown skills; a ballistic trajectory is not appropriate here.
 		Data = PreviewData;
 		Data.bHasProjectilePath = false;
+		TArray<UNF_SpawnActorComponent*> Spawners;
+		NF_GetCompositionComponents(this, Spawners);
+		if (Spawners.Num() == 1) { Data.DisplayRadius = FMath::Max(Data.DisplayRadius, Spawners[0]->GetPayloadRadius()); }
 		return IsValid(Avatar);
 	}
 	TArray<UNF_ProjectileLaunchComponent*> Launches;
@@ -658,6 +668,9 @@ bool ANF_SkillExecutionActor::GetProjectilePreviewData(AActor* Avatar, FNF_Skill
 	Data.FlightTime = Detonations.IsEmpty() ? 10.0f : Detonations[0]->GetPreviewTime();
 	Data.GravityZ = Avatar->GetWorld()->GetGravityZ() * Movements[0]->ProjectileGravityScale;
 	Data.DisplayRadius = Areas.Num() == 1 ? Areas[0]->GetDefaultShape().Radius : (Queries.Num() == 1 ? Queries[0]->Settings.Shape.Radius : 0.0f);
+	TArray<UNF_SpawnActorComponent*> Spawners;
+	NF_GetCompositionComponents(this, Spawners);
+	if (Spawners.Num() == 1) { Data.DisplayRadius = FMath::Max(Data.DisplayRadius, Spawners[0]->GetPayloadRadius()); }
 	return true;
 }
 
@@ -689,6 +702,15 @@ void ANF_SkillExecutionActor::HandleDetonated()
 {
 	if (!HasAuthority() || !Frame.bActive || bStopping) { return; }
 	const FVector Location = GetActorLocation();
+	if (auto* Spawner = FindComponentByClass<UNF_SpawnActorComponent>())
+	{
+		if (!Spawner->SpawnAtTransform(SourceAvatar, FTransform(GetActorRotation(), Location)))
+		{
+			UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Detonation payload spawn failed Execution=%s"), *GetName());
+		}
+		// Payload construction may synchronously cancel or destroy this projectile.
+		if (!Frame.bActive || bStopping || IsActorBeingDestroyed()) { return; }
+	}
 	ApplyAttack(1);
 	MulticastDetonation(Location, Frame.DisplayRadius);
 	StopExecution();

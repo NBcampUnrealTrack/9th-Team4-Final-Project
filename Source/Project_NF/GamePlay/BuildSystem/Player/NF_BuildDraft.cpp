@@ -19,6 +19,21 @@ void FNF_BuildDraft::BeginFromBuild(const TArray<FNF_BuildSelection>& CurrentBui
 	}
 }
 
+int32 FNF_BuildDraft::FindEmptySlot(ENF_ItemType Type, int32 SlotCount, FResolveItem ResolveItemData, FName IgnoreItemId) const
+{
+	for (int32 SlotIndex = 0; SlotIndex < SlotCount; ++SlotIndex)
+	{
+		const bool bOccupied = Selections.ContainsByPredicate([&](const FNF_BuildSelection& Selection)
+		{
+			FNF_BuildItemData Existing;
+			return Selection.SlotIndex == SlotIndex && Selection.ItemId != IgnoreItemId &&
+			       ResolveItemData(Selection.ItemId, Existing) && Existing.ItemType == Type;
+		});
+		if (!bOccupied) return SlotIndex;
+	}
+	return INDEX_NONE;
+}
+
 void FNF_BuildDraft::Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace)
 {
 	Selections.RemoveAll(ShouldReplace);
@@ -57,6 +72,23 @@ bool FNF_BuildDraft::SelectItem(FName ItemId, const UNF_BuildRulesDataAsset* Rul
 	}
 	PendingType = Data.ItemType;
 	PendingSkill = (PendingType == ENF_ItemType::ActiveSkill || (PendingType == ENF_ItemType::PassiveSkill && bChoosePassiveSlot)) ? ItemId : NAME_None;
+	// @Owner: 황준현 | 2026-11-23. 패시브는 칸 선택 팝업이 없으므로, 비어 있는 칸이 있으면 바로 넣는다.
+	// 열린 칸이 모두 차 있을 때만 칸 선택 대기로 두고, 오른쪽 장착 현황에서 바꿀 칸을 누르게 한다.
+	if (PendingType == ENF_ItemType::PassiveSkill && !PendingSkill.IsNone())
+	{
+		const int32 EmptySlot = FindEmptySlot(PendingType, Rules->GetSlotCount(PendingType), ResolveItemData, ItemId);
+		if (EmptySlot != INDEX_NONE)
+		{
+			PendingSkill = NAME_None;
+			Place(ItemId, EmptySlot, [&ResolveItemData, ItemId, EmptySlot](const FNF_BuildSelection& Selection) {
+				FNF_BuildItemData Existing;
+				return Selection.ItemId == ItemId ||
+				       (ResolveItemData(Selection.ItemId, Existing) && Existing.ItemType == ENF_ItemType::PassiveSkill &&
+				        Selection.SlotIndex == EmptySlot);
+			});
+			return true;
+		}
+	}
 	if (PendingSkill.IsNone())
 	{
 		const int32 TargetSlotIndex = FNF_BuildItemSlots::GetDefaultSlotIndex(Data);

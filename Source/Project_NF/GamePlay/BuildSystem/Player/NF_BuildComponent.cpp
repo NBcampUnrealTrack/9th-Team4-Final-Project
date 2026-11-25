@@ -225,7 +225,15 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 	{
 		const auto Access = GetSkillSlotAccess();
 		TArray<int32, TInlineAllocator<3>> CandidateSlots;
-		if (Data.ItemType == ENF_ItemType::ActiveSkill || (Data.ItemType == ENF_ItemType::PassiveSkill && Access.bPassiveB))
+		const int32 EmptyPassiveSlot = Data.ItemType == ENF_ItemType::PassiveSkill && Access.bPassiveB
+			? Draft.FindEmptySlot(ENF_ItemType::PassiveSkill, Rules->GetSlotCount(ENF_ItemType::PassiveSkill),
+				[this](FName Id, FNF_BuildItemData& Out) { return ResolveItemData(Id, Out); }, ItemId)
+			: INDEX_NONE;
+		if (EmptyPassiveSlot != INDEX_NONE)
+		{
+			CandidateSlots.Add(EmptyPassiveSlot);
+		}
+		else if (Data.ItemType == ENF_ItemType::ActiveSkill || (Data.ItemType == ENF_ItemType::PassiveSkill && Access.bPassiveB))
 		{
 			for (int32 SlotIndex = 0; SlotIndex < Rules->GetSlotCount(Data.ItemType); ++SlotIndex)
 			{

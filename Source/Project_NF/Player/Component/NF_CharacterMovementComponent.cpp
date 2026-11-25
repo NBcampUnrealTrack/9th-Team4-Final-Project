@@ -3,12 +3,30 @@
 #include "AbilitySystemComponent.h"
 #include "GameFramework/Character.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "GAS/Tags/NFTag_Skill.h"
 
 
 UNF_CharacterMovementComponent::UNF_CharacterMovementComponent()
 {
 	// 위로 띄우는 세기 = JumpZVelocity × 이 값 (엔진 기본 0.5)
 	JumpOffJumpZFactor = 0.2f;
+}
+
+bool UNF_CharacterMovementComponent::IsSkillMovementBlocked() const
+{
+	const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	return IsValid(ASC) && ASC->HasMatchingGameplayTag(NFTag_Skill::State_Skill_BlockMovement);
+}
+
+FVector UNF_CharacterMovementComponent::ConstrainInputAcceleration(const FVector& InputAcceleration) const
+{
+	// Reject queued local input and acceleration received in client movement packets.
+	return IsSkillMovementBlocked() ? FVector::ZeroVector : Super::ConstrainInputAcceleration(InputAcceleration);
+}
+
+float UNF_CharacterMovementComponent::GetMaxAcceleration() const
+{
+	return IsSkillMovementBlocked() ? 0.f : Super::GetMaxAcceleration();
 }
 
 
@@ -72,6 +90,7 @@ float UNF_CharacterMovementComponent::GetMaxSpeed() const
 // 기절 태그가 있으면 점프 시도 자체를 거부
 bool UNF_CharacterMovementComponent::CanAttemptJump() const
 {
+	if (IsSkillMovementBlocked()) return false;
 	const UAbilitySystemComponent* AbilitySystemComponent = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
 	if (IsValid(AbilitySystemComponent) == false) return Super::CanAttemptJump();
 

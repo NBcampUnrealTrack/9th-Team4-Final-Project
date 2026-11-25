@@ -298,6 +298,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		SlotData.ItemType = ItemType;
 		SlotData.SlotIndex = SlotIndex;
 		SlotData.SlotName = FText::FromString(SlotName);
+		SlotData.bIsUnlocked = Source->GetSkillSlotAccess().Allows(ItemType, SlotIndex);
 		SlotData.bCanChooseSlot = bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
 
 		const FNF_BuildPreviewItem* SlotRow =

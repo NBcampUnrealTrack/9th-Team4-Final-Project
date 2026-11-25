@@ -164,6 +164,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	FGameplayTag DamageMagnitudeTag;
 
+	/** Executed on every client once per volley when the projectiles fly out (the slam), at the projectile origin.
+	 * GC_Boss_FanVolley_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag FireCueTag;
+
 private:
 	enum class ETurnPurpose : uint8 { NextVolley, ReturnToOriginal };
 
