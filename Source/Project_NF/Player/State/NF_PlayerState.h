@@ -84,34 +84,13 @@ public:
 	TObjectPtr<UNF_KeyHolderAttributeSet> KeyHolderAttributeSet; 
 
 	FNF_OnTeamIDChanged OnTeamIDChanged;
-	
-	
-	//빌드쪽의 정보 저장 용도
-	void SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
-	const FNF_SavedPlayerBuild& GetSavedBuild() const { return SavedBuild; }
-	
-	//이 플레이어가 죽었을 때의 킬러 / 어시스트
-	APlayerState* GetKillerPlayerState() const;
-	APlayerState* GetAssistPlayerState() const;
-	
-	//민웅 추가: 기절 후 소생 성공 시 이전 피해량 기록을 초기화 하기 위한 함수 
-	////PlayerLifeCompo에서 호출. Public 유지 요망
-	void ResetDamageContributors();
-	//민웅 추가 끝
-	
-	//민웅 수정: 팀 전멸로 기절단계 진입 없이 바로 사망하는 경우를 위해 PlayerLifeCompo에서 호출. Public으로 변경
-	void SelectAssistPlayerState();
-	//민웅 수정 끝
-	
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	
 private:
-	UPROPERTY(Transient)
-	FNF_SavedPlayerBuild SavedBuild;
-	
 	UFUNCTION()
 	void OnRep_NFTeamID();
 	
@@ -133,16 +112,18 @@ private:
 
 #pragma region UI
 public:
+	APlayerState* GetKillerPlayerState() const;
+	APlayerState* GetAssistPlayerState() const;
+	
+	void ResetDamageContributors();
+	void SelectAssistPlayerState();
+	
 	const FNF_MatchCombatStats& GetMatchCombatStats() const { return MatchCombatStats; }
 	void AuthorityAddKill();
 	void AuthorityAddDeath();
-	
-	//민웅 추가: : 어시플레이어 어시회수 기록
 	void AuthorityAddAssist();
-	//민웅 추가 끝
 	
 	FNF_OnScoreboardDataChanged OnScoreboardDataChanged;
-	
 protected:
 	virtual void OnRep_PlayerName() override;
 	
@@ -152,5 +133,18 @@ private:
 	
 	UFUNCTION()
 	void OnRep_MatchCombatStats(); 
+#pragma endregion 
+	
+	
+	
+#pragma region BuildSystem
+public:
+	//빌드쪽의 정보 저장 용도
+	void SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
+	const FNF_SavedPlayerBuild& GetSavedBuild() const { return SavedBuild; }
+	
+private:
+	UPROPERTY(Transient)
+	FNF_SavedPlayerBuild SavedBuild;
 #pragma endregion 
 };
