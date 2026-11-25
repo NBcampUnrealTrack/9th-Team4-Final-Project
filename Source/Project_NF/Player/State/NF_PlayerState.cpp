@@ -220,6 +220,25 @@ float ANF_PlayerState::GetAdditionalShield()
 }
 
 
+void ANF_PlayerState::OnRep_NFTeamID()
+{
+	OnTeamIDChanged.Broadcast();
+}
+
+
+#pragma region UI
+APlayerState* ANF_PlayerState::GetKillerPlayerState() const
+{
+	return KillerPlayerState.Get();
+}
+
+
+APlayerState* ANF_PlayerState::GetAssistPlayerState() const
+{
+	return AssistPlayerState.Get();
+}
+
+
 void ANF_PlayerState::RecordKillerPlayerState(AActor* InstigatorActor, float Damage)
 {
 	if (IsValid(InstigatorActor) == false) return;
@@ -262,34 +281,15 @@ void ANF_PlayerState::SelectAssistPlayerState()
 	}
 }
 
-//민웅 추가: 기절 후 소생 성공 시 이전 피해량 기록을 초기화 하기 위한 함수
+
 void ANF_PlayerState::ResetDamageContributors()
 {
 	DamageInstigatorPlayerState_Map.Reset();
 	KillerPlayerState.Reset();
 	AssistPlayerState.Reset();
 }
-//민웅 추가 끝
-
-APlayerState* ANF_PlayerState::GetKillerPlayerState() const
-{
-	return KillerPlayerState.Get();
-}
 
 
-APlayerState* ANF_PlayerState::GetAssistPlayerState() const
-{
-	return AssistPlayerState.Get();
-}
-
-
-void ANF_PlayerState::OnRep_NFTeamID()
-{
-	OnTeamIDChanged.Broadcast();
-}
-
-
-#pragma region UI
 void ANF_PlayerState::AuthorityAddKill()
 {
 	if (HasAuthority() == true)
@@ -309,7 +309,6 @@ void ANF_PlayerState::AuthorityAddDeath()
 	}
 }
 
-//민웅 추가: 어시플레이어 어시회수 기록
 void ANF_PlayerState::AuthorityAddAssist()
 {
 	if (!HasAuthority()) return;
@@ -317,7 +316,7 @@ void ANF_PlayerState::AuthorityAddAssist()
 	++MatchCombatStats.AssistCount;
 	OnScoreboardDataChanged.Broadcast();
 }
-//민웅 추가 끝
+
 
 void ANF_PlayerState::OnRep_MatchCombatStats()
 {

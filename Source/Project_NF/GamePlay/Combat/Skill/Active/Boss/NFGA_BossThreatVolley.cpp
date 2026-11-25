@@ -16,6 +16,7 @@
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "Player/Character/NF_Player.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 {
@@ -25,6 +26,9 @@ UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Fire;
 	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact;
 	RoarCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Roar;
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> FireLoop(
+		TEXT("/Game/ProjectNF/Dev/Monster/Boss/Dino/AS_SciFi_Dino_Gunner_Attack9_Montage.AS_SciFi_Dino_Gunner_Attack9_Montage"));
+	FireLoopMontage = FireLoop.Object;
 }
 
 void UNFGA_BossThreatVolley::PlayRoar()
@@ -170,7 +174,34 @@ void UNFGA_BossThreatVolley::BeginAimedVolley()
 	FiredProjectileCount = 0;
 	ElapsedFireTime = 0.0f;
 	GetWorld()->GetTimerManager().SetTimer(TelegraphTimer, this,
-		&UNFGA_BossThreatVolley::FireNextProjectile, FMath::Max(TelegraphDuration, 0.0f), false);
+		&UNFGA_BossThreatVolley::StartFiring, FMath::Max(TelegraphDuration, 0.0f), false);
+}
+
+void UNFGA_BossThreatVolley::StartFiring()
+{
+	if (!IsActive()) return;
+	// The fire animation loops for the whole firing window, replacing the idle pose.
+	StopFireLoopMontage();
+	FireLoopVisual = PlayFireLoopMontage();
+	if (!IsActive()) return;
+	FireNextProjectile();
+}
+
+AActor* UNFGA_BossThreatVolley::PlayFireLoopMontage_Implementation()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !FireLoopMontage) return nullptr;
+	USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+	if (!IsValid(Mesh)) return nullptr;
+	// bLoopUntilStopped: the relay links the montage's sections back to the start, and blends it out when destroyed.
+	return ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), FireLoopMontage,
+		FMath::Max(FireLoopMontagePlayRate, 0.01f), FireLoopMontageStartSection, NAME_None, true);
+}
+
+void UNFGA_BossThreatVolley::StopFireLoopMontage()
+{
+	if (IsValid(FireLoopVisual)) FireLoopVisual->Destroy();
+	FireLoopVisual = nullptr;
 }
 
 void UNFGA_BossThreatVolley::FireNextProjectile()
@@ -213,6 +244,7 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 		// Firing is over: stop tracking the player and turn back to the pre-pattern yaw during recovery.
 		// The pattern ends only after the turn back can complete, so the next pattern never starts mid-turn.
 		bReturningToStartYaw = true;
+		StopFireLoopMontage();
 		const float RemainingYaw = FMath::Abs(FRotator::NormalizeAxis(PatternStartYaw - Boss->GetActorRotation().Yaw));
 		const float ReturnRate = FMath::Max(ReturnTurnRateDegreesPerSecond, 1.0f);
 		const float ReturnTime = RemainingYaw / ReturnRate + FMath::Max(FacingUpdateInterval, 0.005f);
@@ -271,6 +303,7 @@ void UNFGA_BossThreatVolley::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		Timers.ClearTimer(FacingTimer);
 		Timers.ClearTimer(RoarTimer);
 	}
+	StopFireLoopMontage();
 	SelectedTarget.Reset();
 	bReturningToStartYaw = false;
 	FiredProjectileCount = 0;

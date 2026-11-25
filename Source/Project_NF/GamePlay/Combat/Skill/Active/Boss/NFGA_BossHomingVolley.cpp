@@ -15,6 +15,7 @@
 #include "GamePlay/Combat/Projectiles/NF_BossHomingProjectile.h"
 #include "GameplayEffect.h"
 #include "GAS/Data/NF_BossGEDataAsset.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Player/Character/NF_Player.h"
@@ -24,6 +25,7 @@ UNFGA_BossHomingVolley::UNFGA_BossHomingVolley()
 {
 	DamageDataTag = NFTag_BossDamage::HomingVolley;
 	ProjectileClass = ANF_BossHomingProjectile::StaticClass();
+	LaunchCueTag = NFGameplayCueTags::GameplayCue_Boss_HomingVolley_Launch;
 	GetMutableActiveDefaults().ExecutionDuration = RoundCount * (3 - 1) * ShotInterval + (RoundCount - 1) * RoundInterval
 		+ ANF_BossHomingProjectile::TrackingLifetime;
 }
@@ -209,6 +211,7 @@ bool UNFGA_BossHomingVolley::FireMissile(ANF_Player* Target)
 		EffectTransform.SetScale3D(LaunchNiagaraScale);
 		ANF_BossNiagaraBurst::SpawnBurst(Boss, LaunchNiagaraSystem, EffectTransform.GetLocation(),
 			EffectTransform.Rotator(), LaunchNiagaraScale);
+		if (LaunchCueTag.IsValid()) ExecuteBossSoundCue(LaunchCueTag, nullptr, EffectTransform.GetLocation());
 		OnHomingMissileLaunched(Boss, Projectile, EffectTransform);
 	}
 	return true;
