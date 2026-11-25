@@ -556,6 +556,19 @@ void ANF_WeaponBase::FinishReload()
 	ForceNetUpdate();
 }
 
+void ANF_WeaponBase::SetRecoilMultiplier(float NewMultiplier)
+{
+	if (!HasAuthority() || !FMath::IsFinite(NewMultiplier))
+		return;
+
+	const float ClampedMultiplier = FMath::Max(0.f, NewMultiplier);
+	if (RecoilMultiplier == ClampedMultiplier)
+		return;
+
+	RecoilMultiplier = ClampedMultiplier;
+	ForceNetUpdate();
+}
+
 void ANF_WeaponBase::SetCurrentAmmo(int32 NewAmmo)
 {
 	if (CurrentAmmo == NewAmmo) return;
@@ -586,5 +599,6 @@ void ANF_WeaponBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ANF_WeaponBase, CurrentAmmo);
 	DOREPLIFETIME(ANF_WeaponBase, WeaponData);
 	DOREPLIFETIME(ANF_WeaponBase, bIsReloading);
+	DOREPLIFETIME(ANF_WeaponBase, RecoilMultiplier);
 	DOREPLIFETIME_CONDITION(ANF_WeaponBase, FiringSpread, COND_OwnerOnly);
 }
