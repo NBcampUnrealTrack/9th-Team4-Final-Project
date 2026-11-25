@@ -25,6 +25,44 @@ class UWidgetComponent;
 class ANF_PlayerState;
 class UNF_ActiveSkillDataAsset;
 class UAnimMontage;
+class UNiagaraSystem;
+
+/** One-shot boss presentation: a montage on the boss mesh plus a Niagara burst at a mesh socket.
+ * Used for the spawn (BossSpawner) and death moments. Empty montage and Niagara = nothing plays. */
+USTRUCT(BlueprintType)
+struct PROJECT_NF_API FNF_BossPresentation
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation")
+	TObjectPtr<UAnimMontage> Montage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation", meta = (ClampMin = "0.01"))
+	float PlayRate = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VFX")
+	TObjectPtr<UNiagaraSystem> Niagara;
+
+	/** Boss mesh socket (or bone) the Niagara plays at. None or missing = boss actor location. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VFX")
+	FName NiagaraSocket;
+
+	/** Offset in the socket's space (actor space when no socket). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VFX", meta = (Units = "cm"))
+	FVector NiagaraOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VFX")
+	FVector NiagaraScale = FVector::OneVector;
+
+	/** Game seconds the Niagara stays before it is removed on every client (looping systems need this).
+	 * 0 = until the montage ends (at least 1 s). The effect outlives the boss if the boss is destroyed first. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VFX", meta = (ClampMin = "0.0", Units = "s"))
+	float NiagaraDuration = 0.0f;
+
+	/** Game seconds after the montage starts before the Niagara plays. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VFX", meta = (ClampMin = "0.0", Units = "s"))
+	float NiagaraDelay = 0.0f;
+};
 
 /** Montage played when the boss changes from one animation stage to another (e.g. Stage1 -> Stage2). */
 USTRUCT(BlueprintType)
@@ -59,6 +97,14 @@ public:
 	ANF_BossBase();
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	USkeletalMeshComponent* GetBossSkeletalMesh() const;
+
+	/**
+	 * Server only. true = BossSkeletalMesh stops blocking player capsules (e.g. while a slam animation sweeps
+	 * through players, so they are not shoved onto the boss or flung). Replicated so predicting clients match.
+	 * Hits/traces/projectiles are unaffected. Always set it back to false when the move ends.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Boss|Collision")
+	void SetMeshIgnoresPlayers(bool bIgnore);
 	UFUNCTION(BlueprintPure, Category = "NF|Boss|UI")
 	FText GetBossDisplayName() const { return BossDisplayName; }
 
@@ -97,6 +143,22 @@ public:
 	void RecordDamage(ANF_PlayerState* PlayerState, float DamageAmount, bool bIsFatalDamage);
 	void HandleHealthUpdated(float NewHealth);
 	void CompleteDeathSequence();
+
+	/** Server: plays SpawnPresentation (called by ANF_BossSpawner right after a successful spawn).
+	 * WakeBoss calls made before it ends are deferred until it ends, so the AI never attacks mid-spawn. */
+	void StartSpawnPresentation();
+
+	/** Server event for the spawn moment. Parent implementation plays SpawnPresentation's montage + Niagara. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Presentation")
+	void PlaySpawnPresentation();
+	virtual void PlaySpawnPresentation_Implementation();
+
+	/** Server event when the boss is defeated (before LastGasp). Parent implementation plays DeathPresentation's
+	 * montage + Niagara. The boss is destroyed only after the death montage has finished. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Presentation")
+	void PlayDeathPresentation();
+	virtual void PlayDeathPresentation_Implementation();
+
 	void SetSubmerged(bool bNewSubmerged);
 	void SetFlying(bool bNewFlying);
 
@@ -197,6 +259,19 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Death")
 	bool bDestroyWhenDeathSequenceCompletes = true;
 
+	/** Played when the boss is spawned by ANF_BossSpawner. Empty = none (default for every boss). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Presentation")
+	FNF_BossPresentation SpawnPresentation;
+
+	/** Played when the boss is defeated. Disable Auto Blend Out on the montage to hold the last pose until
+	 * the boss is destroyed. Empty = none (default for every boss). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Presentation")
+	FNF_BossPresentation DeathPresentation;
+
+	/** Extra seconds the defeated boss stays after the death montage ends before it is destroyed. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Presentation", meta = (ClampMin = "0.0", Units = "s"))
+	float DeathDestroyDelay = 0.5f;
+
 	UPROPERTY(ReplicatedUsing = OnRep_IsDefeated, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
 	bool bIsDefeated = false;
 
@@ -205,6 +280,9 @@ protected:
 
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
 	bool bIsFlying = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_MeshIgnoresPlayers, VisibleInstanceOnly, BlueprintReadOnly, Category = "NF|Boss|State")
+	bool bMeshIgnoresPlayers = false;
 
 	/** Stage the boss starts in. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation|Stage", meta = (ClampMin = "1"))
@@ -236,6 +314,10 @@ private:
 	void OnRep_IsSubmerged();
 
 	void ApplySubmergedPresentation();
+
+	UFUNCTION()
+	void OnRep_MeshIgnoresPlayers();
+	void ApplyMeshPlayerCollision();
 	void BeginDeathSequence();
 	void NotifyCoreBossDefeated();
 	void InitializeBossHealthWidgetForLocalPlayer();
@@ -247,4 +329,14 @@ private:
 	int32 NextCombatPatternIndex = 0;
 	bool bDeathSequenceStarted = false;
 	FTimerHandle BossHealthWidgetInitTimer;
+
+	/** Returns the montage's game-time length (0 without a montage). */
+	float PlayPresentation(const FNF_BossPresentation& Presentation, FTimerHandle& NiagaraTimer);
+	void SpawnPresentationNiagara(FNF_BossPresentation Presentation);
+	double SpawnPresentationEndTime = 0.0;
+	double DeathPresentationEndTime = 0.0;
+	FTimerHandle SpawnNiagaraTimer;
+	FTimerHandle DeathNiagaraTimer;
+	FTimerHandle DeferredWakeTimer;
+	FTimerHandle DeathDestroyTimer;
 };

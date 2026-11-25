@@ -5,8 +5,8 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GamePlay/Combat/Damage/NF_WeaponDamageLibrary.h"
-#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Data/NF_SkillGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
@@ -36,11 +36,13 @@ void UNFGA_Berserker::ResetStacks()
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(ExpiryTimer); }
 	const auto Previous = BonusEffect;
 	BonusEffect = FActiveGameplayEffectHandle(); StackCount = 0;
+	StackExpiresAt = 0.0;
 	StopPassiveActiveCue();
 	if (BonusASC.IsValid() && Previous.IsValid()) { BonusASC->RemoveActiveGameplayEffect(Previous); }
 }
 void UNFGA_Berserker::UnbindHealth()
 {
+	IncomingDamageObserver.Unbind();
 	if (HealthASC.IsValid())
 	{
 		HealthASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).Remove(HealthDelegate);
@@ -71,6 +73,7 @@ void UNFGA_Berserker::BindHealth()
 		UE_LOG(LogProject_NF, Warning, TEXT("[Berserker] Player Health and offense attributes are required: %s"), *GetNameSafe(Avatar)); return;
 	}
 	HealthASC = ASC; BonusASC = OwnASC; ObservedAvatar = Avatar;
+	IncomingDamageObserver.Bind(this, ASC, [this](const FOnAttributeChangeData& Data) { HandleHealthChanged(Data); });
 	HealthDelegate = ASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute())
 		.AddUObject(this, &ThisClass::HandleHealthChanged);
 	HealthDeathDelegate = ASC->RegisterGameplayTagEvent(NFTag_Player::Player_State_Death)
@@ -114,7 +117,12 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	else
 	{
 		const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::AttackDamageBonusEffectClass);
-		if (!EffectClass) { StackCount = 0; return; }
+		if (!EffectClass)
+		{
+			StackCount = 0;
+			UE_LOG(LogProject_NF, Error, TEXT("[Berserker] DA_NF_SkillGE.AttackDamageBonusEffectClass 조회 실패"));
+			return;
+		}
 		const auto Spec = MakeOutgoingGameplayEffectSpec(EffectClass, GetAbilityLevel());
 		if (!Spec.IsValid()) { StackCount = 0; return; }
 		Spec.Data->SetSetByCallerMagnitude(NFTag_Skill::Data_Weapon_AttackDamageBonus, Magnitude);
@@ -129,7 +137,13 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	}
 	if (StackCount > 0 && StackDuration > 0)
 	{
+		StackExpiresAt = GetWorld()->GetTimeSeconds() + static_cast<double>(StackDuration);
 		GetWorld()->GetTimerManager().SetTimer(ExpiryTimer, this, &ThisClass::ResetStacks, StackDuration, false);
+	}
+	else
+	{
+		StackExpiresAt = 0.0;
+		GetWorld()->GetTimerManager().ClearTimer(ExpiryTimer);
 	}
 	if (StackCount > 0)
 	{
@@ -139,4 +153,20 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 			if (auto* Avatar = GetAvatarActorFromActorInfo()) { NotifyPassiveTriggered(Avatar, Avatar->GetActorLocation(), StackCount); }
 		}
 	}
+}
+
+bool UNFGA_Berserker::GetBuffStatus(FNF_BuffStatusEntry& Status) const
+{
+	Status = FNF_BuffStatusEntry();
+	const auto* ASC = BonusASC.Get();
+	if (!ASC || StackCount <= 0 || IsDead() || !ASC->GetActiveGameplayEffect(BonusEffect)
+		|| (StackExpiresAt > 0.0 && GetWorld() && GetWorld()->GetTimeSeconds() >= StackExpiresAt)) { return false; }
+	Status.EffectTag = NFTag_Skill::UI_Status_Berserker;
+	Status.bActive = true;
+	Status.bInfinite = StackExpiresAt <= 0.0;
+	Status.StackCount = StackCount;
+	Status.MaxStackCount = MaxStacks;
+	Status.Duration = Status.bInfinite ? 0.f : StackDuration;
+	Status.EndServerTime = StackExpiresAt;
+	return true;
 }

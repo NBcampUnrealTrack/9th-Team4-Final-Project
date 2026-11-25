@@ -8,12 +8,15 @@
 #include "NF_WeaponComponent.generated.h"
 
 class ANF_WeaponBase;
+class UNF_WeaponZoomPresentation;
+class UNF_PlayerActionDelegateSubsystem;
 class UNF_WeaponComponentConfigDataAsset;
 class UAbilitySystemComponent;
 class UNFGA_WeaponFire;
 class UNFGA_WeaponZoom;
 class UNFGA_WeaponReload;
 class UCameraComponent;
+class USpringArmComponent;
 class APawn;
 class AController;
 class UMeshComponent;
@@ -77,6 +80,17 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool IsZooming() const { return bZoomActive; }
 
+
+	// 로컬 줌 상태에서 호출 시점의 머즐로 검사한다. false일 때 위치는 ZeroVector.
+	// UI 연결 시 애니메이션 갱신 이후 호출한다. 조준 준비/보간/무기 교체 상태는 검사하지 않는다.
+	UFUNCTION(BlueprintCallable, Category="Weapon|Zoom")
+	bool QueryShotObstruction(FVector& BlockedLocation) const;
+
+	// 줌 해제 후 원래 위치로 돌아오는 동안에도 카메라 거리 제어를 유지한다.
+	bool IsControllingZoomSpringArm() const;
+	// 기본 거리를 다시 쓰기 전에 이전 프레임의 줌 기여분만 제거한다.
+	void RemoveAppliedZoomArmLength();
+
 	UFUNCTION(BlueprintPure, Category="Weapon|Zoom")
 	bool CanZoom() const;
 
@@ -120,35 +134,21 @@ protected:
 	TObjectPtr<ANF_WeaponBase> EquippedWeapon;
 
 private:
+	void RefreshHitConfirmSubscription();
+	void RemoveHitConfirmSubscription();
+	void HandleWeaponHitConfirmed();
+	TWeakObjectPtr<UNF_PlayerActionDelegateSubsystem> HitConfirmSubsystem;
+	FDelegateHandle HitConfirmHandle;
+
 	friend class UNFGA_WeaponZoom;
 	bool EnsureZoomAbility();
 	void SetZoomActive(bool bActive);
 	void RestoreZoomCamera();
-	void UpdateScopeCameraAttachment(bool bAttach);
-	void BeginScopeExitAimCorrection();
-	void UpdateScopeExitAimCorrection(float DeltaTime);
-	bool bScopeExitAimPending = false;
-	FVector ScopeExitAimPoint = FVector::ZeroVector;
-	FRotator ScopeExitLastControlRotation = FRotator::ZeroRotator;
-	float ScopeExitAimTimeRemaining = 0.f;
-	int32 ScopeExitAimStableFrames = 0;
-	bool bScopeCameraAttached = false;
-	FVector ScopeCameraWorldOffset = FVector::ZeroVector;
-	TWeakObjectPtr<USceneComponent> OriginalCameraParent;
-	FName OriginalCameraSocket;
-	FTransform OriginalCameraTransform;
-	bool bOriginalAbsoluteLocation = false;
-	bool bOriginalAbsoluteRotation = false;
-	bool bOriginalAbsoluteScale = false;
-	bool bOriginalUsePawnControlRotation = false;
-	void UpdateScopedMeshes(bool bHide);
-	TArray<TWeakObjectPtr<UMeshComponent>> HiddenScopeMeshes;
-	TWeakObjectPtr<ANF_WeaponBase> PresentedZoomWeapon;
-	float ActiveZoomInterpSpeed = 12.f;
 	TWeakObjectPtr<UAbilitySystemComponent> ZoomASC;
 	FGameplayAbilitySpecHandle ZoomAbilityHandle;
-	TWeakObjectPtr<UCameraComponent> ZoomCamera;
-	float UnzoomedFieldOfView = 100.f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_WeaponZoomPresentation> ZoomPresentation;
 
 	UPROPERTY(ReplicatedUsing=OnRep_ZoomActive)
 	bool bZoomActive = false;

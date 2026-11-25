@@ -3,6 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -12,6 +13,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -35,6 +37,8 @@ UNFGA_BossLineStrike::UNFGA_BossLineStrike()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	WarningMaterial = Material.Object;
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_LineStrike_Warning;
+	StrikeCueTag = NFGameplayCueTags::GameplayCue_Boss_LineStrike_Strike;
 }
 
 void UNFGA_BossLineStrike::ActivateAbility(FGameplayAbilitySpecHandle Handle,
@@ -53,6 +57,90 @@ void UNFGA_BossLineStrike::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 	CurrentStrikeIndex = 0;
+	BeginCycle();
+}
+
+ANF_Player* UNFGA_BossLineStrike::PickRandomTargetInRange() const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsValid(Boss) || !World) return nullptr;
+	const FVector BossLocation = Boss->GetActorLocation();
+	const double RangeSquared = FMath::Square(static_cast<double>(FMath::Max(TargetRange, 1.f)));
+	TArray<ANF_Player*> Candidates;
+	for (TActorIterator<ANF_Player> It(World); It; ++It)
+	{
+		ANF_Player* Player = *It;
+		if (IsLivingPlayer(Player) && FVector::DistSquared2D(Player->GetActorLocation(), BossLocation) <= RangeSquared)
+			Candidates.Add(Player);
+	}
+	return Candidates.IsEmpty() ? nullptr : Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+}
+
+FVector UNFGA_BossLineStrike::GetMeshForward2D() const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss)) return FVector::ForwardVector;
+	FVector Forward = Boss->GetActorForwardVector();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh) && !MeshForwardAxis.IsNearlyZero())
+		Forward = Mesh->GetComponentTransform().TransformVectorNoScale(MeshForwardAxis);
+	Forward.Z = 0.f;
+	return Forward.IsNearlyZero() ? FVector::ForwardVector : Forward.GetSafeNormal();
+}
+
+void UNFGA_BossLineStrike::BeginCycle()
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || !World) return;
+	if (Boss->IsDefeated())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+	// Every cycle re-selects one target from the players' current positions.
+	const float FacingYaw = GetMeshForward2D().Rotation().Yaw;
+	AimYaw = FacingYaw;
+	ANF_Player* Target = PickRandomTargetInRange();
+	FVector ToTarget = Target ? Target->GetActorLocation() - Boss->GetActorLocation() : FVector::ZeroVector;
+	ToTarget.Z = 0.f;
+	if (Target && !ToTarget.IsNearlyZero()) AimYaw = ToTarget.Rotation().Yaw;
+	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Cycle %d/%d Target=%s AimYaw=%.1f"),
+		CurrentStrikeIndex + 1, FMath::Max(StrikeCount, 1), *GetNameSafe(Target), AimYaw);
+
+	TurnDeltaYaw = FRotator::NormalizeAxis(AimYaw - FacingYaw);
+	if (!bFaceTarget || FMath::IsNearlyZero(TurnDeltaYaw, 1.f))
+	{
+		BeginWarning();
+		return;
+	}
+	TurnFromYaw = Boss->GetActorRotation().Yaw;
+	if (TurnDuration <= 0.f)
+	{
+		const FRotator Current = Boss->GetActorRotation();
+		Boss->SetActorRotation(FRotator(Current.Pitch, TurnFromYaw + TurnDeltaYaw, Current.Roll));
+		BeginWarning();
+		return;
+	}
+	TurnStartTime = World->GetTimeSeconds();
+	World->GetTimerManager().SetTimer(TurnTimer, this, &ThisClass::UpdateTurn, 1.f / 60.f, true);
+}
+
+void UNFGA_BossLineStrike::UpdateTurn()
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !IsValid(Boss) || !World)
+	{
+		if (World) World->GetTimerManager().ClearTimer(TurnTimer);
+		return;
+	}
+	const float Alpha = FMath::Clamp(static_cast<float>((World->GetTimeSeconds() - TurnStartTime) / TurnDuration), 0.f, 1.f);
+	const FRotator Current = Boss->GetActorRotation();
+	Boss->SetActorRotation(FRotator(Current.Pitch,
+		TurnFromYaw + TurnDeltaYaw * FMath::InterpEaseInOut(0.f, 1.f, Alpha, 2.f), Current.Roll));
+	if (Alpha < 1.f) return;
+	World->GetTimerManager().ClearTimer(TurnTimer);
 	BeginWarning();
 }
 
@@ -65,37 +153,22 @@ void UNFGA_BossLineStrike::BeginWarning()
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 		return;
 	}
-	// Every strike re-selects targets from the players' current positions.
 	FVector Origin;
 	FindGroundPoint(Boss, Origin);
-	TArray<ANF_Player*> Candidates;
-	const FVector BossLocation = Boss->GetActorLocation();
-	const float RangeSquared = FMath::Square(FMath::Max(TargetRange, 1.f));
-	// TEMP: select by actor validity and distance only for boss pattern testing.
-	for (TActorIterator<ANF_Player> It(GetWorld()); It; ++It)
+	StrikeOrigin = Origin;
+	const float Length = FMath::Max(LineLength, 1.f);
+	const float StartOffset = FMath::Clamp(LineStartOffset, 0.f, Length - 1.f);
+	for (const float AngleOffset : LineAngles)
 	{
-		ANF_Player* Player = *It;
-		if (IsValid(Player)
-			&& FVector::DistSquared(Player->GetActorLocation(), BossLocation) <= RangeSquared)
-		{
-			Candidates.Add(Player);
-		}
-	}
-	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] EligibleTargets=%d BossLocation=%s"), Candidates.Num(), *BossLocation.ToString());
-	for (int32 Index = Candidates.Num() - 1; Index > 0; --Index)
-		Candidates.Swap(Index, FMath::RandRange(0, Index));
-	const int32 Count = FMath::Min(Candidates.Num(), FMath::Clamp(MaxTargets, 1, 3));
-	for (int32 Index = 0; Index < Count; ++Index)
-	{
-		FVector Target;
-		FindGroundPoint(Candidates[Index], Target);
-		const FVector Delta(Target.X - Origin.X, Target.Y - Origin.Y, 0);
-		if (Delta.IsNearlyZero()) { UE_LOG(LogTemp, Warning, TEXT("[BossLineDiag] Skipped zero-length line Target=%s"), *GetNameSafe(Candidates[Index])); continue; }
-		const FRotator Rotation(0, Delta.Rotation().Yaw, 0);
-		const FVector Center = (Origin + Target) * 0.5f;
-		const FVector Extent(Delta.Size() * 0.5f, FMath::Max(StrikeWidth, 1.f) * 0.5f,
+		const float Yaw = FRotator::NormalizeAxis(AimYaw + AngleOffset);
+		const FVector Direction = FRotator(0, Yaw, 0).Vector();
+		const FVector Start = Origin + Direction * StartOffset;
+		const FVector End = Origin + Direction * Length;
+		const FRotator Rotation(0, Yaw, 0);
+		const FVector Center = (Start + End) * 0.5f;
+		const FVector Extent((Length - StartOffset) * 0.5f, FMath::Max(StrikeWidth, 1.f) * 0.5f,
 			FMath::Max(StrikeHalfHeight, 1.f));
-		const FTransform DecalTransform(FRotator(-90, Rotation.Yaw, 0), Center);
+		const FTransform DecalTransform(FRotator(-90, Yaw, 0), Center);
 		auto* Warning = GetWorld()->SpawnActorDeferred<ANF_BossLineTelegraph>(
 			ANF_BossLineTelegraph::StaticClass(), DecalTransform, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -105,16 +178,17 @@ void UNFGA_BossLineStrike::BeginWarning()
 		Warnings.Add(Warning);
 		StrikeTransforms.Emplace(Rotation, Center);
 		StrikeExtents.Add(Extent);
-		StrikeStarts.Add(Origin);
-		StrikeEnds.Add(Target);
+		StrikeStarts.Add(Start);
+		StrikeEnds.Add(End);
 	}
-	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike %d/%d Selected=%d WarningsCreated=%d"),
-		CurrentStrikeIndex + 1, FMath::Max(StrikeCount, 1), Count, Warnings.Num());
+	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike %d/%d Lines=%d WarningsCreated=%d"),
+		CurrentStrikeIndex + 1, FMath::Max(StrikeCount, 1), LineAngles.Num(), Warnings.Num());
 	if (Warnings.IsEmpty())
 	{
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 		return;
 	}
+	if (WarningCueTag.IsValid()) ExecuteBossSoundCue(WarningCueTag, nullptr, StrikeOrigin);
 	GetWorld()->GetTimerManager().SetTimer(WarningTimer, this, &ThisClass::BeginStrikeWindup,
 		FMath::Max(WarningDuration, 0.01f), false);
 }
@@ -150,6 +224,7 @@ void UNFGA_BossLineStrike::Strike()
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike: Areas=%d calling PlayStrikeNiagara"), StrikeTransforms.Num());
 	PlayStrikeNiagara();
 	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	if (StrikeCueTag.IsValid()) ExecuteBossSoundCue(StrikeCueTag, nullptr, StrikeOrigin);
 	// Cosmetic chain per line; damage below hits the whole warned rectangle at once regardless of the chain.
 	const TArray<FVector> Starts = StrikeStarts;
 	const TArray<FVector> Ends = StrikeEnds;
@@ -187,9 +262,9 @@ void UNFGA_BossLineStrike::Strike()
 	{
 		if (StrikeInterval > 0.f)
 		{
-			GetWorld()->GetTimerManager().SetTimer(NextStrikeTimer, this, &ThisClass::BeginWarning, StrikeInterval, false);
+			GetWorld()->GetTimerManager().SetTimer(NextStrikeTimer, this, &ThisClass::BeginCycle, StrikeInterval, false);
 		}
-		else BeginWarning();
+		else BeginCycle();
 		return;
 	}
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
@@ -271,6 +346,7 @@ void UNFGA_BossLineStrike::EndAbility(FGameplayAbilitySpecHandle Handle,
 		GetWorld()->GetTimerManager().ClearTimer(WarningTimer);
 		GetWorld()->GetTimerManager().ClearTimer(StrikeTimer);
 		GetWorld()->GetTimerManager().ClearTimer(NextStrikeTimer);
+		GetWorld()->GetTimerManager().ClearTimer(TurnTimer);
 	}
 	ClearCurrentStrike();
 	CurrentStrikeIndex = 0;

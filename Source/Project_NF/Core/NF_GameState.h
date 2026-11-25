@@ -8,8 +8,11 @@
 #include "Data/Struct/NF_EscapeState.h"
 #include "Data/Struct/NF_KeyPublicState.h"
 #include "Data/Struct/NF_PlayerRespawnState.h"
+#include "Data/Struct/NF_KillFeedEntry.h"
 
 #include "NF_GameState.generated.h"
+
+class ANF_PlayerState;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnMatchStateChanged, FNF_MatchState&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyPublicStateChanged, const FNF_KeyPublicState&);
@@ -17,6 +20,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnEscapeProgressChanged, const FNF_Escap
 DECLARE_MULTICAST_DELEGATE(FNF_OnTeamRosterChanged);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FNF_OnAnnouncementReceived, const FText&, float);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyAcquiredAnnouncementReceived, int32);
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKillFeedReceived, const FNF_KillFeedEntry&);
 
 UCLASS()
 class PROJECT_NF_API ANF_GameState : public AGameState
@@ -93,10 +97,20 @@ public:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastShowKeyAcquiredAnnouncement(int32 AcquiredTeamId);
 
+	// 수신한 처치 정보를 각 로컬 ViewModel에서 구독한다.
+	FNF_OnKillFeedReceived OnKillFeedReceived;
+
+	// 서버의 사망 확정 처리에서 한 번 호출한다.
+	void AuthorityPublishKillFeed(
+		const ANF_PlayerState* Killer, const ANF_PlayerState* Victim, const ANF_PlayerState* Assist);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastReceiveKillFeed(const FNF_KillFeedEntry& Entry);
+
 	void HandlePlayerTeamChanged();
 
 	UPROPERTY(Replicated)

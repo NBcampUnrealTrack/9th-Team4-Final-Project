@@ -89,7 +89,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Matchmaking|Queue")
 	void CancelLocalMatchmaking();
 
-	/** Receives a future dedicated-server allocation result. This stores the address as a handoff hook; travel is not performed yet. */
+	/** Synchronizes the local playtest lobby's server-owned queue state. */
+	void UpdateLocalLobbyState(bool bQueued, int32 PlayerCount, const FString& MatchMapPackageName);
+
+	/** Lobby owner publishes the allocated server endpoint; every member travels after reading it. */
 	UFUNCTION(BlueprintCallable, Category = "Matchmaking|Server")
 	bool HandleDedicatedServerReady(const FString& ConnectAddress);
 
@@ -145,6 +148,14 @@ public:
 	FNFMatchTeamsAssigned OnMatchTeamsAssigned;
 
 private:
+	bool TickServerHandoff(float DeltaTime);
+	void FailServerHandoff(const FString& Reason);
+	FTSTicker::FDelegateHandle ServerHandoffTicker;
+	FDelegateHandle HandoffNetworkFailureHandle;
+	FDelegateHandle HandoffTravelFailureHandle;
+	double ServerHandoffDeadline = 0.0;
+	bool bServerTravelRequested = false;
+	FString ConfiguredServerAddress;
 	void ResetStateForMatchReturn();
 	bool TickCompletedMatchCleanup(float DeltaTime);
 	FTSTicker::FDelegateHandle CompletionCleanupTicker;
@@ -163,6 +174,8 @@ private:
 	};
 
 	void SetMatchState(ENFMatchState NewState);
+	// 매치 상태 전환에 맞춰 로딩 범위 요청/해제와 로딩 화면 예약을 수행한다.
+	void ApplyLoadingForMatchState(ENFMatchState NewState);
 	void RecalculateQueue();
 	void HandleQueueTimeout();
 	void HandleFindSessionsComplete(bool bWasSuccessful);
@@ -214,6 +227,8 @@ private:
 	FString PendingPartyId;
 	FString PendingPartyLeaderId;
 	FString PendingDedicatedServerAddress;
+	/** Match map announced by the local playtest lobby server (empty until received; DevLevel is assumed). */
+	FString LocalMatchMapPackageName;
 	TArray<FNFMatchTeamAssignment> PendingMatchTeams;
 	FString MatchQueueStartUtc;
 	TMap<FString, FString> MatchMemberPartyIds;

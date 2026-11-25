@@ -5,6 +5,7 @@
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "GamePlay/Combat/Skill/NF_SkillTypes.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillPreviewData.h"
+#include "GamePlay/Combat/Skill/Data/NF_SkillVisualSettings.h"
 #include "GameplayAbilitySpec.h"
 #include "NF_SkillDataAsset.generated.h"
 
@@ -101,7 +102,8 @@ public:
 	// 기존 보스 호출부의 컴파일 호환용. 설정 적용 여부에는 사용하지 않으며 항상 false로 유지.
 	UPROPERTY(meta = (DeprecatedProperty, DeprecationMessage = "설정은 항상 DA에서 조회합니다. 보스의 구형 guard 제거 후 이 필드를 삭제하세요."))
 	bool bOverrideActiveSettings = false;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active")
+	// Keep the serialized name so existing DA checkbox values survive the input-mode change.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active", meta = (DisplayName = "Confirm on Mouse Click", ToolTip = "ON: skill key starts aiming, left click confirms, right click cancels. OFF: execute immediately. Key release does not confirm."))
 	bool bActivateOnInputRelease = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active")
 	TSubclassOf<ANF_SkillPreviewActor> PreviewActorClass;
@@ -117,15 +119,40 @@ public:
 	float ExecutionDuration = 0.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active")
 	bool bRequiresConfirmedTargetData = false;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage")
 	TObjectPtr<class UAnimMontage> CastMontage;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active", meta = (ClampMin = "0.01"))
+	// Keep the ability active, but defer its gameplay execution until the cast montage finishes.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (DisplayName = "Execute After Cast Montage Completes", ToolTip = "After Cast Time, play Cast Montage and wait before applying gameplay effects. Requires a non-looping montage with automatic blend-out. Interruption cancels execution."))
+	bool bExecuteAfterCastMontage = false;
+	bool HasValidMontageCompletionSettings() const;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (ClampMin = "0.01"))
 	float CastMontagePlayRate = 1.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active")
+	// X: montage 시작 후 경과 초, Y: 재생속도(배율). None이면 고정 Play Rate 사용.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage")
+	TObjectPtr<class UCurveFloat> CastMontagePlayRateCurve;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage")
 	FName CastMontageStartSection = NAME_None;
+	// ON: execution mode와 무관하게 스킬 실행 종료/취소까지 반복한다. None이면 생략한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (DisplayName = "Loop Cast Montage"))
+	bool bLoopCastMontage = false;
+	// Cast Time 동안 재생한다. None이면 생략하며 ChargeVisual과 독립적으로 사용한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge")
+	TObjectPtr<class UAnimMontage> ChargeMontage;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge", meta = (ClampMin = "0.01"))
+	float ChargeMontagePlayRate = 1.f;
+	// X: 차징 몽타주 시작 후 경과 초, Y: 재생속도(배율). None이면 고정 Play Rate 사용.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge")
+	TObjectPtr<class UCurveFloat> ChargeMontagePlayRateCurve;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge")
+	FName ChargeMontageStartSection = NAME_None;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge", meta = (DisplayName = "Loop Charge Montage"))
+	bool bLoopChargeMontage = false;
 	// Cast Time 동안만 재생한다. None이면 추가 연출을 생성하지 않는다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge")
 	FNF_SkillChargeVisualSettings ChargeVisual;
+	// 실제 스킬 Commit 시 생성하는 추가 연출. 피해/충돌용 ExecutionActor와 별개다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Visual")
+	FNF_SkillVisualSettings VisualSettings;
 };
 
 UCLASS(BlueprintType)

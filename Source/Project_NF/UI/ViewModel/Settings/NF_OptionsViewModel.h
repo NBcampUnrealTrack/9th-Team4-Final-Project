@@ -1,16 +1,85 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "MVVMViewModelBase.h"
+#include "Engine/TimerHandle.h"
+#include "InputCoreTypes.h"
 #include "NF_OptionsViewModel.generated.h"
+
+class ULocalPlayer;
+class UNF_KeyBindingEntryViewModel;
+class UNF_KeyBindingSubsystem;
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_OptionsViewModel : public UMVVMViewModelBase
 {
 	GENERATED_BODY()
 public:
-	void Initialize(UWorld* InWorld);
+	void Initialize(UWorld* InWorld, ULocalPlayer* InLocalPlayer = nullptr);
 	void Shutdown();
 	virtual UWorld* GetWorld() const override;
+
+#pragma region Tab
+	/** 0: 화면·소리 탭 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectDisplayTab();
+	/** 1: 조작(키 설정) 탭 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectControlsTab();
+	/** WidgetSwitcher.ActiveWidgetIndex에 바인딩. 0: 화면·소리, 1: 조작 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) int32 SelectedTabIndex = 0;
+	/** 화면·소리 탭 버튼 IsEnabled에 바인딩. 현재 탭이 0이 아니면 true (선택된 탭은 비활성 = 눌린 모양) */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectDisplayTab = false;
+	/** 조작 탭 버튼 IsEnabled에 바인딩. 현재 탭이 1이 아니면 true */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectControlsTab = true;
+#pragma endregion
+
+#pragma region KeyBinding
+	/** 해당 동작을 키 입력 대기 상태로 전환. 다음 키 입력은 HandleCapturedKey로 전달된다. */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|KeyBinding") void BeginKeyRebind(FName BindingId);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|KeyBinding") void CancelKeyRebind();
+	UFUNCTION(BlueprintCallable, Category="NF|Options|KeyBinding") void ResetKeyBinding(FName BindingId);
+	/** 모든 키를 기본값으로 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|KeyBinding") void ResetAllKeyBindings();
+	/** 입력 대기 중 눌린 키를 적용. 위젯의 키 입력 처리에서 호출한다. */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|KeyBinding") void HandleCapturedKey(FKey Key);
+	UFUNCTION(BlueprintPure, Category="NF|Options|KeyBinding") bool IsWaitingForKey() const { return bIsWaitingForKey; }
+
+	/** 키 바인딩 한 줄씩의 ViewModel. WBP에서 행 위젯을 만들어 각 원소를 연결한다. */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) TArray<TObjectPtr<UNF_KeyBindingEntryViewModel>> KeyBindings;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsWaitingForKey = false;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText KeyBindingStatus;
+
+	/** 줌 입력 방식. true: 한 번 누르면 유지(토글), false: 누르고 있는 동안만(홀드). CheckBox.IsChecked에 바인딩 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsZoomToggle = false;
+	/** 현재 줌 방식 표시 텍스트 ("한 번 누르기" / "누르고 있기") */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText ZoomModeText;
+	/** CheckBox.OnCheckStateChanged에 바인딩 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetZoomToggle(bool bEnabled);
+	/** 버튼 하나로 전환할 때 OnClicked에 바인딩 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleZoomMode();
+
+	/** 달리기 입력 방식. true: 한 번 누르기, false: 누르고 있기 (기본) */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsSprintToggle = false;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText SprintModeText;
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetSprintToggle(bool bEnabled);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleSprintMode();
+
+	/** 걷기 입력 방식. true: 한 번 누르기 (기본), false: 누르고 있기 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsWalkToggle = true;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText WalkModeText;
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetWalkToggle(bool bEnabled);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleWalkMode();
+
+	/** 앉기 입력 방식. true: 한 번 누르기 (기본), false: 누르고 있기 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bIsCrouchToggle = true;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText CrouchModeText;
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void SetCrouchToggle(bool bEnabled);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ToggleCrouchMode();
+
+	/** 줌·달리기·걷기·앉기 입력 방식을 모두 기본값으로 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|InputMode") void ResetInputModes();
+
+	/** 키 입력 대기 시작/종료 알림 (위젯이 키보드 포커스를 가져가는 용도) */
+	FSimpleMulticastDelegate OnKeyCaptureStarted;
+#pragma endregion
 	UFUNCTION(BlueprintCallable) void ApplyDisplay();
 	UFUNCTION(BlueprintCallable) void ConfirmDisplay();
 	UFUNCTION(BlueprintCallable) void RevertDisplay();
@@ -38,10 +107,19 @@ private:
 	void RefreshDisplay();
 	void RefreshFrameRateLimit();
 	void UpdateAvailability();
+	void SelectTab(int32 TabIndex);
+	void SetSelectedTab(int32 TabIndex);
+	void InitializeKeyBindings(ULocalPlayer* InLocalPlayer);
+	void ShutdownKeyBindings();
+	void RefreshKeyBindings();
+	void RefreshInputMode();
+	FDelegateHandle InputModeChangedHandle;
+	void SetWaitingBinding(FName BindingId);
 	TWeakObjectPtr<UWorld> World;
+	TWeakObjectPtr<UNF_KeyBindingSubsystem> KeyBindingSubsystem;
+	FDelegateHandle KeyBindingsChangedHandle;
+	FName WaitingBindingId;
 	TArray<float> FrameRateChoices;
-	FIntPoint PreviousResolution;
-	int32 PreviousWindowMode = 0;
 	FTimerHandle RevertTimer;
 	bool bInitialized = false;
 };

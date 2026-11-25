@@ -9,19 +9,22 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
 
 UNFGA_MeleeAttack::UNFGA_MeleeAttack()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
+	
 	// BPToCPP Auto-Generated Tag Setup Begin
 	ActivationOwnedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_MeleeAttack));
+	ActivationOwnedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Attack));
 	
 	CancelAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_State_Death));
 	CancelAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_State_Traversal));
 	CancelAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_Ability_Zoom));
 
-	ActivationOwnedTags.AddTag(FGameplayTag(NFTag_Player::Player_State_Attack));
 
 	BlockAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_Ability_Fire));
 	BlockAbilitiesWithTag.AddTag(FGameplayTag(NFTag_Player::Player_Ability_Reload));

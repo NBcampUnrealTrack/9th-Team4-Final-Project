@@ -24,7 +24,7 @@ public:
 protected:
 	virtual void NativeDestruct() override;
 
-	UPROPERTY(meta = (BindWidget))
+	UPROPERTY(BlueprintReadOnly, Category = "NF|UI|Crosshair", meta = (BindWidget))
 	TObjectPtr<USizeBox> CrosshairSlot;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Crosshair")

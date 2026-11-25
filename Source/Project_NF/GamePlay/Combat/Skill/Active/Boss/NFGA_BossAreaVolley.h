@@ -9,6 +9,7 @@ class UGameplayEffect;
 class UAnimMontage;
 class UNiagaraSystem;
 class UMaterialInterface;
+class USoundBase;
 
 /** Server-authoritative boss pattern: target snapshot, telegraph, then fixed-point volleys. */
 UCLASS(Blueprintable)
@@ -120,7 +121,23 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Launch VFX")
 	FVector LaunchNiagaraScale = FVector::OneVector;
 
+	/** Launch sound: played once per volley at launch time on every client via UNF_SoundLibrary::PlaySoundForAll
+	 * (GameplayCue.Sound -> GC_Sound). Attenuation comes from the sound asset. Empty = none. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Launch Sound")
+	TObjectPtr<USoundBase> LaunchSound;
+
+	/** Optional extra GameplayCue executed at the same moment (e.g. GC_Boss_AreaVolley_Launch with its own BP logic).
+	 * Plays in addition to LaunchSound - set only one of them for a single sound. Empty tag = no cue.
+	 * Location for both: LaunchSoundSocket on the boss mesh, else LeftMuzzleSocket, else the boss location. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Launch Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag LaunchCueTag;
+
+	/** Mesh socket used as the launch sound location. Empty/missing falls back to LeftMuzzleSocket, then the boss. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Launch Sound")
+	FName LaunchSoundSocket;
+
 private:
+	void ExecuteLaunchCue();
 	void PlayVolleyLaunchCosmetics();
 	void BeginVolleyWindup(TArray<FVector> Targets);
 	void LaunchVolley(TArray<FVector> Targets);

@@ -47,6 +47,25 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Warning Animation")
 	FName WarningMontageStartSection;
 
+	/** Server event when firing starts (first shot). Parent implementation loops FireLoopMontage on relevant
+	 * clients and returns the relay actor; the GA destroys it when firing ends (or the pattern is cancelled),
+	 * which blends the montage out on every client. A BP override may return its own actor for the same cleanup. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|ThreatVolley|Presentation")
+	AActor* PlayFireLoopMontage();
+	virtual AActor* PlayFireLoopMontage_Implementation();
+
+	/** Looped for the whole firing window (ProjectileFireDuration) instead of the idle pose.
+	 * Default: AS_SciFi_Dino_Gunner_Attack9_Montage (raises both guns and recoils; start/end poses match). Empty = idle. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire Animation")
+	TObjectPtr<UAnimMontage> FireLoopMontage;
+
+	/** Higher = more recoils during the firing window (Attack9 at 1.4 ≈ one recoil every 1.67 s). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire Animation", meta = (ClampMin = "0.01"))
+	float FireLoopMontagePlayRate = 1.4f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire Animation")
+	FName FireLoopMontageStartSection;
+
 	/** Non-looping burst played on every shot at each socket below (muzzle flash). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
 	TObjectPtr<UNiagaraSystem> FireNiagaraSystem;
@@ -57,6 +76,29 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Fire VFX")
 	FVector FireNiagaraScale = FVector::OneVector;
+
+	/** Executed on every client at RoarTime into WarningMontage (the boss roars), at RoarSoundSocket.
+	 * GC_Boss_ThreatVolley_Roar plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag RoarCueTag;
+
+	/** Montage seconds (at play rate 1) from WarningMontage start to the roar. Scaled by WarningMontagePlayRate. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (ClampMin = "0.0", Units = "s"))
+	float RoarTime = 1.5f;
+
+	/** Boss mesh socket the roar plays at (e.g. the head). None or missing = boss location. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound")
+	FName RoarSoundSocket;
+
+	/** Executed on every client on each shot, at the first valid FireNiagaraSocketNames socket (boss location if none).
+	 * GC_Boss_ThreatVolley_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag FireCueTag;
+
+	/** Executed on every client when each shot lands and deals damage, at the landing point.
+	 * GC_Boss_ThreatVolley_Impact plays the sound by overriding Play Cue Sound. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|ThreatVolley|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ImpactCueTag;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern")
 	float TargetRange = 3000.0f;
@@ -117,8 +159,12 @@ protected:
 private:
 	void BeginAimedVolley();
 	void FireNextProjectile();
+	void StartFiring();
+	void StopFireLoopMontage();
 	void FinishPattern();
 	void UpdateFacing();
+	FVector GetFireSoundLocation() const;
+	void PlayRoar();
 
 	TWeakObjectPtr<ANF_Player> SelectedTarget;
 	FTimerHandle FacingTimer;
@@ -130,5 +176,8 @@ private:
 	FTimerHandle TelegraphTimer;
 	FTimerHandle ShotTimer;
 	FTimerHandle RecoveryTimer;
+	FTimerHandle RoarTimer;
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> FireLoopVisual;
 	float ElapsedFireTime = 0.0f;
 };

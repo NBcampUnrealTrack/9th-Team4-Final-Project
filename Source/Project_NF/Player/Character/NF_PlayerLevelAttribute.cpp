@@ -10,7 +10,7 @@
 
 UNF_PlayerLevelAttribute::UNF_PlayerLevelAttribute()
 {
-	
+	InitCurrentLevel(1.0f);
 }
 
 
@@ -24,66 +24,98 @@ void UNF_PlayerLevelAttribute::PostGameplayEffectExecute(const FGameplayEffectMo
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	//GE 데이터가 들어온 경험치 (IncomingExp)라면
 	if (Data.EvaluatedData.Attribute == GetIncomingExpAttribute())
 	{
 		float ReceivedExp = GetIncomingExp(); //들어온 경험치 사전 저장
 		SetIncomingExp(0.0f); //들어온 경험치 초기화
-		if (GetCurrentLevel() >= GetMaxLevel()) return;
+		
+		if (GetCurrentLevel() >= GetMaxLevel())
+		{	
+			SetCurrentExp(GetDatatableFromPlayerLevel().TargetExp);
+			
+			return;
+		}
 		
 		SetCurrentExp(GetCurrentExp() + ReceivedExp);
 		
-		SetTargetExp(GetTargetExpFromLevel());
-		if (GetTargetExp() <= 0.0f) return;
-		
-		if (GetCurrentExp() >= GetTargetExp() && GetCurrentLevel() < GetMaxLevel())
-		{
-			SetCurrentExp(GetCurrentExp() - GetTargetExp());   //목표치만큼 빼고 남은 경험치는 이월
-			SetCurrentLevel(GetCurrentLevel() + 1.0f);         //1레벨 업
-			SetCurrentCost(GetMaxCostFromLevel());
-			OnLevelUp.Broadcast(FMath::FloorToInt32(GetCurrentLevel())); //레벨은 소수점 내림으로 정수 유지
-		}
+		IsLevelUpCondition();
 		
 		UKismetSystemLibrary::PrintString(this,FString::Printf(TEXT("현재 코스트: %f"), GetCurrentCost()));
 	}
 }
 
 
-float UNF_PlayerLevelAttribute::GetTargetExpFromLevel() const
+void UNF_PlayerLevelAttribute::IsLevelUpCondition()
 {
-	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
-	if (IsValid(NF_PlayerState) == false) return 0.0f;
-	if (IsValid(NF_PlayerState->NF_PlayerDataAsset) == false) return 0.0f;
-	
-	UDataTable* PlayerLevelDataTable = NF_PlayerState->NF_PlayerDataAsset->PlayerLevelDataTable;
-	if (IsValid(PlayerLevelDataTable) == false) return 0.0f;
-	
-	TArray<FNF_PlayerLevelDataTable*> LevelRows;
-	PlayerLevelDataTable->GetAllRows<FNF_PlayerLevelDataTable>(TEXT("GetTargetExpFromLevel"), LevelRows);
-	
-	int32 LevelIndex = FMath::FloorToInt32(GetCurrentLevel()) - 1;   //1레벨 → 0번째 행
-	if (LevelRows.IsValidIndex(LevelIndex) == false) return 0.0f;
-	
-	return LevelRows[LevelIndex]->TargetExp;
+	//레벨업 조건 충족 시
+	if (GetCurrentExp() >= GetTargetExp() && GetCurrentLevel() < GetMaxLevel())
+	{
+		SetCurrentExp(GetCurrentExp() - GetTargetExp());   //목표치만큼 빼고 남은 경험치는 이월
+		SetCurrentLevel(GetCurrentLevel() + 1.0f);         //1레벨 업
+		SetCurrentCost(GetDatatableFromPlayerLevel().MaxCost);
+		SetTargetExp(GetDatatableFromPlayerLevel().TargetExp);
+		OnSkillUnlockIfLimitReached();
+		
+		OnLevelUp.Broadcast(FMath::FloorToInt32(GetCurrentLevel())); //레벨은 소수점 내림으로 정수 유지
+	}
 }
 
-float UNF_PlayerLevelAttribute::GetMaxCostFromLevel() const
+
+void UNF_PlayerLevelAttribute::OnSkillUnlockIfLimitReached()
 {
 	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
-	if (IsValid(NF_PlayerState) == false) return 0.0f;
-	if (IsValid(NF_PlayerState->NF_PlayerDataAsset) == false) return 0.0f;
+	if (IsValid(NF_PlayerState) == false) return;
+	if (IsValid(NF_PlayerState->NF_PlayerDataAsset) == false) return;
 	
-	UDataTable* PlayerLevelDataTable = NF_PlayerState->NF_PlayerDataAsset->PlayerLevelDataTable;
-	if (IsValid(PlayerLevelDataTable) == false) return 0.0f;
+	if (GetCurrentLevel() >= NF_PlayerState->NF_PlayerDataAsset->ActiveSkillC_Limit)
+	{
+		bIsActiveSkillC_UnLocked = true;
+	}
+		
+	if (GetCurrentLevel() >= NF_PlayerState->NF_PlayerDataAsset->PassiveSkillB_Limit)
+	{
+		bIsPassiveSkillB_UnLocked = true;
+	}
+}
+
+
+FNF_PlayerLevelDataTable UNF_PlayerLevelAttribute::GetDatatableFromPlayerLevel() const
+{
+	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+	if (IsValid(NF_PlayerState) == false) return FNF_PlayerLevelDataTable();
+	if (IsValid(NF_PlayerState->NF_PlayerDataAsset) == false) return FNF_PlayerLevelDataTable();
 	
-	TArray<FNF_PlayerLevelDataTable*> LevelRows;
-	PlayerLevelDataTable->GetAllRows<FNF_PlayerLevelDataTable>(TEXT("GetMaxCostFromLevel"), LevelRows);
+	UDataTable* NF_PlayerLevelDataTable = NF_PlayerState->NF_PlayerDataAsset->PlayerLevelDataTable;
+	if (IsValid(NF_PlayerLevelDataTable) == false) return FNF_PlayerLevelDataTable();
+	
+	TArray<FNF_PlayerLevelDataTable*> NF_PlayerLevelDataTableStructArray;
+	
+	NF_PlayerLevelDataTable->GetAllRows<FNF_PlayerLevelDataTable>(
+		TEXT("NF_PlayerLevelDataTable"), NF_PlayerLevelDataTableStructArray);
 	
 	int32 LevelIndex = FMath::FloorToInt32(GetCurrentLevel()) - 1;   //1레벨 → 0번째 행
-	if (LevelRows.IsValidIndex(LevelIndex) == false) return 0.0f;
+	if (NF_PlayerLevelDataTableStructArray.IsValidIndex(LevelIndex) == false) return FNF_PlayerLevelDataTable();
 	
-	return LevelRows[LevelIndex]->MaxCost;   //int32 → float 자동 변환
+	return *NF_PlayerLevelDataTableStructArray[LevelIndex];
 }
+
+int32 UNF_PlayerLevelAttribute::GetDatatableSizeFromPlayerLevel() const
+{
+	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+	if (IsValid(NF_PlayerState) == false) return 0;
+	if (IsValid(NF_PlayerState->NF_PlayerDataAsset) == false) return 0;
+	
+	UDataTable* NF_PlayerLevelDataTable = NF_PlayerState->NF_PlayerDataAsset->PlayerLevelDataTable;
+	if (IsValid(NF_PlayerLevelDataTable) == false) return 0;
+	
+	TArray<FNF_PlayerLevelDataTable*> NF_PlayerLevelDataTableStructArray;
+	
+	NF_PlayerLevelDataTable->GetAllRows<FNF_PlayerLevelDataTable>(
+		TEXT("NF_PlayerLevelDataTable"), NF_PlayerLevelDataTableStructArray);
+	
+	return NF_PlayerLevelDataTableStructArray.Num();
+}
+
 
 
 void UNF_PlayerLevelAttribute::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -96,6 +128,9 @@ void UNF_PlayerLevelAttribute::GetLifetimeReplicatedProps(TArray<class FLifetime
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, TargetExp, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, IncomingExp, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, CurrentCost, COND_None, REPNOTIFY_Always);
+	
+	DOREPLIFETIME(ThisClass, bIsActiveSkillC_UnLocked);
+	DOREPLIFETIME(ThisClass, bIsPassiveSkillB_UnLocked);
 }
 
 
@@ -132,3 +167,23 @@ void UNF_PlayerLevelAttribute::OnRep_CurrentCost(const FGameplayAttributeData& O
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, CurrentCost, OldCurrentCost);
 }
+
+
+
+#pragma region Skill_UnLocked
+void UNF_PlayerLevelAttribute::OnRep_ActiveSkillCUnLocked()
+{
+	if (bIsActiveSkillC_UnLocked == true)
+	{
+		OnActiveSkillCUnLocked.Broadcast();
+	}
+}
+
+void UNF_PlayerLevelAttribute::OnRep_PassiveSkillCUnLocked()
+{
+	if (bIsPassiveSkillB_UnLocked == true)
+	{
+		OnPassiveSkillCUnLocked.Broadcast();
+	}
+}
+#pragma endregion 

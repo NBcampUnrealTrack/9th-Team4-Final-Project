@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
+#include "GamePlay/Combat/Skill/Execution/NF_AccelerationAfterimage.h"
 #include "NFGA_Movement.generated.h"
 
 class ACharacter;
@@ -25,6 +26,7 @@ public:
 	virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+	virtual void OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
@@ -47,7 +49,7 @@ protected:
 	float MovementDuration = 0.3f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Dash"))
 	bool bStopOnBlockingHit = true;
-	// Optional hard stop (including falling velocity). Off preserves natural inertia at skill end.
+	// Optional hard stop (including falling velocity). Off clamps excess horizontal speed while preserving jump/fall velocity.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Dash"))
 	bool bStopVelocityOnEnd = false;
 	// Launch ends the GA immediately; gravity/landing remain CharacterMovement's responsibility.
@@ -55,8 +57,18 @@ protected:
 	bool bOverrideLaunchXY = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Launch"))
 	bool bOverrideLaunchZ = true;
+	// Launch only: save horizontal velocity, stop once, request movement blocking during preparation,
+	// then combine the saved horizontal velocity with the configured launch vector (overrides XY).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement|Launch", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Launch", DisplayName = "Prepare Launch And Restore Horizontal Velocity"))
+	bool bPrepareLaunch = true;
+	// Dash only. No material means no afterimages; movement remains unchanged.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement|Afterimage")
+	FNF_AccelerationAfterimageSettings AfterimageSettings;
 private:
 	friend class FNF_MovementAbilityTest;
+	friend class FNF_JumpPreparationTest;
+	bool PrepareLaunch();
+	void ReleaseLaunchPreparation();
 	bool HasValidMovementSettings() const;
 	bool ResolveDirection(ACharacter* Character, const AActor* Target, FVector& OutDirection) const;
 	void StartMovement();
@@ -70,4 +82,10 @@ private:
 	FTimerHandle MovementCastTimer;
 	FTimerHandle MovementEndTimer;
 	bool bDashStarted = false;
+	bool bLaunchPrepared = false;
+	bool bOwnsMovementBlockTag = false;
+	FVector SavedLaunchHorizontalVelocity = FVector::ZeroVector;
+	TWeakObjectPtr<UAbilitySystemComponent> MovementBlockASC;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_AccelerationAfterimage> AfterimageEffect;
 };

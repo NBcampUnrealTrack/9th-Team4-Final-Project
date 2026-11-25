@@ -7,6 +7,7 @@
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "Engine/Texture2D.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "UI/Data/NF_BuildShopViewData.h"
 
 namespace
@@ -94,6 +95,7 @@ void UNF_BuildShopViewModel::SetBuildSource(UNF_BuildComponent* InBuild)
 		Source->OnBuildChanged.AddUniqueDynamic(this, &ThisClass::RefreshFromModel);
 		Source->OnBuildShopStateChanged.AddUniqueDynamic(this, &ThisClass::HandleShopStateChanged);
 		Source->OnBuildRequestCompleted.AddUniqueDynamic(this, &ThisClass::HandleBuildResult);
+		Source->OnDraftSelectionRejected.AddUniqueDynamic(this, &ThisClass::HandleSelectionRejected);
 	}
 
 	RefreshFromModel();
@@ -108,6 +110,7 @@ void UNF_BuildShopViewModel::UnbindBuild()
 		Source->OnBuildChanged.RemoveDynamic(this, &ThisClass::RefreshFromModel);
 		Source->OnBuildShopStateChanged.RemoveDynamic(this, &ThisClass::HandleShopStateChanged);
 		Source->OnBuildRequestCompleted.RemoveDynamic(this, &ThisClass::HandleBuildResult);
+		Source->OnDraftSelectionRejected.RemoveDynamic(this, &ThisClass::HandleSelectionRejected);
 	}
 	Build.Reset();
 }
@@ -161,6 +164,13 @@ void UNF_BuildShopViewModel::HandleBuildResult(const FNF_BuildValidation& Valida
 		return;
 	}
 	UE_MVVM_SET_PROPERTY_VALUE(ApplyResultMessage, Validation.Message);
+}
+
+void UNF_BuildShopViewModel::HandleSelectionRejected(const FNF_BuildValidation& Reason)
+{
+	UE_MVVM_SET_PROPERTY_VALUE(RejectedCost, Reason.TotalCost);
+	UE_MVVM_SET_PROPERTY_VALUE(RejectedMessage, Reason.Message);
+	UE_MVVM_SET_PROPERTY_VALUE(CostWarningSerial, CostWarningSerial + 1);
 }
 
 void UNF_BuildShopViewModel::RequestClose()
@@ -288,6 +298,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		SlotData.ItemType = ItemType;
 		SlotData.SlotIndex = SlotIndex;
 		SlotData.SlotName = FText::FromString(SlotName);
+		SlotData.bIsUnlocked = Source->GetSkillSlotAccess().Allows(ItemType, SlotIndex);
 		SlotData.bCanChooseSlot = bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
 
 		const FNF_BuildPreviewItem* SlotRow =
@@ -394,6 +405,9 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			ItemData.ItemType = Row.Data.ItemType;
 			ItemData.ItemCost = Row.Data.Cost;
 
+			ItemData.WeaponType = Row.Data.WeaponData ? Row.Data.WeaponData->WeaponType : ENF_WeaponType::None;
+			ItemData.ArmorSlot = Row.Data.ItemType == ENF_ItemType::Armor ? Row.Data.ArmorSlot : ENF_ArmorSlot::None;
+			
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
 			ReadSourceDisplay(Row.Source, ItemData.Icon, ItemData.Description, ItemData.StatLines);
 
@@ -404,10 +418,17 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			}
 			ItemData.bIsEquipped = EquippedItemIds.Contains(ItemData.ItemId);
 			ItemData.bIsSelected = DraftItemIds.Contains(ItemData.ItemId) && PickedItemIds.Contains(ItemData.ItemId);
+			
 			ItemData.bCanSelect = bCanEdit;
 			if (!bCanEdit)
 			{
 				ItemData.CannotSelectReason = FText::FromString(TEXT("현재 빌드를 편집할 수 없습니다."));
+			}
+			
+			ItemData.bExceedsCostLimit = bCanEdit && Row.bExceedsCostLimit;
+			if (ItemData.bExceedsCostLimit)
+			{
+				ItemData.CannotSelectReason = FText::FromString(TEXT("코스트가 부족합니다."));
 			}
 			
 			ItemData.TargetSlotIndex = Row.SlotIndex;

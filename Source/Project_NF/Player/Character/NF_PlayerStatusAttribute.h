@@ -9,6 +9,10 @@
 class ANF_PlayerState;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnOutOfHealth);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnOutOfShield);
+//누가(InstigatorActor) 얼마나(Damage) 피해를 줬는지 알림 (킬러 갱신용)
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnDamagedByInstigator, AActor* /*InstigatorActor*/, float /*Damage*/);
+//DownedHealth가 0 이하가 됐음을 알림 (어시스트 판정용)
+DECLARE_MULTICAST_DELEGATE(FOnOutOfDownedHealth);
 
 UCLASS()
 class PROJECT_NF_API UNF_PlayerStatusAttribute : public UAttributeSet
@@ -27,6 +31,7 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, ReviveProgress);
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, InComingDamage)
+	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, AdditionalDamageToBoss)
 	
 	ATTRIBUTE_ACCESSORS_BASIC(ThisClass, Defence);
 	
@@ -43,11 +48,20 @@ public:
 	
 	APlayerState* GetLethalDamageInstigatorPlayerState() const;
 	
+	//Health 변경 델리게이트에 연결해서 저체력 비네트 큐 켜기/끄기 (서버, NF_PlayerState::InitAbilitySystem에서 연결)
+	void UpdateLowHealthVignetteCue(const FOnAttributeChangeData& Data);
+	
 	UPROPERTY(BlueprintAssignable)
 	mutable FOnOutOfHealth OnOutOfHealth;	
 	
 	UPROPERTY(BlueprintAssignable)
 	mutable FOnOutOfShield OnOutOfShield;
+	
+	//PlayerState가 받아서 RecordKillerPlayerState 실행
+	FOnDamagedByInstigator OnDamagedByInstigator;
+	
+	//PlayerState가 받아서 SelectAssistPlayerState 실행
+	FOnOutOfDownedHealth OnOutOfDownedHealth;
 	
 	
 protected:
@@ -74,28 +88,31 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_InComingDamage, Category = "Player|Attribute")
 	FGameplayAttributeData InComingDamage = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_Defence, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDamageToBoss, Category = "Player|Attribute")
+	FGameplayAttributeData AdditionalDamageToBoss = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Defence, Category = "Player|Attribute")
 	FGameplayAttributeData Defence = 0.0f;
 	
 	
 	//방어구 담당이 만질 어트리뷰트 단락
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence_Head, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence_Head, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence_Head = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence_Body, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence_Body, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence_Body = 0.0f;
 	
-	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_AdditionalDefence_Leg, Category = "Player|Attribute")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_AdditionalDefence_Leg, Category = "Player|Attribute")
 	FGameplayAttributeData AdditionalDefence_Leg = 0.0f;
 	
 	
-	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxShield, Category = "Player|Attribute")
+	UPROPERTY(BlueprintReadOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_MaxShield, Category = "Player|Attribute")
 	FGameplayAttributeData MaxShield = 100.0f;	
 	
-	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Shield, Category = "Player|Attribute")
+	UPROPERTY(BlueprintReadOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_Shield, Category = "Player|Attribute")
 	FGameplayAttributeData Shield;
 	
 	UFUNCTION()
@@ -120,6 +137,9 @@ protected:
 	void OnRep_InComingDamage(const FGameplayAttributeData& OldInComingDamage);
 	
 	UFUNCTION()
+	void OnRep_AdditionalDamageToBoss(const FGameplayAttributeData& OldAdditionalDamageToBoss);
+	
+	UFUNCTION()
 	void OnRep_Defence(const FGameplayAttributeData& OldDefence);
 	
 	
@@ -141,19 +161,17 @@ protected:
 
 
 private:
-	UPROPERTY(Replicated)
-	bool bIsOutOfHealth = false;
-	UPROPERTY(Replicated)
+	//bool bIsOutOfHealth = false;
 	bool bIsOutOfShield = false;
 	
-	//킬러를 의미
+	//기절치명타를 입힌 플레이어를 의미
 	TWeakObjectPtr<APlayerState> LethalDamageInstigatorPlayerState;
 	
 	void ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data);
 	
 	float GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data);
 	
-	bool GetIsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
+	bool IsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
 	
 	void BlockShieldRecovery(const FGameplayEffectModCallbackData& Data);
 	
@@ -161,6 +179,14 @@ private:
 	
 	void IsOutOfHealth(const FGameplayEffectModCallbackData& Data);
 	void IsOutOfShield(const FGameplayEffectModCallbackData& Data);
+	
+	void NotifyAttackerTeam(const FGameplayEffectModCallbackData& Data);
+	void NotifyWeaponHitConfirmed(const FGameplayEffectModCallbackData& Data);
+	void NotifyVictimDamageReceived(const FGameplayEffectModCallbackData& Data);
+	
+	
+	void EffectToDownedState(const FGameplayEffectModCallbackData& Data);
+	void EffectToNormalState(const FGameplayEffectModCallbackData& Data);
 };
 
 

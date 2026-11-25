@@ -2,10 +2,20 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "GAS/Effects/NFGE_ShieldBreakerDamage.h"
 #include "Engine/World.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GAS/Effects/NF_CommonDamageEffects.h"
+#include "GAS/Effects/NFGE_ThornsDamage.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
+#include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GamePlay/Combat/Boss/NF_BossAttributeSet.h"
+#include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
+#include "GAS/Tags/NFTag_Armor.h"
+#include "GAS/Tags/NFTag_LifeState.h"
+#include "GAS/Tags/NFTag_Skill.h"
+#include "Player/State/NF_PlayerState.h"
 #include "GameplayEffectExecutionCalculation.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "Project_NF.h"
@@ -94,7 +104,7 @@ void UNFGA_Indomitable::BindDamageQuery()
 	CooldownReductionHandle = ASC->GetGameplayAttributeValueChangeDelegate(
 		UNF_KeyHolderAttributeSet::GetCooldownReductionRateAttribute()).AddUObject(
 			this, &ThisClass::OnCooldownReductionRateChanged);
-	UE_LOG(LogProject_NF, Warning, TEXT("[Indomitable][연결 성공] 캐릭터=%s | ASC=%s | 재시도=%d | 공통 피해 GE 적용 전 검사 등록 완료."),
+	UE_LOG(LogProject_NF, Warning, TEXT("[Indomitable][연결 성공] 캐릭터=%s | ASC=%s | 재시도=%d | IncomingDamage GE 적용 전 검사 등록 완료."),
 		*GetNameSafe(Avatar), *GetNameSafe(ASC), BindRetryCount);
 	BindRetryCount = 0;
 	LastBindFailure.Reset();
@@ -133,6 +143,22 @@ void UNFGA_Indomitable::EndProtection()
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(ProtectionTimer); }
 	ProtectionEndsAt = 0.0;
 	StopPassiveActiveCue();
+}
+
+bool UNFGA_Indomitable::GetBuffStatus(FNF_BuffStatusEntry& Status) const
+{
+	Status = FNF_BuffStatusEntry();
+	const auto* ASC = HealthASC.Get();
+	if (bRemoving || !ASC || !GetWorld() || ProtectionEndsAt <= GetWorld()->GetTimeSeconds()
+		|| ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()) <= 0.f
+		|| ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) || !CanContinueSkillExecution()) { return false; }
+	Status.EffectTag = NFTag_Skill::UI_Status_Indomitable;
+	Status.bActive = true;
+	Status.StackCount = 1;
+	Status.MaxStackCount = 1;
+	Status.Duration = ProtectionDuration;
+	Status.EndServerTime = ProtectionEndsAt;
+	return true;
 }
 
 float UNFGA_Indomitable::GetCooldownReductionRate() const
@@ -191,18 +217,95 @@ void UNFGA_Indomitable::UnbindDamageQuery()
 	// Keep the cooldown across avatar changes on this ability instance.
 }
 
-// Only preview the known, side-effect-free native calculation. Never execute arbitrary GE calculators here.
-bool UNFGA_Indomitable::PredictCommonDamage(const FGameplayEffectSpec& Spec, float& OutHealthDamage, float& OutShieldDamage) const
+// Predict pure instant IncomingDamage modifiers without applying a GE or changing attributes.
+bool UNFGA_Indomitable::PredictDamage(const FGameplayEffectSpec& Spec, float& OutHealthDamage, float& OutShieldDamage) const
 {
 	OutHealthDamage = 0.f;
 	OutShieldDamage = 0.f;
 	auto* ASC = HealthASC.Get();
+	if (!ASC || !Spec.Def || Spec.Def->DurationPolicy != EGameplayEffectDurationType::Instant
+		|| Spec.GetPeriod() != UGameplayEffect::NO_PERIOD) { return false; }
+	if (!Spec.Def->IsA<UNFGE_CommonDamage>())
+	{
+		const auto* Stats = ASC->GetSet<UNF_PlayerStatusAttribute>();
+		if (!Stats || ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed)
+			|| ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead)) { return false; }
+		const auto* Attacker = Cast<ANF_PlayerState>(Spec.GetContext().GetOriginalInstigator());
+		const auto* Victim = Cast<ANF_PlayerState>(ASC->GetOwnerActor());
+		if (Attacker && Victim && Attacker != Victim && Attacker->GetNFTeamID() == Victim->GetNFTeamID()) { return true; }
+
+		float Shield = FMath::Max(Stats->GetShield(), 0.f);
+		float Defence = Stats->GetDefence() + Stats->GetAdditionalDefence();
+		FGameplayTagContainer Tags; Spec.GetAllAssetTags(Tags);
+		if (Tags.HasTagExact(NFTag_Armor::Hit_Region_Head)) { Defence += Stats->GetAdditionalDefence_Head(); }
+		else if (Tags.HasTagExact(NFTag_Armor::Hit_Region_Body)) { Defence += Stats->GetAdditionalDefence_Body(); }
+		else if (Tags.HasTagExact(NFTag_Armor::Hit_Region_Leg)) { Defence += Stats->GetAdditionalDefence_Leg(); }
+		const float Reduction = ASC->GetSet<UNF_KeyHolderAttributeSet>()
+			? ASC->GetNumericAttribute(UNF_KeyHolderAttributeSet::GetDamageReductionRateAttribute()) : 0.f;
+		if (!FMath::IsFinite(Shield) || !FMath::IsFinite(Defence) || !FMath::IsFinite(Reduction)) { return false; }
+		const float Multiplier = NFGetSkillDamageMultiplier(ASC) * (1.f - FMath::Clamp(Reduction, 0.f, 1.f));
+		const auto Accumulate = [&](float RawDamage)
+		{
+			if (!FMath::IsFinite(RawDamage) || RawDamage <= 0.f) { return; }
+			const float Damage = RawDamage * Multiplier;
+			const float Absorbed = FMath::Min(Damage, Shield);
+			Shield -= Absorbed;
+			OutShieldDamage += Absorbed;
+			// Match PlayerStatusAttribute: shield first, then defence with minimum 1 HP damage.
+			if (Damage > Absorbed) { OutHealthDamage += FMath::Max(Damage - Absorbed - Defence, 1.f); }
+		};
+		// The shared IncomingDamage GE contains player/monster modifiers plus a boss-only execution.
+		// Validate known executions without running arbitrary calculators in this application query.
+		for (const auto& Execution : Spec.Def->Executions)
+		{
+			if (Execution.CalculationClass == UNFExec_ThornsDamage::StaticClass()) { continue; }
+			if (Execution.CalculationClass == UNFExecCalc_PlayerDamageToBoss::StaticClass()
+				&& !ASC->GetSet<UNF_BossAttributeSet>()) { continue; }
+			return false;
+		}
+		if (!Spec.Def->Modifiers.IsEmpty())
+		{
+			FGameplayEffectSpec Preview(Spec);
+			Preview.CaptureAttributeDataFromTarget(ASC);
+			Preview.CapturedTargetTags.GetActorTags().Reset();
+			ASC->GetOwnedGameplayTags(Preview.CapturedTargetTags.GetActorTags());
+			Preview.CalculateModifierMagnitudes();
+			for (int32 Index = 0; Index < Spec.Def->Modifiers.Num(); ++Index)
+			{
+				const auto& Modifier = Spec.Def->Modifiers[Index];
+				if (Modifier.Attribute != UNF_PlayerStatusAttribute::GetInComingDamageAttribute())
+				{
+					// These entries cannot execute against this player's AttributeSets.
+					if (Modifier.Attribute == UNF_MonsterAttributeSet::GetIncomingDamageAttribute()
+						&& !ASC->GetSet<UNF_MonsterAttributeSet>()) { continue; }
+					if (Modifier.Attribute == UNF_BossAttributeSet::GetIncomingDamageAttribute()
+						&& !ASC->GetSet<UNF_BossAttributeSet>()) { continue; }
+					return false;
+				}
+				if (Modifier.ModifierOp != EGameplayModOp::AddBase) { return false; }
+				const float Magnitude = Preview.GetModifierMagnitude(Index, true);
+				if (!FMath::IsFinite(Magnitude)) { return false; }
+				Accumulate(Magnitude);
+			}
+		}
+		// GAS executes modifiers first, then execution calculations.
+		for (const auto& Execution : Spec.Def->Executions)
+		{
+			if (Execution.CalculationClass == UNFExec_ThornsDamage::StaticClass())
+			{
+				Accumulate(Spec.GetSetByCallerMagnitude(NFTag_Skill::Data_Damage_Reflected, false, 0.f));
+			}
+		}
+		return FMath::IsFinite(OutHealthDamage) && FMath::IsFinite(OutShieldDamage);
+	}
+	// 공통 피해 및 전용 ShieldBreaker 계산기만 실행하여 치명적 피해를 예측한다.
 	if (!ASC || !Spec.Def || !Spec.Def->IsA<UNFGE_CommonDamage>()
 		|| Spec.Def->DurationPolicy != EGameplayEffectDurationType::Instant
 		|| Spec.GetPeriod() != UGameplayEffect::NO_PERIOD || Spec.GetStackCount() != 1
 		|| !Spec.Def->Modifiers.IsEmpty() || Spec.Def->Executions.Num() != 1) { return false; }
 	const FGameplayEffectExecutionDefinition& Execution = Spec.Def->Executions[0];
-	if (Execution.CalculationClass != UNFExecCalc_CommonDamage::StaticClass()) { return false; }
+	if (Execution.CalculationClass != UNFExecCalc_CommonDamage::StaticClass()
+		&& Execution.CalculationClass != UNFExecCalc_ShieldBreakerDamage::StaticClass()) { return false; }
 
 	// Query callbacks run before the engine captures target attributes/tags.
 	FGameplayEffectSpec PreviewSpec(Spec);
@@ -212,7 +315,7 @@ bool UNFGA_Indomitable::PredictCommonDamage(const FGameplayEffectSpec& Spec, flo
 	FGameplayEffectCustomExecutionParameters Params(PreviewSpec, Execution.CalculationModifiers,
 		ASC, Execution.PassedInTags, FPredictionKey());
 	FGameplayEffectCustomExecutionOutput Output;
-	GetDefault<UNFExecCalc_CommonDamage>()->Execute(Params, Output);
+	Execution.CalculationClass->GetDefaultObject<UGameplayEffectExecutionCalculation>()->Execute(Params, Output);
 	for (const FGameplayModifierEvaluatedData& Modifier : Output.GetOutputModifiers())
 	{
 		if (!FMath::IsFinite(Modifier.Magnitude)) { return false; }
@@ -249,7 +352,7 @@ bool UNFGA_Indomitable::AllowGameplayEffect(const FActiveGameplayEffectsContaine
 	TGuardValue<bool> HandlingGuard(bHandlingDamage, true);
 	float HealthDamage = 0.f;
 	float ShieldDamage = 0.f;
-	if (!PredictCommonDamage(Spec, HealthDamage, ShieldDamage)
+	if (!PredictDamage(Spec, HealthDamage, ShieldDamage)
 		|| (HealthDamage <= 0.f && ShieldDamage <= 0.f)) { return true; }
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (Now < ProtectionEndsAt)

@@ -16,12 +16,49 @@
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "Player/Character/NF_Player.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 UNFGA_BossThreatVolley::UNFGA_BossThreatVolley()
 {
 	DamageDataTag = NFTag_BossDamage::ThreatVolley;
 	ProjectileClass = ANF_BossAreaProjectile::StaticClass();
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
+	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Fire;
+	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact;
+	RoarCueTag = NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Roar;
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> FireLoop(
+		TEXT("/Game/ProjectNF/Dev/Monster/Boss/Dino/AS_SciFi_Dino_Gunner_Attack9_Montage.AS_SciFi_Dino_Gunner_Attack9_Montage"));
+	FireLoopMontage = FireLoop.Object;
+}
+
+void UNFGA_BossThreatVolley::PlayRoar()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !RoarCueTag.IsValid()) return;
+	FVector Location = Boss->GetActorLocation();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+		IsValid(Mesh) && !RoarSoundSocket.IsNone() && Mesh->DoesSocketExist(RoarSoundSocket))
+	{
+		Location = Mesh->GetSocketLocation(RoarSoundSocket);
+	}
+	ExecuteBossSoundCue(RoarCueTag, nullptr, Location);
+}
+
+FVector UNFGA_BossThreatVolley::GetFireSoundLocation() const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsValid(Boss)) return FVector::ZeroVector;
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
+	{
+		for (const FName& SocketName : FireNiagaraSocketNames)
+		{
+			if (!SocketName.IsNone() && Mesh->DoesSocketExist(SocketName))
+			{
+				return Mesh->GetSocketLocation(SocketName);
+			}
+		}
+	}
+	return Boss->GetActorLocation();
 }
 
 void UNFGA_BossThreatVolley::PlayWarningMontage_Implementation()
@@ -111,6 +148,15 @@ void UNFGA_BossThreatVolley::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	// One montage for the whole pre-fire warning (ChargeDuration + TelegraphDuration).
 	PlayWarningMontage();
 	if (!IsActive()) return;
+	if (RoarCueTag.IsValid())
+	{
+		const float RoarDelay = FMath::Max(RoarTime, 0.0f) / FMath::Max(WarningMontagePlayRate, 0.01f);
+		if (RoarDelay > 0.0f)
+		{
+			World->GetTimerManager().SetTimer(RoarTimer, this, &UNFGA_BossThreatVolley::PlayRoar, RoarDelay, false);
+		}
+		else PlayRoar();
+	}
 	GetWorld()->GetTimerManager().SetTimer(ChargeTimer, this,
 		&UNFGA_BossThreatVolley::BeginAimedVolley, FMath::Max(ChargeDuration, 0.0f), false);
 }
@@ -128,7 +174,34 @@ void UNFGA_BossThreatVolley::BeginAimedVolley()
 	FiredProjectileCount = 0;
 	ElapsedFireTime = 0.0f;
 	GetWorld()->GetTimerManager().SetTimer(TelegraphTimer, this,
-		&UNFGA_BossThreatVolley::FireNextProjectile, FMath::Max(TelegraphDuration, 0.0f), false);
+		&UNFGA_BossThreatVolley::StartFiring, FMath::Max(TelegraphDuration, 0.0f), false);
+}
+
+void UNFGA_BossThreatVolley::StartFiring()
+{
+	if (!IsActive()) return;
+	// The fire animation loops for the whole firing window, replacing the idle pose.
+	StopFireLoopMontage();
+	FireLoopVisual = PlayFireLoopMontage();
+	if (!IsActive()) return;
+	FireNextProjectile();
+}
+
+AActor* UNFGA_BossThreatVolley::PlayFireLoopMontage_Implementation()
+{
+	ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !FireLoopMontage) return nullptr;
+	USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+	if (!IsValid(Mesh)) return nullptr;
+	// bLoopUntilStopped: the relay links the montage's sections back to the start, and blends it out when destroyed.
+	return ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), FireLoopMontage,
+		FMath::Max(FireLoopMontagePlayRate, 0.01f), FireLoopMontageStartSection, NAME_None, true);
+}
+
+void UNFGA_BossThreatVolley::StopFireLoopMontage()
+{
+	if (IsValid(FireLoopVisual)) FireLoopVisual->Destroy();
+	FireLoopVisual = nullptr;
 }
 
 void UNFGA_BossThreatVolley::FireNextProjectile()
@@ -153,10 +226,11 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 		ShowTelegraph(GroundPoint, ImpactRadius, FlightTime, false, FlightTime, ShotTelegraphMaterial);
 		const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 			GetConfiguredDamage(DamageDataTag, Damage));
-		SpawnAreaProjectile(ProjectileClass, GroundPoint, ImpactRadius, ProjectileSpeed, DamageSpec,
-			NFGameplayCueTags::GameplayCue_Boss_ThreatVolley_Impact);
+		// The projectile executes ImpactCueTag on landing, right before its damage.
+		SpawnAreaProjectile(ProjectileClass, GroundPoint, ImpactRadius, ProjectileSpeed, DamageSpec, ImpactCueTag);
 		PlayFireNiagara(FiredProjectileCount);
 		if (!IsActive()) return;
+		if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, GetFireSoundLocation());
 	}
 	++FiredProjectileCount;
 	ElapsedFireTime += FMath::Max(ShotInterval, 0.05f);
@@ -170,6 +244,7 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 		// Firing is over: stop tracking the player and turn back to the pre-pattern yaw during recovery.
 		// The pattern ends only after the turn back can complete, so the next pattern never starts mid-turn.
 		bReturningToStartYaw = true;
+		StopFireLoopMontage();
 		const float RemainingYaw = FMath::Abs(FRotator::NormalizeAxis(PatternStartYaw - Boss->GetActorRotation().Yaw));
 		const float ReturnRate = FMath::Max(ReturnTurnRateDegreesPerSecond, 1.0f);
 		const float ReturnTime = RemainingYaw / ReturnRate + FMath::Max(FacingUpdateInterval, 0.005f);
@@ -226,7 +301,9 @@ void UNFGA_BossThreatVolley::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		Timers.ClearTimer(ShotTimer);
 		Timers.ClearTimer(RecoveryTimer);
 		Timers.ClearTimer(FacingTimer);
+		Timers.ClearTimer(RoarTimer);
 	}
+	StopFireLoopMontage();
 	SelectedTarget.Reset();
 	bReturningToStartYaw = false;
 	FiredProjectileCount = 0;

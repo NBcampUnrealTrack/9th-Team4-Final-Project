@@ -49,6 +49,9 @@ private:
 	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "Unit|UI",meta = (AllowPrivateAccess = "true"))
 	float MaxHealth = 0.0f;
 
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Unit|UI",meta = (AllowPrivateAccess = "true"))
+	bool bStatusVisible = false;
+	
 	TWeakObjectPtr<UAbilitySystemComponent> ObservedAbilitySystemComponent;
 
 	FGameplayAttribute HealthAttribute;

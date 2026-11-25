@@ -4,9 +4,8 @@
 #include "GameplayEffectExtension.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
-#include "GameplayEffect.h"
-#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Data/NF_SkillGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "Project_NF.h"
@@ -40,6 +39,7 @@ void UNFGA_Thorns::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, c
 }
 void UNFGA_Thorns::UnbindHealth()
 {
+	IncomingDamageObserver.Unbind();
 	if (HealthASC.IsValid() && HealthDelegate.IsValid())
 	{
 		HealthASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).Remove(HealthDelegate);
@@ -74,6 +74,7 @@ void UNFGA_Thorns::BindHealth()
 		UE_LOG(LogProject_NF, Warning, TEXT("[Thorns] Player Health AttributeSet is required: %s"), *GetNameSafe(Avatar)); return;
 	}
 	HealthASC = ASC;
+	IncomingDamageObserver.Bind(this, ASC, [this](const FOnAttributeChangeData& Data) { HandleHealthChanged(Data); });
 	HealthDelegate = ASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute())
 		.AddUObject(this, &ThisClass::HandleHealthChanged);
 	CooldownReductionHandle = ASC->GetGameplayAttributeValueChangeDelegate(UNF_KeyHolderAttributeSet::GetCooldownReductionRateAttribute()).AddUObject(this, &ThisClass::OnCooldownReductionRateChanged);
@@ -111,7 +112,8 @@ void UNFGA_Thorns::HandleHealthChanged(const FOnAttributeChangeData& Data)
 {
 	// Mod callback data is only consumed synchronously, on the server. Replication/SetHealth alone is not a hit.
 	if (bReflecting || !HealthASC.IsValid() || !GetWorld() || !Data.GEModData
-		|| !FMath::IsFinite(InternalCooldown) || InternalCooldown < 0 || !FMath::IsFinite(ReflectionRatio)) { return; }
+		|| !FMath::IsFinite(InternalCooldown) || InternalCooldown < 0 || !FMath::IsFinite(ReflectionRatio)
+		) { return; }
 	const auto& Incoming = Data.GEModData->EffectSpec;
 	FGameplayTagContainer Tags; Incoming.GetAllAssetTags(Tags);
 	if (Tags.HasTag(NFTag_Skill::Damage_Reflected)) { return; }
@@ -121,7 +123,8 @@ void UNFGA_Thorns::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	AActor* Attacker = AttackerASC ? AttackerASC->GetAvatarActor_Direct() : nullptr;
 	AActor* Victim = GetAvatarActorFromActorInfo();
 	if (!IsValid(Attacker) || Attacker->IsActorBeingDestroyed() || Attacker == Victim || AttackerASC == HealthASC.Get()) { return; }
-	const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::ThornsDamageEffectClass);
+	const auto EffectClass = ReflectionEffectClass ? ReflectionEffectClass : UNF_GEManagerSubsystem::FindEffect(
+		Victim, &UNF_SkillGEDataAsset::ThornsDamageEffectClass);
 	if (!EffectClass || EffectClass->GetDefaultObject<UGameplayEffect>()->DurationPolicy != EGameplayEffectDurationType::Instant) { return; }
 	const auto Spec = HealthASC->MakeOutgoingSpec(EffectClass, GetAbilityLevel(), HealthASC->MakeEffectContext());
 	if (!Spec.IsValid()) { return; }

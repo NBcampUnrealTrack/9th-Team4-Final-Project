@@ -4,23 +4,23 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossPatternBase.h"
 #include "NFGA_BossBurrowBomber.generated.h"
 
-class ANF_BossAreaProjectile;
 class ANF_BossLineTelegraph;
 class ANF_Player;
 class UAnimMontage;
 class UGameplayEffect;
 class UMaterialInterface;
+class UNiagaraSystem;
 
 /**
- * Burrow bomber (centipede leap). Repeats RepeatCount times, picking a new random living player each time:
+ * Burrow line strike (centipede leap). Repeats RepeatCount times, picking a new random living player each time:
  *   1) turn so the leap direction (actor yaw + LeapYawOffset) faces the target (TurnDuration)
- *   2) path warning decal over the ground the bombs can hit, then LeapMontage plays
- *   3) while the body is in the air, bombs drop from the highest body point straight down to the ground
- * The leap animation keeps the actor in place (the mesh moves and returns), so the body position in the air is
- * read from LeapTrajectory: actor-space samples baked in the editor from the leap animation (method A).
- * The leap distance is fixed by the animation; a farther target only sets the direction.
+ *   2) line warning over the ground the body travels across (PathStartTime..PathEndTime), then LeapMontage plays
+ *   3) EmergeTime: the body bursts out of the ground -> EmergeCueTag (GC_Boss_BurrowBomber_Emerge, sound)
+ *   4) LineStrikeTime: the whole line is hit at once (damage + explosion chain from path start to end)
+ * The leap animation keeps the actor in place (the mesh moves and returns), so body positions come from
+ * LeapTrajectory: actor-space samples baked in the editor from the leap animation.
  * After the last repetition the boss turns back to its starting yaw. Montages already playing on clients are
- * never stopped; a cancelled pattern only stops spawning bombs.
+ * never stopped. Damage key: Boss.Damage.BurrowBomber.Bomb (DamageDataTag).
  */
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_BossBurrowBomber : public UNFGA_BossPatternBase
@@ -41,6 +41,12 @@ protected:
 	void PlayLeapMontage(int32 RepeatIndex);
 	virtual void PlayLeapMontage_Implementation(int32 RepeatIndex);
 
+	/** Server event at the line hit, right before damage. Parent implementation plays the explosion chain
+	 * from Start to End. Cosmetic only. */
+	UFUNCTION(BlueprintNativeEvent, Category = "NF|Boss|Burrow Bomber|Presentation")
+	void PlayLineNiagara(int32 RepeatIndex, FVector Start, FVector End);
+	virtual void PlayLineNiagara_Implementation(int32 RepeatIndex, FVector Start, FVector End);
+
 	// ---- Repetition / targeting
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber", meta = (ClampMin = "1", ClampMax = "10"))
 	int32 RepeatCount = 5;
@@ -57,11 +63,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber", meta = (ClampMin = "0.0", Units = "s"))
 	float RepeatInterval = 0.3f;
 
-	/** Path warning shown after the turn and before the leap starts. */
+	/** Line warning shown after the turn and before the leap starts (it stays until the line hits). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber", meta = (ClampMin = "0.0", Units = "s"))
 	float PathWarningLeadTime = 0.5f;
 
-	// ---- Leap animation + baked trajectory (method A)
+	// ---- Leap animation + baked trajectory
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Leap")
 	TObjectPtr<UAnimMontage> LeapMontage;
 
@@ -77,51 +83,67 @@ protected:
 	float LeapYawOffset = 90.0f;
 
 	/** Baked: highest body point per sample, in actor space (X forward, Z up), at animation time i * interval.
-	 * Re-bake whenever the leap animation, skeleton or mesh transform changes. */
+	 * Re-bake whenever the leap animation, skeleton or mesh transform (including scale) changes. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Leap|Baked")
 	TArray<FVector> LeapTrajectory;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Leap|Baked", meta = (ClampMin = "0.001", Units = "s"))
 	float TrajectorySampleInterval = 0.05f;
 
-	// ---- Bombs
-	/** Bombs drop between these animation times (seconds at play rate 1). */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb", meta = (ClampMin = "0.0", Units = "s"))
-	float BombDropStartTime = 1.05f;
+	// ---- Line strike over the leap path
+	/** The line covers the ground under the body between these animation times (seconds at play rate 1). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "0.0", Units = "s"))
+	float PathStartTime = 0.7f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb", meta = (ClampMin = "0.0", Units = "s"))
-	float BombDropEndTime = 2.05f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "0.0", Units = "s"))
+	float PathEndTime = 2.25f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb", meta = (ClampMin = "1", ClampMax = "30"))
-	int32 BombCount = 8;
+	/** Animation time (play rate 1) when the whole line is hit. Default: right after the body dives back in. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "0.0", Units = "s"))
+	float LineStrikeTime = 2.3f;
 
-	/** A bomb is skipped when the body is lower than this above the boss's ground at that moment. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb", meta = (ClampMin = "0.0", Units = "cm"))
-	float MinDropHeight = 150.0f;
+	/** Extra length added to both ends of the path. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "0.0", Units = "cm"))
+	float LineEndPadding = 200.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb", meta = (ClampMin = "1.0", Units = "cm"))
-	float BombRadius = 200.0f;
+	/** Full line width. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "1.0", Units = "cm"))
+	float LineWidth = 500.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb", meta = (ClampMin = "1.0"))
-	float BombFallSpeed = 1500.0f;
+	/** Players this far above/below the line are not hit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "1.0", Units = "cm"))
+	float LineHalfHeight = 300.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb")
-	float BombDamage = 30.0f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line")
+	float LineDamage = 30.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb")
-	TSubclassOf<ANF_BossAreaProjectile> BombProjectileClass;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Bomb")
-	FGameplayTag BombImpactCueTag;
-
-	// ---- Path warning
-	/** Full-rectangle decal over the ground the bombs can hit. Defaults to M_BossLineTelegraph. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Warning")
+	/** Full-rectangle decal over the line. Defaults to M_BossLineTelegraph. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line")
 	TObjectPtr<UMaterialInterface> PathWarningMaterial;
 
-	/** Extra width beyond the bomb radius on both sides. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Warning", meta = (ClampMin = "0.0", Units = "cm"))
-	float PathWidthMargin = 50.0f;
+	/** Small explosion repeated from the path start to its end at the hit. Empty = no chain. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line|VFX")
+	TObjectPtr<UNiagaraSystem> ChainNiagaraSystem;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line|VFX", meta = (ClampMin = "10.0", Units = "cm"))
+	float ChainSpacing = 150.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line|VFX", meta = (ClampMin = "0.0", Units = "s"))
+	float ChainInterval = 0.02f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line|VFX")
+	FVector ChainScale = FVector::OneVector;
+
+	// ---- Emerge sound
+	/** Animation time (play rate 1) when the body bursts out of the ground. Negative = auto: the first baked
+	 * trajectory sample above the ground (Z >= 0). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Sound", meta = (Units = "s"))
+	float EmergeTime = -1.0f;
+
+	/** Executed on every client at EmergeTime, at the ground point where the body comes out.
+	 * GC_Boss_BurrowBomber_Emerge plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag EmergeCueTag;
 
 	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
@@ -134,7 +156,8 @@ private:
 	void BeginRepetition();
 	void ShowPathWarning();
 	void StartLeap();
-	void DropBomb(int32 BombIndex);
+	void PlayEmerge();
+	void StrikeLine();
 	void FinishLeap();
 	void StartTurn(float TargetYaw, bool bFinalReturn);
 	void UpdateTurn();
@@ -142,6 +165,7 @@ private:
 	void DestroyPathWarning();
 	ANF_Player* PickRandomTarget() const;
 	bool SampleTrajectory(float AnimTime, FVector& OutActorSpacePoint) const;
+	float ResolveEmergeTime() const;
 	FVector ProjectToGround(const FVector& Location) const;
 	float GetLeapGameDuration() const;
 	float ToGameTime(float AnimTime) const;
@@ -150,6 +174,11 @@ private:
 	int32 CurrentRepeatIndex = 0;
 	float StartYaw = 0.0f;
 	FTransform LeapTransform;
+	bool bHasLine = false;
+	FVector LineStart = FVector::ZeroVector;
+	FVector LineEnd = FVector::ZeroVector;
+	FTransform LineBoxTransform;
+	FVector LineExtent = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<ANF_BossLineTelegraph> PathWarning;
 
 	float TurnFromYaw = 0.0f;
@@ -159,5 +188,6 @@ private:
 
 	FTimerHandle PhaseTimer;
 	FTimerHandle TurnTimer;
-	TArray<FTimerHandle> BombTimers;
+	FTimerHandle EmergeTimer;
+	FTimerHandle StrikeTimer;
 };

@@ -3,6 +3,13 @@
 #include "GameplayEffect.h"
 #include "GameFramework/Actor.h"
 #include "Project_NF.h"
+#include "UI/Buff/NF_BuffStatusComponent.h"
+
+bool UNFGA_PassiveSkillBase::GetBuffStatus(FNF_BuffStatusEntry& Status) const
+{
+	Status = FNF_BuffStatusEntry();
+	return false;
+}
 
 UNFGA_PassiveSkillBase::UNFGA_PassiveSkillBase()
 {
@@ -39,6 +46,7 @@ void UNFGA_PassiveSkillBase::InitializePassive()
 	const FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromHandle(CurrentSpecHandle);
 	if (!Spec || Spec->GetPrimaryInstance() != this) { return; }
 	bPassiveInitialized = true;
+	UNF_BuffStatusComponent::EnsureForActor(Avatar);
 	PassiveAvatar = Avatar;
 	PassiveASC = ASC;
 	RegisteredPassiveEventTags = GetPassiveSettings().PassiveEventTags;
@@ -47,7 +55,8 @@ void UNFGA_PassiveSkillBase::InitializePassive()
 		PassiveEventDelegate = ASC->AddGameplayEventTagContainerDelegate(RegisteredPassiveEventTags,
 			FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &UNFGA_PassiveSkillBase::HandlePassiveGameplayEvent));
 	}
-	for (const TSubclassOf<UGameplayEffect>& Effect : GetPassiveEffectClasses())
+	const auto Effects = GetPassiveEffectClasses();
+	for (const TSubclassOf<UGameplayEffect>& Effect : Effects)
 	{
 		if (!bPassiveInitialized) { break; }
 		if (!Effect) { continue; }

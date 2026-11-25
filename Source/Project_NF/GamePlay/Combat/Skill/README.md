@@ -1,5 +1,19 @@
 # 스킬 컴포넌트 조합 튜토리얼
 
+`NFGA_OutOfCombatRegen`은 공격·피격이 없으면 고정 체력을 회복하는 패시브다. 이 클래스를 부모로 GA BP를 만들고 패시브 DA의 Ability Class로 지정한다. `NF > Out Of Combat Regen`의 Out Of Combat Time(기본 5초), Heal Interval(1초), Heal Amount(5)를 설정한다. 마지막 전투 이후 대기 시간이 끝나면 첫 회복을 하고 이후 간격마다 고정 수치로 회복한다. GA의 Skill Definition에 DA를 연결하고 Activate Passive on Grant는 끈다. 회복 GE는 코드가 생성하므로 별도 GE BP/DA 연결은 필요 없다.
+
+공격은 서버 OnShotFired(빗나간 발사 포함), 공격 GA 활성화/유지, 공격 상태 태그, 즉시 피해 GE 발신을 관찰한다. 피격은 실제 Health 또는 Shield 감소를 관찰하므로 방어막 피격·지속 피해도 대기를 갱신한다. 나가는 출혈/반사 피해는 공격으로 재판정하지 않는다. 회복은 전투 시간을 갱신하지 않으며 최대 체력을 넘지 않고 사망/다운 중에는 회복하지 않는다. ASC가 늦게 초기화되거나 바뀌는 경우 서버가 0.1초마다 연결을 확인한다. 제거/아바타 교체 시 타이머와 연결을 정리한다. 별도 공격 경로는 서버에서 NotifyCombatActivity()를 호출하면 된다. 회복 중에는 공통 BuffStatus의 `UI.Status.OutOfCombatRegen` 항목을 제공하고 전투 재개/최대 체력 도달 시 숨긴다. 기존 플레이어·DamageLibrary·CommonDamageEffects는 수정하지 않는다. 테스트 `NF.Skills.OutOfCombatRegen.CombatResetAndFixedHealing` 소스는 추가했으며 빌드/실행은 하지 않았다.
+
+`NFGA_BleedingRounds`는 적 플레이어 명중 시 대상 ASC에 `NFGE_Bleed`를 부여하는 공격 패시브다. 이 클래스를 부모로 GA BP를 만들고 패시브 DA의 Ability Class에 지정한다. `NF > Bleeding Rounds`에서 Damage Per Stack(기본 2), Max Stacks(5, 최대 100), Bleed Duration(5초), Tick Interval(1초)을 설정한다. 지속시간은 틱 간격 이상이어야 한다. 별도 GE DA 연결은 필요 없다.
+
+서버의 기존 OnGameplayEffectAppliedDelegateToTarget 알림을 사용하며 Data.Damage 또는 직접 Health/Shield/IncomingDamage 모디파이어를 가진 즉시 피해를 대상으로 한다. 양쪽에 유효한 NF PlayerState 팀 ID가 있고 서로 다른 팀인 플레이어만 허용한다. 같은 팀·자신·몬스터·사망·무적 대상은 제외한다. 쉴드 명중도 포함하며, 지속 피해/출혈/반사 피해는 스택을 추가하지 않는다. GE가 공격자 ASC별로 스택을 분리하고 매 명중 시 전체 지속시간을 갱신한다. 주기 타이머는 재시작하지 않고 첫 즉시 틱도 없으므로 연사해도 틱이 밀리지 않는다. 틱 피해는 Damage Per Stack × 실제 GE 스택이며 기존 IncomingDamage의 쉴드/방어력/피격 처리를 따른다. GE 만료 또는 대상 사망 시 전체 스택이 제거된다. 패시브 해제는 새 부여만 중단하고 이미 부여한 출혈은 남은 시간 동안 유지한다. 별도 명중 경로에서는 서버에서 GA의 TryApplyBleed(Target)를 직접 호출할 수 있으나 기존 자동 경로와 동시에 호출하면 중복 부여되므로 한 경로만 사용한다. PlayerStatusAttribute, DamageLibrary, CommonDamageEffects는 수정하지 않는다. 테스트 `NF.Skills.BleedingRounds.SourceStacksAndPeriodicDamage` 소스를 추가했으며 빌드·실행은 하지 않았다.
+
+`NFGA_ShieldBreaker`는 쉴드 피해 증가율을 제공하는 패시브다. 이 클래스를 부모로 GA BP를 만들고 `NF > Shield Breaker > Shield Damage Bonus Percent`를 설정한 뒤 패시브 DA의 Ability Class로 지정한다. 기본값 50은 쉴드 피해 +50%이며 여러 개 부여되면 증가율을 합산한다. 적용하려는 공격의 피해 GE는 별도 클래스 `NFGE_ShieldBreakerDamage` 또는 이를 부모로 만든 GE BP로 지정해야 한다. 이 GE는 CommonDamage의 방어력·받피감 계산 결과에 쉴드 분할을 적용하며, 기존 IncomingDamage GE를 자동으로 대체하지 않는다. 기존 GE의 방어력 계산 순서가 다를 수 있으므로 전역 IncomingDamage 설정을 일괄 교체하지 않는다. Data.Damage SetByCaller를 사용한다. 명중 시 공격자의 장착 상태와 대상의 현재 쉴드를 사용하고, 기본 피해 100·쉴드 50·보너스 50%·방어력/받피감 0이면 쉴드 50을 제거하고 체력에 약 66.7을 넘긴다. 쉴드가 없으면 공통 피해와 같다. PlayerStatusAttribute, DamageLibrary, CommonDamageEffects는 변경하지 않는다. Indomitable의 예측은 전용 계산기를 호출한다. 테스트 `NF.Skills.ShieldBreaker.ShieldOnlyAndHitTime`는 기존 IncomingDamage가 변하지 않는지와 전용 GE의 분할/해제를 확인하며 빌드·실행은 하지 않았다.
+
+`NFGA_ReservePower`는 남은 빌드 코스트에 비례하는 공격 패시브다. 이 클래스를 부모로 만든 GA BP에서 `NF > Reserve Power > Damage Bonus Percent Per Cost`를 설정한다. 기본값 5는 코스트 1당 +5%이며, 남은 코스트 3이면 무기 피해가 1.15배가 된다. 패시브 DA의 Ability Class에 해당 BP를 지정한다. 별도 GE 연결은 필요 없다.
+
+잔여 코스트는 `NFGA_ReservePower::GetRemainingCost()`가 빌드 컴포넌트의 기존 public 함수 `GetCurrentCostToInteractedPlayer()`, `GetCurrentBuild()`, `ResolveItemData()`를 조회해 계산한다. 코스트 상한에서 확정된 장비·스킬의 비용(이 패시브 비용 포함)을 빼며, 빌드 컴포넌트의 private 데이터에는 접근하지 않는다. 미확정 Draft는 제외하고, 초기화되지 않았거나 비용이 유효하지 않으면 보너스를 주지 않는다. 발사 시 `(기본 피해 + 공격력 보너스) × 마탄 배율 × (1 + 잔여 코스트 × 코스트당 증가율 / 100)`을 계산하여 기존 탄환에 저장한다. 빌드 변경·해제는 다음 발사부터 반영한다. 기존 공격력 패시브와 동일한 무기 피해 경로이며, 독립적인 수류탄·레이저 등의 스킬 피해에는 자동 적용되지 않는다. `NF.Skills.ReservePower.ConfirmedCostAndDamage` 테스트 소스를 추가했으며 빌드와 테스트 실행은 하지 않았다.
+
 전용 스킬 가이드: [단방향 포탈](Portal/README.md), [천리안·공통 미니맵 공개](../../../UI/Minimap/REVEAL.md)
 
 작성: 스킬 담당 / Codex · 기준일: 2026-10-14 · Unreal Engine 5.7 · GAS · Dedicated Server

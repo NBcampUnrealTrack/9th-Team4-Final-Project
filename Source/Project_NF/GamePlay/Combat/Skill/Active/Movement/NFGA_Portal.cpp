@@ -69,6 +69,7 @@ void UNFGA_Portal::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return;
 	}
 	PlacementAvatar = GetAvatarActorFromActorInfo();
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(PlacementTimer, this, &ThisClass::CreatePortalPair, GetCastTime(), false); }
 	else { CreatePortalPair(); }
 }
@@ -79,6 +80,7 @@ void UNFGA_Portal::FailPlacement(const TCHAR* Reason)
 }
 void UNFGA_Portal::CreatePortalPair()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::CreatePortalPair))) { return; }
 	if (!IsActive()) { return; }
 	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
 	const FGameplayAbilityTargetDataHandle TargetData = GetConfirmedTargetData();

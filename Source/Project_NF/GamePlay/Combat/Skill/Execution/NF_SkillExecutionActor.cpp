@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
+#include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Components/SceneComponent.h"
@@ -14,7 +15,9 @@
 #include "GamePlay/Combat/Components/NF_ApplyEffectComponent.h"
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
 #include "GamePlay/Combat/Components/NF_HitEffectComponent.h"
+#include "GamePlay/Combat/Components/NF_SpawnActorComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -25,6 +28,14 @@
 #include "Project_NF.h"
 #include "DrawDebugHelpers.h"
 #include "GamePlay/Combat/Skill/NF_SkillComposition.h"
+#include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
+#include "UpperBodyBlend/UpperBodyLayer.h"
+#include "EngineUtils.h"
+#include "Player/State/NF_PlayerState.h"
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
 #endif
@@ -79,13 +90,17 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	TArray<UNF_DetonationComponent*> Detonations;
 	TArray<UProjectileMovementComponent*> Movements;
 	TArray<USphereComponent*> Spheres;
+	TArray<UShapeComponent*> ProjectileShapes;
 	TArray<UNF_ApplyEffectComponent*> ApplyEffects;
 	TArray<UNF_TargetQueryComponent*> Queries;
 	TArray<UNF_HitEffectComponent*> Hits;
+	TArray<UNF_SpawnActorComponent*> Spawners;
+	NF_GetCompositionComponents(this, Spawners);
 	NF_GetCompositionComponents(this, ApplyEffects); NF_GetCompositionComponents(this, Queries); NF_GetCompositionComponents(this, Hits);
 	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Detonations);
 	NF_GetCompositionComponents(this, Travels);
 	NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Spheres);
+	NF_GetCompositionComponents(this, ProjectileShapes);
 	NF_GetCompositionComponents(this, Beams); NF_GetCompositionComponents(this, Grounds); NF_GetCompositionComponents(this, Areas);
 	NF_GetCompositionComponents(this, Repeats); NF_GetCompositionComponents(this, Deployments); NF_GetCompositionComponents(this, Health);
 	TArray<UAbilitySystemComponent*> AbilitySystems;
@@ -95,6 +110,10 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 			|| (ApplyEffects.Num() == 1 && ApplyEffects[0]->TargetMode == ENF_EffectTargetMode::Self))
 		&& (Areas.IsEmpty() || !ApplyEffects.IsEmpty() || (DamageEffectClass && DamageMagnitudeTag.IsValid() && FMath::IsFinite(DamageMagnitude) && DamageMagnitude >= 0.0f))
 		&& (Health.IsEmpty() || (AbilitySystems.Num() == 1 && !Deployments.IsEmpty()));
+	// Spawn payloads are dispatched exactly once by the detonation path, never by repeat/hit callbacks.
+	bValid &= Spawners.Num() <= 1 && (Spawners.IsEmpty() || (Detonations.Num() == 1
+		&& Launches.Num() + Travels.Num() == 1 && Hits.IsEmpty()));
+	for (auto* Spawner : Spawners) { bValid &= Spawner->HasValidSettings(); }
 	for (auto* Beam : Beams) { bValid &= Beam->HasValidSettings(); }
 	for (auto* Repeat : Repeats) { bValid &= Repeat->HasValidSettings(); }
 	for (auto* Deployment : Deployments) { bValid &= Deployment->HasValidSettings(); }
@@ -126,17 +145,21 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	}
 	if (!Launches.IsEmpty())
 	{
-		bValid &= Movements.Num() == 1 && Spheres.Num() == 1 && Repeats.IsEmpty() && Deployments.IsEmpty() && !bFollowSource;
+		bValid &= Movements.Num() == 1 && ProjectileShapes.Num() == 1 && Repeats.IsEmpty() && Deployments.IsEmpty() && !bFollowSource;
 		bValid &= Detonations.Num() == 1 || Hits.Num() == 1;
 		for (auto* Launch : Launches) { bValid &= Launch->HasValidSettings(); }
 		for (auto* Detonation : Detonations) { bValid &= Detonation->HasValidSettings(); }
 		for (auto* Movement : Movements) { bValid &= FMath::IsFinite(Movement->ProjectileGravityScale) && Movement->ProjectileGravityScale >= 0.0f
 			&& FMath::IsFinite(Movement->MaxSpeed) && Movement->MaxSpeed >= 0.0f; }
-		for (auto* Sphere : Spheres) { bValid &= FMath::IsFinite(Sphere->GetScaledSphereRadius()) && Sphere->GetScaledSphereRadius() > 0.0f; }
+		for (auto* Shape : ProjectileShapes)
+		{
+			const float Radius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shape, HasAnyFlags(RF_ClassDefaultObject));
+			bValid &= FMath::IsFinite(Radius) && Radius > 0.f;
+		}
 	}
 	if (Beams.IsEmpty()) { for (auto* Area : Areas) { bValid &= Area->HasValidSettings(); } }
 	if (HasActorBegunPlay()) { for (auto* Component : Health) { bValid &= Component->GetHealth() > 0.0f; } }
-	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + Sphere + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
+	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
 	return bValid;
 }
 
@@ -217,6 +240,12 @@ void ANF_SkillExecutionActor::NotifyCosmeticStarted()
 bool ANF_SkillExecutionActor::StartExecution()
 {
 	if (!HasAuthority() || bStopping || Frame.bActive || (!bPrepared && !PrepareExecution())) { return false; }
+	if (bFaceViewWhileBeamActive)
+	{
+		SetActorTickEnabled(true);
+		UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Start Execution=%s Beam=%s Source=%s Tick=%d"),
+			*GetName(), *GetNameSafe(FindComponentByClass<UNF_BeamTargetingComponent>()), *GetNameSafe(SourceAvatar.Get()), IsActorTickEnabled());
+	}
 	if (auto* Deployment = FindComponentByClass<UNF_DeployableComponent>())
 	{
 		// BP-added components only exist after FinishSpawning. Use the actual casting ASC.
@@ -228,6 +257,7 @@ bool ANF_SkillExecutionActor::StartExecution()
 	const auto* Area = FindComponentByClass<UNF_AreaDamageComponent>();
 	const auto* Query = FindComponentByClass<UNF_TargetQueryComponent>();
 	Frame.DisplayRadius = Area ? Area->GetDefaultShape().Radius : (Query ? Query->Settings.Shape.Radius : PreviewData.DisplayRadius);
+	UpdateBeamSourceFacing();
 	UpdateTarget();
 	bStartedNotified = true;
 	ExecutionStarted();
@@ -354,20 +384,123 @@ void ANF_SkillExecutionActor::ApplyAttack(int32 Index)
 		Transform = FTransform(Delta.Rotation(), (Frame.Start + DamageEnd) * 0.5f);
 	}
 	const FNF_AreaDamageTargetFilter Filter;
+	// Beam attacks must not submit effects to teammates. Other compositions may intentionally buff allies.
+	const bool bBeamAttack = FindComponentByClass<UNF_BeamTargetingComponent>() != nullptr;
+	const auto IsBeamTeammate = [this, bBeamAttack](const FNF_TargetQueryResult& Result)
+	{
+		if (!bBeamAttack) { return false; }
+		const APawn* SourcePawn = Cast<APawn>(SourceAvatar);
+		const APawn* TargetPawn = Cast<APawn>(Result.Target.Get());
+		const auto* SourceState = SourcePawn ? SourcePawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+		const auto* TargetState = TargetPawn ? TargetPawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+		return SourceState && TargetState && SourceState->NF_TeamID >= 1
+			&& SourceState->NF_TeamID == TargetState->NF_TeamID;
+	};
 	if (Apply || Query)
 	{
 		TArray<FNF_TargetQueryResult> Targets;
 		if (Query) { Query->FindTargetsWithShape(Transform, Shape, SourceAvatar, Targets); }
 		else { Area->FindAreaTargets(Transform, Shape, SourceAvatar, Filter, Targets); }
+		Targets.RemoveAll(IsBeamTeammate);
 		// 탐색 이벤트에서 스킬을 종료한 경우 후속 GE를 적용하지 않는다.
 		if (Frame.bActive && !bStopping && Apply) { Apply->ApplyToTargets(Targets, Transform.GetLocation()); }
 	}
+	else if (bBeamAttack)
+	{
+		TArray<FNF_TargetQueryResult> Targets;
+		Area->FindAreaTargets(Transform, Shape, SourceAvatar, Filter, Targets);
+		Targets.RemoveAll(IsBeamTeammate);
+		for (const FNF_TargetQueryResult& Target : Targets)
+		{
+			if (!Frame.bActive || bStopping) { break; }
+			UNF_DamageLibrary::SubmitDamageSpec(this, Target.Target, DamageSpec, Transform.GetLocation(), Target.Hit);
+		}
+	}
 	else { Area->SubmitAreaDamage(Transform, Shape, DamageSpec, SourceAvatar, Filter); }
+}
+
+void ANF_SkillExecutionActor::ClearBeamFacingPrerequisite()
+{
+	if (FacingMovement.IsValid()) { RemoveTickPrerequisiteComponent(FacingMovement.Get()); }
+	FacingMovement.Reset();
+}
+
+void ANF_SkillExecutionActor::ReleaseBeamAimPose()
+{
+	auto* Character = BeamAimCharacter.Get();
+	BeamAimCharacter.Reset();
+	if (!IsValid(Character) || !Character->IsLocallyControlled()) { return; }
+	// Another maintained beam may still own the same local aim request.
+	for (TActorIterator<ANF_SkillExecutionActor> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && !It->IsActorBeingDestroyed() && It->Frame.bActive
+			&& It->BeamAimCharacter.Get() == Character) { return; }
+	}
+	const auto* Weapon = Character->FindComponentByClass<UNF_WeaponComponent>();
+	// Restore today's real weapon zoom state, not a stale value from skill start.
+	// Fire-held/combat-hold requests remain owned by the existing upper-body layer.
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Character, Weapon && Weapon->IsZooming());
+}
+
+void ANF_SkillExecutionActor::UpdateBeamSourceFacing()
+{
+	auto* Character = Cast<ACharacter>(SourceAvatar.Get());
+	if (!Frame.bActive || Frame.bCosmeticOnly || !bFaceViewWhileBeamActive
+		|| !FindComponentByClass<UNF_BeamTargetingComponent>() || !IsValid(Character)
+		|| Character->IsActorBeingDestroyed() || !Character->GetController()
+		|| (!Character->HasAuthority() && !Character->IsLocallyControlled()))
+	{
+		if (Frame.bActive && bFaceViewWhileBeamActive && !bFacingDiagnosticLogged)
+		{
+			bFacingDiagnosticLogged = true;
+			UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Skipped Execution=%s Beam=%s Source=%s Character=%s Controller=%s Cosmetic=%d Local=%d Authority=%d"),
+				*GetName(), *GetNameSafe(FindComponentByClass<UNF_BeamTargetingComponent>()), *GetNameSafe(SourceAvatar.Get()),
+				*GetNameSafe(Character), *GetNameSafe(Character ? Character->GetController() : nullptr), Frame.bCosmeticOnly,
+				Character && Character->IsLocallyControlled(), Character && Character->HasAuthority());
+		}
+		ClearBeamFacingPrerequisite();
+		ReleaseBeamAimPose();
+		return;
+	}
+
+	if (BeamAimCharacter.IsValid() && BeamAimCharacter.Get() != Character) { ReleaseBeamAimPose(); }
+	if (Character->IsLocallyControlled())
+	{
+		BeamAimCharacter = Character;
+		// The existing layer requests MotionMatching aim and sends it through predicted movement.
+		// Maintain the pose even if a physical right-button release clears it during the beam.
+		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Character, true);
+	}
+	else { ReleaseBeamAimPose(); }
+
+	// Apply after normal movement rotation; never overwrite the player's aim/toggle input.
+	auto* Movement = Character->GetCharacterMovement();
+	if (FacingMovement.Get() != Movement)
+	{
+		ClearBeamFacingPrerequisite();
+		if (Movement) { AddTickPrerequisiteComponent(Movement); FacingMovement = Movement; }
+	}
+	// Camera components may still contain last frame's transform before camera update.
+	// Control rotation is also available on the authority for a remote player.
+	const FRotator ViewRotation = Character->GetControlRotation();
+	if (ViewRotation.ContainsNaN()) { return; }
+	FRotator Facing = Character->GetActorRotation();
+	const float PreviousYaw = Facing.Yaw;
+	Facing.Yaw = ViewRotation.Yaw;
+	Character->SetActorRotation(Facing);
+	if (!bFacingDiagnosticLogged)
+	{
+		bFacingDiagnosticLogged = true;
+		UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Applied Execution=%s Source=%s Local=%d Authority=%d Yaw=%.2f -> %.2f ViewYaw=%.2f"),
+			*GetName(), *GetNameSafe(Character), Character->IsLocallyControlled(), Character->HasAuthority(),
+			PreviousYaw, Character->GetActorRotation().Yaw, ViewRotation.Yaw);
+	}
 }
 
 void ANF_SkillExecutionActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateBeamSourceFacing();
 	if (HasAuthority() && Frame.bActive && !Frame.bCosmeticOnly)
 	{
 		// 이미 발사된 투사체는 시전자 제거 이후에도 자신의 폭발 시점까지 유지한다.
@@ -406,7 +539,7 @@ EDataValidationResult ANF_SkillExecutionActor::IsDataValid(FDataValidationContex
 	const EDataValidationResult ParentResult = Super::IsDataValid(Context);
 	if (!ValidateComposition())
 	{
-		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check component duplicates, ApplyEffect target/effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + Sphere + ProjectileMovement. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
+		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check duplicates, ApplyEffect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
 		return EDataValidationResult::Invalid;
 	}
 	return ParentResult == EDataValidationResult::Invalid ? ParentResult : EDataValidationResult::Valid;
@@ -418,6 +551,8 @@ void ANF_SkillExecutionActor::StopExecution()
 	if (!HasAuthority() || bStopping) { return; }
 	bStopping = true;
 	Frame.bActive = false;
+	ClearBeamFacingPrerequisite();
+	ReleaseBeamAimPose();
 	if (Frame.bCosmeticOnly)
 	{
 		ForceNetUpdate();
@@ -452,6 +587,8 @@ void ANF_SkillExecutionActor::HandleDeploymentEnded(ENF_DeploymentEndReason Reas
 void ANF_SkillExecutionActor::OnRep_Frame()
 {
 	if (!HasActorBegunPlay()) { return; }
+	if (Frame.bActive && bFaceViewWhileBeamActive) { SetActorTickEnabled(true); }
+	if (!Frame.bActive) { ReleaseBeamAimPose(); ClearBeamFacingPrerequisite(); }
 	UpdateVisuals();
 	if (Frame.bActive && !bStartedNotified)
 	{
@@ -468,6 +605,8 @@ void ANF_SkillExecutionActor::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 }
 void ANF_SkillExecutionActor::EndPlay(const EEndPlayReason::Type Reason)
 {
+	ClearBeamFacingPrerequisite();
+	ReleaseBeamAimPose();
 	if (HasAuthority()) { StopExecution(); }
 	else if (!bEndedNotified)
 	{
@@ -500,34 +639,38 @@ bool ANF_SkillExecutionActor::GetProjectilePreviewData(AActor* Avatar, FNF_Skill
 		// Direction input is shared with thrown skills; a ballistic trajectory is not appropriate here.
 		Data = PreviewData;
 		Data.bHasProjectilePath = false;
+		TArray<UNF_SpawnActorComponent*> Spawners;
+		NF_GetCompositionComponents(this, Spawners);
+		if (Spawners.Num() == 1) { Data.DisplayRadius = FMath::Max(Data.DisplayRadius, Spawners[0]->GetPayloadRadius()); }
 		return IsValid(Avatar);
 	}
 	TArray<UNF_ProjectileLaunchComponent*> Launches;
 	TArray<UNF_DetonationComponent*> Detonations;
 	TArray<UProjectileMovementComponent*> Movements;
-	TArray<USphereComponent*> Spheres;
+	TArray<UShapeComponent*> Shapes;
 	TArray<UNF_AreaDamageComponent*> Areas;
 	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Detonations);
-	NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Spheres); NF_GetCompositionComponents(this, Areas);
+	NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Shapes); NF_GetCompositionComponents(this, Areas);
 	TArray<UNF_TargetQueryComponent*> Queries;
 	NF_GetCompositionComponents(this, Queries);
 	TArray<UNF_HitEffectComponent*> Hits;
 	NF_GetCompositionComponents(this, Hits);
 	if (!IsValid(Avatar) || !Avatar->GetWorld() || Launches.Num() != 1 || Detonations.Num() > 1
-		|| (Detonations.IsEmpty() && Hits.Num() != 1) || Movements.Num() != 1 || Spheres.Num() != 1) { return false; }
+		|| (Detonations.IsEmpty() && Hits.Num() != 1) || Movements.Num() != 1 || Shapes.Num() != 1) { return false; }
 	FVector Eyes;
 	FRotator Rotation;
-	Avatar->GetActorEyesViewPoint(Eyes, Rotation);
+	NFGetSkillViewPoint(Avatar, Eyes, Rotation);
 	Data = FNF_SkillPreviewData();
-	Data.ProjectileRadius = HasAnyFlags(RF_ClassDefaultObject)
-		? Spheres[0]->GetUnscaledSphereRadius() * Spheres[0]->GetRelativeScale3D().GetAbsMin()
-		: Spheres[0]->GetScaledSphereRadius();
+	Data.ProjectileRadius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shapes[0], HasAnyFlags(RF_ClassDefaultObject));
 	if ((!Detonations.IsEmpty() && !Detonations[0]->HasValidSettings()) || !Launches[0]->CalculateLaunch(Avatar, Rotation.Vector(), Data.ProjectileRadius, Movements[0]->MaxSpeed,
 		Data.LaunchLocation, Data.LaunchVelocity)) { return false; }
 	Data.bHasProjectilePath = true;
 	Data.FlightTime = Detonations.IsEmpty() ? 10.0f : Detonations[0]->GetPreviewTime();
 	Data.GravityZ = Avatar->GetWorld()->GetGravityZ() * Movements[0]->ProjectileGravityScale;
 	Data.DisplayRadius = Areas.Num() == 1 ? Areas[0]->GetDefaultShape().Radius : (Queries.Num() == 1 ? Queries[0]->Settings.Shape.Radius : 0.0f);
+	TArray<UNF_SpawnActorComponent*> Spawners;
+	NF_GetCompositionComponents(this, Spawners);
+	if (Spawners.Num() == 1) { Data.DisplayRadius = FMath::Max(Data.DisplayRadius, Spawners[0]->GetPayloadRadius()); }
 	return true;
 }
 
@@ -546,14 +689,12 @@ bool ANF_SkillExecutionActor::ValidateProjectileDirection(AActor* Avatar, FVecto
 	}
 	TArray<UNF_ProjectileLaunchComponent*> Launches;
 	TArray<UProjectileMovementComponent*> Movements;
-	TArray<USphereComponent*> Spheres;
-	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Spheres);
-	if (Launches.Num() != 1 || Movements.Num() != 1 || Spheres.Num() != 1) { return false; }
+	TArray<UShapeComponent*> Shapes;
+	NF_GetCompositionComponents(this, Launches); NF_GetCompositionComponents(this, Movements); NF_GetCompositionComponents(this, Shapes);
+	if (Launches.Num() != 1 || Movements.Num() != 1 || Shapes.Num() != 1) { return false; }
 	FVector Location;
 	FVector Velocity;
-	const float Radius = HasAnyFlags(RF_ClassDefaultObject)
-		? Spheres[0]->GetUnscaledSphereRadius() * Spheres[0]->GetRelativeScale3D().GetAbsMin()
-		: Spheres[0]->GetScaledSphereRadius();
+	const float Radius = UNF_ProjectileLaunchComponent::GetCollisionRadius(Shapes[0], HasAnyFlags(RF_ClassDefaultObject));
 	return Launches[0]->CalculateLaunch(Avatar, Direction, Radius, Movements[0]->MaxSpeed, Location, Velocity);
 }
 
@@ -561,6 +702,15 @@ void ANF_SkillExecutionActor::HandleDetonated()
 {
 	if (!HasAuthority() || !Frame.bActive || bStopping) { return; }
 	const FVector Location = GetActorLocation();
+	if (auto* Spawner = FindComponentByClass<UNF_SpawnActorComponent>())
+	{
+		if (!Spawner->SpawnAtTransform(SourceAvatar, FTransform(GetActorRotation(), Location)))
+		{
+			UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Detonation payload spawn failed Execution=%s"), *GetName());
+		}
+		// Payload construction may synchronously cancel or destroy this projectile.
+		if (!Frame.bActive || bStopping || IsActorBeingDestroyed()) { return; }
+	}
 	ApplyAttack(1);
 	MulticastDetonation(Location, Frame.DisplayRadius);
 	StopExecution();

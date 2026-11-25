@@ -17,4 +17,7 @@ namespace NFTag_BossDamage
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurstCombo_Front, "Boss.Damage.BurstCombo.Front", "BurstCombo circle in front of the boss (Attack4).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurstCombo_Center, "Boss.Damage.BurstCombo.Center", "BurstCombo circle centred on the boss (Attack5).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SlamBurst_Projectile, "Boss.Damage.SlamBurst.Projectile", "SlamBurst 8-way projectile damage per hit (HandWalker Attack3).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GravityWell_Explosion, "Boss.Damage.GravityWell.Explosion", "GravityWell explosion damage (HandWalker Attack5).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(FanVolley_Projectile, "Boss.Damage.FanVolley.Projectile", "FanVolley projectile damage per hit (HandWalker Attack4).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SummonRange_Projectile, "Boss.Damage.SummonRange.Projectile", "SummonRange boss projectile damage per hit (HandWalker Attack1).");
 }

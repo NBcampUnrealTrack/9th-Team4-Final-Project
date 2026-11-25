@@ -6,9 +6,9 @@
 #include "Component/MotionMatchingComponent.h"
 #include "MotionWarpingComponent.h"
 #include "NFGA_MeleeAttack.h"
+#include "NFGA_SlayerAttack.h"
 #include "NF_PlayerLevelAttribute.h"
 #include "NF_PlayerStatusAttribute.h"
-#include "Components/SphereComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
@@ -29,9 +29,11 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Component/NF_DownedStatusComponent.h"
 #include "Player/Component/NF_InteractionComponent.h"
+#include "Player/Component/NF_PingComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/Data/NF_PlayerLevelDataTable.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
 
@@ -64,7 +66,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	
 	//CameraSet
-	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
+	SpringArmComponent = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArmComponent"));
 	SpringArmComponent->SetupAttachment(GetRootComponent());
 	SpringArmComponent->SetRelativeLocation(FVector::ZeroVector);
 	SpringArmComponent->SocketOffset = FVector(0.0f, 100.0f, 0.0f);	
@@ -75,7 +77,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->CameraLagSpeed = 10.0f;
 	SpringArmComponent->bDoCollisionTest = false;
 	
-	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
 	CameraComponent->SetFieldOfView(100.0f);
 	CameraComponent->bUsePawnControlRotation = false;
@@ -88,6 +90,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	//Interaction
 	NF_InteractionComponent = CreateDefaultSubobject<UNF_InteractionComponent>(TEXT("NF_InteractionComponent"));
+	NF_PingComponent = CreateDefaultSubobject<UNF_PingComponent>(TEXT("NF_PingComponent"));
 	
 	//Build
 	NF_BuildComponent = CreateDefaultSubobject<UNF_BuildComponent>(TEXT("NF_BuildComponent"));
@@ -97,9 +100,15 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_ArmorComponent = CreateDefaultSubobject<UNF_ArmorComponent>(TEXT("NF_ArmorComponent"));
 	
 	MeleeAttackMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeAttackMeshComponent"));
-	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, GunKeepSocket);
-	MeleeAttackMeshComponent->SetHiddenInGame(true);
+	MeleeAttackMeshComponent->SetupAttachment(VisualMesh, MeleeKeepSocket);
+	//MeleeAttackMeshComponent->SetHiddenInGame(true);
 	MeleeAttackMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
+	SwordMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordMeshComponent"));
+	SwordMeshComponent->SetupAttachment(VisualMesh, SwordKeepSocket);
+	//SwordMeshComponent->SetHiddenInGame(true);
+	SwordMeshComponent->SetVisibility(false);
+	SwordMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
@@ -114,6 +123,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
 	NF_PlayerCameraCosmeticComponent = CreateDefaultSubobject<UNF_PlayerCameraCosmeticComponent>(TEXT("NF_PlayerCameraCosmeticComponent"));
 	
+	//UI
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
 }
@@ -132,8 +142,8 @@ void ANF_Player::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 	
 	InitAbilitySystem();
-	
 	ConfigData();
+	RestoreSavedBuildOnPossesed();
 }
 
 
@@ -161,14 +171,30 @@ void ANF_Player::ConfigBindDelegate()
 void ANF_Player::OnRep_NF_WeaponType()
 {
 	if (IsValid(MeleeAttackMeshComponent) == false) return;
+	if (IsValid(SwordMeshComponent) == false) return;
 	
-	FName SocketName = MeleeKeepSocket;
+	FName MeleeSocketName = MeleeKeepSocket;
+	FName SwordSocketName = SwordKeepSocket;
+	
 	if (NF_WeaponType == ENF_WeaponType::Dagger)
 	{
-		SocketName = MeleeAttackSocket;
+		MeleeSocketName = MeleeAttackSocket;
 	}
 	
-	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+	if (NF_WeaponType == ENF_WeaponType::Sword)
+	{
+		SwordSocketName = SwordAttackSocket;
+		
+		SwordMeshComponent->SetVisibility(true);
+		
+		if (IsValid(PreviousWeaponMesh) == true)
+		{
+			PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GunKeepSocket);
+		}
+	}
+	
+	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeSocketName);
+	SwordMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SwordSocketName);
 }
 
 
@@ -183,13 +209,17 @@ void ANF_Player::ConfigData()
 	checkf(IsValid(MeleeAttackMeshComponent) == true, TEXT("[Player]의 [MeleeAttackMeshComponent]가 비어있습니다."));
 		
 	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
+	SwordKeepSocket = NF_PlayerDataAsset->SwordKeepSocket;
+	SwordAttackSocket = NF_PlayerDataAsset->SwordAttackSocket;
 	MeleeKeepSocket = NF_PlayerDataAsset->MeleeKeepSocket;
 	MeleeAttackSocket = NF_PlayerDataAsset->MeleeAttackSocket;
 	
-	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	float InteractionRange = NF_PlayerDataAsset->InteractionRange;
+	float ReviveInteractionRange = NF_PlayerLifeComponent->GetMaxReviveDistance();
 	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
+	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	
+	NF_InteractionComponent->SetReviveInteractionRange(ReviveInteractionRange);
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
 	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
 	NF_InteractionComponent->SetIsDebugTest(bIsDebugTest);
@@ -232,6 +262,8 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	
 	if (ActionType == ENF_PlayerActionType::Fire)
 	{
+		if (IsCanSlayerAttack() == true) return; 
+		
 		TryStartFire();
 		return;
 	}
@@ -271,6 +303,15 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TrySkillActionWithInputID(SkillButtonB_InputID);
 		return;
 	}
+	
+	if (ActionType == ENF_PlayerActionType::SkillC)
+	{
+		bool bIsActiveSkillC_UnLocked = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>()->bIsActiveSkillC_UnLocked;
+		if (bIsActiveSkillC_UnLocked == false) return;
+		
+		TrySkillActionWithInputID(SkillButtonC_InputID);
+		return;
+	}
 			
 	if (ActionType == ENF_PlayerActionType::Interaction)
 	{
@@ -281,6 +322,12 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	if (ActionType == ENF_PlayerActionType::UseItem)
 	{
 		TryUseItem();
+		return;
+	}
+	
+	if (ActionType == ENF_PlayerActionType::Ping)
+	{
+		TryPing();
 		return;
 	}
 	
@@ -304,12 +351,50 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	#pragma region TryAction Function
 	void ANF_Player::TryMeleeAttack()
 	{
+		if (IsSlayerMode() == true) return;
+	
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
+	}
+
+	bool ANF_Player::IsCanSlayerAttack()
+	{
+		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+		if (IsValid(ASC) == false) return false;
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true)
+		{
+			if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerAttack) == true)
+			{
+				// 콤보윈도우 밖 클릭은 버리지 않고 기억 (false를 반환하면 총 발사 쪽으로 넘어가므로 true)
+				if (ASC->HasMatchingGameplayTag(NFTag_Player::ComboWindow_Open) == false)
+				{
+					bIsSlayerComboInputBuffered = true;
+					return true;
+				}
+				SlayerComboIndex = ++SlayerComboIndex;
+				SlayerComboIndex = FMath::Clamp(SlayerComboIndex, 0, 2);
+			}
+			else
+			{
+				SlayerComboIndex = 0;
+			}
+				
+			UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(
+						this, NFTag_Player::Player_Event_ComboInput, SlayerComboIndex, FGameplayEventData(), this);
+			return true;
+		}
+		
+		return false;
 	}
 
 	void ANF_Player::TryStartFire()
 	{
 		if (IsEquippedToMainWeapon() == false) return;
+	
+		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+		if (IsValid(ASC) == false) return;
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
+	
+		if (IsValid(NF_WeaponComponent) == false) return;
 	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
@@ -317,7 +402,15 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryStopFire()
 	{
+		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+		if (IsValid(ASC) == false) return;
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return;
+	
 		if (IsEquippedToMainWeapon() == false) return;
+	
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
+	
+		if (IsValid(NF_WeaponComponent) == false) return;
 	
 		NF_WeaponComponent->StopFire();
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
@@ -325,9 +418,13 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
+		if (IsSlayerMode() == true) return;
+	
 		if (IsEquippedToMainWeapon() == false) return;
 
 		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
+	
+		if (IsValid(NF_WeaponComponent) == false) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)
 		{
@@ -348,7 +445,11 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
+		if (IsSlayerMode() == true) return;
+	
 		if (IsEquippedToMainWeapon() == false) return;
+	
+		if (IsValid(NF_WeaponComponent) == false) return;
 	
 		NF_WeaponComponent->Reload();
 	}
@@ -357,12 +458,13 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	{
 		UKismetSystemLibrary::PrintString(this,
 			FString::Printf(TEXT("%d 번 스킬을 사용 합니다."), InputID + 1));
-			
+	
 		GetAbilitySystemComponent()->AbilityLocalInputPressed(InputID);
 	}
 
 	void ANF_Player::TryInteraction(APlayerController* SendController)
 	{
+		if (IsValid(NF_InteractionComponent) == false) return;
 		NF_InteractionComponent->TryInteraction(SendController);
 	}
 
@@ -373,9 +475,16 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		INF_UseItemInterface::Execute_NF_UseItem(NF_ConsumableComponent, 0);
 	}
 
+	void ANF_Player::TryPing()
+	{
+		if (IsValid(NF_PingComponent) == false) return;
+		NF_PingComponent->TryPing();
+	}
+
 
 	void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
+		if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == false) return;
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);
 	}
 	#pragma endregion 
@@ -421,6 +530,9 @@ void ANF_Player::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	
 	DOREPLIFETIME(ThisClass, NF_WeaponType);
+	DOREPLIFETIME(ThisClass, PreviousWeaponMesh);
+	DOREPLIFETIME(ThisClass, PreviousWeaponType);
+	DOREPLIFETIME(ThisClass, PreviousWeaponSocketName);
 }
 
 
@@ -431,20 +543,7 @@ void ANF_Player::InitAbilitySystem()
 
 	NF_PlayerState->InitAbilitySystem(this);
 	
-	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-	if (IsValid(ASC) == false) return;
-	
-	FOnGameplayEffectTagCountChanged& DownedTagEvent = ASC->RegisterGameplayTagEvent(
-			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
-	DownedTagEvent.RemoveAll(this);
-	DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
-	
-	FOnGameplayEffectTagCountChanged& ReloadTagEvent = ASC->RegisterGameplayTagEvent(
-		NFTag_Player::Player_State_Reload, EGameplayTagEventType::NewOrRemoved);
-	ReloadTagEvent.RemoveAll(this);
-	ReloadTagEvent.AddUObject(this, &ThisClass::OnReloadTagChanged);
-		
-	
+	OnBindTagEvent();
 	
 	if (HasAuthority() == true)
 	{
@@ -465,6 +564,38 @@ void ANF_Player::InitAbilitySystem()
 
 		ViewModelSubsystem->RefreshViewModelContext();
 	}
+}
+
+
+void ANF_Player::OnBindTagEvent()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return;
+	
+	FOnGameplayEffectTagCountChanged& DownedTagEvent = ASC->RegisterGameplayTagEvent(
+			NFTag_LifeState::State_Life_Downed, EGameplayTagEventType::NewOrRemoved);
+	DownedTagEvent.RemoveAll(this);
+	DownedTagEvent.AddUObject(this, &ThisClass::OnDownedTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& ReloadTagEvent = ASC->RegisterGameplayTagEvent(
+		NFTag_Player::Player_State_Reload, EGameplayTagEventType::NewOrRemoved);
+	ReloadTagEvent.RemoveAll(this);
+	ReloadTagEvent.AddUObject(this, &ThisClass::OnReloadTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& SlayerModeTagEvent = ASC->RegisterGameplayTagEvent(
+		NFTag_Player::Player_State_SlayerMode, EGameplayTagEventType::NewOrRemoved);
+	SlayerModeTagEvent.RemoveAll(this);
+	SlayerModeTagEvent.AddUObject(this, &ThisClass::OnSlayerModeTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& ComboWindowTagEvent = ASC->RegisterGameplayTagEvent(
+		NFTag_Player::ComboWindow_Open, EGameplayTagEventType::NewOrRemoved);
+	ComboWindowTagEvent.RemoveAll(this);
+	ComboWindowTagEvent.AddUObject(this, &ThisClass::OnComboWindowTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& SlayerAttackTagEvent = ASC->RegisterGameplayTagEvent(
+		NFTag_Player::Player_State_SlayerAttack, EGameplayTagEventType::NewOrRemoved);
+	SlayerAttackTagEvent.RemoveAll(this);
+	SlayerAttackTagEvent.AddUObject(this, &ThisClass::OnSlayerAttackTagChanged);
 }
 
 
@@ -489,15 +620,19 @@ void ANF_Player::OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 	
 	if (IsLocallyControlled() == true)
 	{
+		// 조종 클라도 태그가 바뀐 순간 같은 스위치를 적용 (서버 프로퍼티 복제를 기다리면 이동 예측이 서버와 어긋나 러버밴딩 발생)
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Sprint, bIsFeatureEnabled);
+		MotionMatchingComponent->SetFeatureEnabled(EMotionMatchingFeature::Aim, bIsFeatureEnabled);
+		
 		const bool bIsStrafing = MotionMatchingComponent->GetCharacterInputState().bIsWantsToStrafe;
 		if (bIsFeatureEnabled == false && bIsStrafing == true)
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
 		}
-		if (bIsFeatureEnabled == true && bIsStrafing == false)
+		/*if (bIsFeatureEnabled == true && bIsStrafing == false)
 		{
 			MotionMatchingComponent->ToggleWantsToStrafe();
-		}
+		}*/
 	}
 }
 
@@ -506,6 +641,93 @@ void ANF_Player::OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCou
 	NF_WeaponComponent->StopZoom();
 	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, false);
 	MotionMatchingComponent->SetForceWalk(false);
+}
+
+void ANF_Player::OnComboWindowTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (NewCount <= 0) return;
+	if (bIsSlayerComboInputBuffered == false) return;
+	
+	// 태그가 붙는 이 순간은 노티파이 처리 도중이라, 다음 타 GA 실행은 다음 프레임으로 미룸
+	GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::SendBufferedSlayerComboInput);
+}
+
+
+void ANF_Player::OnSlayerAttackTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (NewCount > 0) return;
+	
+	// [테스트] 공격이 끝나면 기억해 둔 클릭은 이어 주지 않고 지움 (풀린 자세에서 다음 타가 시작되지 않게)
+	bIsSlayerComboInputBuffered = false;
+	
+	// [테스트] 기존: 공격이 끝난 뒤에도 기억해 둔 클릭으로 다음 타를 이어 주던 부분
+	/*if (bIsSlayerComboInputBuffered == false) return;
+	
+	if (SlayerComboIndex >= 2)
+	{
+		bIsSlayerComboInputBuffered = false;
+		return;
+	}
+	
+	// 태그가 떨어지는 이 순간은 GA의 EndAbility 도중이라, 다음 타 GA 실행은 다음 프레임으로 미룸
+	GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::SendBufferedSlayerComboInput);*/
+}
+
+
+void ANF_Player::SendBufferedSlayerComboInput()
+{
+	if (bIsSlayerComboInputBuffered == false) return;
+	bIsSlayerComboInputBuffered = false;
+	
+	SlayerComboIndex += 1;
+	if (SlayerComboIndex > 2)
+	{
+		SlayerComboIndex = 2;
+	}
+	
+	UNF_GASFunctionLibrary::NF_SendGameplayEventTagToActorWithPayloadData(
+				this, NFTag_Player::Player_Event_ComboInput, SlayerComboIndex, FGameplayEventData(), this);
+}
+
+
+void ANF_Player::OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (NewCount <=0)
+	{
+		if (IsValid(PreviousWeaponMesh) == false) return;
+		if (IsValid(NF_WeaponComponent) == false) return;
+		if (IsValid(NF_WeaponComponent->GetEquippedWeapon()) == false) return;
+		
+		PreviousWeaponMesh->AttachToComponent(
+			VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale,  PreviousWeaponSocketName);
+		
+		/*NF_WeaponComponent->GetEquippedWeaponMesh()->AttachToComponent(
+			VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale,  PreviousWeaponSocketName);*/
+		
+		SwordMeshComponent->AttachToComponent(
+			VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SwordKeepSocket);
+		SwordMeshComponent->SetVisibility(false);
+		
+		if (HasAuthority() == true)
+		{
+			SetNF_WeaponType(PreviousWeaponType);
+			
+			GetAbilitySystemComponent()->ExecuteGameplayCue(
+				NFTag_Player::GameplayCue_Slayer_UnEquip, GetAbilitySystemComponent()->MakeEffectContext());
+			
+			FGameplayAbilitySpec* SlayerAttackSpec = GetAbilitySystemComponent()->FindAbilitySpecFromClass(UNFGA_SlayerAttack::StaticClass());
+			if ((SlayerAttackSpec == nullptr) == false)
+			{
+				GetAbilitySystemComponent()->CancelAbilityHandle(SlayerAttackSpec->Handle);
+			}
+		}
+		
+		if (IsLocallyControlled() == true)
+		{
+			SetNF_WeaponType(PreviousWeaponType);
+		}
+		return;
+	}
 }
 
 
@@ -534,33 +756,41 @@ void ANF_Player::GainExpToKiller()
 {
 	auto* VictimPlayerStatusAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerStatusAttribute>();
 	if (IsValid(VictimPlayerStatusAttribute) == false) return;
+	
+	auto* VictimPlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>();
+	if (IsValid(VictimPlayerLevelAttribute) == false) return;
+	
+	auto* VictimPlayerState = GetPlayerState<APlayerState>();
+	if (IsValid(VictimPlayerState) == false) return;
 		
 	auto* NF_KillerPlayerState = Cast<ANF_PlayerState>(VictimPlayerStatusAttribute->GetLethalDamageInstigatorPlayerState());
-	if (IsValid(NF_KillerPlayerState) == true)
+	if (IsValid(NF_KillerPlayerState) == false) return;
+	if (IsValid(NF_KillerPlayerState->NF_PlayerDataAsset) == false) return;
+	
+	if (NF_KillerPlayerState == VictimPlayerState) return;
+	
+	auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
+	const auto& NF_IncomingExp_GEClass = 
+		UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
+	
+	float VictimPlayerDropExpOnDeath = VictimPlayerLevelAttribute->GetDatatableFromPlayerLevel().DropExpOnDeath;
+	
+	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
+		NF_KillerPlayerASC, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath,NFTag_Player::Data_InComingEXP);
+	
+	
+	#pragma region 명우님 요청으로 주석
+	//TODO 명우님 요청 사항으로 주석 된 내용
+	/*if (UWorld* World = GetWorld())
 	{
-		if (IsValid(NF_KillerPlayerState->NF_PlayerDataAsset) == false) return;
-		
-		auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
-		const auto& NF_IncomingExp_GEClass = 
-			UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
-		float PlayerKillExp = NF_KillerPlayerState->NF_PlayerDataAsset->ExpByPlayerKill;
-		
-		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-			NF_KillerPlayerASC, NF_IncomingExp_GEClass, PlayerKillExp,NFTag_Player::Data_InComingEXP);
-		
-		
-		#pragma region 명우님 요청으로 주석
-		//TODO 명우님 요청 사항으로 주석 된 내용
-		/*if (UWorld* World = GetWorld())
+		if (auto* GameMode = World->GetAuthGameMode<ANF_GameMode>())
 		{
-			if (auto* GameMode = World->GetAuthGameMode<ANF_GameMode>())
-			{
-				GameMode->HandlePlayerEliminated(
-					GetPlayerState<ANF_PlayerState>(), KillerPlayerState, GetActorLocation(), this);
-			}
-		}*/
-		#pragma endregion 
-	}
+			GameMode->HandlePlayerEliminated(
+				GetPlayerState<ANF_PlayerState>(), KillerPlayerState, GetActorLocation(), this);
+		}
+	}*/
+	#pragma endregion 
+	
 }
 
 
@@ -595,21 +825,42 @@ bool ANF_Player::IsEquippedToMainWeapon()
 	return true;
 }
 
+void ANF_Player::RestoreSavedBuildOnPossesed()
+{
+	if (IsValid(NF_BuildComponent) == false) return;
+	
+	bool bIsRestoreSavedBuild = NF_BuildComponent->RestoreSavedBuild();
+	if (bIsRestoreSavedBuild == false)
+	{
+		UE_LOG(LogTemp,Error,TEXT("Player build restoration failed: %s"),*GetName());
+	}
+}
+
+bool ANF_Player::IsSlayerMode()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return false;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == false) return false;
+	
+	return true;
+}
+
 
 void ANF_Player::OnOutOfShieldCpp()
 {
-	UKismetSystemLibrary::PrintString(this,
-										  (TEXT("쉴드가 깨짐에 대한 로직 실행 예정")),
-										  true, true, FColor::Magenta, 10.0f);
+	
 }
 
 
 void ANF_Player::ConfigLevelAttribute()
 {
-	auto* PlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>(); 
-	if (IsValid(PlayerLevelAttribute) == true)
+	if (HasAuthority() == true)
 	{
-		PlayerLevelAttribute->OnLevelUp.AddUniqueDynamic(this, &ThisClass::OnLevelUpCpp);
+		auto* PlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>(); 
+		if (IsValid(PlayerLevelAttribute) == true)
+		{
+			PlayerLevelAttribute->OnLevelUp.AddUObject(this, &ThisClass::OnLevelUpCpp);
+		}
 	}
 }
 

@@ -185,6 +185,8 @@ struct FNF_BuildPreviewItem : FNF_BuildCatalogItem
 
 	int32 SlotIndex = INDEX_NONE;
 	int32 CostAfterSelection = INDEX_NONE;
+	// @Owner: 황준현 | 2026-11-16. 고르면 코스트 상한을 넘는 항목. 이미 Draft에 있는 항목은 빼는 동작이라 false.
+	bool bExceedsCostLimit = false;
 };
 
 struct FNF_BuildShopPreview
@@ -212,6 +214,19 @@ struct PROJECT_NF_API FNF_BuildEquippedItem
 };
 
 // 호출 중에만 사용하는 플레이어 상태 참조. 서브시스템에 저장하지 않는다.
+struct FNF_BuildSkillSlotAccess
+{
+	bool bActiveC = false;
+	bool bPassiveB = false;
+
+	bool Allows(ENF_ItemType Type, int32 Index) const
+	{
+		if (Type == ENF_ItemType::ActiveSkill && Index == 2) return bActiveC;
+		if (Type == ENF_ItemType::PassiveSkill && Index == 1) return bPassiveB;
+		return true;
+	}
+};
+
 struct FNF_BuildQueryContext
 {
 	const UNF_BuildRulesDataAsset* Rules;
@@ -221,6 +236,7 @@ struct FNF_BuildQueryContext
 	const TArray<FNF_BuildSelection>& DraftBuild;
 	const TSet<FName>& PickedItemIds;
 	const TArray<FNF_BuildEquippedItem>& EquippedItems;
+	FNF_BuildSkillSlotAccess SkillSlots{};
 };
 
 enum class ENF_BuildFallbackAction : uint8
@@ -228,4 +244,16 @@ enum class ENF_BuildFallbackAction : uint8
 	Reject,
 	KeepCurrent,
 	Apply
+};
+
+USTRUCT()
+struct FNF_SavedPlayerBuild
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UNF_BuildRulesDataAsset> Rules;
+
+	UPROPERTY()
+	TArray<FNF_BuildSelection> Selections;
 };

@@ -10,6 +10,7 @@
 #include "NF_SkillSlotViewModel.generated.h"
 
 class UNF_BuildComponent;
+class UNF_PlayerLevelAttribute;
 class UTexture2D;
 class UWorld;
 
@@ -19,7 +20,7 @@ class PROJECT_NF_API UNF_SkillSlotViewModel : public UNF_GASViewModelBase
     GENERATED_BODY()
 
 public:
-    // ActiveSkill: 슬롯 0 또는 1 PassiveSkill: 슬롯 0
+    // ActiveSkill: 슬롯 0~2, PassiveSkill: 슬롯 0~1
     bool ConfigureSlot(ENF_ItemType InSlotType,int32 InSlotIndex);
     
     // 아이콘 데이터 소스가 정해지면 장착된 SkillId에 맞춰 호출.
@@ -34,6 +35,9 @@ public:
 
     UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot")
     ESlateVisibility GetSkillIconVisibility() const;
+
+    UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot")
+    ESlateVisibility GetLockVisibility() const;
 
     UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot")
     ESlateVisibility GetShortcutVisibility() const;
@@ -55,11 +59,13 @@ private:
     void RefreshSlot();
 
     void BindSources();
+    bool IsLevelLockedSlot() const;
+    void RefreshUnlockState();
     void UnbindSources();
     void StartRefreshTimer();
     void StopRefreshTimer();
     bool ShouldShowCooldown() const;
-
+    
     UPROPERTY(BlueprintReadOnly, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
     ENF_ItemType SlotType = ENF_ItemType::ActiveSkill;
 
@@ -95,6 +101,10 @@ private:
     float CooldownDurationSeconds = 0.0f;
 
     TWeakObjectPtr<UNF_BuildComponent> BuildComponent;
+    TWeakObjectPtr<UNF_PlayerLevelAttribute> BoundLevelAttribute;
+    FDelegateHandle UnlockChangedHandle;
+    bool bIsUnlocked = false;
     TWeakObjectPtr<UWorld> TimerWorld;
     FTimerHandle RefreshTimerHandle;
+    
 };

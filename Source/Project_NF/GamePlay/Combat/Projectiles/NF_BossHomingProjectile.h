@@ -3,11 +3,15 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "GameplayEffectTypes.h"
+#include "GameplayTagContainer.h"
 #include "NF_BossHomingProjectile.generated.h"
 
 class ANF_Player;
+class UAudioComponent;
 class UStaticMeshComponent;
 class UNiagaraSystem;
+class USoundAttenuation;
+class USoundBase;
 
 /** Server-driven projectile that tracks the target player in 3D and faces its movement direction. */
 UCLASS(Blueprintable)
@@ -34,6 +38,32 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|BossProjectile")
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	/** Flight loop audio, attached to the missile. Started locally on every client in BeginPlay (never on a
+	 * dedicated server) and removed together with the actor, so it follows the missile and stops when it explodes. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|BossProjectile|Sound")
+	TObjectPtr<UAudioComponent> FlightAudio;
+
+	/** Looping sound while the missile flies. Empty = silent flight. Use a looping SoundWave/Cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|Sound")
+	TObjectPtr<USoundBase> FlightLoopSound;
+
+	/** 3D falloff for the flight loop. Empty uses the sound asset's own attenuation. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|Sound")
+	TObjectPtr<USoundAttenuation> FlightAttenuation;
+
+	/** Multiplied by the player's SFX and master volume settings. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|Sound", meta = (ClampMin = "0.0"))
+	float FlightVolume = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|Sound", meta = (ClampMin = "0.01"))
+	float FlightPitch = 1.0f;
+
+	/** Executed on every client when the missile explodes, at the explosion point.
+	 * GC_Boss_HomingVolley_Explode plays the sound by overriding Play Cue Sound. Empty tag = no cue.
+	 * (The shared GameplayCue.Boss.ProjectileImpact cue still runs as before.) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ExplodeCueTag;
 private:
 	void Explode();
 	bool IsLivingPlayer(ANF_Player* Player) const;

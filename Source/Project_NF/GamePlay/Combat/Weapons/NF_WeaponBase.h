@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/NetSerialization.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponSpreadState.h"
 #include "NF_WeaponBase.generated.h"
@@ -48,6 +49,8 @@ public:
 	bool IsReloading() const { return bIsReloading; }
 	
 	bool FireProjectile();
+	// 서버에서 호출하며, 사운드용 GameplayCue를 통해 클라이언트에서 재생한다.
+	void PlayEmptyFireSound();
 	bool CanFire() const;
 	float GetFireInterval() const;
 	float GetRemainingFireDelay() const;
@@ -58,11 +61,17 @@ public:
 	FName GetMuzzleSocketName() const;
 	FName GetScopeSocketName() const;
 
+	// 카메라 조준점 계산에 성공하면 true. 미충돌 시 AimHit은 비어 있다.
+	bool ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool bDrawDebug = false) const;
+	bool QueryShotObstruction(FVector& BlockedLocation) const;
+
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	int32 GetCurrentAmmo() const { return CurrentAmmo; }
 
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	const class UNF_WeaponDataAsset* GetWeaponData() const { return WeaponData; }
+	
+	class UNF_InteractionPopUpComponent* GetReloadPopUpComponent() const { return ReloadPopUpComponent.Get(); }
 	
 protected:
 	void FinishReload();
@@ -80,7 +89,15 @@ protected:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
 	bool bIsReloading = false;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload")
+	TObjectPtr<UNF_InteractionPopUpComponent> ReloadPopUpComponent;
+	
 private:
+	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayProjectiles(UNF_WeaponDataAsset* ShotData, const FTransform& MuzzleTransform,
+		const TArray<FVector_NetQuantizeNormal>& Directions, float ShotSpeed);
+
 	friend class FNF_WeaponPassivesTest;
 	friend class UNFGA_WeaponReload;
 	void ApplyWeaponAppearance();

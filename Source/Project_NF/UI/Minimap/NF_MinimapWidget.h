@@ -7,6 +7,7 @@
 #include "NF_MinimapWidget.generated.h"
 
 class APlayerState;
+class UNF_PlayerCosmeticDataAsset;
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
 // 목적: 북쪽=+X / 동쪽=+Y 지도 배경·좌표 변환·아이콘 표시. 탐색/복제/GAS는 외부에서 담당한다.
@@ -43,10 +44,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Minimap")
 	static bool ProjectWorldToMinimap(FVector WorldLocation, FVector ViewLocation,
 		float WorldSize, FVector2D WidgetSize, FVector2D& OutLocalPosition);
+	// Fixed full-map projection. Returns false for locations outside the map bounds.
+	UFUNCTION(BlueprintPure, Category = "NF|Minimap")
+	static bool ProjectWorldToFullMap(FVector WorldLocation, FVector2D WorldMin,
+		FVector2D WorldMax, FVector2D WidgetSize, FVector2D& OutLocalPosition);
 	// Compatibility utility for existing callers/tests; never used by the display path.
 	static bool ArePlayerStatesTeammates(const APlayerState* Viewer, const APlayerState* Other);
 
 protected:
+	virtual void NativeConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 
@@ -61,7 +67,9 @@ protected:
 	FVector2D MapWorldMin = FVector2D(-5000.0, -5000.0);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map")
 	FVector2D MapWorldMax = FVector2D(5000.0, 5000.0);
-	// 지도 한 변의 전체 월드 길이. 4000이면 중심에서 좌우/상하 각각 2000cm.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map")
+	bool bShowFullMap = true;
+	// Used only when Show Full Map is disabled: world length visible around the player.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map", meta = (ClampMin = "1.0", Units = "cm"))
 	float VisibleWorldSize = 4000.0f;
 	// Compatibility only: data collection is now owned by the VM.
@@ -103,13 +111,35 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
 	FLinearColor EnemyColor = FLinearColor::Red;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
+	FLinearColor BossColor = FLinearColor(0.8f, 0.1f, 1.0f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
+	FLinearColor PingColor = FLinearColor::Yellow;
+	// Optional fallback textures for markers supplied without their own icon.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> BossIcon = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> EnemyIcon = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> PingIcon = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
 	FLinearColor ObjectiveColor = FLinearColor::Green;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style", meta = (ClampMin = "1.0"))
 	float LocalPlayerSize = 12.0f;
+	// Only markers already supplied by the VM are eligible; this does not reveal hidden enemies.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge")
+	bool bShowOffscreenArrows = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "1.0"))
+	float OffscreenArrowSize = 16.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "0.0"))
+	float OffscreenArrowPadding = 4.0f;
 
 private:
 	friend class FNF_MinimapSnapshotTest;
 	FLinearColor GetMarkerColor(ENF_MinimapMarkerType Type) const;
+	FLinearColor GetTeamColor(int32 TeamID, FLinearColor Fallback) const;
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_PlayerCosmeticDataAsset> TeamColorDataAsset;
+	int32 LocalTeamID = INDEX_NONE;
 	UPROPERTY(Transient)
 	TArray<FNF_MinimapEntry> Entries;
 	bool bSnapshotDriven = false;

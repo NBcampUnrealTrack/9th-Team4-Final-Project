@@ -1,9 +1,11 @@
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
 #include "GameplayEffectExtension.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Monster/NF_MonsterWaterPrisonComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/Controller/NF_PlayerController.h"
 
 UNF_MonsterAttributeSet::UNF_MonsterAttributeSet()
 {
@@ -138,7 +140,18 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 
 	SetIncomingDamage(0.0f);
 
-	if (!FMath::IsFinite(Damage) || Damage <= 0.0f || bIsOutOfHealth) { return; }
+	if (!FMath::IsFinite(Damage) || Damage <= 0.0f) { return; }
+
+	// The corpse's water prison can still receive damage after monster death.
+	AActor* TargetActor = Data.Target.GetAvatarActor();
+	if (IsValid(TargetActor))
+	{
+		UNF_MonsterWaterPrisonComponent* WaterPrison =
+			TargetActor->FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+		if (IsValid(WaterPrison) && WaterPrison->TryHandleDamage(Damage)) { return; }
+	}
+
+	if (bIsOutOfHealth) { return; }
 
 	AActor* Instigator = Data.EffectSpec.GetContext().GetOriginalInstigator();
 	APlayerState* KillerPlayerState = Cast<APlayerState>(Instigator);
@@ -150,21 +163,19 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 		}
 	}
 
-	AActor* TargetActor = Data.Target.GetAvatarActor();
-	if (IsValid(TargetActor))
+	const float HealthBefore = GetHealth();
+	const float NewHealth = FMath::Clamp(HealthBefore - Damage, 0.0f, GetMaxHealth());
+
+	const UObject* SourceObject = Data.EffectSpec.GetContext().GetSourceObject();
+	if (NewHealth < HealthBefore && IsValid(KillerPlayerState)
+		&& Cast<ANF_WeaponProjectile>(SourceObject))
 	{
-		UNF_MonsterWaterPrisonComponent* WaterPrison =
-			TargetActor->FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
-		if (IsValid(WaterPrison) && WaterPrison->TryHandleDamage(*this, Damage, KillerPlayerState))
+		auto* AttackerPC = Cast<ANF_PlayerController>(KillerPlayerState->GetOwner());
+		if (IsValid(AttackerPC))
 		{
-			return;
+			AttackerPC->NotifyWeaponHitConfirmed();
 		}
 	}
-
-	const float NewHealth = FMath::Clamp(
-	GetHealth() - Damage,
-	0.0f,
-	GetMaxHealth());
 
 	if (NewHealth <= 0.0f)
 	{

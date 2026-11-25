@@ -46,6 +46,7 @@ void UNFGA_Clairvoyance::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 	Registry = Recipient->GetMinimapRevealRegistry();
 	ActivationAvatar = GetAvatarActorFromActorInfo();
 	RevealSourceId = FGuid::NewGuid();
+	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(CastTimer, this, &ThisClass::StartDetection, GetCastTime(), false); }
 	else { StartDetection(); }
 }
@@ -53,6 +54,7 @@ void UNFGA_Clairvoyance::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 
 void UNFGA_Clairvoyance::StartDetection()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartDetection))) { return; }
 	if (!IsActive()) { return; }
 	if (!Registry.IsValid() || !Recipient.IsValid() || !ActivationAvatar.IsValid()
 		|| ActivationAvatar->IsActorBeingDestroyed() || ActivationAvatar.Get() != GetAvatarActorFromActorInfo()

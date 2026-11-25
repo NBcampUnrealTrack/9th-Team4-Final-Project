@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "GameplayEffect.h"
 #include "GAS/Attributes/NF_OffenseAttributeSet.h"
+#include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
@@ -24,10 +25,16 @@ bool FNF_BerserkerTest::RunTest(const FString& Parameters)
 	auto* ASC = NewObject<UAbilitySystemComponent>(Actor); Actor->AddInstanceComponent(ASC);
 	ASC->RegisterComponent(); ASC->InitAbilityActorInfo(Actor, Actor);
 	ASC->AddAttributeSetSubobject(NewObject<UNF_PlayerStatusAttribute>(Actor));
+	ASC->AddAttributeSetSubobject(NewObject<UNF_KeyHolderAttributeSet>(Actor));
+	ASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetShieldAttribute(), 0.f);
 	const auto Health = UNF_PlayerStatusAttribute::GetHealthAttribute();
 	const auto Bonus = UNF_OffenseAttributeSet::GetAttackDamageBonusAttribute();
 	const auto Hit = [ASC](FGameplayAttribute Attribute, float Amount)
 	{
+		if (Attribute == UNF_PlayerStatusAttribute::GetHealthAttribute() && Amount < 0.f)
+		{
+			Attribute = UNF_PlayerStatusAttribute::GetInComingDamageAttribute(); Amount = -Amount;
+		}
 		auto* Effect = NewObject<UGameplayEffect>(GetTransientPackage());
 		Effect->DurationPolicy = EGameplayEffectDurationType::Instant;
 		auto& Modifier = Effect->Modifiers.AddDefaulted_GetRef(); Modifier.Attribute = Attribute;
@@ -49,6 +56,9 @@ bool FNF_BerserkerTest::RunTest(const FString& Parameters)
 	Hit(Health, 10);
 	ASC->SetNumericAttributeBase(Health, 90);
 	TestEqual(TEXT("Shield, healing and direct setter do not stack"), ASC->GetNumericAttribute(Bonus), 10.0f);
+	ASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetShieldAttribute(), 20.f);
+	Hit(Health, -20.f);
+	TestEqual(TEXT("Incoming shield-only hit does not stack"), ASC->GetNumericAttribute(Bonus), 10.f);
 	Hit(Health, -1);
 	TestEqual(TEXT("First health hit adds three alongside attack passive"), ASC->GetNumericAttribute(Bonus), 13.0f);
 	TestEqual(TEXT("First stack starts one persistent cue"), ASC->GetTagCount(GA->GetMutablePassiveDefaults().ActiveCueTag), 1);

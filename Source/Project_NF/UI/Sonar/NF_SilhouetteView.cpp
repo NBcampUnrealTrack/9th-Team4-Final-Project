@@ -10,10 +10,16 @@
 #include "GameFramework/PlayerController.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Player/State/NF_PlayerState.h"
 
 bool FNF_SilhouetteStyle::IsValid() const
 {
+	const auto FiniteColor = [](FLinearColor Value)
+	{
+		return FMath::IsFinite(Value.R) && FMath::IsFinite(Value.G) && FMath::IsFinite(Value.B) && FMath::IsFinite(Value.A);
+	};
 	return FMath::IsFinite(Color.R) && FMath::IsFinite(Color.G) && FMath::IsFinite(Color.B) && FMath::IsFinite(Color.A)
+		&& (!bUseTeamColors || (FiniteColor(EnemyColor) && FiniteColor(MonsterColor)))
 		&& FMath::IsFinite(FillOpacity) && FillOpacity >= 0 && FillOpacity <= 1
 		&& FMath::IsFinite(OutlineOpacity) && OutlineOpacity >= 0 && OutlineOpacity <= 1
 		&& FMath::IsFinite(OutlineWidth) && OutlineWidth >= 0 && OutlineWidth <= 4
@@ -37,12 +43,29 @@ ANF_SilhouetteView* ANF_SilhouetteView::FindOrCreate(APlayerController* Recipien
 		if (!It->IsActorBeingDestroyed() && It->GetOwner() == Recipient) { return *It; }
 	}
 	const int32 LocalIndex = Recipient->GetGameInstance()->GetLocalPlayers().IndexOfByKey(Recipient->GetLocalPlayer());
-	// Reserve 240..255 for local silhouette views; each split-screen player gets a separate mask.
+	// Reserve 208..255: three consecutive stencils per local player (up to 16).
 	if (LocalIndex < 0 || LocalIndex >= 16) { return nullptr; }
 	FActorSpawnParameters Params; Params.Owner = Recipient;
 	ANF_SilhouetteView* View = Recipient->GetWorld()->SpawnActor<ANF_SilhouetteView>(Params);
-	if (View) { View->StencilValue = 240 + LocalIndex; }
+	if (View) { View->StencilValue = 208 + LocalIndex * 3; }
 	return View;
+}
+
+int32 ANF_SilhouetteView::GetTargetColorGroup(const ACharacter* Target, int32 ViewerTeamID)
+{
+	const auto* State = IsValid(Target) ? Target->GetPlayerState<ANF_PlayerState>() : nullptr;
+	if (!IsValid(State) || State->NF_TeamID < 1) { return 2; }
+	return ViewerTeamID >= 1 && State->NF_TeamID == ViewerTeamID ? 0 : 1;
+}
+
+const ANF_SilhouetteView::FRequest* ANF_SilhouetteView::GetAppearance() const
+{
+	const FRequest* Appearance = nullptr;
+	for (const auto& Pair : Requests)
+	{
+		if (!Appearance || Pair.Value.Order > Appearance->Order) { Appearance = &Pair.Value; }
+	}
+	return Appearance;
 }
 
 void ANF_SilhouetteView::UpdateRequest(FGuid SourceId, const TArray<TObjectPtr<ACharacter>>& Targets, double ExpiresAt,
@@ -68,7 +91,16 @@ void ANF_SilhouetteView::RemoveRequest(FGuid SourceId)
 
 void ANF_SilhouetteView::ReconcileMeshes()
 {
+	const FRequest* Appearance = GetAppearance();
+	const auto* Recipient = Cast<APlayerController>(GetOwner());
+	const auto* ViewerState = Recipient ? Recipient->GetPlayerState<ANF_PlayerState>() : nullptr;
+	if (!ViewerState && Recipient && Recipient->GetPawn())
+	{
+		ViewerState = Recipient->GetPawn()->GetPlayerState<ANF_PlayerState>();
+	}
+	const int32 ViewerTeamID = ViewerState ? ViewerState->NF_TeamID : INDEX_NONE;
 	TSet<USkeletalMeshComponent*> Wanted;
+	TMap<USkeletalMeshComponent*, int32> Groups;
 	for (const auto& Pair : Requests)
 	{
 		for (const TWeakObjectPtr<ACharacter>& Target : Pair.Value.Targets)
@@ -77,7 +109,12 @@ void ANF_SilhouetteView::ReconcileMeshes()
 			TInlineComponentArray<USkeletalMeshComponent*> Components; Target->GetComponents(Components);
 			for (auto* Component : Components)
 			{
-				if (Component->IsRegistered() && Component->GetSkeletalMeshAsset()) { Wanted.Add(Component); }
+				if (Component->IsRegistered() && Component->GetSkeletalMeshAsset())
+				{
+					Wanted.Add(Component);
+					Groups.Add(Component, Appearance && Appearance->Style.bUseTeamColors
+						? GetTargetColorGroup(Target.Get(), ViewerTeamID) : 0);
+				}
 			}
 		}
 	}
@@ -106,6 +143,7 @@ void ANF_SilhouetteView::ReconcileMeshes()
 			Proxy->RegisterComponent(); Entry = &NewEntry;
 		}
 		USkeletalMeshComponent* Proxy = Entry->Proxy;
+		Proxy->SetCustomDepthStencilValue(StencilValue + Groups.FindRef(Source));
 		if (Proxy->GetSkeletalMeshAsset() != Source->GetSkeletalMeshAsset())
 		{
 			Proxy->SetSkeletalMeshAsset(Source->GetSkeletalMeshAsset());
@@ -129,11 +167,7 @@ void ANF_SilhouetteView::Tick(float DeltaSeconds)
 	}
 	ReconcileMeshes();
 	if (Requests.IsEmpty()) { Destroy(); return; }
-	const FRequest* Appearance = nullptr;
-	for (const auto& Pair : Requests)
-	{
-		if (!Appearance || Pair.Value.Order > Appearance->Order) { Appearance = &Pair.Value; }
-	}
+	const FRequest* Appearance = GetAppearance();
 	// Targets are a union; the latest active request controls the shared palette.
 	if (!MaterialInstance || MaterialInstance->Parent != Appearance->Material.Get())
 	{
@@ -146,6 +180,9 @@ void ANF_SilhouetteView::Tick(float DeltaSeconds)
 	}
 	if (!MaterialInstance || !Recipient->PlayerCameraManager) { return; }
 	MaterialInstance->SetVectorParameterValue(TEXT("RevealColor"), Appearance->Style.Color);
+	MaterialInstance->SetVectorParameterValue(TEXT("RevealEnemyColor"), Appearance->Style.EnemyColor);
+	MaterialInstance->SetVectorParameterValue(TEXT("RevealMonsterColor"), Appearance->Style.MonsterColor);
+	MaterialInstance->SetScalarParameterValue(TEXT("UseTeamColors"), Appearance->Style.bUseTeamColors ? 1.f : 0.f);
 	MaterialInstance->SetScalarParameterValue(TEXT("FillOpacity"), Appearance->Style.FillOpacity);
 	MaterialInstance->SetScalarParameterValue(TEXT("OutlineOpacity"), Appearance->Style.OutlineOpacity);
 	MaterialInstance->SetScalarParameterValue(TEXT("OutlineWidth"), Appearance->Style.OutlineWidth);

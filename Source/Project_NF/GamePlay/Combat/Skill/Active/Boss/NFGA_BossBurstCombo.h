@@ -105,6 +105,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burst Combo")
 	TObjectPtr<UMaterialInterface> WarningMaterial;
 
+	/** Executed on every client when each step's warning decal appears, at the circle centre.
+	 * GC_Boss_BurstCombo_Warning plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burst Combo|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WarningCueTag;
+
+	/** Executed on every client at each step's hit, at the circle centre.
+	 * GC_Boss_BurstCombo_Hit plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burst Combo|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag HitCueTag;
+
 	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;

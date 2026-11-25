@@ -61,9 +61,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
 	TObjectPtr<class USoundBase> FireSound = nullptr;
 
-	// MuzzleSocketName 소켓에서 재생할 Cascade 머즐 플래시. 일회성 파티클을 지정한다.
+	// 빈 탄창으로 발사를 시도할 때 재생할 사운드. None이면 재생하지 않는다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
-	TObjectPtr<class UParticleSystem> MuzzleFlash = nullptr;
+	TObjectPtr<class USoundBase> EmptyFireSound = nullptr;
+
+	// MuzzleSocketName 소켓에서 재생할 나이아가라 머즐 플래시. 일회성 시스템을 지정한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
+	TObjectPtr<class UNiagaraSystem> MuzzleFlash = nullptr;
 
 	// 무기별 발사 카메라 흔들림 클래스. 사용하지 않으면 None으로 둔다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects")
@@ -78,18 +82,39 @@ public:
 	FVector2D RecoilPitchRandomRange = FVector2D(0.8f, 1.2f);
 
 	// 환경 명중 및 대상별 파티클이 None일 때 사용할 일회성 Cascade 파티클.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> DefaultImpactParticle = nullptr;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> BossImpactParticle = nullptr;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> MonsterImpactParticle = nullptr;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> PlayerImpactParticle = nullptr;
 
+	// 환경 명중 및 대상별 사운드가 None일 때 사용할 명중 사운드.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> DefaultImpactSound = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> BossImpactSound = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> MonsterImpactSound = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
+	TObjectPtr<class USoundBase> PlayerImpactSound = nullptr;
+
+	// 무기별 명중 로컬 사운드.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ValidHitEffects")
+	TObjectPtr<class USoundBase> HitSound = nullptr;
+	
+	// 무기별 재장전 사운드. 재생할 에셋이 없으면 None으로 둔다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ReloadEffects")
+	TObjectPtr<class USoundBase> ReloadSound = nullptr;
+	
 	// 스코프 카메라를 부착할 무기 메시 소켓.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom")
 	FName ScopeSocketName = TEXT("Scope");
@@ -97,14 +122,26 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom")
 	ENF_ZoomMode ZoomMode = ENF_ZoomMode::None;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="5.0", ClampMax="170.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
-	float ZoomFieldOfView = 60.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="90.0", ClampMax="180.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
+	float ZoomFieldOfView = 90.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="0.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
 	float ZoomInterpSpeed = 12.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(ClampMin="0.01", ClampMax="1.0", EditCondition="ZoomMode != ENF_ZoomMode::None"))
 	float ZoomSensitivityMultiplier = 0.7f;
+	
+	// Aim 모드에서 FOV와 함께 스프링 암 거리/오프셋을 변경한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(EditCondition="ZoomMode == ENF_ZoomMode::Aim"))
+	bool bOverrideZoomSpringArm = false;
+
+	// 기존 거리에 더할 값. 음수는 가까이, 양수는 멀리 이동한다. 직렬화 이름은 유지한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(DisplayName="Zoom Arm Length Offset", Units="cm", EditCondition="ZoomMode == ENF_ZoomMode::Aim && bOverrideZoomSpringArm"))
+	float ZoomTargetArmLength = 0.f;
+
+	// 기존 SocketOffset에 더할 값. Y는 좌우, Z는 높이를 조절한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(Units="cm", EditCondition="ZoomMode == ENF_ZoomMode::Aim && bOverrideZoomSpringArm"))
+	FVector ZoomSocketOffset = FVector(70.f, 0.f, 0.f);
 
 	// 스코프 시 캐릭터, 무기 메시 숨김 여부
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Zoom", meta=(EditCondition="ZoomMode == ENF_ZoomMode::Scope"))
@@ -170,7 +207,7 @@ public:
 
 	// 초당 탄 퍼짐 회복량
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread", meta=(ClampMin="0.0"))
-	float SpreadRecoverySpeed = 1.5f;
+	float SpreadRecoverySpeed = 3.f;
 	
 	// 카메라 조준점 탐색 거리 = ProjectileSpeed * LifeSpan
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",

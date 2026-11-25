@@ -9,25 +9,30 @@
 void UNF_MonsterStatusViewModel::SetObservedUnit(
 	UAbilitySystemComponent* InAbilitySystemComponent,const FText& InUnitName)
 {
-	UnbindAbilitySystemDelegates();
+	ClearObservedUnit();
+
+	if (!IsValid(InAbilitySystemComponent))return;
 
 	ObservedAbilitySystemComponent = InAbilitySystemComponent;
 
-	UE_MVVM_SET_PROPERTY_VALUE(UnitName, InUnitName);
-
 	if (!ResolveHealthAttributes())
 	{
-		UpdateHealth(0.0f, 0.0f);
+		ClearObservedUnit();
 		return;
 	}
 
+	SetUnitName(InUnitName);
+
 	BindAbilitySystemDelegates();
 	RefreshFromAbilitySystem();
+	
+	UE_MVVM_SET_PROPERTY_VALUE(bStatusVisible, true);
 }
 
 void UNF_MonsterStatusViewModel::SetUnitName(const FText& InUnitName)
 {
 	UE_MVVM_SET_PROPERTY_VALUE(UnitName, InUnitName);
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetUnitName);
 }
 
 void UNF_MonsterStatusViewModel::ClearObservedUnit()
@@ -38,8 +43,9 @@ void UNF_MonsterStatusViewModel::ClearObservedUnit()
 	HealthAttribute = FGameplayAttribute();
 	MaxHealthAttribute = FGameplayAttribute();
 
-	UE_MVVM_SET_PROPERTY_VALUE(UnitName, FText::GetEmpty());
+	UE_MVVM_SET_PROPERTY_VALUE(bStatusVisible, false);
 
+	SetUnitName(FText::GetEmpty());
 	UpdateHealth(0.0f, 0.0f);
 }
 
@@ -52,54 +58,55 @@ void UNF_MonsterStatusViewModel::BeginDestroy()
 
 bool UNF_MonsterStatusViewModel::ResolveHealthAttributes()
 {
-	UAbilitySystemComponent* ASC =ObservedAbilitySystemComponent.Get();
+	UAbilitySystemComponent* ASC = ObservedAbilitySystemComponent.Get();
 
-	if (!IsValid(ASC)) {return false;}
+	if (!IsValid(ASC)){return false;}
 
 	const FGameplayAttribute MonsterHealthAttribute =UNF_MonsterAttributeSet::GetHealthAttribute();
+	const FGameplayAttribute MonsterMaxHealthAttribute =UNF_MonsterAttributeSet::GetMaxHealthAttribute();
 
-	if (ASC->HasAttributeSetForAttribute(MonsterHealthAttribute))
+	if (ASC->HasAttributeSetForAttribute(MonsterHealthAttribute)
+		&& ASC->HasAttributeSetForAttribute(MonsterMaxHealthAttribute))
 	{
-		HealthAttribute =UNF_MonsterAttributeSet::GetHealthAttribute();
-		MaxHealthAttribute =UNF_MonsterAttributeSet::GetMaxHealthAttribute();
+		HealthAttribute = MonsterHealthAttribute;
+		MaxHealthAttribute = MonsterMaxHealthAttribute;
 
 		return true;
 	}
 
 	const FGameplayAttribute BossHealthAttribute =UNF_BossAttributeSet::GetHealthAttribute();
+	const FGameplayAttribute BossMaxHealthAttribute =UNF_BossAttributeSet::GetMaxHealthAttribute();
 
-	if (ASC->HasAttributeSetForAttribute(BossHealthAttribute))
+	if (ASC->HasAttributeSetForAttribute(BossHealthAttribute)
+		&& ASC->HasAttributeSetForAttribute(BossMaxHealthAttribute))
 	{
-		HealthAttribute =UNF_BossAttributeSet::GetHealthAttribute();
-		MaxHealthAttribute =UNF_BossAttributeSet::GetMaxHealthAttribute();
+		HealthAttribute = BossHealthAttribute;
+		MaxHealthAttribute = BossMaxHealthAttribute;
 
 		return true;
 	}
-
-	HealthAttribute = FGameplayAttribute();
-	MaxHealthAttribute = FGameplayAttribute();
 
 	return false;
 }
 
 void UNF_MonsterStatusViewModel::BindAbilitySystemDelegates()
 {
-	UAbilitySystemComponent* ASC =ObservedAbilitySystemComponent.Get();
+	UAbilitySystemComponent* ASC = ObservedAbilitySystemComponent.Get();
 
-	if (!IsValid(ASC)) return;
+	if (!IsValid(ASC))return;
 
-	HealthChangedDelegateHandle = ASC->GetGameplayAttributeValueChangeDelegate(HealthAttribute).AddUObject(
-			this,
-			&ThisClass::HandleHealthAttributeChanged);
+	HealthChangedDelegateHandle =
+		ASC->GetGameplayAttributeValueChangeDelegate(HealthAttribute)
+		.AddUObject(this, &ThisClass::HandleHealthAttributeChanged);
 
-	MaxHealthChangedDelegateHandle =ASC->GetGameplayAttributeValueChangeDelegate(MaxHealthAttribute).AddUObject(
-			this,
-			&ThisClass::HandleHealthAttributeChanged);
+	MaxHealthChangedDelegateHandle =
+		ASC->GetGameplayAttributeValueChangeDelegate(MaxHealthAttribute)
+		.AddUObject(this, &ThisClass::HandleHealthAttributeChanged);
 }
 
 void UNF_MonsterStatusViewModel::UnbindAbilitySystemDelegates()
 {
-	UAbilitySystemComponent* ASC =ObservedAbilitySystemComponent.Get();
+	UAbilitySystemComponent* ASC = ObservedAbilitySystemComponent.Get();
 
 	if (IsValid(ASC))
 	{
@@ -125,32 +132,29 @@ void UNF_MonsterStatusViewModel::HandleHealthAttributeChanged(const FOnAttribute
 
 void UNF_MonsterStatusViewModel::RefreshFromAbilitySystem()
 {
-	UAbilitySystemComponent* ASC =ObservedAbilitySystemComponent.Get();
+	UAbilitySystemComponent* ASC = ObservedAbilitySystemComponent.Get();
 
-	if (!IsValid(ASC) || !HealthAttribute.IsValid() || !MaxHealthAttribute.IsValid())
+	if (!IsValid(ASC)|| !HealthAttribute.IsValid()|| !MaxHealthAttribute.IsValid())
 	{
-		UpdateHealth(0.0f, 0.0f);
+		ClearObservedUnit();
 		return;
 	}
 
-	const float NewCurrentHealth =ASC->GetNumericAttribute(HealthAttribute);
-
-	const float NewMaxHealth =ASC->GetNumericAttribute(MaxHealthAttribute);
-
-	UpdateHealth(NewCurrentHealth,NewMaxHealth);
+	UpdateHealth(
+		ASC->GetNumericAttribute(HealthAttribute),
+		ASC->GetNumericAttribute(MaxHealthAttribute));
 }
 
 void UNF_MonsterStatusViewModel::UpdateHealth(const float NewCurrentHealth,const float NewMaxHealth)
 {
-	if (UE_MVVM_SET_PROPERTY_VALUE(CurrentHealth,FMath::Max(0.0f, NewCurrentHealth)))
+	const bool bHealthChanged = UE_MVVM_SET_PROPERTY_VALUE(CurrentHealth, FMath::Max(0.0f, NewCurrentHealth));
+	const bool bMaxHealthChanged = UE_MVVM_SET_PROPERTY_VALUE(MaxHealth, FMath::Max(0.0f, NewMaxHealth));
+
+	if (bHealthChanged || bMaxHealthChanged)
 	{
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetHealthPercent);
 	}
 
-	if (UE_MVVM_SET_PROPERTY_VALUE(MaxHealth,FMath::Max(0.0f, NewMaxHealth)))
-	{
-		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetHealthPercent);
-	}
 }
 
 float UNF_MonsterStatusViewModel::GetHealthPercent() const
