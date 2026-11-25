@@ -21,17 +21,8 @@ bool FNF_BuildAbilityGrantManager::Stage(AActor* Owner, UAbilitySystemComponent*
 			// Keep handles to preserve running abilities and avoid resetting unchanged passives.
 			continue;
 		}
-		UNF_BuildItemDefinitionDataAsset* Definition = nullptr;
-		for (UNF_BuildItemDefinitionDataAsset* Candidate : Rules->Catalog)
-		{
-			if (IsValid(Candidate) && Candidate->ItemId == Selection.ItemId)
-			{
-				Definition = Candidate;
-				break;
-			}
-		}
 		FNF_BuildGrantHandles Handles;
-		if (!GrantItem(Owner, AbilitySystem, Definition, Rules->ItemSources.FindRef(Selection.ItemId).Get(),
+		if (!GrantItem(Owner, AbilitySystem, Selection.ItemId, Rules->FindItemSource(Selection.ItemId),
 		               SelectedData.FindChecked(Selection.ItemId), Selection.SlotIndex, Handles))
 		{
 			RevokeItem(AbilitySystem, Handles);
@@ -106,16 +97,17 @@ bool FNF_BuildAbilityGrantManager::RetryPendingRemovals()
 }
 
 bool FNF_BuildAbilityGrantManager::GrantItem(AActor* Owner, UAbilitySystemComponent* AbilitySystem,
-                                             UNF_BuildItemDefinitionDataAsset* Definition, UObject* ItemSource,
+                                             FName ItemId, UDataAsset* ItemSource,
                                              const FNF_BuildItemData& Data, int32 SlotIndex,
                                              FNF_BuildGrantHandles& OutHandles)
 {
-	if (!IsValid(Definition))
+	if (ItemId.IsNone() || !IsValid(ItemSource))
 	{
 		return false;
 	}
 
-	OutHandles.Definition = Definition;
+	OutHandles.ItemId = ItemId;
+	OutHandles.Source = ItemSource;
 	OutHandles.ItemData = Data;
 
 	const bool bIsSkill = Data.ItemType == ENF_ItemType::ActiveSkill || Data.ItemType == ENF_ItemType::PassiveSkill;
@@ -141,7 +133,7 @@ bool FNF_BuildAbilityGrantManager::GrantItem(AActor* Owner, UAbilitySystemCompon
 	else if (Data.AbilityClass)
 	{
 		OutHandles.AbilityHandle =
-		    AbilitySystem->GiveAbility(FGameplayAbilitySpec(Data.AbilityClass, Data.AbilityLevel, InputId, Definition));
+		    AbilitySystem->GiveAbility(FGameplayAbilitySpec(Data.AbilityClass, Data.AbilityLevel, InputId, ItemSource));
 
 		if (!OutHandles.AbilityHandle.IsValid())
 		{
@@ -157,16 +149,16 @@ bool FNF_BuildAbilityGrantManager::GrantItem(AActor* Owner, UAbilitySystemCompon
 	UNF_BuildGEComponent* Effects = Owner->FindComponentByClass<UNF_BuildGEComponent>();
 	if (!IsValid(Effects))
 	{
-		UE_LOG(LogTemp, Error, TEXT("Missing BuildGEComponent for item %s"), *Definition->ItemId.ToString());
+		UE_LOG(LogTemp, Error, TEXT("Missing BuildGEComponent for item %s"), *ItemId.ToString());
 		return false;
 	}
 
 	OutHandles.EffectOwner = Effects;
 	FString Error;
-	if (!Effects->ApplyEquippedEffects(AbilitySystem, Data.EquippedEffects, Data.AbilityLevel, Definition,
+	if (!Effects->ApplyEquippedEffects(AbilitySystem, Data.EquippedEffects, Data.AbilityLevel, ItemSource,
 	                                   OutHandles.EffectApplyId, Error))
 	{
-		UE_LOG(LogTemp, Error, TEXT("Build GE grant failed for %s: %s"), *Definition->ItemId.ToString(), *Error);
+		UE_LOG(LogTemp, Error, TEXT("Build GE grant failed for %s: %s"), *ItemId.ToString(), *Error);
 		return false;
 	}
 	return true;

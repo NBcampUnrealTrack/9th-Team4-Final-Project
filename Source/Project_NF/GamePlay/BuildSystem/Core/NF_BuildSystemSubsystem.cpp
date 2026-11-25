@@ -92,33 +92,18 @@ void UNF_BuildSystemSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-UNF_BuildItemDefinitionDataAsset* UNF_BuildSystemSubsystem::FindItemDefinition(
-	const FNF_BuildQueryContext& Context, FName ItemId) const
-{
-	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
-	if (IsValid(Rules))
-	{
-		if (UNF_BuildItemDefinitionDataAsset* Definition = Rules->FindItemDefinition(ItemId)) { return Definition; }
-	}
-	for (const FNF_BuildEquippedItem& Item : Context.EquippedItems)
-	{
-		if (IsValid(Item.Definition) && Item.Definition->ItemId == ItemId) { return Item.Definition; }
-	}
-	return nullptr;
-}
-
 bool UNF_BuildSystemSubsystem::ResolveItemData(
 	const FNF_BuildQueryContext& Context, FName ItemId, FNF_BuildItemData& OutData) const
 {
 	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	OutData = FNF_BuildItemData();
-	if (IsValid(Rules) && Rules->FindItemDefinition(ItemId))
+	if (IsValid(Rules) && Rules->FindItemSource(ItemId))
 	{
 		return Rules->ResolveItemData(ItemId, OutData);
 	}
 	for (const FNF_BuildEquippedItem& Item : Context.EquippedItems)
 	{
-		if (IsValid(Item.Definition) && Item.Definition->ItemId == ItemId)
+		if (!Item.ItemId.IsNone() && Item.ItemId == ItemId)
 		{
 			OutData = Item.ItemData;
 			return true;
@@ -127,12 +112,12 @@ bool UNF_BuildSystemSubsystem::ResolveItemData(
 	return false;
 }
 
-TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildSystemSubsystem::GetCatalogItems(
+TArray<UDataAsset*> UNF_BuildSystemSubsystem::GetCatalogItems(
 	const FNF_BuildQueryContext& Context, ENF_ItemType ItemType,
 	ENF_ArmorSlot ArmorPart) const
 {
 	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
-	TArray<UNF_BuildItemDefinitionDataAsset*> Result;
+	TArray<UDataAsset*> Result;
 
 	if (!IsValid(Rules) || !Context.bInitialized)
 	{
@@ -141,12 +126,12 @@ TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildSystemSubsystem::GetCatalogIt
 
 	for (const FNF_BuildCatalogItem& Item : Rules->ReadCatalog())
 	{
-		if (!IsValid(Item.Definition) || Item.Data.Cost < 0 || Item.Data.ItemType != ItemType) { continue; }
+		if (!Item.IsValidItem() || Item.Data.Cost < 0 || Item.Data.ItemType != ItemType) { continue; }
 		// 방어구는 지정한 부위만 표시한다. None이면 전체 부위.
 		if (ItemType == ENF_ItemType::Armor &&
 			ArmorPart != ENF_ArmorSlot::None &&
 			Item.Data.ArmorSlot != ArmorPart) { continue; }
-		Result.Add(Item.Definition);
+		Result.Add(Item.Source);
 	}
 
 	return Result;
@@ -180,9 +165,9 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	TMap<FName, const FNF_BuildCatalogItem*> ById;
 	for (const FNF_BuildCatalogItem& Item : Items)
 	{
-		if (IsValid(Item.Definition))
+		if (Item.IsValidItem())
 		{
-			ById.FindOrAdd(Item.Definition->ItemId, &Item);
+			ById.FindOrAdd(Item.ItemId, &Item);
 		}
 	}
 
@@ -203,10 +188,11 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 		else
 		{
 			// 현재 상점에 없는 기존 장착품은 복제된 장착 스냅샷으로 표시한다.
-			Row.Definition = FindItemDefinition(Context, Selection.ItemId);
+			Row.Source = GetItemSource(Context, Selection.ItemId);
+			Row.ItemId = IsValid(Row.Source) ? Selection.ItemId : NAME_None;
 			ResolveItemData(Context, Selection.ItemId, Row.Data);
 		}
-		if (!IsValid(Row.Definition) || Row.Data.Cost < 0) continue;
+		if (!Row.IsValidItem() || Row.Data.Cost < 0) continue;
 		Row.SlotIndex = Selection.SlotIndex;
 		if (!FreeIds.Contains(Selection.ItemId)) Total += Row.Data.Cost;
 		Preview.Draft.Add(MoveTemp(Row));
@@ -217,13 +203,13 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	if (!Context.bInitialized) return Preview;
 	for (const FNF_BuildCatalogItem& Item : Items)
 	{
-		if (!IsValid(Item.Definition) || Item.Data.Cost < 0) continue;
+		if (!Item.IsValidItem() || Item.Data.Cost < 0) continue;
 		FNF_BuildPreviewItem& Row = Preview.Catalog.Emplace_GetRef(Item);
-		const FName CatalogItemId = Item.Definition->ItemId;
+		const FName CatalogItemId = Item.ItemId;
 		// 이미 Draft에 있는 항목을 누르면 선택 취소이므로 코스트 제한 대상이 아니다.
 		const bool bInDraft = Preview.Draft.ContainsByPredicate([CatalogItemId](const FNF_BuildPreviewItem& Existing)
 		{
-			return Existing.Definition->ItemId == CatalogItemId;
+			return Existing.ItemId == CatalogItemId;
 		});
 		if (Item.Data.ItemType == ENF_ItemType::ActiveSkill ||
 			(Item.Data.ItemType == ENF_ItemType::PassiveSkill && Context.SkillSlots.bPassiveB))
@@ -245,8 +231,8 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 		for (const FNF_BuildPreviewItem& Existing : Preview.Draft)
 		{
 			const bool bReplaced = Existing.Data.ItemType == Item.Data.ItemType && Existing.SlotIndex == Row.SlotIndex;
-			if ((bReplaced || Existing.Definition->ItemId == Item.Definition->ItemId) &&
-				!FreeIds.Contains(Existing.Definition->ItemId))
+			if ((bReplaced || Existing.ItemId == Item.ItemId) &&
+				!FreeIds.Contains(Existing.ItemId))
 			{
 				CandidateCost -= Existing.Data.Cost;
 			}
@@ -292,11 +278,11 @@ UDataAsset* UNF_BuildSystemSubsystem::GetItemSource(const FNF_BuildQueryContext&
 {
 	if (const UNF_BuildRulesDataAsset* Rules = Context.Rules)
 	{
-		if (Rules->FindItemDefinition(ItemId)) { return Rules->ItemSources.FindRef(ItemId); }
+		if (UDataAsset* Source = Rules->FindItemSource(ItemId)) { return Source; }
 	}
 	for (const FNF_BuildEquippedItem& Item : Context.EquippedItems)
 	{
-		if (IsValid(Item.Definition) && Item.Definition->ItemId == ItemId) { return Item.Source; }
+		if (!Item.ItemId.IsNone() && Item.ItemId == ItemId) { return Item.Source; }
 	}
 	return nullptr;
 }
@@ -411,9 +397,8 @@ FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
 	TSet<FName> SkippedItemIds;
 	for (const FNF_BuildCatalogItem& Item : Items)
 	{
-		const UNF_BuildItemDefinitionDataAsset* Definition = Item.Definition;
 		const FNF_BuildItemData& Data = Item.Data;
-		const FName ItemId = IsValid(Definition) ? Definition->ItemId : NAME_None;
+		const FName ItemId = Item.IsValidItem() ? Item.ItemId : NAME_None;
 		// @Owner: 황준현 | 2026-11-05. 부위 미지정 방어구도 다른 설정 오류처럼 해당 항목만 제외한다.
 		// 한 항목 때문에 상점 적용과 매치 시작 기본 빌드 전체가 막히지 않게 한다.
 		if (ItemId.IsNone() || SkippedItemIds.Contains(ItemId) || Catalog.Contains(ItemId) ||
