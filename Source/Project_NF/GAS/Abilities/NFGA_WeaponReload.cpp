@@ -1,11 +1,12 @@
 #include "GAS/Abilities/NFGA_WeaponReload.h"
 
+#include "AbilitySystemComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
-#include "GAS/Tags/NFTag_Player.h"
-#include "AbilitySystemComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
+#include "GAS/Tags/NFTag_Player.h"
 
 UNFGA_WeaponReload::UNFGA_WeaponReload()
 {

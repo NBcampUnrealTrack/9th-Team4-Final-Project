@@ -101,7 +101,8 @@ public:
 	FNF_OnKillFeedReceived OnKillFeedReceived;
 
 	// 서버의 사망 확정 처리에서 한 번 호출한다.
-	void AuthorityPublishKillFeed(const ANF_PlayerState* Killer, const ANF_PlayerState* Victim);
+	void AuthorityPublishKillFeed(
+		const ANF_PlayerState* Killer, const ANF_PlayerState* Victim, const ANF_PlayerState* Assist);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

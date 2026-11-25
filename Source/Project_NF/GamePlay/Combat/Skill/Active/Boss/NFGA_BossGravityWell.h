@@ -192,6 +192,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	FGameplayTag DamageMagnitudeTag;
 
+	// ---- Sound
+	/** Executed on every client when the black-hole projectile is fired, at the muzzle.
+	 * GC_Boss_GravityWell_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag FireCueTag;
+
+	/** Executed on every client when the black hole explodes (damage), at the well centre.
+	 * GC_Boss_GravityWell_Explode plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ExplodeCueTag;
+
 private:
 	void BeginTurn();
 	void UpdateTurn();

@@ -14,6 +14,7 @@ class PROJECT_NF_API UNFGA_Indomitable : public UNFGA_PassiveSkillBase
 	GENERATED_BODY()
 public:
 	UNFGA_Indomitable();
+	virtual bool GetBuffStatus(FNF_BuffStatusEntry& Status) const override;
 	virtual void OnGiveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 	virtual void OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 	virtual void OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
@@ -31,6 +32,7 @@ protected:
 
 private:
 	friend class FNF_IndomitableTest;
+	friend class FNF_BuffStatusTest;
 	void BindDamageQuery();
 	void QueueBindRetry(const TCHAR* Reason);
 	void UnbindDamageQuery();

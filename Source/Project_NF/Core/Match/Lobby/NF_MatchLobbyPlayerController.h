@@ -49,6 +49,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "NF|UI")
 	void OpenOptions();
+
+	/** 매칭 UI를 띄운다. 이미 떠 있으면 그것을 돌려준다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|UI")
+	UNF_MatchmakingWidget* ShowMatchmakingScreen();
 	UFUNCTION(Client, Reliable)
 	void ClientHandleMatchCompleted(const FNF_MatchResult& Result);
 

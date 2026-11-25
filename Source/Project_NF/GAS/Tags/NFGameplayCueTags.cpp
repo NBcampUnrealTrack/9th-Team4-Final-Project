@@ -52,6 +52,26 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.GroundDamageZone.Warning", "GroundDamageZone 패턴 WarningMontage 재생 후 WarningSoundTime(기본 1.2초)에 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GroundDamageZone_Cast,
 		"GameplayCue.Boss.GroundDamageZone.Cast", "GroundDamageZone 패턴 ZoneStartMontage 재생 후 CastTime(기본 1.4초)에 보스 메시 Niagara와 함께 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_LineStrike_Warning,
+		"GameplayCue.Boss.LineStrike.Warning", "LineStrike 패턴 라인 경고 데칼이 생성될 때(사이클마다 1회) 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_LineStrike_Strike,
+		"GameplayCue.Boss.LineStrike.Strike", "LineStrike 패턴 라인 공격이 터질 때(사이클마다 1회) 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_HomingVolley_Launch,
+		"GameplayCue.Boss.HomingVolley.Launch", "HomingVolley 패턴 유도탄이 생성(발사)될 때마다 발사 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_HomingVolley_Explode,
+		"GameplayCue.Boss.HomingVolley.Explode", "HomingVolley 패턴 유도탄이 폭발할 때 폭발 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_FanVolley_Fire,
+		"GameplayCue.Boss.FanVolley.Fire", "FanVolley 패턴 내려찍으며 부채꼴 투사체가 발사될 때(볼리마다 1회) 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GravityWell_Fire,
+		"GameplayCue.Boss.GravityWell.Fire", "GravityWell 패턴 블랙홀 투사체를 발사할 때 총구 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GravityWell_Explode,
+		"GameplayCue.Boss.GravityWell.Explode", "GravityWell 패턴 블랙홀이 폭발할 때 폭발 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SlamBurst_Impact,
+		"GameplayCue.Boss.SlamBurst.Impact", "SlamBurst 패턴 내려찍으며 원형 투사체가 발사될 때(내려찍기마다 1회) 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SummonRange_Summon,
+		"GameplayCue.Boss.SummonRange.Summon", "SummonRange 패턴 소환 나이아가라가 재생될 때 각 소환 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SummonRange_Fire,
+		"GameplayCue.Boss.SummonRange.Fire", "SummonRange 패턴 보스가 무작위 플레이어에게 투사체를 쏠 때마다 발사 위치에서 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Sound,
 		"GameplayCue.Sound", "서버 전용 코드의 사운드를 모든 클라이언트에서 재생. SourceObject = 사운드 에셋 (PlaySoundForAll).");
 	

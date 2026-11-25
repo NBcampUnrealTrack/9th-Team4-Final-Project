@@ -4,6 +4,15 @@
 
 namespace NFTag_Skill
 {
+	// 버프창의 공통 식별자. 실제 ASC에 부여하는 상태 태그와 별개이다.
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Status_Bleed);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Status_Berserker);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Status_Indomitable);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Bleed_MaxStacks);
+	// 출혈 상태 및 틱 피해. 즉시 공격과 구분해 재중첩을 막는다.
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Debuff_Bleed);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Bleed_DamagePerStack);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Bleed);
 	// Skill casting restrictions. Input enforcement is implemented by the player team.
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_BlockMovement);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_BlockAttack);

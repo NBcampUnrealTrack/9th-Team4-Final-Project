@@ -44,6 +44,9 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 	
 	if (HasAuthority() == true)
 	{
+		//민웅 추가: 소생 성공 시 피해량 기록 초기화를 위한 함수 호출
+		ResetDamageContributors();
+		//민웅 추가 끝
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_Death);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_DownedDeath);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
@@ -217,6 +220,25 @@ float ANF_PlayerState::GetAdditionalShield()
 }
 
 
+void ANF_PlayerState::OnRep_NFTeamID()
+{
+	OnTeamIDChanged.Broadcast();
+}
+
+
+#pragma region UI
+APlayerState* ANF_PlayerState::GetKillerPlayerState() const
+{
+	return KillerPlayerState.Get();
+}
+
+
+APlayerState* ANF_PlayerState::GetAssistPlayerState() const
+{
+	return AssistPlayerState.Get();
+}
+
+
 void ANF_PlayerState::RecordKillerPlayerState(AActor* InstigatorActor, float Damage)
 {
 	if (IsValid(InstigatorActor) == false) return;
@@ -238,7 +260,9 @@ void ANF_PlayerState::SelectAssistPlayerState()
 {
 	AssistPlayerState = nullptr;
 	
-	if (KillerPlayerState.IsValid() == false) return;
+	//민웅 수정 : 마무리 일격이 몬스터나 자연감소여도 누적피해량 1등을 어시로 기록하기 위함
+	//if (KillerPlayerState.IsValid() == false) return;
+	//민웅 수정 끝
 	
 	//최대 누적 데미지
 	float MaxCumulativeDamage = 0.0f;
@@ -258,25 +282,14 @@ void ANF_PlayerState::SelectAssistPlayerState()
 }
 
 
-APlayerState* ANF_PlayerState::GetKillerPlayerState() const
+void ANF_PlayerState::ResetDamageContributors()
 {
-	return KillerPlayerState.Get();
+	DamageInstigatorPlayerState_Map.Reset();
+	KillerPlayerState.Reset();
+	AssistPlayerState.Reset();
 }
 
 
-APlayerState* ANF_PlayerState::GetAssistPlayerState() const
-{
-	return AssistPlayerState.Get();
-}
-
-
-void ANF_PlayerState::OnRep_NFTeamID()
-{
-	OnTeamIDChanged.Broadcast();
-}
-
-
-#pragma region UI
 void ANF_PlayerState::AuthorityAddKill()
 {
 	if (HasAuthority() == true)
@@ -294,6 +307,14 @@ void ANF_PlayerState::AuthorityAddDeath()
 		MatchCombatStats.DeathCount++;
 		OnScoreboardDataChanged.Broadcast();
 	}
+}
+
+void ANF_PlayerState::AuthorityAddAssist()
+{
+	if (!HasAuthority()) return;
+
+	++MatchCombatStats.AssistCount;
+	OnScoreboardDataChanged.Broadcast();
 }
 
 
