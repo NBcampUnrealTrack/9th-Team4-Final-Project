@@ -18,7 +18,9 @@ class PROJECT_NF_API UNF_ArmorsViewModel : public UNF_ViewModelBase
 	
 public:
 	void Configure(
-		const UNF_BuildItemDefinitionDataAsset* Item, const FNF_BuildItemData& ItemData,
+		FName InItemId, 
+		const FText& InDisplayName, 
+		const FNF_BuildItemData& ItemData,
 		UTexture2D* InIcon,
 		const FText& InDescription,
 		const FText& InEquipSlotText,
