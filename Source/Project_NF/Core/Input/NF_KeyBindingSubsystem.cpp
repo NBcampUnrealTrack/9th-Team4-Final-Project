@@ -11,6 +11,7 @@
 #include "Input/MotionMatchingInputDataAsset.h"
 #include "Player/Controller/NF_PlayerController.h"
 #include "Player/Data/NF_PlayerControllerDataAsset.h"
+#include "Player/Data/NF_PlayerActionDelegateSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogNFKeyBinding, Log, All);
 
@@ -209,6 +210,8 @@ bool UNF_KeyBindingSubsystem::ApplyToPlayerController(APlayerController* PlayerC
 	{
 		PushKeysToContexts();
 		RebuildPlayerMappings();
+		// 컨트롤러가 입력을 처음 등록한 시점이므로 저장된 입력 방식 초기값을 보낸다.
+		BroadcastInputModeToPlayer();
 	}
 	return bSwapped;
 }
@@ -543,6 +546,29 @@ void UNF_KeyBindingSubsystem::SetInputMode(bool& Target, const TCHAR* ConfigKey,
 	}
 	// 컨트롤러는 SyncInputModeSettings, 옵션 ViewModel은 RefreshInputMode로 받는다.
 	OnInputModeChanged.Broadcast();
+	BroadcastInputModeToPlayer();
+}
+
+void UNF_KeyBindingSubsystem::BroadcastInputModeToPlayer() const
+{
+	const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	APlayerController* PC = LocalPlayer ? LocalPlayer->PlayerController : nullptr;
+	if (IsValid(PC) == false) return;
+
+	UWorld* World = PC->GetWorld();
+	auto* PADS = World ? World->GetSubsystem<UNF_PlayerActionDelegateSubsystem>() : nullptr;
+	if (IsValid(PADS) == false) return;
+
+	// TODO(플레이어 담당과 합의 후): NF_PlayerActionDelegateSubsystem.h에
+	// FNF_InputModeSettings 구조체와 FNF_OnInputModeChanged OnInputModeChanged 델리게이트가 추가되면 주석 해제
+	/*
+	FNF_InputModeSettings Settings;
+	Settings.bIsZoomToggle   = bIsZoomToggleEnabled;
+	Settings.bIsSprintToggle = bIsSprintToggleEnabled;
+	Settings.bIsWalkToggle   = bIsWalkToggleEnabled;
+	Settings.bIsCrouchToggle = bIsCrouchToggleEnabled;
+	PADS->OnInputModeChanged.Broadcast(PC, Settings);
+	*/
 }
 
 void UNF_KeyBindingSubsystem::SetZoomToggleEnabled(bool bEnabled)

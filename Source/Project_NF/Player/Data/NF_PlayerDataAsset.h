@@ -110,10 +110,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> ReviveMontage;
 	
-	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_01;
 	
-	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_02;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")

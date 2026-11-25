@@ -1,6 +1,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "AbilitySystemComponent.h"
+#include "Blueprint/UserWidget.h"
+#include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
@@ -60,6 +64,9 @@ bool FNF_MonsterWaterPrisonDeathTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Only corpse removal is deferred"), Prison->ShouldDeferCorpseRemoval());
 	TestEqual(TEXT("Corpse has no expiry during prison preparation"), Monster->GetLifeSpan(), 0.0f);
+	const FName PrisonWidgetName(TEXT("WaterPrisonStatusWidget"));
+	TestNull(TEXT("Preparation does not create a prison widget"),
+		FindObjectFast<UWidgetComponent>(Monster, PrisonWidgetName));
 
 	APlayerState* SecondAttacker = World->SpawnActor<APlayerState>();
 	FGameplayEffectContextHandle SecondContext = ASC->MakeEffectContext();
@@ -72,7 +79,34 @@ bool FNF_MonsterWaterPrisonDeathTest::RunTest(const FString& Parameters)
 	World->GetTimerManager().Tick(0.01f);
 	++GFrameCounter;
 	World->GetTimerManager().Tick(3.1f);
+	UWidgetComponent* PrisonWidget = FindObjectFast<UWidgetComponent>(Monster, PrisonWidgetName);
+	if (TestNotNull(TEXT("Active prison has a status widget"), PrisonWidget))
+	{
+		TestTrue(TEXT("Active prison displays its health"), PrisonWidget->IsVisible());
+		TestTrue(TEXT("Prison and monster use the same widget class"),
+			PrisonWidget->GetWidgetClass() == Monster->GetMonsterStatusWidgetClass());
+		UUserWidget* Widget = PrisonWidget->GetUserWidgetObject();
+		if (TestNotNull(TEXT("Prison widget is initialized"), Widget))
+		{
+			const UTextBlock* Name = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("TXT_MonsterName")));
+			if (TestNotNull(TEXT("Prison uses the existing name label"), Name))
+			{
+				TestEqual(TEXT("Name identifies the prison"), Name->GetText().ToString(), FString(TEXT("물감옥")));
+			}
+			const UProgressBar* Bar = Cast<UProgressBar>(Widget->GetWidgetFromName(TEXT("PB_Health")));
+			if (TestNotNull(TEXT("Prison uses the existing health bar"), Bar))
+			{
+				TestEqual(TEXT("The bar starts full"), Bar->GetPercent(), 1.0f);
+				TestTrue(TEXT("The active prison accepts damage"), Prison->TryHandleDamage(50.0f));
+				TestEqual(TEXT("Nonlethal damage updates the bar"), Bar->GetPercent(), 0.75f);
+			}
+		}
+	}
 	ASC->ApplyGameplayEffectToSelf(DamageEffect, 1.0f, SecondContext);
+	if (PrisonWidget)
+	{
+		TestFalse(TEXT("Breaking the prison hides the widget"), PrisonWidget->IsVisible());
+	}
 	TestFalse(TEXT("Prison damage still works after the death flag was set"),
 		Prison->ShouldDeferCorpseRemoval());
 	TestTrue(TEXT("Breaking the prison starts corpse removal"), Monster->GetLifeSpan() > 0.0f);
@@ -101,8 +135,17 @@ bool FNF_MonsterWaterPrisonDeathTest::RunTest(const FString& Parameters)
 	++GFrameCounter;
 	World->GetTimerManager().Tick(3.1f);
 	TestEqual(TEXT("Corpse remains until the active prison expires"), TimeoutMonster->GetLifeSpan(), 0.0f);
+	UWidgetComponent* TimeoutWidget = FindObjectFast<UWidgetComponent>(TimeoutMonster, PrisonWidgetName);
+	if (TestNotNull(TEXT("A prison that will expire also displays its health"), TimeoutWidget))
+	{
+		TestTrue(TEXT("Health is visible before the timeout"), TimeoutWidget->IsVisible());
+	}
 	++GFrameCounter;
 	World->GetTimerManager().Tick(5.1f);
+	if (TimeoutWidget)
+	{
+		TestFalse(TEXT("Timeout hides the widget"), TimeoutWidget->IsVisible());
+	}
 	TestFalse(TEXT("Timeout resolves the prison after death"), TimeoutPrison->ShouldDeferCorpseRemoval());
 	TestTrue(TEXT("Timeout begins corpse removal"), TimeoutMonster->GetLifeSpan() > 0.0f);
 

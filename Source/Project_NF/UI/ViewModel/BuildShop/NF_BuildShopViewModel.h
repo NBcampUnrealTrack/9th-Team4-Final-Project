@@ -13,7 +13,7 @@ struct FNF_BuildShopViewData;
 class UNF_BuildComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnShopBuildSourceChanged, UNF_BuildComponent*);
-
+DECLARE_MULTICAST_DELEGATE(FNF_OnShopBuildApplied);
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase
@@ -46,6 +46,7 @@ public:
     int32 GetRejectedCost() const { return RejectedCost; }
     const FText& GetRejectedMessage() const { return RejectedMessage;}
     FNF_OnShopBuildSourceChanged OnBuildSourceChanged;
+    FNF_OnShopBuildApplied OnBuildApplied;
     
 protected:
     virtual void OnDeinitializeViewModel() override;

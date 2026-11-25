@@ -161,7 +161,13 @@ public:
 
 private:
 	void HandleFarmingPhaseExpired();
+	
+	bool bBossAssetsReady = false;
+	bool bFarmingTimeExpired = false;
 
+	void HandleBossAssetsLoaded(const FString& Error);
+	void TryRequestBossSpawn();
+	
 	void HandleBossSpawnSucceeded(ANF_BossBase* Boss);
 	void HandleBossSpawnFailed(const FString& Reason);
 

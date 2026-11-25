@@ -4,6 +4,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
@@ -63,6 +65,10 @@ void UNF_TrinketCustomizeWidget::NativeOnInitialized()
 	{
 		ExitButton->OnClicked.AddDynamic(this, &ThisClass::HandleExitClicked);
 	}
+	if (ApplyAllButton)
+	{
+		ApplyAllButton->OnClicked.AddDynamic(this, &ThisClass::HandleApplyAllClicked);
+	}
 }
 
 void UNF_TrinketCustomizeWidget::NativeConstruct()
@@ -76,6 +82,8 @@ void UNF_TrinketCustomizeWidget::NativeConstruct()
 	SelectedWeaponIndex = INDEX_NONE;
 	bTransitioning = false;
 	bClosing = false;
+	ApplyAllButton->SetIsEnabled(false);
+	ClearStatus();
 
 	WeaponList->ClearChildren();
 	WeaponButtons.Reset();
@@ -112,6 +120,7 @@ void UNF_TrinketCustomizeWidget::NativeDestruct()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FadeTimer);
+		World->GetTimerManager().ClearTimer(StatusTimer);
 	}
 
 	// 나가기 버튼이 아닌 이유로(페이드 도중 포함) 닫혀도 로비 카메라·화면 밝기·시작 화면은 되돌린다.
@@ -197,6 +206,57 @@ void UNF_TrinketCustomizeWidget::HandleExitClicked()
 	});
 }
 
+void UNF_TrinketCustomizeWidget::HandleApplyAllClicked()
+{
+	if (bTransitioning || bClosing || IsValid(Config) == false || Loadout == nullptr ||
+		Config->PreviewWeapons.IsValidIndex(SelectedWeaponIndex) == false)
+		return;
+
+	// 지금 보고 있는 총에 보이는 악세사리(없음 포함)를 그대로 모든 총에 저장한다.
+	UNF_TrinketDataAsset* Trinket = const_cast<UNF_TrinketDataAsset*>(GetSelectedTrinket());
+	for (const FNF_TrinketPreviewWeapon& PreviewWeapon : Config->PreviewWeapons)
+	{
+		const ENF_WeaponType WeaponType = GetPreviewWeaponType(PreviewWeapon);
+		if (WeaponType != ENF_WeaponType::None)
+		{
+			Loadout->SetTrinket(WeaponType, Trinket);
+		}
+	}
+	RefreshHighlights();
+
+	FText TrinketName = NoTrinketText;
+	if (Trinket)
+	{
+		TrinketName = Trinket->DisplayName.IsEmpty() ? FText::FromString(Trinket->GetName()) : Trinket->DisplayName;
+	}
+	ShowStatus(FText::Format(NSLOCTEXT("NFTrinket", "ApplyAllDone", "모든 총에 '{0}'을(를) 적용했습니다."), TrinketName));
+}
+
+void UNF_TrinketCustomizeWidget::ShowStatus(const FText& Message)
+{
+	if (StatusLabel == nullptr)
+		return;
+
+	StatusLabel->SetText(Message);
+	StatusLabel->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (UWorld* World = GetWorld(); World && StatusDuration > 0.0f)
+	{
+		World->GetTimerManager().SetTimer(StatusTimer, FTimerDelegate::CreateUObject(this, &ThisClass::ClearStatus), StatusDuration, false);
+	}
+}
+
+void UNF_TrinketCustomizeWidget::ClearStatus()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StatusTimer);
+	}
+	if (StatusLabel)
+	{
+		StatusLabel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Stage / camera
 
@@ -269,6 +329,8 @@ void UNF_TrinketCustomizeWidget::ShowWeaponOnStage(const int32 WeaponIndex)
 
 	RebuildTrinketList();
 	TrinketPanel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	ApplyAllButton->SetIsEnabled(true);
+	ClearStatus();
 	RefreshHighlights();
 }
 
@@ -284,6 +346,11 @@ void UNF_TrinketCustomizeWidget::ReturnToLobbyCamera()
 	}
 	Stage.Reset();
 	SelectedWeaponIndex = INDEX_NONE;
+	if (ApplyAllButton)
+	{
+		ApplyAllButton->SetIsEnabled(false);
+	}
+	ClearStatus();
 	if (TrinketPanel)
 	{
 		TrinketPanel->SetVisibility(ESlateVisibility::Collapsed);
@@ -438,15 +505,31 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 	TrinketPanel = RightPanel;
 	TrinketPanel->SetVisibility(ESlateVisibility::Collapsed);
 
-	// 아래 가운데: 나가기
-	ExitButton = AddTextButton(Root, ExitText, TEXT("ExitButton"), 360.0f, 72.0f, FMargin());
-	ExitButton->SetBackgroundColor(ExitButtonColor);
-	if (UOverlaySlot* ExitSlot = Cast<UOverlaySlot>(ExitButton->GetParent()->Slot))
+	// 아래 가운데: 안내 문구 + [모든 총에 적용] [나가기]
+	UVerticalBox* BottomPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("BottomPanel"));
+	if (UOverlaySlot* BottomSlot = Root->AddChildToOverlay(BottomPanel))
 	{
-		ExitSlot->SetHorizontalAlignment(HAlign_Center);
-		ExitSlot->SetVerticalAlignment(VAlign_Bottom);
-		ExitSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 110.0f));
+		BottomSlot->SetHorizontalAlignment(HAlign_Center);
+		BottomSlot->SetVerticalAlignment(VAlign_Bottom);
+		BottomSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 110.0f));
 	}
+	StatusLabel = AddLabel(BottomPanel, FText::GetEmpty(), 20, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	if (UVerticalBoxSlot* StatusSlot = Cast<UVerticalBoxSlot>(StatusLabel->Slot))
+	{
+		StatusSlot->SetHorizontalAlignment(HAlign_Center);
+	}
+	StatusLabel->SetVisibility(ESlateVisibility::Collapsed);
+
+	UHorizontalBox* BottomRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BottomRow"));
+	if (UVerticalBoxSlot* RowSlot = BottomPanel->AddChildToVerticalBox(BottomRow))
+	{
+		RowSlot->SetHorizontalAlignment(HAlign_Center);
+	}
+	ApplyAllButton = AddTextButton(BottomRow, ApplyAllText, TEXT("ApplyAllButton"), 360.0f, 72.0f, FMargin());
+	ApplyAllButton->SetBackgroundColor(SelectedButtonColor);
+	ApplyAllButton->SetIsEnabled(false);
+	ExitButton = AddTextButton(BottomRow, ExitText, TEXT("ExitButton"), 360.0f, 72.0f, FMargin(24.0f, 0.0f, 0.0f, 0.0f));
+	ExitButton->SetBackgroundColor(ExitButtonColor);
 }
 
 UButton* UNF_TrinketCustomizeWidget::AddTextButton(UPanelWidget* Parent, const FText& Text, const FName Name,
@@ -460,6 +543,10 @@ UButton* UNF_TrinketCustomizeWidget::AddTextButton(UPanelWidget* Parent, const F
 	{
 		BoxSlot->SetPadding(SlotPadding);
 		BoxSlot->SetHorizontalAlignment(HAlign_Left);
+	}
+	else if (UHorizontalBoxSlot* RowSlot = Cast<UHorizontalBoxSlot>(PanelSlot))
+	{
+		RowSlot->SetPadding(SlotPadding);
 	}
 
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);

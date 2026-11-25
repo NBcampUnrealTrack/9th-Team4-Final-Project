@@ -67,6 +67,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket")
 	FText ExitText = NSLOCTEXT("NFTrinket", "Exit", "나가기");
 
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket")
+	FText ApplyAllText = NSLOCTEXT("NFTrinket", "ApplyAll", "모든 총에 적용");
+
+	/** "모든 총에 적용" 후 안내 문구를 보여 주는 시간. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket", meta = (ClampMin = "0.0"))
+	float StatusDuration = 2.0f;
+
 	/** 화면이 어두워지는 시간과 다시 밝아지는 시간. */
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket", meta = (ClampMin = "0.0"))
 	float FadeDuration = 0.35f;
@@ -87,6 +94,13 @@ private:
 
 	UFUNCTION()
 	void HandleExitClicked();
+
+	/** 지금 보고 있는 총의 악세사리(없음 포함)를 커스터마이징 목록의 모든 총에 저장한다. */
+	UFUNCTION()
+	void HandleApplyAllClicked();
+
+	void ShowStatus(const FText& Message);
+	void ClearStatus();
 
 	APlayerController* GetController() const;
 	ANF_LobbyCameraDirector* FindDirector() const;
@@ -122,6 +136,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UButton> ExitButton;
+
+	/** 총을 고르기 전에는 비활성. */
+	UPROPERTY(Transient)
+	TObjectPtr<UButton> ApplyAllButton;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> StatusLabel;
+
+	FTimerHandle StatusTimer;
 
 	TWeakObjectPtr<ANF_TrinketPreviewStage> Stage;
 	TWeakObjectPtr<UUserWidget> ReturnWidget;
