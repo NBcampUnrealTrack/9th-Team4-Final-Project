@@ -72,6 +72,9 @@ namespace NFTag_Player
 	// @Owner: 명현 | 2026-11-17
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitReactSound);
 	
+	// @Owner: 명현 | 2026-11-26
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitReact);
+	
 	// @Owner: 명현 | 2026-11-17
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_LowHealth);
 	
