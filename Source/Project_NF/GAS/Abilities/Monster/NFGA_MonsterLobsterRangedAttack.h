@@ -7,7 +7,6 @@
 class ANF_Monster;
 class ANF_MonsterProjectile;
 class UAnimMontage;
-class UGameplayEffect;
 
 UCLASS()
 class PROJECT_NF_API UNFGA_MonsterLobsterRangedAttack : public UGameplayAbility
@@ -39,9 +38,6 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack")
 	TSubclassOf<ANF_MonsterProjectile> ProjectileClass;
-
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack")
-	TSubclassOf<UGameplayEffect> DamageEffect;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
 		meta = (ClampMin = "1.0", Units = "cm"))

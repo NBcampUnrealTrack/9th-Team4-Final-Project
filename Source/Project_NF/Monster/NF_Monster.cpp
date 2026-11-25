@@ -31,6 +31,7 @@
 #include "GamePlay/ConsumableItems/NF_ConsumablePickup.h"
 #include "GamePlay/ConsumableItems/Data/NF_ConsumableItemDataAsset.h"
 #include "GAS/Data/NF_MonsterGEDataAsset.h"
+#include "GAS/Data/NF_RewardGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GAS/Tags/NFTag_AttackType.h"
@@ -161,7 +162,7 @@ void ANF_Monster::BeginPlay()
 
 		const FGameplayEffectSpecHandle EffectSpecHandle =
 			MonsterASC->MakeOutgoingSpec(
-				DefaultAttributesEffect,
+				InitialAttributesEffect,
 				1.0f,
 				EffectContext);
 
@@ -181,7 +182,7 @@ void ANF_Monster::BeginPlay()
 	Warning,
 	TEXT("Monster Initial Stats | Monster=%s | DefaultGE=%s | Health=%.1f | MaxHealth=%.1f"),
 	*GetName(),
-	*GetNameSafe(DefaultAttributesEffect),
+	*GetNameSafe(InitialAttributesEffect.Get()),
 	MonsterAttributeSet->GetHealth(),
 	MonsterAttributeSet->GetMaxHealth());
 			
@@ -317,9 +318,10 @@ void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 		return;
 	}
 
-	if (!BasicAttackDamageEffect)
+	const TSubclassOf<UGameplayEffect> DamageGEClass = FindDamageToPlayerEffect();
+	if (!DamageGEClass)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Attack failed: BasicAttackDamageEffect is null"));
+		UE_LOG(LogTemp, Warning, TEXT("Monster attack failed: damage GE lookup failed."));
 		return;
 	}
 
@@ -402,7 +404,7 @@ void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 
     FGameplayEffectSpecHandle EffectSpecHandle =
         MonsterASC->MakeOutgoingSpec(
-            BasicAttackDamageEffect,
+            DamageGEClass,
             1.0f,
             EffectContext);
 
@@ -849,9 +851,10 @@ void ANF_Monster::ApplyLandingDamage(
 {
 	if (!HasAuthority()) { return; }
 
+	const TSubclassOf<UGameplayEffect> DamageGEClass = FindDamageToPlayerEffect();
 	if (!MonsterASC
 		|| !MonsterAttributeSet
-		|| !BasicAttackDamageEffect)
+		|| !DamageGEClass)
 	{
 		UE_LOG(
 			LogTemp,
@@ -932,7 +935,7 @@ void ANF_Monster::ApplyLandingDamage(
 
 		FGameplayEffectSpecHandle EffectSpecHandle =
 			MonsterASC->MakeOutgoingSpec(
-				BasicAttackDamageEffect,
+				DamageGEClass,
 				1.0f,
 				EffectContext);
 
@@ -974,8 +977,7 @@ void ANF_Monster::GrantExperienceToKiller()
 {
 	if (!HasAuthority() || !IsValid(MonsterAttributeSet)) { return; }
 
-	if (!ExperienceRewardEffect
-		|| !ExperienceRewardMagnitudeTag.IsValid()
+	if (!ExperienceRewardMagnitudeTag.IsValid()
 		|| !FMath::IsFinite(ExperienceReward)
 		|| ExperienceReward <= 0.0f) { return; }
 
@@ -990,11 +992,15 @@ void ANF_Monster::GrantExperienceToKiller()
 	if (!IsValid(KillerASC)
 		|| !KillerASC->GetSet<UNF_PlayerLevelAttribute>()) { return; }
 
+	const TSubclassOf<UGameplayEffect> RewardGEClass = UNF_GEManagerSubsystem::FindEffect(
+		this, &UNF_RewardGEDataAsset::MonsterExperienceRewardEffectClass);
+	if (!RewardGEClass) { return; }
+
 	FGameplayEffectContextHandle Context = KillerASC->MakeEffectContext();
 	Context.AddSourceObject(this);
 
 	FGameplayEffectSpecHandle Spec = KillerASC->MakeOutgoingSpec(
-		ExperienceRewardEffect,
+		RewardGEClass,
 		1.0f,
 		Context);
 
@@ -1005,6 +1011,12 @@ void ANF_Monster::GrantExperienceToKiller()
 		ExperienceReward);
 
 	KillerASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+}
+
+TSubclassOf<UGameplayEffect> ANF_Monster::FindDamageToPlayerEffect() const
+{
+	return UNF_GEManagerSubsystem::FindEffect(
+		this, &UNF_MonsterGEDataAsset::MonsterDamageToPlayerEffectClass);
 }
 
 TSubclassOf<UGameplayEffect> ANF_Monster::FindDefaultAttributesEffect() const
