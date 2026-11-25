@@ -5,7 +5,6 @@
 #include "NFGA_MonsterRangedAttack.generated.h"
 
 class ANF_MonsterProjectile;
-class UGameplayEffect;
 
 UCLASS()
 class PROJECT_NF_API UNFGA_MonsterRangedAttack : public UGameplayAbility
@@ -38,9 +37,6 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack")
 	TSubclassOf<ANF_MonsterProjectile> ProjectileClass;
-
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack")
-	TSubclassOf<UGameplayEffect> DamageEffect;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
 		meta = (ClampMin = "0.0"))
