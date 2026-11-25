@@ -222,7 +222,7 @@ UAbilityTask_PlayMontageAndWait* UNF_GASFunctionLibrary::NF_PlayMontageAndWait(U
 
 FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
 	UAbilitySystemComponent* AbilitySystemComponent,TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, 
-		FGameplayTag DataTag, float Level)
+		FGameplayTag DataTag, float Level, const FGameplayTagContainer& DynamicAssetTags)
 {
 	if (IsValid(AbilitySystemComponent) == false) return FActiveGameplayEffectHandle();
 	if (GameplayEffectClass == nullptr) return FActiveGameplayEffectHandle();
@@ -232,6 +232,9 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelf
 	if (SpecHandle.IsValid() == false) return FActiveGameplayEffectHandle();
 
 	SpecHandle.Data->SetSetByCallerMagnitude(DataTag, Magnitude);
+	
+	//넘겨받은 태그(예: Attack.Type.Melee)를 Spec에 실음. 빈 컨테이너면 아무것도 추가되지 않음
+	SpecHandle.Data->AppendDynamicAssetTags(DynamicAssetTags);
 
 	return AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 }
@@ -253,7 +256,8 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelf
 
 FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTargetWithSetByCaller(
 	UAbilitySystemComponent* SourceAbilitySystemComponent, AActor* TargetActor, 
-	TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, FGameplayTag DataTag, float Level)
+	TSubclassOf<UGameplayEffect> GameplayEffectClass, float Magnitude, FGameplayTag DataTag, float Level,
+	const FGameplayTagContainer& DynamicAssetTags)
 {
 	if (IsValid(SourceAbilitySystemComponent) == false) return FActiveGameplayEffectHandle();
 	if (GameplayEffectClass == nullptr) return FActiveGameplayEffectHandle();
@@ -266,6 +270,9 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarg
 	if (SpecHandle.IsValid() == false) return FActiveGameplayEffectHandle();
 
 	SpecHandle.Data->SetSetByCallerMagnitude(DataTag, Magnitude);
+	
+	//넘겨받은 태그(예: Attack.Type.Melee)를 Spec에 실음. 빈 컨테이너면 아무것도 추가되지 않음
+	SpecHandle.Data->AppendDynamicAssetTags(DynamicAssetTags);
 
 	return SourceAbilitySystemComponent->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetAbilitySystemComponent);
 }
@@ -273,7 +280,7 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarg
 
 FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarget(
 	UAbilitySystemComponent* SourceAbilitySystemComponent, AActor* TargetActor, 
-	TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level)
+	TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level, const FGameplayTagContainer& DynamicAssetTags)
 {
 	if (IsValid(SourceAbilitySystemComponent) == false) return FActiveGameplayEffectHandle();
 	if (GameplayEffectClass == nullptr) return FActiveGameplayEffectHandle();
@@ -284,6 +291,9 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarg
 	FGameplayEffectSpecHandle SpecHandle = SourceAbilitySystemComponent->MakeOutgoingSpec(
 		GameplayEffectClass, Level, SourceAbilitySystemComponent->MakeEffectContext());
 	if (SpecHandle.IsValid() == false) return FActiveGameplayEffectHandle();
+	
+	//넘겨받은 태그(예: Attack.Type.Melee)를 Spec에 실음. 빈 컨테이너면 아무것도 추가되지 않음
+	SpecHandle.Data->AppendDynamicAssetTags(DynamicAssetTags);
 
 	return SourceAbilitySystemComponent->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetAbilitySystemComponent);
 }

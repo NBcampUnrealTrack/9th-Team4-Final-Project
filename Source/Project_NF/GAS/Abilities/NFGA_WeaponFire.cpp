@@ -46,7 +46,18 @@ void UNFGA_WeaponFire::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 	WeaponComponent = Cast<UNF_WeaponComponent>(GetCurrentSourceObject());
 	Weapon = WeaponComponent.IsValid() ? WeaponComponent->GetEquippedWeapon() : nullptr;
-	if (!Weapon.IsValid() || !Weapon->CanFire() || !CommitAbility(Handle, ActorInfo, ActivationInfo))
+	if (!Weapon.IsValid())
+	{
+		FinishFire();
+		return;
+	}
+	if (Weapon->GetCurrentAmmo() <= 0)
+	{
+		Weapon->PlayEmptyFireSound();
+		FinishFire();
+		return;
+	}
+	if (!Weapon->CanFire() || !CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		FinishFire();
 		return;
