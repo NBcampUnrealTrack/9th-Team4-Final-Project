@@ -4,7 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "NF_WeaponTypes.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #include "NF_WeaponDataAsset.generated.h"
 
 UENUM(BlueprintType)
@@ -24,7 +24,7 @@ enum class ENF_ZoomMode : uint8
 };
 
 UCLASS()
-class PROJECT_NF_API UNF_WeaponDataAsset : public UDataAsset, public INF_BuildItemSource
+class PROJECT_NF_API UNF_WeaponDataAsset : public UNF_BuildItemSourceDataAsset
 {
 	GENERATED_BODY()
 	
