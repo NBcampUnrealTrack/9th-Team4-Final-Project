@@ -1,18 +1,19 @@
 #include "GamePlay/Combat/Weapons/Trinket/NF_WeaponTrinketComponent.h"
 
 #include "Project_NF.h"
-#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/SkeletalMesh.h"
-#include "Engine/StaticMesh.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketAttachLibrary.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketConfigDataAsset.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketDataAsset.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketLoadoutSubsystem.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketSettings.h"
 #include "Net/UnrealNetwork.h"
-#include "PhysicsEngine/PhysicsAsset.h"
 
 UNF_WeaponTrinketComponent::UNF_WeaponTrinketComponent()
 {
@@ -30,9 +31,11 @@ void UNF_WeaponTrinketComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (IsValid(Config) == false)
+	// 컴포넌트에 직접 지정한 Config가 없으면 프로젝트 설정(NF Trinket)의 Config를 쓴다.
+	ActiveConfig = IsValid(Config) ? Config.Get() : UNF_TrinketSettings::LoadTrinketConfig();
+	if (IsValid(ActiveConfig) == false)
 	{
-		UE_LOG(LogProject_NF, Warning, TEXT("[Trinket] %s의 Config가 비어 있습니다."), *GetNameSafe(GetOwner()));
+		UE_LOG(LogProject_NF, Warning, TEXT("[Trinket] %s: Config가 없어 악세사리를 표시하지 않습니다."), *GetNameSafe(GetOwner()));
 		return;
 	}
 
@@ -79,14 +82,14 @@ void UNF_WeaponTrinketComponent::RequestSetSelections(const TArray<FNF_TrinketSe
 
 void UNF_WeaponTrinketComponent::ServerSetSelections_Implementation(const TArray<FNF_TrinketSelection>& NewSelections)
 {
-	if (IsValid(Config) == false)
+	if (IsValid(ActiveConfig) == false)
 		return;
 
 	// 무기 종류당 하나만, 등록된 악세사리만 받는다.
 	TArray<FNF_TrinketSelection> Validated;
 	for (const FNF_TrinketSelection& Selection : NewSelections)
 	{
-		if (Selection.WeaponType == ENF_WeaponType::None || Config->IsRegisteredTrinket(Selection.Trinket) == false)
+		if (Selection.WeaponType == ENF_WeaponType::None || ActiveConfig->IsRegisteredTrinket(Selection.Trinket) == false)
 			continue;
 
 		const bool bDuplicated = Validated.ContainsByPredicate([&Selection](const FNF_TrinketSelection& Existing)
@@ -117,11 +120,21 @@ void UNF_WeaponTrinketComponent::OnPawnControllerChanged(APawn* Pawn, AControlle
 
 void UNF_WeaponTrinketComponent::SendLocalSelections()
 {
-	// TODO: 로비 선택/해금 시스템이 생기면 그 값을 보낸다. 지금은 Config의 기본값을 사용한다.
-	if (IsValid(Config) == false)
+	if (IsValid(ActiveConfig) == false)
 		return;
 
-	RequestSetSelections(Config->DefaultSelections);
+	// 로비 커스터마이징에서 고른 값이 있으면 그것을, 없으면 Config의 기본값을 보낸다.
+	const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const UNF_TrinketLoadoutSubsystem* Loadout = GameInstance ? GameInstance->GetSubsystem<UNF_TrinketLoadoutSubsystem>() : nullptr;
+	if (Loadout && Loadout->HasSavedLoadout())
+	{
+		TArray<FNF_TrinketSelection> Saved;
+		Loadout->GetSelections(Saved);
+		RequestSetSelections(Saved);
+		return;
+	}
+
+	RequestSetSelections(ActiveConfig->DefaultSelections);
 }
 
 UNF_TrinketDataAsset* UNF_WeaponTrinketComponent::FindTrinketForWeaponType(ENF_WeaponType WeaponType) const
@@ -168,91 +181,20 @@ void UNF_WeaponTrinketComponent::BindWeapon(ANF_WeaponBase* NewWeapon)
 
 void UNF_WeaponTrinketComponent::RefreshTrinket()
 {
-	if (GetNetMode() == NM_DedicatedServer || IsValid(Config) == false)
+	if (GetNetMode() == NM_DedicatedServer || IsValid(ActiveConfig) == false)
 		return;
 
 	ANF_WeaponBase* Weapon = BoundWeapon.Get();
 	UStaticMeshComponent* WeaponMesh = IsValid(Weapon) ? Weapon->GetWeaponMesh() : nullptr;
 	const UNF_WeaponDataAsset* WeaponData = IsValid(Weapon) ? Weapon->GetWeaponData() : nullptr;
+	// 클라이언트에서는 무기 데이터가 늦게 도착할 수 있다. 이후 OnWeaponDataChanged에서 다시 호출된다.
 	const UNF_TrinketDataAsset* Trinket = IsValid(WeaponData) ? FindTrinketForWeaponType(WeaponData->WeaponType) : nullptr;
 
-	// 클라이언트에서는 무기 데이터가 늦게 도착할 수 있다. 이후 OnWeaponDataChanged에서 다시 호출된다.
-	const bool bUseSkeletal = IsValid(Trinket) && IsValid(Trinket->SkeletalMesh);
-	if (IsValid(WeaponMesh) == false || IsValid(Trinket) == false || (bUseSkeletal == false && IsValid(Trinket->Mesh) == false))
-	{
-		DestroyTrinketMesh();
-		return;
-	}
-
-	// 다른 무기에 붙어 있거나 메시 종류가 다르면 버리고 현재 무기 소유로 새로 만든다.
-	UClass* MeshClass = bUseSkeletal ? USkeletalMeshComponent::StaticClass() : UStaticMeshComponent::StaticClass();
-	if (TrinketMesh.IsValid() && (TrinketMesh->GetOwner() != Weapon || TrinketMesh->GetClass() != MeshClass))
-	{
-		DestroyTrinketMesh();
-	}
-
-	if (TrinketMesh.IsValid() == false)
-	{
-		UMeshComponent* NewMesh = NewObject<UMeshComponent>(Weapon, MeshClass, NAME_None, RF_Transient);
-		NewMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		NewMesh->SetGenerateOverlapEvents(false);
-		NewMesh->SetCanEverAffectNavigation(false);
-		NewMesh->SetReceivesDecals(false);
-		NewMesh->SetupAttachment(WeaponMesh);
-		NewMesh->RegisterComponent();
-		TrinketMesh = NewMesh;
-	}
-
-	const FNF_TrinketMount& Mount = Config->FindMount(WeaponData);
-	if (Mount.SocketName.IsNone() == false && WeaponMesh->DoesSocketExist(Mount.SocketName) == false)
-	{
-		UE_LOG(LogProject_NF, Verbose, TEXT("[Trinket] %s 메시에 소켓 %s가 없어 메시 원점 기준으로 붙입니다."),
-			*GetNameSafe(WeaponMesh->GetStaticMesh()), *Mount.SocketName.ToString());
-	}
-
-	TrinketMesh->AttachToComponent(WeaponMesh, FAttachmentTransformRules::KeepRelativeTransform, Mount.SocketName);
-	// 메시 피벗 보정 → 무기별 장착 위치 순서로 적용한다.
-	TrinketMesh->SetRelativeTransform(Trinket->MeshTransform * Mount.Offset);
-
-	if (UStaticMeshComponent* StaticMesh = Cast<UStaticMeshComponent>(TrinketMesh.Get()))
-	{
-		StaticMesh->SetStaticMesh(Trinket->Mesh);
-	}
-	else if (USkeletalMeshComponent* SkeletalMesh = Cast<USkeletalMeshComponent>(TrinketMesh.Get()))
-	{
-		ApplySkeletalTrinket(SkeletalMesh, *Trinket);
-	}
-}
-
-void UNF_WeaponTrinketComponent::ApplySkeletalTrinket(USkeletalMeshComponent* SkeletalMesh, const UNF_TrinketDataAsset& Trinket)
-{
-	if (SkeletalMesh->GetSkeletalMeshAsset() != Trinket.SkeletalMesh)
-	{
-		SkeletalMesh->SetSkeletalMeshAsset(Trinket.SkeletalMesh);
-	}
-
-	SkeletalMesh->SetAllBodiesSimulatePhysics(false);
-	const bool bSimulate = Trinket.PhysicsRootBone.IsNone() == false &&
-		IsValid(SkeletalMesh->GetPhysicsAsset()) &&
-		SkeletalMesh->GetBoneIndex(Trinket.PhysicsRootBone) != INDEX_NONE;
-	if (bSimulate == false)
-	{
-		SkeletalMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		return;
-	}
-
-	// 물리 바디는 시뮬레이션만 하고 월드·캐릭터와는 충돌하지 않는다.
-	SkeletalMesh->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
-	SkeletalMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
-	SkeletalMesh->SetAllBodiesBelowSimulatePhysics(Trinket.PhysicsRootBone, true, true);
-	SkeletalMesh->SetAllBodiesBelowPhysicsBlendWeight(Trinket.PhysicsRootBone, 1.f, false, true);
+	TrinketMesh = FNF_TrinketAttachLibrary::Apply(TrinketMesh.Get(), WeaponMesh, Trinket, ActiveConfig->FindMount(WeaponData));
 }
 
 void UNF_WeaponTrinketComponent::DestroyTrinketMesh()
 {
-	if (TrinketMesh.IsValid())
-	{
-		TrinketMesh->DestroyComponent();
-	}
+	FNF_TrinketAttachLibrary::Destroy(TrinketMesh.Get());
 	TrinketMesh.Reset();
 }

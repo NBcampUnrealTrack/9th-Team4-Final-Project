@@ -3,6 +3,8 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
@@ -11,8 +13,11 @@
 #include "Core/Match/Lobby/NF_MatchLobbyPlayerController.h"
 #include "EngineUtils.h"
 #include "Engine/LocalPlayer.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketConfigDataAsset.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketSettings.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/Widget/NF_MatchmakingWidget.h"
+#include "UI/Widget/NF_TrinketCustomizeWidget.h"
 
 void UNF_LobbyStartMatchWidget::NativeOnInitialized()
 {
@@ -22,6 +27,18 @@ void UNF_LobbyStartMatchWidget::NativeOnInitialized()
 	{
 		StartButton->OnClicked.AddDynamic(this, &ThisClass::HandleStartClicked);
 	}
+	if (CustomizeButton)
+	{
+		CustomizeButton->OnClicked.AddDynamic(this, &ThisClass::HandleCustomizeClicked);
+
+		// 커스터마이징할 무기가 설정돼 있을 때만 버튼을 보여 준다.
+		const UNF_TrinketConfigDataAsset* TrinketConfig = UNF_TrinketSettings::LoadTrinketConfig();
+		const bool bHasCustomization = IsValid(TrinketConfig) && TrinketConfig->PreviewWeapons.Num() > 0;
+		if (UWidget* CustomizeSize = CustomizeButton->GetParent())
+		{
+			CustomizeSize->SetVisibility(bHasCustomization ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		}
+	}
 }
 
 void UNF_LobbyStartMatchWidget::NativeConstruct()
@@ -29,9 +46,9 @@ void UNF_LobbyStartMatchWidget::NativeConstruct()
 	Super::NativeConstruct();
 	ElapsedTime = 0.0f;
 	bClicked = false;
-	if (StartButton)
+	if (ButtonRow)
 	{
-		StartButton->SetRenderOpacity(0.0f);
+		ButtonRow->SetRenderOpacity(0.0f);
 	}
 }
 
@@ -39,10 +56,10 @@ void UNF_LobbyStartMatchWidget::NativeTick(const FGeometry& MyGeometry, const fl
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	ElapsedTime += InDeltaTime;
-	if (StartButton)
+	if (ButtonRow)
 	{
 		const float Alpha = FadeInDuration <= KINDA_SMALL_NUMBER ? 1.0f : FMath::Clamp(ElapsedTime / FadeInDuration, 0.0f, 1.0f);
-		StartButton->SetRenderOpacity(Alpha);
+		ButtonRow->SetRenderOpacity(Alpha);
 	}
 }
 
@@ -86,6 +103,30 @@ void UNF_LobbyStartMatchWidget::HandleStartClicked()
 	}
 }
 
+void UNF_LobbyStartMatchWidget::HandleCustomizeClicked()
+{
+	if (bClicked)
+	{
+		return;
+	}
+
+	ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
+	UNF_UIManagerSubsystem* UIManager = IsValid(LocalPlayer)
+		? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (IsValid(UIManager) == false)
+	{
+		return;
+	}
+
+	// 나가기 버튼으로만 닫히게 한다(카메라·화면 복원을 위젯이 직접 처리).
+	UNF_TrinketCustomizeWidget* CustomizeWidget = Cast<UNF_TrinketCustomizeWidget>(
+		UIManager->PushScreen(UNF_TrinketCustomizeWidget::StaticClass(), ENF_ScreenInputMode::GameAndUI, false));
+	if (IsValid(CustomizeWidget))
+	{
+		CustomizeWidget->SetReturnWidget(this);
+	}
+}
+
 void UNF_LobbyStartMatchWidget::BuildWidgetTree()
 {
 	if (!WidgetTree)
@@ -96,32 +137,47 @@ void UNF_LobbyStartMatchWidget::BuildWidgetTree()
 	UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Root"));
 	WidgetTree->RootWidget = Root;
 
-	USizeBox* ButtonSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("StartButtonSize"));
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ButtonRow"));
+	if (UOverlaySlot* RowSlot = Root->AddChildToOverlay(Row))
+	{
+		RowSlot->SetHorizontalAlignment(HAlign_Center);
+		RowSlot->SetVerticalAlignment(VAlign_Bottom);
+		RowSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 110.0f));
+	}
+	ButtonRow = Row;
+
+	StartButton = AddRowButton(Row, ButtonText, TEXT("StartMatchButton"), FLinearColor(0.08f, 0.38f, 0.75f, 1.0f), 0.0f);
+	CustomizeButton = AddRowButton(Row, CustomizeButtonText, TEXT("CustomizeButton"), FLinearColor(0.12f, 0.16f, 0.26f, 1.0f), 24.0f);
+}
+
+UButton* UNF_LobbyStartMatchWidget::AddRowButton(UHorizontalBox* Row, const FText& Text, const FName Name,
+	const FLinearColor& Color, const float LeftPadding)
+{
+	USizeBox* ButtonSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	ButtonSize->SetWidthOverride(360.0f);
 	ButtonSize->SetHeightOverride(72.0f);
-	if (UOverlaySlot* SizeSlot = Root->AddChildToOverlay(ButtonSize))
+	if (UHorizontalBoxSlot* SizeSlot = Row->AddChildToHorizontalBox(ButtonSize))
 	{
-		SizeSlot->SetHorizontalAlignment(HAlign_Center);
-		SizeSlot->SetVerticalAlignment(VAlign_Bottom);
-		SizeSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 110.0f));
+		SizeSlot->SetPadding(FMargin(LeftPadding, 0.0f, 0.0f, 0.0f));
 	}
 
-	StartButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("StartMatchButton"));
-	StartButton->SetBackgroundColor(FLinearColor(0.08f, 0.38f, 0.75f, 1.0f));
-	ButtonSize->SetContent(StartButton);
+	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
+	Button->SetBackgroundColor(Color);
+	ButtonSize->SetContent(Button);
 
-	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("StartMatchLabel"));
-	Label->SetText(ButtonText);
+	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Label->SetText(Text);
 	Label->SetJustification(ETextJustify::Center);
 	Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 	FSlateFontInfo Font = Label->GetFont();
 	Font.Size = 24;
 	Font.TypefaceFontName = TEXT("Bold");
 	Label->SetFont(Font);
-	StartButton->AddChild(Label);
+	Button->AddChild(Label);
 	if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
 	{
 		LabelSlot->SetHorizontalAlignment(HAlign_Center);
 		LabelSlot->SetVerticalAlignment(VAlign_Center);
 	}
+	return Button;
 }

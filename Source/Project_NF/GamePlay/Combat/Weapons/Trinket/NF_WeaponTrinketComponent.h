@@ -40,8 +40,13 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	// 비워 두면 프로젝트 설정(NF Trinket)의 TrinketConfig를 쓴다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Trinket")
 	TObjectPtr<UNF_TrinketConfigDataAsset> Config;
+
+	// BeginPlay에서 정해진 실제 사용 Config.
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_TrinketConfigDataAsset> ActiveConfig;
 
 	UPROPERTY(ReplicatedUsing=OnRep_Selections, VisibleInstanceOnly, BlueprintReadOnly, Category="Trinket")
 	TArray<FNF_TrinketSelection> Selections;
@@ -64,7 +69,6 @@ private:
 	void BindWeapon(ANF_WeaponBase* NewWeapon);
 
 	void RefreshTrinket();
-	void ApplySkeletalTrinket(class USkeletalMeshComponent* SkeletalMesh, const UNF_TrinketDataAsset& Trinket);
 	void DestroyTrinketMesh();
 
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;

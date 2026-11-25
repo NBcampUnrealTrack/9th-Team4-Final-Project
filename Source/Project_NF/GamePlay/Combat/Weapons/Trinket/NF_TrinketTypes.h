@@ -5,6 +5,21 @@
 #include "NF_TrinketTypes.generated.h"
 
 class UNF_TrinketDataAsset;
+class UNF_WeaponDataAsset;
+
+// 로비 커스터마이징 화면에 나올 무기 하나.
+USTRUCT(BlueprintType)
+struct FNF_TrinketPreviewWeapon
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Trinket")
+	FText DisplayName;
+
+	// 미리보기 메시와 장착 위치(WeaponMounts)를 찾는 데 쓴다. 무기 종류도 여기서 정해진다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Trinket")
+	TObjectPtr<UNF_WeaponDataAsset> WeaponData = nullptr;
+};
 
 // 무기 종류 하나에 장착할 악세사리. 외형 전용이며 무기 성능에는 영향을 주지 않는다.
 USTRUCT(BlueprintType)

@@ -35,6 +35,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Lobby")
 	bool IsIntroFinished() const { return ElapsedTime >= StartDelay + Duration; }
 
+	/**
+	 * true면 매 프레임 뷰 타깃을 되찾지 않는다(커스터마이징 미리보기 카메라를 쓰는 동안).
+	 * false로 되돌리면 즉시 이 카메라로 돌아온다.
+	 */
+	void SetCameraSuspended(bool bSuspended);
+
 	/** 매칭 UI가 열렸을 때 호출한다. 매칭 배경음으로 바꾸고, 매칭 UI의 시작/취소 버튼에 배경음 전환을 연결한다. */
 	void HandleMatchmakingOpened(UNF_MatchmakingWidget* MatchmakingWidget);
 
@@ -157,4 +163,5 @@ private:
 
 	float ElapsedTime = 0.0f;
 	bool bIntroFinishedHandled = false;
+	bool bCameraSuspended = false;
 };

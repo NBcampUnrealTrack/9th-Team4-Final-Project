@@ -162,6 +162,15 @@ void ANF_LobbyCameraDirector::RestartIntro()
 	TakeViewTarget(true);
 }
 
+void ANF_LobbyCameraDirector::SetCameraSuspended(const bool bSuspended)
+{
+	bCameraSuspended = bSuspended;
+	if (!bCameraSuspended)
+	{
+		TakeViewTarget(false);
+	}
+}
+
 void ANF_LobbyCameraDirector::ResolveFocusActor()
 {
 	if (IsValid(FocusActor) || FocusActorTag.IsNone())
@@ -208,7 +217,10 @@ void ANF_LobbyCameraDirector::Tick(const float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	// 컨트롤러가 늦게 생기거나 빙의 등으로 뷰 타깃이 바뀌어도 연출 카메라를 유지한다.
-	TakeViewTarget(false);
+	if (!bCameraSuspended)
+	{
+		TakeViewTarget(false);
+	}
 
 	ElapsedTime += DeltaSeconds;
 	const float T = FMath::Clamp((ElapsedTime - StartDelay) / Duration, 0.0f, 1.0f);

@@ -25,9 +25,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Trinket")
 	FNF_TrinketMount DefaultMount;
 
-	// 로비 선택 UI가 생기기 전까지 로컬 플레이어가 서버로 보내는 선택값.
+	// 로비에서 한 번도 고르지 않았을 때 로컬 플레이어가 서버로 보내는 선택값.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Trinket|Debug")
 	TArray<FNF_TrinketSelection> DefaultSelections;
+
+	// 로비 커스터마이징 화면에 버튼으로 나올 무기들(순서대로 표시).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Trinket|Lobby")
+	TArray<FNF_TrinketPreviewWeapon> PreviewWeapons;
 
 	bool IsRegisteredTrinket(const UNF_TrinketDataAsset* Trinket) const;
 	const FNF_TrinketMount& FindMount(const UNF_WeaponDataAsset* WeaponData) const;
