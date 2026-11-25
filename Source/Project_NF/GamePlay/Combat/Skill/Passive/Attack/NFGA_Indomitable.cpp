@@ -145,6 +145,22 @@ void UNFGA_Indomitable::EndProtection()
 	StopPassiveActiveCue();
 }
 
+bool UNFGA_Indomitable::GetBuffStatus(FNF_BuffStatusEntry& Status) const
+{
+	Status = FNF_BuffStatusEntry();
+	const auto* ASC = HealthASC.Get();
+	if (bRemoving || !ASC || !GetWorld() || ProtectionEndsAt <= GetWorld()->GetTimeSeconds()
+		|| ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()) <= 0.f
+		|| ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) || !CanContinueSkillExecution()) { return false; }
+	Status.EffectTag = NFTag_Skill::UI_Status_Indomitable;
+	Status.bActive = true;
+	Status.StackCount = 1;
+	Status.MaxStackCount = 1;
+	Status.Duration = ProtectionDuration;
+	Status.EndServerTime = ProtectionEndsAt;
+	return true;
+}
+
 float UNFGA_Indomitable::GetCooldownReductionRate() const
 {
 	const auto* ASC = HealthASC.Get();

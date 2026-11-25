@@ -6,17 +6,19 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 
 void UNF_WeaponsViewModel::Configure(
-	const UNF_BuildItemDefinitionDataAsset* Item, const FNF_BuildItemData& ItemData,
+	FName InItemId, 
+	const FText& InDisplayName, 
+	const FNF_BuildItemData& ItemData,
 	const UNF_WeaponDataAsset* WeaponData,
 	UTexture2D* InIcon,
 	const FText& InDescription)
 {
-	if (!IsValid(Item)) return;
+	if (InItemId.IsNone()) return;
 	if (ItemData.ItemType != ENF_ItemType::Weapon) return;
 	if (!IsValid(WeaponData))return;
 
-	UE_MVVM_SET_PROPERTY_VALUE(ItemId, Item->ItemId);
-	UE_MVVM_SET_PROPERTY_VALUE(DisplayName, Item->DisplayName);
+	UE_MVVM_SET_PROPERTY_VALUE(ItemId, InItemId);
+	UE_MVVM_SET_PROPERTY_VALUE(DisplayName, InDisplayName);
 	UE_MVVM_SET_PROPERTY_VALUE(Cost, ItemData.Cost);
 	UE_MVVM_SET_PROPERTY_VALUE(Icon, InIcon);
 	UE_MVVM_SET_PROPERTY_VALUE(Description, InDescription);

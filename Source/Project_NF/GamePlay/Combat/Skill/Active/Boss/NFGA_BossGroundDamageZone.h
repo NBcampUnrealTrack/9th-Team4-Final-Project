@@ -137,7 +137,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation")
 	FName WarningMontageStartSection;
 
-	/** Played once at the moment the zones turn on (same frame as the first damage window opens). */
+	/** Played once after WarningDuration. The zones turn on ZoneStartDelay into it. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation")
 	TObjectPtr<UAnimMontage> ZoneStartMontage;
 
@@ -146,6 +146,20 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation")
 	FName ZoneStartMontageStartSection;
+
+	/** Seconds into ZoneStartMontage (divided by its play rate, like CastTime) before the zone Niagara and damage
+	 * start. The warning decals stay up until then. 0 = zones start with the montage. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern", meta = (ClampMin = "0.0", Units = "s"))
+	float ZoneStartDelay = 0.0f;
+
+	/** Optional. Starts when ZoneStartMontage begins blending out and walks the boss back to its origin
+	 * (Dino: AS_SciFi_Dino_Gunner_Walk_B_RM_Montage, which carries the "NF Boss Root Return" notify state).
+	 * The ability ends only after it starts blending out, so the next pattern does not cut it off. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation")
+	TObjectPtr<UAnimMontage> ReturnMontage;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Animation", meta = (ClampMin = "0.01"))
+	float ReturnMontagePlayRate = 1.0f;
 
 	/** Looping Niagara shown on each zone only while it deals damage. Removed when the damage window ends. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Zone VFX")
@@ -164,6 +178,11 @@ protected:
 private:
 	void PlayBossMontage(UAnimMontage* Montage, float PlayRate, FName StartSection) const;
 	void BeginDamageZones();
+	/** Zone Niagara + damage window, ZoneStartDelay after ZoneStartMontage. */
+	void StartZones();
+	void BeginReturn();
+	void FinishAbility();
+	float GetZoneStartDelay() const;
 	void ApplyDamageTick();
 	void EndDamageZones();
 	void ExecuteZoneCue(const FGameplayTag CueTag, const FVector& Location) const;
@@ -181,6 +200,12 @@ private:
 	FTimerHandle DamageTickTimer;
 	FTimerHandle WarningSoundTimer;
 	FTimerHandle CastTimer;
+	FTimerHandle ZoneStartTimer;
+	FTimerHandle ReturnTimer;
+	FTimerHandle FinishTimer;
+	/** World time the return montage starts blending out; the ability does not end before it. */
+	double ReturnEndTime = 0.0;
+	bool bZonesFinished = false;
 	int32 DamageTickCount = 0;
 	int32 MaxDamageTicks = 0;
 	bool bZonesActive = false;

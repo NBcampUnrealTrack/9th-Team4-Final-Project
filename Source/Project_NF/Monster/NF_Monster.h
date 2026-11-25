@@ -16,6 +16,7 @@ class ANF_Monster;
 class AActor;
 class ANF_MonsterItemDrop;
 class ANF_MonsterSpawner;
+class UUserWidget;
 class UWidgetComponent;
 class APlayerState;
 class UNF_MonsterStatusWidget;
@@ -81,10 +82,13 @@ public:
 	
 	void ApplyBasicAttackHit(float DamageOverride = -1.0f);
 	
+	TSubclassOf<UGameplayEffect> FindDamageToPlayerEffect() const;
+
 	void ApplyLandingDamage(
 	const FVector& LandingLocation,
 	float DamageRadius,
-	float DamageMultiplier);
+	float DamageMultiplier,
+	bool bIsMelee);
 	
 	UPROPERTY(BlueprintAssignable, Category = "NF|Monster|Death")
 	FNFOnMonsterDied OnMonsterDied;
@@ -111,6 +115,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Monster|UI")
 	FText GetMonsterDisplayName() const { return MonsterDisplayName; }
+
+	const UWidgetComponent* GetMonsterStatusWidgetComponent() const { return MonsterStatusWidgetComponent.Get(); }
+	TSubclassOf<UUserWidget> GetMonsterStatusWidgetClass() const;
 	
 protected:
 	virtual void BeginPlay() override;
@@ -147,14 +154,8 @@ protected:
 	TObjectPtr<UNF_MonsterAttributeSet> MonsterAttributeSet;	
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster|GAS")
-	TSubclassOf<UGameplayEffect> DefaultAttributesEffect;
-	
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster|GAS")
 	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
 	
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat")
-	TSubclassOf<UGameplayEffect> BasicAttackDamageEffect;
-
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
 		meta = (ClampMin = "0.0"))
 	float BasicAttackHitRange = 250.0f;
@@ -194,11 +195,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Reward", meta = (ClampMin = "0.0"))
 	float ExperienceReward = 30.0f;
-
-	// IncomingExp를 증가시키는 GE
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
-		Category = "NF|Monster|Reward")
-	TSubclassOf<UGameplayEffect> ExperienceRewardEffect;
 
 	// 경험치 GE의 SetByCaller Data Tag와 동일하게 설정
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,

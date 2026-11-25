@@ -24,7 +24,9 @@
 #include "Core/Spawn/NF_TeamPlayerStart.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "Loading/NF_AssetManager.h"
 
 ANF_GameMode::ANF_GameMode()
 {
@@ -568,6 +570,12 @@ void ANF_GameMode::EnterFarming()
 		&ThisClass::HandleFarmingPhaseExpired,
 		FarmingDuration,
 		false);
+	
+	bBossAssetsReady = false;
+	bFarmingTimeExpired = false;
+
+	UNF_AssetManager::Get().LoadServerPhaseAssets(
+		ENF_MatchPhase::Boss,FNF_OnPhaseAssetsLoaded::CreateUObject(this,&ThisClass::HandleBossAssetsLoaded));
 }
 
 void ANF_GameMode::EnterBoss()
@@ -1005,17 +1013,55 @@ UNF_BossEncounterComponent* ANF_GameMode::GetBossEncounterComponent() const
 
 void ANF_GameMode::HandleFarmingPhaseExpired()
 {
+	bFarmingTimeExpired = true;
+	TryRequestBossSpawn();
+}
+
+void ANF_GameMode::HandleBossAssetsLoaded(const FString& Error)
+{
 	const ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!HasAuthority() ||bMatchAborting ||!IsValid(NFGameState))return;
-	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming)return;
+	if (!HasAuthority() || bMatchAborting || bMatchFinalized || !IsValid(NFGameState)) return;
 	
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming) return;
+	
+	if (!Error.IsEmpty())
+	{
+		NFAbortMatch(Error, ENF_MatchEndReason::RuntimeFailure);
+		return;
+	}
+	
+	const UNF_GEManagerSubsystem* GEManager = UNF_GEManagerSubsystem::Get(this);
+	if (!IsValid(GEManager))
+	{
+		NFAbortMatch(TEXT("보스 GE 검증에 필요한 GE 매니저가 없습니다."));
+		return;
+	}
 
-	GetWorldTimerManager().ClearTimer(PhaseTimerHandle);
+	FString ValidationError;
+	if (!GEManager->ValidateLoadedBossEffects(ValidationError))
+	{
+		NFAbortMatch(ValidationError);
+		return;
+	}
+	
+	bBossAssetsReady = true;
+	TryRequestBossSpawn();
+}
+
+void ANF_GameMode::TryRequestBossSpawn()
+{
+	if (!bFarmingTimeExpired || !bBossAssetsReady) return;
+	
+	const ANF_GameState* NFGameState = GetNFGameState();
+
+	if (!HasAuthority() || bMatchAborting || bMatchFinalized || !IsValid(NFGameState)) return;
+
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming) return;
 
 	if (!IsValid(BossEncounterComponent))
 	{
-		NFAbortMatch(TEXT("보스 출현 컴포넌트가 없습니다."), ENF_MatchEndReason::RuntimeFailure);
+		NFAbortMatch(TEXT("보스 출현 컴포넌트가 없습니다."),ENF_MatchEndReason::RuntimeFailure);
 		return;
 	}
 
@@ -1024,14 +1070,9 @@ void ANF_GameMode::HandleFarmingPhaseExpired()
 
 void ANF_GameMode::HandleBossSpawnSucceeded(ANF_BossBase* Boss)
 {
-	if (!HasAuthority() || bMatchAborting)
-	{
-		return;
-	}
+	if (!HasAuthority() || bMatchAborting) return;
 
-	if (!IsValid(BossEncounterComponent) ||
-		!IsValid(Boss) ||
-		BossEncounterComponent->GetActiveBoss() != Boss)
+	if (!IsValid(BossEncounterComponent) ||!IsValid(Boss) ||BossEncounterComponent->GetActiveBoss() != Boss)
 	{
 		NFAbortMatch(TEXT("보스 출현 결과를 확인할 수 없습니다."), ENF_MatchEndReason::RuntimeFailure);
 		return;
@@ -1066,8 +1107,7 @@ void ANF_GameMode::HandleBossDefeatResolved(const FNF_BossDefeatResult& DefeatRe
 	if (ANF_GameState* AnnouncementGameState = GetNFGameState())
 	{
 		AnnouncementGameState->MulticastShowAnnouncement(
-			NSLOCTEXT("NFGameFlow", "BossDefeated", "보스를 처치했습니다! 이제 부활과 소생이 불가능합니다."),
-			3.0f);
+			NSLOCTEXT("NFGameFlow", "BossDefeated", "보스를 처치했습니다! 이제 부활과 소생이 불가능합니다."),3.0f);
 	}
 
 	// 보스 처치가 확정된 시점부터 예약과 실제 리스폰을 모두 금지한다.

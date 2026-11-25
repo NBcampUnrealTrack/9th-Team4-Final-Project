@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GamePlay/Combat/Skill/NFGA_SkillBase.h"
+#include "UI/Buff/NF_BuffStatusTypes.h"
 #include "NFGA_PassiveSkillBase.generated.h"
 
 UCLASS(Blueprintable, HideCategories = ("NF|Skill|Input", "NF|Skill|Targeting"))
@@ -9,6 +10,9 @@ class PROJECT_NF_API UNFGA_PassiveSkillBase : public UNFGA_SkillBase
 	GENERATED_BODY()
 public:
 	UNFGA_PassiveSkillBase();
+	// 서버 상태 수집용 공통 조회. 클라이언트 UI는 BuffStatusComponent를 조회한다.
+	UFUNCTION(BlueprintPure, Category = "NF|Buff Status")
+	virtual bool GetBuffStatus(FNF_BuffStatusEntry& Status) const;
 	virtual bool CanContinueSkillExecution() const override;
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,

@@ -77,7 +77,6 @@ bool UNFGA_MonsterLobsterRangedAttack::CanActivateAbility(
 	FGameplayTagContainer* OptionalRelevantTags) const
 {
 	if (!ActorInfo || !ActorInfo->IsNetAuthority() || !AttackMontage || !ProjectileClass
-		|| !DamageEffect
 		|| !FMath::IsFinite(MaxAttackRange) || MaxAttackRange <= 0.0f
 		|| !Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
 	{
@@ -85,7 +84,8 @@ bool UNFGA_MonsterLobsterRangedAttack::CanActivateAbility(
 	}
 
 	const ANF_Monster* Monster = Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
-	if (!IsValid(Monster) || ResolveProjectileSpawnPoint(*Monster).IsNone())
+	if (!IsValid(Monster) || !Monster->FindDamageToPlayerEffect()
+		|| ResolveProjectileSpawnPoint(*Monster).IsNone())
 	{
 		return false;
 	}
@@ -163,7 +163,8 @@ void UNFGA_MonsterLobsterRangedAttack::HandleFireEvent(FGameplayEventData Payloa
 	const FName SpawnPoint = ResolveProjectileSpawnPoint(*Monster);
 	const UNF_MonsterAttributeSet* Attributes = MonsterASC->GetSet<UNF_MonsterAttributeSet>();
 	UWorld* World = Monster->GetWorld();
-	if (SpawnPoint.IsNone() || !Attributes || !World)
+	const TSubclassOf<UGameplayEffect> DamageGEClass = Monster->FindDamageToPlayerEffect();
+	if (SpawnPoint.IsNone() || !Attributes || !World || !DamageGEClass)
 	{
 		return;
 	}
@@ -177,7 +178,7 @@ void UNFGA_MonsterLobsterRangedAttack::HandleFireEvent(FGameplayEventData Payloa
 	if (IsValid(Projectile))
 	{
 		bHasFired = true;
-		Projectile->InitializeProjectile(Attributes->GetAttackPower(), DamageEffect);
+		Projectile->InitializeProjectile(Attributes->GetAttackPower(), DamageGEClass);
 		Projectile->FinishSpawning(SpawnTransform);
 		
 		// 원거리 muzzle Cue 호출

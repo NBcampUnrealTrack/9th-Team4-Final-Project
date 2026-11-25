@@ -34,6 +34,7 @@ private:
 	UFUNCTION()
 	void TryFire();
 	void WaitForNextShot(float Delay);
+	UFUNCTION()
 	void FinishFire();
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;
 	TWeakObjectPtr<ANF_WeaponBase> Weapon;
