@@ -78,6 +78,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitReactSound, "GameplayCue.Player.HitReactSound", "피격 시 히트 리액션과 함께 재생되는 큐 (사운드, 피, 카메라 흔들림)");
 	
+	// @Owner: 명현 | 2026-11-26
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitReact, "GameplayCue.Player.HitReact", "피격 시 애디티브 히트 리액트 몽타주 재생 (연출 전용, ASC 몽타주를 쓰지 않음)");
+	
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Slayer_Equip, "GameplayCue.Slayer.Equip", "슬레이어모드의 검 소환 관련 효과");
 	
