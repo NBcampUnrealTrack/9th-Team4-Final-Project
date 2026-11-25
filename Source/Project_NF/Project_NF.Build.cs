@@ -44,6 +44,7 @@ public class Project_NF : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {"CoreOnline", "OnlineSubsystem", "OnlineSubsystemUtils", "EngineCameras" });
 		PrivateDependencyModuleNames.Add("Niagara");
 		PrivateDependencyModuleNames.Add("EngineSettings"); // UGameMapsSettings: dedicated server Match Map
+		PrivateDependencyModuleNames.Add("MoviePlayer"); // 맵 이동 중 로딩 화면(NF_LoadingScreenSubsystem)
 		PrivateDependencyModuleNames.AddRange(new string[] {"CoreOnline", "OnlineSubsystem", "OnlineSubsystemUtils", "EngineCameras", "Niagara" });
 		if (Target.bBuildEditor)
 		{

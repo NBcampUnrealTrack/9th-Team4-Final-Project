@@ -17,6 +17,11 @@ class UNF_MatchmakingWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	/** "매칭 시작" / "매칭 취소" 버튼을 눌렀을 때. 로비 배경음 전환 등 화면 밖 연출용. */
+	FSimpleMulticastDelegate OnStartRequested;
+	FSimpleMulticastDelegate OnCancelRequested;
+
 protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;

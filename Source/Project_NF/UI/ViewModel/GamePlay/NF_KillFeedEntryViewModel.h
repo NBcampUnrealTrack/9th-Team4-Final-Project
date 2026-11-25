@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "MVVMViewModelBase.h"
+#include "Components/SlateWrapperTypes.h"
 #include "Data/Struct/NF_KillFeedEntry.h"
 #include "NF_KillFeedEntryViewModel.generated.h"
 
@@ -28,6 +29,15 @@ private:
 
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed", meta = (AllowPrivateAccess = "true"))
 	FText VictimNameText;
+	
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed", meta = (AllowPrivateAccess = "true"))
+	FText AssistTeamText;
+	
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed",meta = (AllowPrivateAccess = "true"))
+	FText AssistNameText;
 
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed",meta = (AllowPrivateAccess = "true"))
+	ESlateVisibility AssistVisibility = ESlateVisibility::Collapsed;
+	
 	double ExpireTime = 0.0;
 };

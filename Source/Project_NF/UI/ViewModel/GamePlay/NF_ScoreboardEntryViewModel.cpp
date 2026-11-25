@@ -11,15 +11,18 @@ void UNF_ScoreboardEntryViewModel::BindPlayer(ANF_PlayerState* Player)
 
     UE_MVVM_SET_PROPERTY_VALUE(TeamID, Player->GetNFTeamID());
     UE_MVVM_SET_PROPERTY_VALUE(PlayerName, Player->GetPlayerName());
-
+    
+    BoundPlayer = Player;
+    CombatStatsHandle = Player->OnScoreboardDataChanged.AddUObject(this, &ThisClass::RefreshCombatStats);
+    RefreshCombatStats();
+    
     UAbilitySystemComponent* ASC = Player->GetAbilitySystemComponent();
     if (!IsValid(ASC)) return;
     BoundASC = ASC;
     
     const FGameplayAttribute Attribute = UNF_PlayerLevelAttribute::GetCurrentLevelAttribute();
     
-    LevelHandle = 
-        ASC->GetGameplayAttributeValueChangeDelegate(Attribute).AddUObject(this, &ThisClass::HandleLevelChanged);
+    LevelHandle = ASC->GetGameplayAttributeValueChangeDelegate(Attribute).AddUObject(this, &ThisClass::HandleLevelChanged);
     
     UE_MVVM_SET_PROPERTY_VALUE(Level, FMath::FloorToInt(ASC->GetNumericAttribute(Attribute)));
 }
@@ -29,10 +32,15 @@ void UNF_ScoreboardEntryViewModel::HandleLevelChanged(const FOnAttributeChangeDa
     UE_MVVM_SET_PROPERTY_VALUE(Level, FMath::FloorToInt(Change.NewValue));
 }
 
-void UNF_ScoreboardEntryViewModel::SetCombatStats(int32 NewKills, int32 NewDeaths)
+void UNF_ScoreboardEntryViewModel::RefreshCombatStats()
 {
-    UE_MVVM_SET_PROPERTY_VALUE(KillCount, NewKills);
-    UE_MVVM_SET_PROPERTY_VALUE(DeathCount, NewDeaths);
+    const ANF_PlayerState* Player = BoundPlayer.Get();
+    if (!IsValid(Player)) return;
+
+    const FNF_MatchCombatStats& Stats = Player->GetMatchCombatStats();
+    UE_MVVM_SET_PROPERTY_VALUE(KillCount, Stats.KillCount);
+    UE_MVVM_SET_PROPERTY_VALUE(AssistCount, Stats.AssistCount);
+    UE_MVVM_SET_PROPERTY_VALUE(DeathCount, Stats.DeathCount);
 }
 
 void UNF_ScoreboardEntryViewModel::UnbindPlayer()
@@ -41,7 +49,12 @@ void UNF_ScoreboardEntryViewModel::UnbindPlayer()
     {
         ASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerLevelAttribute::GetCurrentLevelAttribute()).Remove(LevelHandle);
     }
-    
+    if (ANF_PlayerState* Player = BoundPlayer.Get())
+    {
+        Player->OnScoreboardDataChanged.Remove(CombatStatsHandle);
+    }
+    CombatStatsHandle.Reset();
+    BoundPlayer.Reset();
     LevelHandle.Reset();
     BoundASC.Reset();
 }

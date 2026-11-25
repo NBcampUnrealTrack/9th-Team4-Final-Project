@@ -49,6 +49,8 @@ public:
 	bool IsReloading() const { return bIsReloading; }
 	
 	bool FireProjectile();
+	// 서버에서 호출하며, 사운드용 GameplayCue를 통해 클라이언트에서 재생한다.
+	void PlayEmptyFireSound();
 	bool CanFire() const;
 	float GetFireInterval() const;
 	float GetRemainingFireDelay() const;
