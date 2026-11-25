@@ -33,6 +33,7 @@
 #include "GAS/Data/NF_MonsterGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 
 ANF_Monster::ANF_Monster()
 {
@@ -420,6 +421,8 @@ void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 	EffectSpecHandle.Data->SetSetByCallerMagnitude(
 		NFTag_BossCombat::Data_Damage,
 		FMath::Max(Damage, 0.0f));
+	
+	EffectSpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 	
 	const float TargetHealthBefore =
 		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());
@@ -841,7 +844,8 @@ bool ANF_Monster::FindMonsterDropLocation(FVector& OutDropLocation) const
 void ANF_Monster::ApplyLandingDamage(
 	const FVector& LandingLocation,
 	float DamageRadius,
-	float DamageMultiplier)
+	float DamageMultiplier,
+	bool bIsMelee)
 {
 	if (!HasAuthority()) { return; }
 
@@ -946,6 +950,11 @@ void ANF_Monster::ApplyLandingDamage(
 	NFTag_BossCombat::Data_Damage,
 	DamageAmount);
 
+		if (bIsMelee)
+		{
+			EffectSpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
+		}
+		
 		MonsterASC->ApplyGameplayEffectSpecToTarget(
 			*EffectSpecHandle.Data.Get(),
 			TargetASC);

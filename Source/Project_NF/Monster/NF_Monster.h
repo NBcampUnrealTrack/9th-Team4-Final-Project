@@ -85,7 +85,8 @@ public:
 	void ApplyLandingDamage(
 	const FVector& LandingLocation,
 	float DamageRadius,
-	float DamageMultiplier);
+	float DamageMultiplier,
+	bool bIsMelee);
 	
 	UPROPERTY(BlueprintAssignable, Category = "NF|Monster|Death")
 	FNFOnMonsterDied OnMonsterDied;
