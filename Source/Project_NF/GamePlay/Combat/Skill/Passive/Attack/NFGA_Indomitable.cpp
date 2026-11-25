@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "GAS/Effects/NFGE_ShieldBreakerDamage.h"
 #include "Engine/World.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Tags/NFTag_Player.h"
@@ -281,13 +282,14 @@ bool UNFGA_Indomitable::PredictDamage(const FGameplayEffectSpec& Spec, float& Ou
 		}
 		return FMath::IsFinite(OutHealthDamage) && FMath::IsFinite(OutShieldDamage);
 	}
-	// Transitional support: only execute the known native CommonDamage calculator.
+	// 공통 피해 및 전용 ShieldBreaker 계산기만 실행하여 치명적 피해를 예측한다.
 	if (!ASC || !Spec.Def || !Spec.Def->IsA<UNFGE_CommonDamage>()
 		|| Spec.Def->DurationPolicy != EGameplayEffectDurationType::Instant
 		|| Spec.GetPeriod() != UGameplayEffect::NO_PERIOD || Spec.GetStackCount() != 1
 		|| !Spec.Def->Modifiers.IsEmpty() || Spec.Def->Executions.Num() != 1) { return false; }
 	const FGameplayEffectExecutionDefinition& Execution = Spec.Def->Executions[0];
-	if (Execution.CalculationClass != UNFExecCalc_CommonDamage::StaticClass()) { return false; }
+	if (Execution.CalculationClass != UNFExecCalc_CommonDamage::StaticClass()
+		&& Execution.CalculationClass != UNFExecCalc_ShieldBreakerDamage::StaticClass()) { return false; }
 
 	// Query callbacks run before the engine captures target attributes/tags.
 	FGameplayEffectSpec PreviewSpec(Spec);
@@ -297,7 +299,7 @@ bool UNFGA_Indomitable::PredictDamage(const FGameplayEffectSpec& Spec, float& Ou
 	FGameplayEffectCustomExecutionParameters Params(PreviewSpec, Execution.CalculationModifiers,
 		ASC, Execution.PassedInTags, FPredictionKey());
 	FGameplayEffectCustomExecutionOutput Output;
-	GetDefault<UNFExecCalc_CommonDamage>()->Execute(Params, Output);
+	Execution.CalculationClass->GetDefaultObject<UGameplayEffectExecutionCalculation>()->Execute(Params, Output);
 	for (const FGameplayModifierEvaluatedData& Modifier : Output.GetOutputModifiers())
 	{
 		if (!FMath::IsFinite(Modifier.Magnitude)) { return false; }
