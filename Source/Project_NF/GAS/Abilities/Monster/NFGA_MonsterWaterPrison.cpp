@@ -32,6 +32,9 @@ void UNFGA_MonsterWaterPrison::ActivateAbility(
 	UE_LOG(LogTemp, Log, TEXT("Water prison explosion | Monster=%s | Radius=%.1f"),
 		*GetNameSafe(Monster), ExplosionRadius);
 	Monster->ApplyLandingDamage(
-		Monster->GetActorLocation(), ExplosionRadius, ExplosionDamageMultiplier);
+		Monster->GetActorLocation(),
+		ExplosionRadius,
+		ExplosionDamageMultiplier,
+		false);
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

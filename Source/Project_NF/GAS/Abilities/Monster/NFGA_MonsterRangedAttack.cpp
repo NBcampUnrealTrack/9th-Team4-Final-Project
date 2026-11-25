@@ -48,7 +48,7 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
         TriggerEventData);
 
     if (!ActorInfo || !ActorInfo->IsNetAuthority()
-        || !ProjectileClass || !DamageEffect)
+        || !ProjectileClass)
     {
         EndAbility(
             Handle,
@@ -63,7 +63,7 @@ void UNFGA_MonsterRangedAttack::ActivateAbility(
     ANF_Monster* Monster =
         Cast<ANF_Monster>(ActorInfo->AvatarActor.Get());
 
-    if (!Monster || !CommitAbility(
+    if (!Monster || !Monster->FindDamageToPlayerEffect() || !CommitAbility(
         Handle,
         ActorInfo,
         ActivationInfo))
@@ -123,6 +123,9 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
         return false;
     }
 
+    const TSubclassOf<UGameplayEffect> DamageGEClass = Monster->FindDamageToPlayerEffect();
+    if (!DamageGEClass) { return false; }
+
     const FVector SpawnLocation =
         Monster->GetActorLocation()
         + Monster->GetActorForwardVector()
@@ -161,7 +164,7 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
 
     Projectile->InitializeProjectile(
         MonsterAttributeSet->GetAttackPower(),
-        DamageEffect);
+        DamageGEClass);
 
     Projectile->FinishSpawning(SpawnTransform);
 
