@@ -1,13 +1,24 @@
 #include "Monster/NF_MonsterWaterPrisonComponent.h"
 
 #include "AbilitySystemComponent.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/ProgressBar.h"
 #include "Components/SphereComponent.h"
+#include "Components/TextBlock.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/World.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "GAS/Abilities/Monster/NFGA_MonsterWaterPrison.h"
 #include "Monster/NF_Monster.h"
 #include "Net/UnrealNetwork.h"
+#include "NiagaraComponent.h"
+
+namespace
+{
+	const FName WaterPrisonShieldTag(TEXT("WaterPrisonShield"));
+	constexpr float ShieldCollapseDuration = 0.5f;
+}
 
 UNF_MonsterWaterPrisonComponent::UNF_MonsterWaterPrisonComponent()
 {
@@ -47,13 +58,95 @@ void UNF_MonsterWaterPrisonComponent::OnRep_Phase()
 		CollisionEnabled = ECollisionEnabled::QueryOnly;
 	}
 	WaterPrisonCollision->SetCollisionEnabled(CollisionEnabled);
+	RefreshStatusWidget();
 
 	if (Phase == ENF_MonsterWaterPrisonPhase::Resolved)
 	{
 		if (ANF_Monster* Monster = Cast<ANF_Monster>(GetOwner()))
 		{
+			StartShieldCollapse();
 			Monster->BeginCorpseRemoval();
 		}
+	}
+}
+
+void UNF_MonsterWaterPrisonComponent::StartShieldCollapse()
+{
+	AActor* Owner = GetOwner();
+	UWorld* World = GetWorld();
+	if (!IsValid(Owner) || !World || World->GetNetMode() == NM_DedicatedServer
+		|| ShieldCollapseTimerHandle.IsValid()) { return; }
+
+	UNiagaraComponent* Shield = Owner->FindComponentByTag<UNiagaraComponent>(WaterPrisonShieldTag);
+	if (!IsValid(Shield)) { return; }
+
+	const FVector InitialScale = Shield->GetRelativeScale3D();
+	const double StartTime = World->GetTimeSeconds();
+	World->GetTimerManager().SetTimer(ShieldCollapseTimerHandle,
+		FTimerDelegate::CreateWeakLambda(this, [this, WeakShield = TWeakObjectPtr<UNiagaraComponent>(Shield),
+			InitialScale, StartTime]()
+		{
+			UWorld* CurrentWorld = GetWorld();
+			if (!CurrentWorld) { return; }
+
+			if (UNiagaraComponent* ClosingShield = WeakShield.Get())
+			{
+				const double ElapsedTime = CurrentWorld->GetTimeSeconds() - StartTime;
+				if (ElapsedTime < ShieldCollapseDuration)
+				{
+					ClosingShield->SetRelativeScale3D(InitialScale * (1.0 - ElapsedTime / ShieldCollapseDuration));
+					return;
+				}
+				ClosingShield->SetVisibility(false);
+				ClosingShield->DeactivateImmediate();
+			}
+			CurrentWorld->GetTimerManager().ClearTimer(ShieldCollapseTimerHandle);
+		}), 1.0f / 60.0f, FTimerManagerTimerParameters{.bLoop = true, .bMaxOncePerFrame = true});
+}
+
+void UNF_MonsterWaterPrisonComponent::RefreshStatusWidget()
+{
+	ANF_Monster* Monster = Cast<ANF_Monster>(GetOwner());
+	if (!IsValid(Monster) || Monster->GetNetMode() == NM_DedicatedServer) { return; }
+
+	if (Phase != ENF_MonsterWaterPrisonPhase::Active)
+	{
+		if (IsValid(WaterPrisonStatusWidget))
+		{
+			WaterPrisonStatusWidget->SetVisibility(false);
+		}
+		return;
+	}
+
+	if (!IsValid(WaterPrisonStatusWidget))
+	{
+		const UWidgetComponent* StatusTemplate = Monster->GetMonsterStatusWidgetComponent();
+		WaterPrisonStatusWidget = NewObject<UWidgetComponent>(Monster, TEXT("WaterPrisonStatusWidget"));
+		WaterPrisonStatusWidget->SetupAttachment(StatusTemplate->GetAttachParent(), StatusTemplate->GetAttachSocketName());
+		WaterPrisonStatusWidget->SetRelativeTransform(StatusTemplate->GetRelativeTransform());
+		WaterPrisonStatusWidget->SetWidgetSpace(StatusTemplate->GetWidgetSpace());
+		WaterPrisonStatusWidget->SetDrawSize(StatusTemplate->GetDrawSize());
+		WaterPrisonStatusWidget->SetPivot(StatusTemplate->GetPivot());
+		WaterPrisonStatusWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		WaterPrisonStatusWidget->SetVisibility(false);
+		WaterPrisonStatusWidget->SetWidgetClass(Monster->GetMonsterStatusWidgetClass());
+		WaterPrisonStatusWidget->RegisterComponent();
+	}
+
+	WaterPrisonStatusWidget->InitWidget();
+	UUserWidget* Widget = WaterPrisonStatusWidget->GetUserWidgetObject();
+	if (!IsValid(Widget)) { return; }
+
+	// Build the same native or Blueprint layout without observing the dead monster's ASC.
+	Widget->TakeWidget();
+	if (UTextBlock* Name = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("TXT_MonsterName"))))
+	{
+		Name->SetText(NSLOCTEXT("NF_Monster", "WaterPrisonStatusName", "물감옥"));
+	}
+	if (UProgressBar* HealthBar = Cast<UProgressBar>(Widget->GetWidgetFromName(TEXT("PB_Health"))))
+	{
+		HealthBar->SetPercent(FMath::Clamp(WaterPrisonHealth / WaterPrisonMaxHealth, 0.0f, 1.0f));
+		WaterPrisonStatusWidget->SetVisibility(true);
 	}
 }
 
@@ -72,6 +165,10 @@ bool UNF_MonsterWaterPrisonComponent::TryHandleDamage(float Damage)
 		if (WaterPrisonHealth <= 0.0f)
 		{
 			Resolve(false);
+		}
+		else
+		{
+			RefreshStatusWidget();
 		}
 		return true;
 	}
@@ -192,10 +289,15 @@ void UNF_MonsterWaterPrisonComponent::EndPlay(const EEndPlayReason::Type EndPlay
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(WaterPrisonTimerHandle);
+		World->GetTimerManager().ClearTimer(ShieldCollapseTimerHandle);
 	}
 	if (IsValid(WaterPrisonCollision))
 	{
 		WaterPrisonCollision->DestroyComponent();
+	}
+	if (IsValid(WaterPrisonStatusWidget))
+	{
+		WaterPrisonStatusWidget->DestroyComponent();
 	}
 	Super::EndPlay(EndPlayReason);
 }
