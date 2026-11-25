@@ -388,31 +388,23 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryStartFire()
 	{
+		if (IsReadyToFire() == false) return;
 		if (IsEquippedToMainWeapon() == false) return;
 	
-		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-		if (IsValid(ASC) == false) return;
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
+		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 	
 		if (IsValid(NF_WeaponComponent) == false) return;
-	
-		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
 
 	void ANF_Player::TryStopFire()
 	{
-		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-		if (IsValid(ASC) == false) return;
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return;
-	
+		if (IsReadyToFire() == false) return;
 		if (IsEquippedToMainWeapon() == false) return;
 	
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
-	
 		if (IsValid(NF_WeaponComponent) == false) return;
-	
 		NF_WeaponComponent->StopFire();
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
 	}
 
@@ -481,8 +473,19 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		NF_PingComponent->TryPing();
 	}
 
+bool ANF_Player::IsReadyToFire()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return false;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return false;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return false;
+	if (ASC->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return false;
+	
+	return true;
+}
 
-	void ANF_Player::TryChangeVisualMesh(int32 Index)
+
+void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
 		if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == false) return;
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);
