@@ -87,7 +87,8 @@ bool UNFGC_WeaponFire::OnExecute_Implementation(AActor* MyTarget, const FGamepla
 			const float MaxMultiplier = FMath::Max(MinMultiplier,
 				FMath::Max(Data->RecoilPitchRandomRange.X, Data->RecoilPitchRandomRange.Y));
 			const float PitchInput = FMath::Max(0.f, Data->RecoilPitch)
-				* FMath::FRandRange(MinMultiplier, MaxMultiplier);
+				* FMath::FRandRange(MinMultiplier, MaxMultiplier)
+				* FiredWeapon->GetRecoilMultiplier();
 			Shooter->AddControllerPitchInput(-PitchInput);
 
 			Weapons->OnLocalShotFired.Broadcast(FiredWeapon);

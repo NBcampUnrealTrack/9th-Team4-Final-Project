@@ -139,10 +139,9 @@ FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
 	        Draft.PickedItemIds, EquippedItems, GetSkillSlotAccess()};
 }
 
-UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::FindItemDefinition(FName ItemId) const
+FText UNF_BuildComponent::GetItemDisplayName(FName ItemId) const
 {
-	const UNF_BuildSystemSubsystem* Service = GetBuildService();
-	return Service ? Service->FindItemDefinition(MakeQueryContext(), ItemId) : nullptr;
+	return FNF_BuildItemInfo::GetDisplayName(GetItemSource(ItemId));
 }
 
 bool UNF_BuildComponent::ResolveItemData(FName ItemId, FNF_BuildItemData& OutData) const
@@ -152,26 +151,23 @@ bool UNF_BuildComponent::ResolveItemData(FName ItemId, FNF_BuildItemData& OutDat
 	return Service && Service->ResolveItemData(MakeQueryContext(), ItemId, OutData);
 }
 
-TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildComponent::GetCatalogItems(ENF_ItemType ItemType,
-                                                                              ENF_ArmorSlot ArmorPart) const
+TArray<UDataAsset*> UNF_BuildComponent::GetCatalogItems(ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const
 {
 	const UNF_BuildSystemSubsystem* Service = GetBuildService();
-	return Service ? Service->GetCatalogItems(MakeQueryContext(), ItemType, ArmorPart)
-	               : TArray<UNF_BuildItemDefinitionDataAsset*>{};
+	return Service ? Service->GetCatalogItems(MakeQueryContext(), ItemType, ArmorPart) : TArray<UDataAsset*>{};
 }
 
-UNF_BuildItemDefinitionDataAsset* UNF_BuildComponent::GetSlotItem(ENF_ItemType ItemType, int32 SlotIndex,
-                                                                  bool bUseDraft) const
+UDataAsset* UNF_BuildComponent::GetSlotItem(ENF_ItemType ItemType, int32 SlotIndex, bool bUseDraft) const
 {
 	const TArray<FNF_BuildSelection>& Selections = bUseDraft ? Draft.Selections : CurrentBuild;
 	for (const FNF_BuildSelection& Selection : Selections)
 	{
-		UNF_BuildItemDefinitionDataAsset* Definition = FindItemDefinition(Selection.ItemId);
+		UDataAsset* Source = GetItemSource(Selection.ItemId);
 		FNF_BuildItemData Data;
-		if (Definition && ResolveItemData(Selection.ItemId, Data) && Data.ItemType == ItemType &&
+		if (Source && ResolveItemData(Selection.ItemId, Data) && Data.ItemType == ItemType &&
 		    Selection.SlotIndex == SlotIndex && FNF_BuildItemSlots::CanUseSlot(Data, SlotIndex))
 		{
-			return Definition;
+			return Source;
 		}
 	}
 	return nullptr;
@@ -625,12 +621,11 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 	{
 		for (const FNF_BuildEquippedItem& Equipped : EquippedItems)
 		{
-			if (IsValid(Equipped.Definition) && Equipped.Definition->ItemId == Selection.ItemId &&
-			    (Equipped.Definition != Rules->FindItemDefinition(Selection.ItemId) ||
-			     Equipped.Source != Rules->ItemSources.FindRef(Selection.ItemId)))
+			if (!Equipped.ItemId.IsNone() && Equipped.ItemId == Selection.ItemId &&
+			    Equipped.Source != Rules->FindItemSource(Selection.ItemId))
 			{
 				return Fail(ENF_BuildResult::InvalidRules,
-				            TEXT("상점 간 동일 ItemId의 정의와 원본이 일치해야 합니다."));
+				            TEXT("상점 간 동일 ItemId의 원본이 일치해야 합니다."));
 			}
 		}
 	}
@@ -653,8 +648,8 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 	for (const FNF_BuildSelection& Selection : Selections)
 	{
 		FNF_BuildEquippedItem& Item = EquippedItems.AddDefaulted_GetRef();
-		Item.Definition = Rules->FindItemDefinition(Selection.ItemId);
-		Item.Source = Rules->ItemSources.FindRef(Selection.ItemId);
+		Item.ItemId = Selection.ItemId;
+		Item.Source = Rules->FindItemSource(Selection.ItemId);
 		Item.ItemData = Grants.GetItemDataChecked(Selection.ItemId);
 	}
 	CurrentBuild = Selections;

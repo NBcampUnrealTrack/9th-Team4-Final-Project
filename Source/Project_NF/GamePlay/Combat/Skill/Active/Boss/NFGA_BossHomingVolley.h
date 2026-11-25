@@ -31,6 +31,10 @@ protected:
 	FVector LaunchEffectLocalOffset = FVector::ZeroVector;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing|VFX")
 	FVector LaunchNiagaraScale = FVector::OneVector;
+	/** Executed on every client each time a missile is spawned, at the launch point (socket + offset).
+	 * GC_Boss_HomingVolley_Launch plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Homing|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag LaunchCueTag;
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,

@@ -18,6 +18,7 @@
 #include "Materials/MaterialInterface.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_BossDamage.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
@@ -34,6 +35,8 @@ UNFGA_BossGravityWell::UNFGA_BossGravityWell()
 	DamageDataTag = NFTag_BossDamage::GravityWell_Explosion;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	FireEventTag = NFTag_BossGravityWell::Event_Fire;
+	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_GravityWell_Fire;
+	ExplodeCueTag = NFGameplayCueTags::GameplayCue_Boss_GravityWell_Explode;
 	ProjectileClass = ANF_BossGravityWellProjectile::StaticClass();
 }
 
@@ -262,6 +265,7 @@ void UNFGA_BossGravityWell::Fire()
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossGravityWell] Fire from %s to %s (travel %.2fs, projectile=%s)"),
 		*Origin.ToString(), *Target.ToString(), TravelTime, *GetNameSafe(Projectile));
+	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, Origin);
 	OnProjectileFired(Origin, Target);
 	if (!IsActive()) return;
 	if (!Projectile)
@@ -330,6 +334,7 @@ void UNFGA_BossGravityWell::Explode()
 		ANF_BossNiagaraBurst::SpawnBurst(Boss, ExplosionNiagara, WellCenter, FRotator::ZeroRotator, ExplosionNiagaraScale,
 			ExplosionNiagaraPlayRate);
 	}
+	if (ExplodeCueTag.IsValid()) ExecuteBossSoundCue(ExplodeCueTag, nullptr, WellCenter);
 
 	const float Radius = ExplosionRadius > 0.0f ? ExplosionRadius : WellRadius;
 	const float FinalDamage = GetConfiguredDamage(DamageDataTag, Damage);

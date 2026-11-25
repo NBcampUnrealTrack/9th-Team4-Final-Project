@@ -337,7 +337,8 @@ void UNFGA_MonsterLeapAttack::HandleMonsterLanded(
 	Monster->ApplyLandingDamage(
 		LandingLocation,
 		LandingDamageRadius,
-		LandingDamageMultiplier);
+		LandingDamageMultiplier,
+		true);
 	
 	// 후딜 시작
 	if (UWorld* World = Monster->GetWorld())

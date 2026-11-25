@@ -279,22 +279,16 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 		{
 			if (Selection.SlotIndex != SlotIndex)continue;
 
-			const UNF_BuildItemDefinitionDataAsset* Item = Build->FindItemDefinition(Selection.ItemId);
-
+			const UDataAsset* Item = Build->GetItemSource(Selection.ItemId);
+			
 			FNF_BuildItemData ItemData;
-			if (!IsValid(Item) || !Build->ResolveItemData(Selection.ItemId, ItemData) ||
-				ItemData.ItemType != SlotType)
-				continue;
-
-			NewSkillId = Item->ItemId;
-			NewSkillName = Item->DisplayName;
-			NewSkillIcon = ResolveSkillIcon(Build, Selection.ItemId);
-
-			if (NewSkillName.IsEmpty())
+			if (!IsValid(Item) ||!Build->ResolveItemData(Selection.ItemId, ItemData) ||ItemData.ItemType != SlotType)
 			{
-				NewSkillName = FText::FromName(Item->ItemId);
+				continue;
 			}
-
+			NewSkillId = Selection.ItemId;
+			NewSkillName = FNF_BuildItemInfo::GetDisplayName(Item);
+			NewSkillIcon = ResolveSkillIcon(Build, Selection.ItemId);
 			break;
 		}
 	}

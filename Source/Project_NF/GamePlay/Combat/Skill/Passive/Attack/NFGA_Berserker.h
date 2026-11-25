@@ -12,6 +12,7 @@ class PROJECT_NF_API UNFGA_Berserker : public UNFGA_PassiveSkillBase
 	GENERATED_BODY()
 public:
 	UNFGA_Berserker();
+	virtual bool GetBuffStatus(FNF_BuffStatusEntry& Status) const override;
 	virtual void OnGiveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 	virtual void OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 	virtual void OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
@@ -27,6 +28,7 @@ protected:
 	float StackDuration = 0.0f;
 private:
 	friend class FNF_BerserkerTest;
+	friend class FNF_BuffStatusTest;
 	void BindHealth();
 	void UnbindHealth();
 	void ResetStacks();
@@ -43,4 +45,5 @@ private:
 	FActiveGameplayEffectHandle BonusEffect;
 	FTimerHandle ExpiryTimer;
 	int32 StackCount = 0;
+	double StackExpiresAt = 0.0;
 };

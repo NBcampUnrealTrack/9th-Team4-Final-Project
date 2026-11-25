@@ -2,6 +2,15 @@
 
 namespace NFTag_Skill
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_OutOfCombatHeal, "Data.Heal.OutOfCombat", "비전투 회복 패시브의 1회 고정 회복량.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_OutOfCombatRegen, "UI.Status.OutOfCombatRegen", "비전투 체력 회복이 진행 중인 버프창 식별자.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Bleed, "UI.Status.Bleed", "버프창의 출혈 항목 식별자.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Berserker, "UI.Status.Berserker", "버프창의 버서커 항목 식별자.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Indomitable, "UI.Status.Indomitable", "버프창의 불굴 보호 항목 식별자.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Bleed_MaxStacks, "Data.Bleed.MaxStacks", "버프창에 전달할 공격자별 출혈 최대 스택.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Debuff_Bleed, "State.Debuff.Bleed", "대상 ASC에서 공격자별로 유지하는 출혈 상태.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Bleed_DamagePerStack, "Data.Bleed.DamagePerStack", "출혈 1스택당 주기 피해량.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_Bleed, "Damage.Bleed", "출혈 틱 피해 식별자. 출혈을 다시 부여하지 않는다.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_BlockMovement, "State.Skill.BlockMovement",
 		"스킬 시전 중 플레이어 이동 차단을 요청하는 상태 태그. 실제 차단 로직은 별도로 구현한다.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_BlockAttack, "State.Skill.BlockAttack",

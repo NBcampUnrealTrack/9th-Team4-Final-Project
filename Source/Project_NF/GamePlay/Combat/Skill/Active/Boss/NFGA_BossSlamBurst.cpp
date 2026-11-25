@@ -13,6 +13,7 @@
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_BossDamage.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
@@ -23,6 +24,7 @@ UNFGA_BossSlamBurst::UNFGA_BossSlamBurst()
 	DamageDataTag = NFTag_BossDamage::SlamBurst_Projectile;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	ProjectileClass = ANF_BossLinearProjectile::StaticClass();
+	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_SlamBurst_Impact;
 }
 
 bool UNFGA_BossSlamBurst::IsLivingPlayer(const ANF_Player* Player)
@@ -219,6 +221,7 @@ void UNFGA_BossSlamBurst::Impact()
 	const float BaseYaw = GetMeshForward2D().Rotation().Yaw + ProjectileAngleOffset
 		+ ProjectileAngleStepPerSlam * CurrentSlamIndex;
 	FireProjectiles(Center, BaseYaw);
+	if (ImpactCueTag.IsValid()) ExecuteBossSoundCue(ImpactCueTag, nullptr, Center);
 	OnSlamImpact(CurrentSlamIndex, Center);
 	if (!IsActive()) return;
 

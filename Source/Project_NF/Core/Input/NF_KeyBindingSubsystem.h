@@ -141,6 +141,12 @@ private:
 	/** 입력 방식 값을 바꾸고 저장 후 알림. 값이 같으면 아무것도 안 함 */
 	void SetInputMode(bool& Target, const TCHAR* ConfigKey, bool bEnabled);
 
+	/**
+	 * 현재 입력 방식을 PlayerActionDelegateSubsystem::OnInputModeChanged로 보낸다. (플레이어 컨트롤러가 받음)
+	 * 옵션에서 값이 바뀔 때와, 컨트롤러가 IMC를 처음 등록했을 때(초기값) 호출된다.
+	 */
+	void BroadcastInputModeToPlayer() const;
+
 	bool bIsZoomToggleEnabled = false;
 	bool bIsSprintToggleEnabled = false;
 	bool bIsWalkToggleEnabled = true;
