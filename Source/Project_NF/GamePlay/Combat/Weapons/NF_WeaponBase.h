@@ -48,11 +48,13 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	bool IsReloading() const { return bIsReloading; }
 	
-	bool FireProjectile();
+	virtual bool FireProjectile();
+	virtual bool HasPendingShots() const { return false; }
+	virtual void CancelPendingShots() {}
 	// 서버에서 호출하며, 사운드용 GameplayCue를 통해 클라이언트에서 재생한다.
 	void PlayEmptyFireSound();
-	bool CanFire() const;
-	float GetFireInterval() const;
+	virtual bool CanFire() const;
+	virtual float GetFireInterval() const;
 	float GetRemainingFireDelay() const;
 
 	UFUNCTION(BlueprintPure, Category="Weapon|Spread")
@@ -74,6 +76,10 @@ public:
 	class UNF_InteractionPopUpComponent* GetReloadPopUpComponent() const { return ReloadPopUpComponent.Get(); }
 	
 protected:
+	// 투사체 생성 성공 시 AmmoCost만큼 탄약을 차감하고 발사 연출/이벤트를 처리한다.
+	bool SpawnShotProjectiles(bool bLastRound, int32 AmmoCost);
+	void SetCurrentAmmo(int32 NewAmmo);
+
 	void FinishReload();
 	FVector GetFireDirection(const FTransform& MuzzleTransform) const;
 
@@ -99,9 +105,9 @@ private:
 		const TArray<FVector_NetQuantizeNormal>& Directions, float ShotSpeed);
 
 	friend class FNF_WeaponPassivesTest;
+	friend class FNF_WeaponSMGBurstTest;
 	friend class UNFGA_WeaponReload;
 	void ApplyWeaponAppearance();
-	void SetCurrentAmmo(int32 NewAmmo);
 	void RefreshEquippedPresentation();
 	double GetSpreadServerTime() const;
 
