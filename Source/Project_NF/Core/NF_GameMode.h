@@ -22,6 +22,7 @@ class UNF_BossEncounterComponent;
 class UNF_BossResolutionComponent;
 class UNF_BossContributionRewardComponent;
 class UNF_PlayerRespawnComponent;
+class UNF_MatchLoadingComponent;
 
 struct FNFServerTeamIdAssignment;
 struct FNF_BossDefeatResult;
@@ -138,6 +139,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Respawn")
 	TObjectPtr<UNF_PlayerRespawnComponent> PlayerRespawnComponent;
 
+	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Loading")
+	TObjectPtr<UNF_MatchLoadingComponent> MatchLoadingComponent;
+
 	bool bTeamsReady = false;
 	bool bInitialTeamSpawnsStarted = false;
 	TArray<TWeakObjectPtr<ANF_PlayerState>> PendingInitialSpawnPlayers;
@@ -157,7 +161,13 @@ public:
 
 private:
 	void HandleFarmingPhaseExpired();
+	
+	bool bBossAssetsReady = false;
+	bool bFarmingTimeExpired = false;
 
+	void HandleBossAssetsLoaded(const FString& Error);
+	void TryRequestBossSpawn();
+	
 	void HandleBossSpawnSucceeded(ANF_BossBase* Boss);
 	void HandleBossSpawnFailed(const FString& Reason);
 

@@ -10,7 +10,6 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/WidgetComponent.h"
 #include "GamePlay/Combat/Boss/NF_BossAttributeSet.h"
 #include "GamePlay/Combat/Boss/NF_BossRegistrySubsystem.h"
 #include "Core/NF_GameMode.h"
@@ -20,27 +19,70 @@
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossTelegraphMarker.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "GamePlay/Combat/GameplayCue/NF_BossLoopingNiagara.h"
+#include "NiagaraSystem.h"
+#include "TimerManager.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimInstance.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/StateTreeComponent.h"
 #include "Engine/World.h"
 #include "StateTree.h"
-#include "Engine/LocalPlayer.h"
-#include "INotifyFieldValueChanged.h"
-#include "MVVMSubsystem.h"
-#include "View/MVVMView.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/State/NF_PlayerState.h"
 #include "Project_NF.h"
-#include "UI/SubSystem/NF_ViewModelSubsystem.h"
-#include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
-#include "Blueprint/UserWidget.h"
+
+namespace
+{
+	/**
+	 * Boss 로딩 범위(Farming 중 프리로드)에서 이미 메모리에 올라온 에셋을 우선 사용한다.
+	 * 프리로드되지 않았다면 경고를 남기고 기존처럼 동기 로드로 대체한다.
+	 * → 경고가 보이면 Boss 매니페스트에 해당 에셋을 추가할 것.
+	 */
+	template <typename T>
+	T* FindPreloadedBossAsset(const TCHAR* ObjectPath)
+	{
+		if (T* Preloaded = FindObject<T>(nullptr, ObjectPath))
+		{
+			return Preloaded;
+		}
+
+		UE_LOG(LogTemp, Warning,
+			TEXT("[Loading] Boss asset was not preloaded; falling back to synchronous load. Add it to the Boss manifest: %s"),
+			ObjectPath);
+		return LoadObject<T>(nullptr, ObjectPath);
+	}
+
+	/** Root bone translation (bone space of the source animation) of Montage's first slot at montage Position. */
+	bool SampleMontageRoot(const UAnimMontage* Montage, float Position, FVector& OutRoot)
+	{
+		if (!Montage || Montage->SlotAnimTracks.IsEmpty()) return false;
+		const FAnimTrack& Track = Montage->SlotAnimTracks[0].AnimTrack;
+		if (Track.AnimSegments.IsEmpty()) return false;
+		const FAnimSegment* Segment = Track.GetSegmentAtTime(Position);
+		if (!Segment)
+		{
+			Segment = Position <= Track.AnimSegments[0].StartPos ? &Track.AnimSegments[0] : &Track.AnimSegments.Last();
+		}
+		const UAnimSequence* Sequence = Cast<UAnimSequence>(Segment->GetAnimReference().Get());
+		if (!Sequence) return false;
+		const float TrackPosition = FMath::Clamp(Position, Segment->StartPos, Segment->StartPos + Segment->GetLength());
+		FTransform Root;
+		Sequence->GetBoneTransform(Root, FSkeletonPoseBoneIndex(0),
+			FAnimExtractContext(static_cast<double>(Segment->ConvertTrackPosToAnimPos(TrackPosition))), false);
+		OutRoot = Root.GetLocation();
+		return true;
+	}
+}
 
 ANF_BossBase::ANF_BossBase()
 {
 	BossDisplayName = NSLOCTEXT("NF_BossBase", "DefaultBossDisplayName", "Boss");
-	PrimaryActorTick.bCanEverTick = false;
+	// Ticks only while a root-return montage offsets the mesh (BeginMontageRootReturn).
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 	bReplicates = true;
 	SetReplicateMovement(true);
 
@@ -58,15 +100,6 @@ ANF_BossBase::ANF_BossBase()
 	BossSkeletalMesh->SetCollisionProfileName(TEXT("Pawn"));
 	BossSkeletalMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	BossSkeletalMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-
-	BossHealthWidgetComponent = CreateDefaultSubobject<UWidgetComponent>(TEXT("BossHealthWidget"));
-	BossHealthWidgetComponent->SetupAttachment(BossSkeletalMesh);
-	BossHealthWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 500.0f));
-	BossHealthWidgetComponent->SetWidgetSpace(EWidgetSpace::World);
-	BossHealthWidgetComponent->SetDrawSize(FVector2D(500.0f, 100.0f));
-	BossHealthWidgetComponent->SetPivot(FVector2D(0.5f, 0.5f));
-	BossHealthWidgetComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	BossHealthWidgetComponent->SetIsReplicated(false);
 
 	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AbilitySystemComponent->SetIsReplicated(true);
@@ -90,69 +123,93 @@ USkeletalMeshComponent* ANF_BossBase::GetBossSkeletalMesh() const
 	return BossSkeletalMesh;
 }
 
-void ANF_BossBase::InitializeBossHealthWidgetForLocalPlayer()
+void ANF_BossBase::BeginMontageRootReturn(UAnimMontage* Montage)
 {
-	if (GetNetMode() == NM_DedicatedServer || !IsValid(BossHealthWidgetComponent))
+	if (!IsValid(Montage) || !IsValid(BossSkeletalMesh)) return;
+	UAnimInstance* AnimInstance = BossSkeletalMesh->GetAnimInstance();
+	const FAnimMontageInstance* Instance = AnimInstance ? AnimInstance->GetActiveInstanceForMontage(Montage) : nullptr;
+	FVector EndRoot;
+	if (!Instance || !SampleMontageRoot(Montage, Montage->GetPlayLength(), EndRoot) || EndRoot.IsNearlyZero())
 	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[BossRootReturn] %s: montage %s is not playing or has no root travel."),
+			*GetNameSafe(this), *GetNameSafe(Montage));
 		return;
 	}
-
-	if (!BossHealthWidgetComponent->GetWidgetClass())
+	if (!bRootReturnActive)
 	{
-		UE_LOG(LogProject_NF, Verbose,
-			TEXT("[BossHealthUI] No Widget Class assigned on %s."), *GetNameSafe(this));
-		GetWorldTimerManager().ClearTimer(BossHealthWidgetInitTimer);
-		return;
+		RootReturnBaseMeshLocation = BossSkeletalMesh->GetRelativeLocation();
 	}
+	// Last evaluated pose: still the previous montage (e.g. Attack1 ending ~193 forward). Bone space is unaffected
+	// by our mesh offset, which moves the component instead.
+	RootReturnStartRoot = BossSkeletalMesh->GetBoneTransform(0, FTransform::Identity).GetLocation();
+	RootReturnEndRoot = EndRoot;
+	RootReturnMontage = Montage;
+	RootReturnInstanceID = Instance->GetInstanceID();
+	bRootReturnActive = true;
+	SetActorTickEnabled(true);
+	UpdateRootReturnOffset();
+}
 
-	BossHealthWidgetComponent->InitWidget();
-	UUserWidget* Widget = BossHealthWidgetComponent->GetUserWidgetObject();
-	ULocalPlayer* LocalPlayer = GetWorld() ? GetWorld()->GetFirstLocalPlayerFromController() : nullptr;
-	UNF_ViewModelSubsystem* ViewModelSubsystem = IsValid(LocalPlayer)
-		? LocalPlayer->GetSubsystem<UNF_ViewModelSubsystem>()
-		: nullptr;
-	UNF_MonsterStatusViewModel* MonsterStatusViewModel = IsValid(ViewModelSubsystem)
-		? ViewModelSubsystem->GetMonsterStatusViewModel()
-		: nullptr;
-
-	if (!IsValid(Widget) || !IsValid(MonsterStatusViewModel))
+void ANF_BossBase::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bRootReturnActive)
 	{
-		// The replicated boss can arrive before the local PlayerController and its LocalPlayer subsystem.
-		if (!GetWorldTimerManager().IsTimerActive(BossHealthWidgetInitTimer))
+		UpdateRootReturnOffset();
+	}
+	else
+	{
+		SetActorTickEnabled(false);
+	}
+}
+
+void ANF_BossBase::UpdateRootReturnOffset()
+{
+	UAnimInstance* AnimInstance = IsValid(BossSkeletalMesh) ? BossSkeletalMesh->GetAnimInstance() : nullptr;
+	const FAnimMontageInstance* Instance = nullptr;
+	if (AnimInstance)
+	{
+		for (const FAnimMontageInstance* Candidate : AnimInstance->MontageInstances)
 		{
-			GetWorldTimerManager().SetTimer(BossHealthWidgetInitTimer, this,
-				&ThisClass::InitializeBossHealthWidgetForLocalPlayer, 0.25f, true);
+			if (Candidate && Candidate->GetInstanceID() == RootReturnInstanceID)
+			{
+				Instance = Candidate;
+				break;
+			}
 		}
-		return;
 	}
-
-	UMVVMView* View = UMVVMSubsystem::GetViewFromUserWidget(Widget);
-	INotifyFieldValueChanged* ViewModelInterface = Cast<INotifyFieldValueChanged>(MonsterStatusViewModel);
-	if (!View || !ViewModelInterface)
+	const UAnimMontage* Montage = RootReturnMontage.Get();
+	FVector AnimRoot;
+	if (!Instance || Instance->Montage != Montage || (Instance->IsStopped() && Instance->GetWeight() <= KINDA_SMALL_NUMBER)
+		|| !SampleMontageRoot(Montage, Instance->GetPosition(), AnimRoot))
 	{
-		UE_LOG(LogProject_NF, Error,
-			TEXT("[BossHealthUI] Widget %s has no initialized MVVM view or compatible ViewModel."),
-			*GetNameSafe(Widget));
-		GetWorldTimerManager().ClearTimer(BossHealthWidgetInitTimer);
+		ResetRootReturnOffset();
 		return;
 	}
+	// Progress of the montage's own root motion (0 at start, 1 at its end). The visible root moves linearly from
+	// the captured start position to the origin along that progress, so the walk lands exactly on the origin.
+	const double EndLengthSquared = RootReturnEndRoot.SizeSquared();
+	const float Progress = EndLengthSquared > UE_SMALL_NUMBER
+		? FMath::Clamp(static_cast<float>(FVector::DotProduct(AnimRoot, RootReturnEndRoot) / EndLengthSquared), 0.f, 1.f)
+		: 1.f;
+	const FVector TargetRoot = RootReturnStartRoot * (1.f - Progress);
+	// Scaled by the montage weight: the pose blends (1-w)*previous + w*this montage, so this keeps the visible
+	// root continuous through blend-in, blend-out and interruptions.
+	const FVector ComponentOffset = (TargetRoot - AnimRoot) * Instance->GetWeight();
+	BossSkeletalMesh->SetRelativeLocation(RootReturnBaseMeshLocation
+		+ BossSkeletalMesh->GetRelativeRotation().RotateVector(ComponentOffset * BossSkeletalMesh->GetRelativeScale3D()));
+}
 
-	TScriptInterface<INotifyFieldValueChanged> ViewModel;
-	ViewModel.SetObject(MonsterStatusViewModel);
-	ViewModel.SetInterface(ViewModelInterface);
-	if (!View->SetViewModelByClass(ViewModel))
+void ANF_BossBase::ResetRootReturnOffset()
+{
+	if (bRootReturnActive && IsValid(BossSkeletalMesh))
 	{
-		UE_LOG(LogProject_NF, Error,
-			TEXT("[BossHealthUI] Could not assign the existing monster status ViewModel to %s. Set its ViewModel creation type to Manual."),
-			*GetNameSafe(Widget));
-		GetWorldTimerManager().ClearTimer(BossHealthWidgetInitTimer);
-		return;
+		BossSkeletalMesh->SetRelativeLocation(RootReturnBaseMeshLocation);
 	}
-
-	GetWorldTimerManager().ClearTimer(BossHealthWidgetInitTimer);
-	UE_LOG(LogProject_NF, Display,
-		TEXT("[BossHealthUI] Bound widget %s to local boss status ViewModel for %s."),
-		*GetNameSafe(Widget), *GetNameSafe(this));
+	bRootReturnActive = false;
+	RootReturnMontage.Reset();
+	RootReturnInstanceID = INDEX_NONE;
+	SetActorTickEnabled(false);
 }
 
 void ANF_BossBase::HandleGameplayCue(UObject* Self, const FGameplayTag GameplayCueTag,
@@ -223,6 +280,11 @@ void ANF_BossBase::BeginPlay()
 	{
 		BossSkeletalMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	}
+	// The root-return offset reads this frame's montage position, so tick after the mesh's animation update.
+	if (IsValid(BossSkeletalMesh))
+	{
+		AddTickPrerequisiteComponent(BossSkeletalMesh);
+	}
 
 	AbilitySystemComponent->InitAbilityActorInfo(this, this);
 	if (UWorld* MutableWorld = GetWorld())
@@ -232,7 +294,6 @@ void ANF_BossBase::BeginPlay()
 			BossRegistry->RegisterBoss(this);
 		}
 	}
-	InitializeBossHealthWidgetForLocalPlayer();
 
 	if (!HasAuthority())
 	{
@@ -244,7 +305,7 @@ void ANF_BossBase::BeginPlay()
 	bHasActiveCombatData = false;
 	if (!BossCombatDataTable)
 	{
-		BossCombatDataTable = LoadObject<UDataTable>(nullptr,
+		BossCombatDataTable = FindPreloadedBossAsset<UDataTable>(
 			TEXT("/Game/ProjectNF/Dev/Data/Boss/DT_BossCombat.DT_BossCombat"));
 	}
 	if (BossCombatDataTable)
@@ -300,7 +361,7 @@ void ANF_BossBase::BeginPlay()
 
 	if (!BossStateTree)
 	{
-		BossStateTree = LoadObject<UStateTree>(nullptr,
+		BossStateTree = FindPreloadedBossAsset<UStateTree>(
 			TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/ST_BossPatternCycle.ST_BossPatternCycle"));
 	}
 
@@ -521,9 +582,95 @@ FString ANF_BossBase::GetEncounterNotReadyReason() const
 	return FString::Join(Reasons, TEXT(", "));
 }
 
+float ANF_BossBase::PlayPresentation(const FNF_BossPresentation& Presentation, FTimerHandle& NiagaraTimer)
+{
+	float MontageLength = 0.0f;
+	if (Presentation.Montage && IsValid(BossSkeletalMesh))
+	{
+		const float Rate = FMath::Max(Presentation.PlayRate, 0.01f);
+		// Replicated relay: plays on every relevant client, synced to server time (late joiners start mid-way).
+		ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Presentation.Montage, Rate, NAME_None);
+		MontageLength = Presentation.Montage->GetPlayLength() / Rate;
+	}
+	if (Presentation.Niagara)
+	{
+		GetWorldTimerManager().ClearTimer(NiagaraTimer);
+		if (Presentation.NiagaraDelay > 0.0f)
+		{
+			GetWorldTimerManager().SetTimer(NiagaraTimer,
+				FTimerDelegate::CreateUObject(this, &ThisClass::SpawnPresentationNiagara, Presentation),
+				Presentation.NiagaraDelay, false);
+		}
+		else SpawnPresentationNiagara(Presentation);
+	}
+	return MontageLength;
+}
+
+void ANF_BossBase::SpawnPresentationNiagara(const FNF_BossPresentation Presentation)
+{
+	if (!HasAuthority() || !Presentation.Niagara) return;
+	FTransform Transform = GetActorTransform();
+	if (IsValid(BossSkeletalMesh) && !Presentation.NiagaraSocket.IsNone())
+	{
+		if (BossSkeletalMesh->DoesSocketExist(Presentation.NiagaraSocket))
+		{
+			Transform = BossSkeletalMesh->GetSocketTransform(Presentation.NiagaraSocket);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[BossPresentation] Socket '%s' not found on %s; using the actor location."),
+				*Presentation.NiagaraSocket.ToString(), *GetName());
+		}
+	}
+	Transform.SetScale3D(FVector::OneVector);
+	// Server-controlled lifetime: portal/explosion systems may loop forever, so the relay actor is destroyed
+	// after the duration, which removes the effect on every client.
+	ANF_BossLoopingNiagara* Effect = ANF_BossLoopingNiagara::SpawnEffect(this, Presentation.Niagara,
+		Transform.TransformPosition(Presentation.NiagaraOffset), Transform.Rotator(), Presentation.NiagaraScale,
+		NAME_None, 0.0f);
+	if (!IsValid(Effect)) return;
+	float Duration = Presentation.NiagaraDuration;
+	if (Duration <= 0.0f)
+	{
+		const float MontageLength = Presentation.Montage
+			? Presentation.Montage->GetPlayLength() / FMath::Max(Presentation.PlayRate, 0.01f) : 0.0f;
+		Duration = FMath::Max(MontageLength - Presentation.NiagaraDelay, 1.0f);
+	}
+	Effect->SetLifeSpan(Duration);
+}
+
+void ANF_BossBase::StartSpawnPresentation()
+{
+	if (!HasAuthority() || bIsDefeated) return;
+	PlaySpawnPresentation();
+}
+
+void ANF_BossBase::PlaySpawnPresentation_Implementation()
+{
+	if (!HasAuthority() || bIsDefeated) return;
+	const float Length = PlayPresentation(SpawnPresentation, SpawnNiagaraTimer);
+	SpawnPresentationEndTime = GetWorld() ? GetWorld()->GetTimeSeconds() + Length : 0.0;
+	UE_LOG(LogTemp, Display, TEXT("[BossPresentation] Spawn Boss=%s Montage=%s Niagara=%s Length=%.2f"),
+		*GetName(), *GetNameSafe(SpawnPresentation.Montage.Get()), *GetNameSafe(SpawnPresentation.Niagara.Get()), Length);
+}
+
+void ANF_BossBase::PlayDeathPresentation_Implementation()
+{
+	if (!HasAuthority()) return;
+	GetWorldTimerManager().ClearTimer(SpawnNiagaraTimer);
+	const float Length = PlayPresentation(DeathPresentation, DeathNiagaraTimer);
+	DeathPresentationEndTime = GetWorld() ? GetWorld()->GetTimeSeconds() + Length : 0.0;
+	UE_LOG(LogTemp, Display, TEXT("[BossPresentation] Death Boss=%s Montage=%s Niagara=%s Length=%.2f"),
+		*GetName(), *GetNameSafe(DeathPresentation.Montage.Get()), *GetNameSafe(DeathPresentation.Niagara.Get()), Length);
+}
+
 void ANF_BossBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	GetWorldTimerManager().ClearTimer(BossHealthWidgetInitTimer);
+	GetWorldTimerManager().ClearTimer(SpawnNiagaraTimer);
+	GetWorldTimerManager().ClearTimer(DeathNiagaraTimer);
+	GetWorldTimerManager().ClearTimer(DeferredWakeTimer);
+	GetWorldTimerManager().ClearTimer(DeathDestroyTimer);
+	ResetRootReturnOffset();
 	if (UWorld* World = GetWorld())
 	{
 		if (UNF_BossRegistrySubsystem* BossRegistry = World->GetSubsystem<UNF_BossRegistrySubsystem>())
@@ -570,6 +717,19 @@ bool ANF_BossBase::WakeBoss()
 			*GetName(), HasAuthority() ? 1 : 0, bIsDefeated ? 1 : 0, bIsAwake ? 1 : 0,
 			*GetPathNameSafe(BossStateTree));
 		return false;
+	}
+	// Still playing the spawn animation: wake (and start attacking) only once it has finished.
+	if (const UWorld* World = GetWorld(); World && World->GetTimeSeconds() < SpawnPresentationEndTime)
+	{
+		if (!GetWorldTimerManager().IsTimerActive(DeferredWakeTimer))
+		{
+			const float Remaining = static_cast<float>(SpawnPresentationEndTime - World->GetTimeSeconds());
+			GetWorldTimerManager().SetTimer(DeferredWakeTimer,
+				FTimerDelegate::CreateWeakLambda(this, [this]() { WakeBoss(); }), FMath::Max(Remaining, 0.01f), false);
+			UE_LOG(LogTemp, Display, TEXT("[BossPresentation] WakeBoss deferred %.2fs until the spawn animation ends Boss=%s"),
+				Remaining, *GetName());
+		}
+		return true;
 	}
 
 	bIsAwake = true;
@@ -775,10 +935,13 @@ void ANF_BossBase::BeginDeathSequence()
 	bIsDefeated = true;
 	OnRep_IsDefeated();
 	NotifyCoreBossDefeated();
+	GetWorldTimerManager().ClearTimer(DeferredWakeTimer);
 	if (AbilitySystemComponent)
 	{
 		AbilitySystemComponent->CancelAllAbilities();
 	}
+	// After cancelling patterns so the death montage is the last one started on the mesh.
+	PlayDeathPresentation();
 	if (BossStateTree && StateTreeComponent && StateTreeComponent->IsRunning())
 	{
 		// The StateTree task observes bIsDefeated and runs the last-gasp ability.
@@ -849,6 +1012,20 @@ void ANF_BossBase::CompleteDeathSequence()
 	}
 	if (bDestroyWhenDeathSequenceCompletes)
 	{
+		// Let the death montage (and DeathDestroyDelay) finish before removing the boss.
+		const UWorld* World = GetWorld();
+		const float Remaining = DeathPresentation.Montage && World
+			? static_cast<float>(DeathPresentationEndTime - World->GetTimeSeconds()) + DeathDestroyDelay : 0.0f;
+		if (Remaining > 0.0f)
+		{
+			if (!GetWorldTimerManager().IsTimerActive(DeathDestroyTimer))
+			{
+				GetWorldTimerManager().SetTimer(DeathDestroyTimer,
+					FTimerDelegate::CreateWeakLambda(this, [this]() { if (!IsActorBeingDestroyed()) Destroy(); }),
+					Remaining, false);
+			}
+			return;
+		}
 		Destroy();
 	}
 }

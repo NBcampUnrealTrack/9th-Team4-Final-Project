@@ -66,14 +66,23 @@ namespace NFTag_Player
 	// @Owner: 명현 | 2026-11-11
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitVFX);
 	
+	// @Owner: 명현 | 2026-11-20
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitStopVFX);
+	
 	// @Owner: 명현 | 2026-11-17
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitReactSound);
+	
+	// @Owner: 명현 | 2026-11-26
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_HitReact);
 	
 	// @Owner: 명현 | 2026-11-17
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_LowHealth);
 	
 	// @Owner: 명현 | 2026-11-17
-	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_SpawnSlayerSword);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Slayer_Equip);
+	
+	// @Owner: 명현 | 2026-11-17
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Slayer_UnEquip);
 	
 	// @Owner: 지우 | 2026-11-11
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Interaction_Active);
@@ -88,9 +97,6 @@ namespace NFTag_Player
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ComboWindow_Open);
 	
 	// @Owner: 명현 | 2026-11-18
-	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(ComboWindow_Close);
-	
-	// @Owner: 명현 | 2026-11-18
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_Event_ComboInput);
 	
 	// @Owner: 명현 | 2026-11-19
@@ -98,4 +104,7 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-19
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SlayerMode_LastAttack);
+	
+	// @Owner: 명현 | 2026-11-21
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_SlayerAttack);
 };

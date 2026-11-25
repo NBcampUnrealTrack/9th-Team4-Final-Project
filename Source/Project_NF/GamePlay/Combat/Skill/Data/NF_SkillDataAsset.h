@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #include "GamePlay/Combat/Skill/NF_SkillTypes.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillPreviewData.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillVisualSettings.h"
@@ -39,7 +39,7 @@ struct PROJECT_NF_API FNF_SkillChargeVisualSettings
 // @Owner: 이정준 (구현: Codex) | 2026-10-26
 // 공통 설정의 유일한 원본. GA는 이 정의를 직접 조회한다.
 UCLASS(BlueprintType)
-class PROJECT_NF_API UNF_SkillDataAsset : public UDataAsset, public INF_BuildItemSource
+class PROJECT_NF_API UNF_SkillDataAsset : public UNF_BuildItemSourceDataAsset
 {
 	GENERATED_BODY()
 public:
@@ -121,6 +121,10 @@ public:
 	bool bRequiresConfirmedTargetData = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage")
 	TObjectPtr<class UAnimMontage> CastMontage;
+	// Keep the ability active, but defer its gameplay execution until the cast montage finishes.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (DisplayName = "Execute After Cast Montage Completes", ToolTip = "After Cast Time, play Cast Montage and wait before applying gameplay effects. Requires a non-looping montage with automatic blend-out. Interruption cancels execution."))
+	bool bExecuteAfterCastMontage = false;
+	bool HasValidMontageCompletionSettings() const;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (ClampMin = "0.01"))
 	float CastMontagePlayRate = 1.f;
 	// X: montage 시작 후 경과 초, Y: 재생속도(배율). None이면 고정 Play Rate 사용.

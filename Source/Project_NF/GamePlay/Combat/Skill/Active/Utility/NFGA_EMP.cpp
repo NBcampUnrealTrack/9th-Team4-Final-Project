@@ -7,6 +7,8 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "AbilitySystemComponent.h"
+#include "GameFramework/Pawn.h"
+#include "Player/State/NF_PlayerState.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -56,6 +58,7 @@ void UNFGA_EMP::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const F
 
 void UNFGA_EMP::EmitPulse()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::EmitPulse))) { return; }
 	if (!IsActive()) { return; }
 	AActor* Avatar = OriginalAvatar.Get();
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
@@ -99,6 +102,13 @@ void UNFGA_EMP::EmitPulse()
 	for (const auto& Result : Results)
 	{
 		if (!IsActive()) { break; }
+		// PlayerState team IDs are authoritative; the generic query's Team filter may be All in existing BPs.
+		const auto* SourcePawn = Cast<APawn>(Avatar);
+		const auto* TargetPawn = Cast<APawn>(Result.Target);
+		const auto* SourceState = SourcePawn ? SourcePawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+		const auto* TargetState = TargetPawn ? TargetPawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+		if (SourceState && TargetState && SourceState->NF_TeamID >= 1
+			&& SourceState->NF_TeamID == TargetState->NF_TeamID) { continue; }
 		UNF_ApplyEffectComponent::SubmitSpec(Avatar, Result.Target, Spec, Origin, Result.Hit);
 	}
 	if (IsActive()) { EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false); }

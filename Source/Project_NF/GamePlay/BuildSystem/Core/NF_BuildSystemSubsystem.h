@@ -20,11 +20,11 @@ public:
 	static FNF_BuildValidation ValidateSelections(
 		const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 		TMap<FName, FNF_BuildItemData>* OutSelectedData = nullptr,
-		const TArray<FNF_BuildSelection>* OwnedSelections = nullptr);
+		const TArray<FNF_BuildSelection>* OwnedSelections = nullptr, FNF_BuildSkillSlotAccess Access = {});
 	static FNF_BuildValidation ValidateCatalog(
 		const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildCatalogItem>& Items, int32 CostLimit,
 		const TArray<FNF_BuildSelection>& Selections, TMap<FName, FNF_BuildItemData>* OutSelectedData,
-		const TArray<FNF_BuildSelection>* OwnedSelections);
+		const TArray<FNF_BuildSelection>* OwnedSelections, FNF_BuildSkillSlotAccess Access = {});
 	static bool IsArmorDefinitionCompatible(const FNF_BuildItemData& Data);
 
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
@@ -34,10 +34,9 @@ public:
 	void RegisterShop(ANF_BuildShopZone* Shop);
 	void UnregisterShop(ANF_BuildShopZone* Shop);
 
-	UNF_BuildItemDefinitionDataAsset* FindItemDefinition(const FNF_BuildQueryContext& Context, FName ItemId) const;
 	bool ResolveItemData(const FNF_BuildQueryContext& Context, FName ItemId, FNF_BuildItemData& OutData) const;
 	UDataAsset* GetItemSource(const FNF_BuildQueryContext& Context, FName ItemId) const;
-	TArray<UNF_BuildItemDefinitionDataAsset*> GetCatalogItems(
+	TArray<UDataAsset*> GetCatalogItems(
 		const FNF_BuildQueryContext& Context, ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const;
 	FNF_BuildValidation PreviewBuild(
 		const FNF_BuildQueryContext& Context, const TArray<FNF_BuildSelection>& Selections) const;
@@ -48,13 +47,13 @@ public:
 	FNF_BuildValidation ValidateBuild(
 		const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 		const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
-		TMap<FName, FNF_BuildItemData>* OutSelectedData = nullptr) const;
+		TMap<FName, FNF_BuildItemData>* OutSelectedData = nullptr, FNF_BuildSkillSlotAccess Access = {}) const;
 
 	bool CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AActor* Player) const;
 	ENF_BuildFallbackAction PrepareFallbackBuild(
 		ANF_BuildShopZone* Shop, AActor* Player, int32 CostLimit,
 		const TArray<FNF_BuildSelection>& CurrentBuild, bool bReady,
-		TArray<FNF_BuildSelection>& OutSelections) const;
+		TArray<FNF_BuildSelection>& OutSelections, FNF_BuildSkillSlotAccess Access = {}) const;
 
 private:
 	bool HandleApplyFallbackBuild(ANF_PlayerState* PlayerState);

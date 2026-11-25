@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
@@ -25,21 +25,11 @@ protected:
 	                        const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility,
 	                        bool bWasCancelled) override;
 	
-	UFUNCTION()
-	void OnComboWindowOpen(FGameplayEventData Payload);
-	
-	UFUNCTION()
-	void OnComboWindowClose(FGameplayEventData Payload);
-	
-	UFUNCTION()
-	void OnComboInput(FGameplayEventData Payload);
-	
 private:
 	ENF_WeaponType EquippedWeaponType = ENF_WeaponType::None;
 	FName EquippedWeaponSocketName = NAME_None;
 	FVector SwordKeepSocketLocation = FVector::ZeroVector;
 	
-	bool bIsComboWindowOpen = false;
-	
+	// 이번에 재생하는 SlayerAttackComboMontage 인덱스 (0부터)
 	int32 CurrentComboIndex	= 0;
 };

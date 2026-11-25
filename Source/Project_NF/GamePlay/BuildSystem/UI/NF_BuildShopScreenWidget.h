@@ -21,6 +21,7 @@ class UNF_BuildShopTabButtonWidget;
 class UNF_BuildShopTabWidget;
 class UWidgetTree;
 class UWidget;
+class USoundBase;
 struct FNF_BuildShopItemViewData;
 
 // @Owner: 황준현 | 2026-11-18. 카탈로그 열 안의 묶음 하나(예: 돌격소총, 머리). 격자 칸 하나가 된다.
@@ -146,6 +147,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UButton> BTN_ApplyBuild;
 
+	// 빌드 적용이 서버에서 성공으로 확정되면 재생할 효과음. 비어 있으면 재생하지 않는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Sound")
+	TObjectPtr<USoundBase> ApplySuccessSound;
+
 	// 코스트 초과 팝업. 디자이너에 직접 배치했다면 그 위젯을 쓰고, 없으면 CostWarningPopupClass로 만든다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildCostWarningPopupWidget> CostWarningPopup;
@@ -153,6 +158,10 @@ protected:
 	// @Owner: 황준현 | 2026-11-19. 액티브 스킬 칸 선택 팝업(WBP_ActiveSlotSelect) 위젯 이름. 부모가 NF_BuildActiveSlotSelectWidget이면 ViewModel을 넘긴다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
 	FName SlotSelectPopupName = TEXT("SlotSelectPopup");
+
+	// @Owner: 황준현 | 2026-11-20. 1920x1080 기준으로 그려 ScaleBox로 창 크기에 맞추는 캔버스 이름. 자동 팝업도 이 안에 놓는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
+	FName ScaledCanvasName = TEXT("CanvasPanel_Shop");
 
 	// 자동 배치할 팝업 WBP(WBP_BuildCostWarningPopup). 비어 있으면 팝업을 만들지 않는다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
@@ -298,6 +307,7 @@ private:
 	void FinishTabbedLayout(UWidgetSwitcher* Switcher);
 	void ApplyCostWarningLayout();
 	void UpdateApplyButton();
+	void HandleBuildApplied();
 	void ApplyLoadoutLayout();
 	void MakeCatalogScrollable(UWidget* CatalogRoot);
 	void RequestApplyEntryHeight();
@@ -308,6 +318,7 @@ private:
 	static bool MatchesGroup(const FNF_BuildCatalogGroup& Group, const FNF_BuildShopItemViewData& Item);
 
 	FTimerHandle EntryHeightTimer;
+	FDelegateHandle BuildAppliedHandle;
 
 	// 엔트리별 툴팁. 엔트리가 다시 만들어지면 다음 갱신 때 정리된다.
 	UPROPERTY(Transient)

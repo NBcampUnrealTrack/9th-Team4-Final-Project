@@ -13,7 +13,6 @@
 class ANF_BuildShopZone;
 class UAbilitySystemComponent;
 class UDataAsset;
-class UNF_BuildItemDefinitionDataAsset;
 class UNF_BuildInitialSettings;
 class UNF_BuildSystemSubsystem;
 
@@ -74,6 +73,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	bool AssignSelectedActiveSkill(int32 SlotIndex);
 
+	bool AssignSelectedSkill(ENF_ItemType Type, int32 SlotIndex);
+	FNF_BuildSkillSlotAccess GetSkillSlotAccess() const;
+	FName GetPendingSkill() const { return Draft.PendingSkill; }
+
 	UFUNCTION(BlueprintCallable, Category = "NF|Build|Draft")
 	bool RemoveDraftItem(FName ItemId);
 
@@ -93,7 +96,7 @@ public:
 	TArray<FNF_BuildSelection> GetDraftBuild() const { return Draft.Selections; }
 
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
-	FName GetPendingActiveSkill() const { return Draft.PendingActiveSkill; }
+	FName GetPendingActiveSkill() const { return Draft.PendingType == ENF_ItemType::ActiveSkill ? GetPendingSkill() : NAME_None; }
 
 	/** 이번 상점 방문에서 고른 항목. 장착 중인 항목도 다시 고르면 코스트를 낸다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Draft")
@@ -104,8 +107,9 @@ public:
 
 	FNF_BuildShopPreview GetShopPreview() const;
 
+	/** @Owner: 황준현 | 2026-11-25. 원본 DA의 BuildIdentity 표시 이름. 비어 있으면 ItemId. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
-	UNF_BuildItemDefinitionDataAsset* FindItemDefinition(FName ItemId) const;
+	FText GetItemDisplayName(FName ItemId) const;
 
 	/** 각 파트의 원본을 조회한다. 미연결 상태를 무료 항목으로 처리하지 않는다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build")
@@ -113,11 +117,11 @@ public:
 
 	/** @Owner: 황준현 | 2026-10-15. UI 분류 목록. 방어구의 None은 모든 부위를 조회한다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Slots")
-	TArray<UNF_BuildItemDefinitionDataAsset*> GetCatalogItems(ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const;
+	TArray<UDataAsset*> GetCatalogItems(ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const;
 
 	/** 빈 슬롯이면 nullptr. bUseDraft가 false이면 서버에서 확정된 빌드를 조회한다. */
 	UFUNCTION(BlueprintPure, Category = "NF|Build|Slots")
-	UNF_BuildItemDefinitionDataAsset* GetSlotItem(ENF_ItemType ItemType, int32 SlotIndex, bool bUseDraft) const;
+	UDataAsset* GetSlotItem(ENF_ItemType ItemType, int32 SlotIndex, bool bUseDraft) const;
 
 	UPROPERTY(BlueprintAssignable, Category = "NF|Build|Draft")
 	FNF_OnBuildChanged OnDraftChanged;
@@ -184,6 +188,7 @@ protected:
 
 private:
 	UNF_BuildSystemSubsystem* GetBuildService() const;
+	FNF_BuildSkillSlotAccess ObservedSlotAccess;
 	FNF_BuildQueryContext MakeQueryContext() const;
 	void InitializeDefaultBuildEntitlements();
 

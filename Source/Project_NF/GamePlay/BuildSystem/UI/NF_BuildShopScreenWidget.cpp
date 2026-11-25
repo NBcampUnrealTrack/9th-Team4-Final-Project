@@ -32,6 +32,8 @@
 #include "Components/WidgetSwitcherSlot.h"
 #include "Components/ButtonSlot.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildActiveSlotSelectWidget.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -84,7 +86,9 @@ bool UNF_BuildShopScreenWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 	if (IsValid(ShopViewModel))
 	{
 		ShopViewModel->RemoveAllFieldValueChangedDelegates(this);
+		ShopViewModel->OnBuildApplied.Remove(BuildAppliedHandle);
 	}
+	BuildAppliedHandle.Reset();
 	if (IsValid(LoadoutPanel))
 	{
 		LoadoutPanel->SetShopViewModel(nullptr);
@@ -139,6 +143,9 @@ bool UNF_BuildShopScreenWidget::SetShopViewModel(UNF_BuildShopViewModel* InViewM
 					[this](UObject*, UE::FieldNotification::FFieldId) { UpdateApplyButton(); }));
 		}
 
+		// 적용이 서버에서 성공으로 확정됐을 때만 효과음을 낸다. 비활성 버튼은 클릭되지 않으므로 소리도 없다.
+		BuildAppliedHandle = InViewModel->OnBuildApplied.AddUObject(this, &ThisClass::HandleBuildApplied);
+
 		// WBP가 CatalogItems 변경 때 엔트리를 다시 만들므로, 그 다음 틱에 엔트리 높이를 맞춘다.
 		const UE::FieldNotification::FFieldId CatalogField = InViewModel->GetFieldNotificationDescriptor().GetField(
 			InViewModel->GetClass(), TEXT("CatalogItems"));
@@ -159,6 +166,14 @@ void UNF_BuildShopScreenWidget::UpdateApplyButton()
 	if (IsValid(BTN_ApplyBuild))
 	{
 		BTN_ApplyBuild->SetIsEnabled(IsValid(ShopViewModel) && ShopViewModel->CanApplyBuild());
+	}
+}
+
+void UNF_BuildShopScreenWidget::HandleBuildApplied()
+{
+	if (ApplySuccessSound)
+	{
+		UGameplayStatics::PlaySound2D(this, ApplySuccessSound);
 	}
 }
 
@@ -190,7 +205,12 @@ void UNF_BuildShopScreenWidget::ApplyCostWarningLayout()
 		return;
 	}
 
-	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	// 화면 크기에 맞춰 비율 그대로 줄고 늘어나는 캔버스(ScaleBox 안)가 있으면 팝업도 그 안에 둔다.
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetWidgetFromName(ScaledCanvasName));
+	if (!Canvas)
+	{
+		Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	}
 	if (!Canvas)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("BuildShop %s: 루트가 CanvasPanel이 아니어서 코스트 초과 팝업을 배치하지 않았습니다."), *GetName());
@@ -988,6 +1008,18 @@ void UNF_BuildShopScreenWidget::SelectCategoryTab(int32 TabIndex)
 
 FReply UNF_BuildShopScreenWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	if (Event.GetKey() == EKeys::Three && IsValid(ShopViewModel.Get()))
+	{
+		const bool bCanChooseC = ShopViewModel->GetLoadoutSlots().ContainsByPredicate([](const FNF_BuildShopSlotViewData& SlotData)
+		{
+			return SlotData.ItemType == ENF_ItemType::ActiveSkill && SlotData.SlotIndex == 2 && SlotData.bCanChooseSlot;
+		});
+		if (bCanChooseC)
+		{
+			ShopViewModel->AssignSelectedActiveSkill(2);
+			return FReply::Handled();
+		}
+	}
 	if (Event.GetKey() == EKeys::Escape && IsValid(ShopViewModel.Get()))
 	{
 		ShopViewModel->RequestClose();

@@ -93,6 +93,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Launch Animation", meta=(ClampMin="0.0", Units="s"))
 	float StrikeDelay = 0.f;
 
+	/** Optional. Starts when ShotMontage begins blending out and walks the boss back to its origin
+	 * (Dino: AS_SciFi_Dino_Gunner_Walk_B_RM_Montage). The montage needs the "NF Boss Root Return" notify state
+	 * over its whole length. The next strike (and the end of the pattern) waits until it starts blending out.
+	 * Empty = old behavior (next strike after StrikeInterval). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Return Animation")
+	TObjectPtr<UAnimMontage> ReturnMontage;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Return Animation", meta=(ClampMin="0.01"))
+	float ReturnMontagePlayRate = 1.f;
+
 	/** Non-looping burst at the socket's world transform at strike time. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Launch VFX")
 	TObjectPtr<UNiagaraSystem> LaunchNiagaraSystem;
@@ -124,6 +133,15 @@ protected:
 	/** Re-trace the floor at every explosion so the chain follows slopes. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Explosion Chain")
 	bool bChainSnapToGround = true;
+
+	/** Executed on every client once per cycle when the line warnings are created, at the boss's ground point.
+	 * GC_Boss_LineStrike_Warning plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Sound", meta=(Categories="GameplayCue"))
+	FGameplayTag WarningCueTag;
+	/** Executed on every client once per cycle when the lines strike, at the boss's ground point.
+	 * GC_Boss_LineStrike_Strike plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="NF|Boss|Line Strike|Sound", meta=(Categories="GameplayCue"))
+	FGameplayTag StrikeCueTag;
 private:
 	void BeginCycle();
 	void UpdateTurn();
@@ -132,7 +150,14 @@ private:
 	class ANF_Player* PickRandomTargetInRange() const;
 	void BeginStrikeWindup();
 	void Strike();
+	void BeginReturn();
+	/** Next cycle, or EndAbility after the last strike. */
+	void ContinueAfterStrike();
 	void ClearCurrentStrike();
+	double WindupStartTime = 0.0;
+	double LastStrikeTime = 0.0;
+	FTimerHandle ReturnTimer;
+	FTimerHandle ReturnEndTimer;
 	int32 CurrentStrikeIndex = 0;
 	FTimerHandle NextStrikeTimer;
 	FTimerHandle TurnTimer;
@@ -144,6 +169,7 @@ private:
 	TArray<FVector> StrikeExtents;
 	TArray<FVector> StrikeStarts;
 	TArray<FVector> StrikeEnds;
+	FVector StrikeOrigin = FVector::ZeroVector;
 	UPROPERTY(Transient) TArray<TObjectPtr<ANF_BossLineTelegraph>> Warnings;
 	FTimerHandle WarningTimer;
 	FTimerHandle StrikeTimer;

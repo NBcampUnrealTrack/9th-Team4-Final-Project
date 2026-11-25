@@ -164,6 +164,11 @@ void UNF_BuildShopViewModel::HandleBuildResult(const FNF_BuildValidation& Valida
 		return;
 	}
 	UE_MVVM_SET_PROPERTY_VALUE(ApplyResultMessage, Validation.Message);
+	
+	if (Validation.Result == ENF_BuildResult::Success)
+	{
+		OnBuildApplied.Broadcast();
+	}
 }
 
 void UNF_BuildShopViewModel::HandleSelectionRejected(const FNF_BuildValidation& Reason)
@@ -298,34 +303,30 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		SlotData.ItemType = ItemType;
 		SlotData.SlotIndex = SlotIndex;
 		SlotData.SlotName = FText::FromString(SlotName);
+		SlotData.bIsUnlocked = Source->GetSkillSlotAccess().Allows(ItemType, SlotIndex);
 		SlotData.bCanChooseSlot = bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
 
 		const FNF_BuildPreviewItem* SlotRow =
 			Preview.Draft.FindByPredicate([ItemType, SlotIndex](const FNF_BuildPreviewItem& Row)
-			{
-				return IsValid(Row.Definition)
-					&& Row.Data.ItemType == ItemType
-					&& Row.SlotIndex == SlotIndex
-					&& FNF_BuildItemSlots::CanUseSlot(Row.Data, SlotIndex);
-			});
+		{
+			return Row.IsValidItem()
+				&& Row.Data.ItemType == ItemType
+				&& Row.SlotIndex == SlotIndex
+				&& FNF_BuildItemSlots::CanUseSlot(Row.Data, SlotIndex);
+		});
 		if (SlotRow)
 		{
-			SlotData.ItemId = SlotRow->Definition->ItemId;
-			SlotData.ItemName = SlotRow->Definition->DisplayName;
-			if (SlotData.ItemName.IsEmpty())
-			{
-				SlotData.ItemName = FText::FromName(SlotRow->Definition->ItemId);
-			}
+			SlotData.ItemId = SlotRow->ItemId;
+			SlotData.ItemName =FNF_BuildItemInfo::GetDisplayName(SlotRow->Source);
 			SlotData.ItemCost = SlotRow->Data.Cost;
-			ReadSourceDisplay(SlotRow->Source, SlotData.Icon, SlotData.Description, SlotData.StatLines);
+			ReadSourceDisplay(SlotRow->Source,SlotData.Icon,SlotData.Description,SlotData.StatLines);
 		}
 		
 		// ① 확정 빌드에서 이 칸에 있던 아이템
-		if (const UNF_BuildItemDefinitionDataAsset* Equipped = Source->GetSlotItem(ItemType, SlotIndex, false))
+		if (const UDataAsset* Equipped =Source->GetSlotItem(ItemType, SlotIndex, false))
 		{
-			SlotData.EquippedItemId = Equipped->ItemId;
-			SlotData.EquippedItemName = Equipped->DisplayName.IsEmpty()
-				? FText::FromName(Equipped->ItemId) : Equipped->DisplayName;
+			SlotData.EquippedItemId =FNF_BuildItemInfo::GetItemId(Equipped);
+			SlotData.EquippedItemName =FNF_BuildItemInfo::GetDisplayName(Equipped);
 		}
 
 		// ② 편집 중 vs 확정 비교
@@ -384,9 +385,9 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	TSet<FName> DraftItemIds;
 	for (const FNF_BuildPreviewItem& Row : Preview.Draft)
 	{
-		if (IsValid(Row.Definition))
+		if (Row.IsValidItem())
 		{
-			DraftItemIds.Add(Row.Definition->ItemId);
+			DraftItemIds.Add(Row.ItemId);
 		}
 	}
 
@@ -397,10 +398,10 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	{
 		for (const FNF_BuildPreviewItem& Row : Preview.Catalog)
 		{
-			if (!IsValid(Row.Definition) || Row.Data.ItemType != Category) continue;
-			
+			if (!Row.IsValidItem() || Row.Data.ItemType != Category)continue;
+
 			FNF_BuildShopItemViewData ItemData;
-			ItemData.ItemId = Row.Definition->ItemId;
+			ItemData.ItemId = Row.ItemId;
 			ItemData.ItemType = Row.Data.ItemType;
 			ItemData.ItemCost = Row.Data.Cost;
 
@@ -410,11 +411,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
 			ReadSourceDisplay(Row.Source, ItemData.Icon, ItemData.Description, ItemData.StatLines);
 
-			ItemData.DisplayName = Row.Definition->DisplayName;
-			if (ItemData.DisplayName.IsEmpty())
-			{
-				ItemData.DisplayName = FText::FromName(Row.Definition->ItemId);
-			}
+			ItemData.DisplayName = FNF_BuildItemInfo::GetDisplayName(Row.Source);
 			ItemData.bIsEquipped = EquippedItemIds.Contains(ItemData.ItemId);
 			ItemData.bIsSelected = DraftItemIds.Contains(ItemData.ItemId) && PickedItemIds.Contains(ItemData.ItemId);
 			

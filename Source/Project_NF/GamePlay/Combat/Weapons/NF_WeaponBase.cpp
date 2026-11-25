@@ -2,6 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "Components/SceneComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -102,6 +103,7 @@ bool ANF_WeaponBase::ApplyBuildWeaponData(UNF_WeaponDataAsset* NewData)
 		}
 	}
 	CancelReload();
+	CancelPendingShots();
 	WeaponData = NewData;
 	LastFireTime = -1.e30;
 	FiringSpread = FNF_WeaponSpreadState();
@@ -153,6 +155,34 @@ void ANF_WeaponBase::StopFire()
 			Weapons->StopFire();
 		}
 	}
+}
+
+void ANF_WeaponBase::PlayEmptyFireSound()
+{
+	if (!HasAuthority() || CurrentAmmo > 0 || bIsReloading ||
+		!IsValid(WeaponData) || WeaponData->EmptyFireSound == nullptr)
+	{
+		return;
+	}
+
+	AActor* Shooter = GetInstigator();
+	if (!IsValid(Shooter))
+	{
+		Shooter = GetOwner();
+	}
+	if (!IsValid(Shooter))
+	{
+		return;
+	}
+
+	FVector SoundLocation = GetActorLocation();
+	if (IsValid(WeaponMeshComponent) && WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName()))
+	{
+		SoundLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());
+	}
+
+	// 일반 발사음과 동일하게 각 클라이언트의 AudioSubsystem::PlaySFXAtLocation으로 재생한다.
+	UNF_SoundLibrary::PlaySoundForAll(Shooter, WeaponData->EmptyFireSound.Get(), SoundLocation);
 }
 
 bool ANF_WeaponBase::CanFire() const
@@ -227,8 +257,18 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
 	const FVector ViewDirection = ViewRotation.Vector();
 
-	// 카메라 위치에서 시선 방향으로 조준 대상을 탐색한다.
-	const FVector TraceStart = ViewLocation;
+	// 총구를 카메라 시선 위로 투영한 지점에서 트레이스 시작
+	FVector TraceStart = ViewLocation;
+	if (IsValid(WeaponData))
+	{
+		const UNF_WeaponComponent* WeaponComponent = OwnerPawn->FindComponentByClass<UNF_WeaponComponent>();
+		if (WeaponComponent && WeaponComponent->GetEquippedWeapon() == this &&
+			IsValid(WeaponMeshComponent) && WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName()))
+		{
+			const FVector MuzzleLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());
+			TraceStart += ViewDirection * FVector::DotProduct(MuzzleLocation - ViewLocation, ViewDirection);
+		}
+	}
 	const float AimTraceDistance = IsValid(WeaponData)
 		? WeaponData->AimTraceDistance : GetDefault<UNF_WeaponDataAsset>()->AimTraceDistance;
 	const FVector TraceEnd = TraceStart + ViewDirection * FMath::Max(AimTraceDistance, 1.f);
@@ -337,13 +377,23 @@ bool ANF_WeaponBase::FireProjectile()
 	if (GetRemainingFireDelay() > 0.f)
 		return false;
 
+	return SpawnShotProjectiles(CurrentAmmo == 1, 1);
+}
+
+bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
+{
+	if (!HasAuthority() || !GetWorld() || !IsValid(WeaponMeshComponent) ||
+		!IsValid(WeaponData) || !WeaponData->ProjectileClass || bIsReloading)
+	{
+		return false;
+	}
+
 	const FTransform MuzzleTransform = WeaponMeshComponent->GetSocketTransform(GetMuzzleSocketName(),
 			RTS_World);
 	const FVector Forward = GetFireDirection(MuzzleTransform);
 
 	const int32 PelletCount = WeaponData->ProjectilesPerShot;
 	AActor* Shooter = IsValid(GetInstigator()) ? GetInstigator() : GetOwner();
-	const bool bLastRound = CurrentAmmo == 1;
 	
 	const float ShotDamage = UNF_WeaponDamageLibrary::CalculateShotDamage(
 		Shooter, WeaponData->Damage, bLastRound);
@@ -403,7 +453,10 @@ bool ANF_WeaponBase::FireProjectile()
 	FiringSpread.Fraction = PostShotSpreadFraction;
 	FiringSpread.ServerTime = ShotServerTime;
 	ForceNetUpdate();
-	SetCurrentAmmo(CurrentAmmo - 1);
+	if (AmmoCost > 0)
+	{
+		SetCurrentAmmo(FMath::Max(0, CurrentAmmo - AmmoCost));
+	}
 	if (IsValid(Shooter))
 	{
 		// 산탄의 펠릿 수와 무관하게 성공한 발사당 한 번만 전송한다.
@@ -470,6 +523,7 @@ bool ANF_WeaponBase::CanReload() const
 
 void ANF_WeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CancelPendingShots();
 	CancelReload();
 	Super::EndPlay(EndPlayReason);
 }
@@ -499,6 +553,19 @@ void ANF_WeaponBase::FinishReload()
 	{
 		SetCurrentAmmo(FMath::Max(0, WeaponData->MagazineSize));
 	}
+	ForceNetUpdate();
+}
+
+void ANF_WeaponBase::SetRecoilMultiplier(float NewMultiplier)
+{
+	if (!HasAuthority() || !FMath::IsFinite(NewMultiplier))
+		return;
+
+	const float ClampedMultiplier = FMath::Max(0.f, NewMultiplier);
+	if (RecoilMultiplier == ClampedMultiplier)
+		return;
+
+	RecoilMultiplier = ClampedMultiplier;
 	ForceNetUpdate();
 }
 
@@ -532,5 +599,6 @@ void ANF_WeaponBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ANF_WeaponBase, CurrentAmmo);
 	DOREPLIFETIME(ANF_WeaponBase, WeaponData);
 	DOREPLIFETIME(ANF_WeaponBase, bIsReloading);
+	DOREPLIFETIME(ANF_WeaponBase, RecoilMultiplier);
 	DOREPLIFETIME_CONDITION(ANF_WeaponBase, FiringSpread, COND_OwnerOnly);
 }

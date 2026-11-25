@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Match/NF_MatchRules.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
@@ -11,6 +12,8 @@
 #include "NF_PlayerController.generated.h"
 
 
+class UNF_TeamSpectatorComponent;
+class UNF_ScoreboardWidget;
 class UNF_EnemyStatusWidgetComponent;
 class UNF_EnemyStatusDisplayComponent;
 class UNF_MatchResultPresenterComponent;
@@ -31,7 +34,6 @@ public:
 	ANF_PlayerController();
 	
 
-
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
@@ -47,6 +49,10 @@ protected:
 	virtual void AddPitchInput(float Val) override;
 	
 private:
+	/*void SubmitPendingMatchTeams();
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
+	FTimerHandle MatchTeamSubmissionTimer;*/
 	void ConfigDataAsset();
 	float GetMouseSensitive();
 	
@@ -93,8 +99,6 @@ public:
 	
 private:
 	void OpenOption(ENF_PlayerActionType PlayerActionType);
-	
-	
 #pragma endregion 
 
 	
@@ -128,6 +132,9 @@ public:
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_ScoreboardWidget> ScoreboardWidget;
+	
 	UFUNCTION(Client, Unreliable)
 	void ClientRPC_NotifyWeaponHitConfirmed();
 	
@@ -136,6 +143,8 @@ private:
 	
 	void CreateGameHUD();
 	void RefreshViewModel();
+	
+	bool IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType);
 #pragma endregion 
 	
 
@@ -159,5 +168,16 @@ private:
 	void ClientReceiveMinimapReveals(const TArray<FNF_MinimapRevealMarker>& Markers);
 	
 	void RefreshMiniMap();
+#pragma endregion 
+	
+	
+#pragma region Spectator
+public:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Spectator", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_TeamSpectatorComponent> TeamSpectatorComponent;
+	
+private:
+	void BindTeamSpectatorFunction();
+
 #pragma endregion 
 };

@@ -30,4 +30,6 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
 	TSubclassOf<UGameplayEffect> LobsterDefaultAttributesEffectClass;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Monster")
+	TSubclassOf<UGameplayEffect> MonsterDamageToPlayerEffectClass;
 };

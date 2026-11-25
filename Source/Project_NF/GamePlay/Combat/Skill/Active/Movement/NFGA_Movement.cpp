@@ -1,5 +1,8 @@
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Movement.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillMovementCleanup.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "GAS/Tags/NFTag_Skill.h"
 
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -79,13 +82,54 @@ void UNFGA_Movement::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return;
 	}
 	MovingCharacter = Character;
+	if (MovementMethod == ENF_MovementMethod::Launch && bPrepareLaunch && !PrepareLaunch())
+	{
+		if (IsActive()) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); }
+		return;
+	}
 	StartChargeVisual();
 	if (GetCastTime() > 0.0f) { GetWorld()->GetTimerManager().SetTimer(MovementCastTimer, this, &ThisClass::StartMovement, GetCastTime(), false); }
 	else { StartMovement(); }
 }
 
+bool UNFGA_Movement::PrepareLaunch()
+{
+	ACharacter* Character = MovingCharacter.Get();
+	auto* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	auto* ASC = Character ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Character) : nullptr;
+	if (!ASC) { ASC = GetAbilitySystemComponentFromActorInfo(); }
+	if (!Movement || !ASC || Movement->Velocity.ContainsNaN()) { return false; }
+	SavedLaunchHorizontalVelocity = FVector(Movement->Velocity.X, Movement->Velocity.Y, 0.f);
+	bLaunchPrepared = true;
+	// Preserve gravity/jump/fall velocity. Input blocking is implemented separately by the player.
+	Movement->ClearAccumulatedForces();
+	Movement->Velocity.X = 0.f;
+	Movement->Velocity.Y = 0.f;
+	Movement->UpdateComponentVelocity();
+	MovementBlockASC = ASC;
+	bOwnsMovementBlockTag = true;
+	ASC->AddLooseGameplayTag(NFTag_Skill::State_Skill_BlockMovement, 1, EGameplayTagReplicationState::CountToOwner);
+	// Adding a tag can synchronously cancel an ability through other registered listeners.
+	return IsActive();
+}
+
+void UNFGA_Movement::ReleaseLaunchPreparation()
+{
+	auto* ASC = MovementBlockASC.Get();
+	const bool bRemoveTag = bOwnsMovementBlockTag;
+	bOwnsMovementBlockTag = false;
+	MovementBlockASC.Reset();
+	bLaunchPrepared = false;
+	SavedLaunchHorizontalVelocity = FVector::ZeroVector;
+	if (bRemoveTag && ASC)
+	{
+		ASC->RemoveLooseGameplayTag(NFTag_Skill::State_Skill_BlockMovement, 1, EGameplayTagReplicationState::CountToOwner);
+	}
+}
+
 void UNFGA_Movement::StartMovement()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartMovement))) { return; }
 	ACharacter* Character = MovingCharacter.Get();
 	if (!IsActive() || !IsValid(Character) || Character != GetAvatarActorFromActorInfo()
 		|| !Character->GetCharacterMovement()->IsActive() || Character->GetCharacterMovement()->MovementMode == MOVE_None || !CanContinueSkillExecution()
@@ -97,7 +141,16 @@ void UNFGA_Movement::StartMovement()
 	if (!IsActive()) { return; }
 	if (MovementMethod == ENF_MovementMethod::Launch)
 	{
-		Character->LaunchCharacter(ActiveDirection * MovementSpeed, bOverrideLaunchXY, bOverrideLaunchZ);
+		const bool bRestoreHorizontal = bLaunchPrepared;
+		const FVector LaunchVelocity = ActiveDirection * MovementSpeed
+			+ (bRestoreHorizontal ? SavedLaunchHorizontalVelocity : FVector::ZeroVector);
+		ReleaseLaunchPreparation();
+		if (!IsActive()) { return; }
+		if (!IsValid(Character) || !CanContinueSkillExecution())
+		{
+			EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;
+		}
+		Character->LaunchCharacter(LaunchVelocity, bRestoreHorizontal || bOverrideLaunchXY, bOverrideLaunchZ);
 		FinishMovement(); return;
 	}
 	// Record the departure location before applying any dash impulse.
@@ -130,11 +183,19 @@ void UNFGA_Movement::FinishMovement()
 	if (IsActive()) { EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false); }
 }
 
+void UNFGA_Movement::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
+{
+	ReleaseLaunchPreparation();
+	Super::OnRemoveAbility(ActorInfo, Spec);
+}
+
 void UNFGA_Movement::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
 	if (!IsEndAbilityValid(Handle, ActorInfo)) { return; }
 	if (ScopeLockCount > 0) { Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled); return; }
+	// Canceling a preparation removes only our tag count; it never restores the saved momentum.
+	ReleaseLaunchPreparation();
 	// Stop producing new snapshots, but let the existing ones finish fading out.
 	if (IsValid(AfterimageEffect)) { AfterimageEffect->StopAfterimages(); }
 	AfterimageEffect = nullptr;

@@ -121,6 +121,7 @@ void UNFGA_Teleport::ActivateAbility(FGameplayAbilitySpecHandle Handle, const FG
 
 void UNFGA_Teleport::ExecuteTeleport()
 {
+	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::ExecuteTeleport))) { return; }
 	if (!IsActive()) { return; }
 	auto* Character = CastingCharacter.Get();
 	const FGameplayAbilityTargetDataHandle TargetData = GetConfirmedTargetData();

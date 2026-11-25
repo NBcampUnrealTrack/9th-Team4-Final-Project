@@ -10,6 +10,7 @@
 #include "Monster/AI/NF_MonsterAIController.h"
 #include "Monster/NF_Monster.h"
 #include "DrawDebugHelpers.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 
 UNFGA_MonsterLeapAttack::UNFGA_MonsterLeapAttack()
 {
@@ -200,18 +201,20 @@ void UNFGA_MonsterLeapAttack::HandlePreparationFinished()
 	// 이번 단계에서는 평지를 기준으로 수평 방향만 조준한다.
 	ToTarget.Z = 0.0f;
 
-	const float SafeMaxLeapDistance =
-		FMath::Max(MaxLeapDistance, 0.0f);
-
-	const FVector ClampedOffset =
-		ToTarget.GetClampedToMaxSize(SafeMaxLeapDistance);
+	// 내려오는 도중 대상의 캡슐에 막히지 않도록 대상 앞쪽에 착지한다.
+	constexpr float LandingClearance = 30.0f;
+	const float LandingSeparation = Monster->GetSimpleCollisionRadius()
+		+ TargetActor->GetSimpleCollisionRadius() + LandingClearance;
+	const double TravelDistance = FMath::Clamp<double>(
+		ToTarget.Size() - LandingSeparation, 0.0, FMath::Max(MaxLeapDistance, 0.0f));
+	const FVector LandingOffset = ToTarget.GetSafeNormal() * TravelDistance;
 
 	// 같은 중력에서 도약 높이는 체공 시간의 제곱에 비례한다.
 	const float SafeFlightTime = FMath::Max(
 		FMath::Max(FlightTime, 0.2f) * FMath::Sqrt(FMath::Max(LeapHeightMultiplier, 0.01f)),
 		0.2f);
 
-	FVector LaunchVelocity = ClampedOffset / SafeFlightTime;
+	FVector LaunchVelocity = LandingOffset / SafeFlightTime;
 
 	// 평지에서 출발한 높이로 돌아온다고 가정한 수직 속도.
 	LaunchVelocity.Z =
@@ -274,15 +277,6 @@ void UNFGA_MonsterLeapAttack::HandleMonsterLanded(
 		return;
 	}
 
-	if (UAbilitySystemComponent* MonsterASC = Monster->GetAbilitySystemComponent())
-	{
-		if (LeapMontage && MonsterASC->GetAnimatingAbility() == this
-			&& MonsterASC->GetCurrentMontage() == LeapMontage)
-		{
-			MonsterASC->CurrentMontageStop();
-		}
-	}
-
 	FVector LandingLocation = Monster->GetActorLocation();
 
 	if (Hit.bBlockingHit)
@@ -292,11 +286,21 @@ void UNFGA_MonsterLeapAttack::HandleMonsterLanded(
 	
 	if (LandingMontage)
 	{
+		// 착지 몽타주의 Blend In으로 같은 슬롯의 공중 몽타주를 교체한다.
 		UAbilityTask_PlayMontageAndWait* LandingTask =
 			UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 				this, TEXT("LandingMontage"), LandingMontage);
 
 		LandingTask->ReadyForActivation();
+	}
+
+	if (UAbilitySystemComponent* MonsterASC = Monster->GetAbilitySystemComponent())
+	{
+		if (LeapMontage && MonsterASC->GetAnimatingAbility() == this
+			&& MonsterASC->GetCurrentMontage() == LeapMontage)
+		{
+			MonsterASC->CurrentMontageStop();
+		}
 	}
 	
 	UE_LOG(
@@ -317,10 +321,24 @@ void UNFGA_MonsterLeapAttack::HandleMonsterLanded(
 		0,
 		2.0f);
 	
+	// Beast 착지 VFX Cue 호출
+	if (UAbilitySystemComponent* MonsterASC = Monster->GetAbilitySystemComponent())
+	{
+		FGameplayCueParameters CueParameters;
+		CueParameters.Location = LandingLocation;
+		CueParameters.Normal = FVector::UpVector;
+		CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+
+		MonsterASC->ExecuteGameplayCue(
+			NFGameplayCueTags::GameplayCue_Monster_Attack_Landing,
+			CueParameters);
+	}
+	
 	Monster->ApplyLandingDamage(
 		LandingLocation,
 		LandingDamageRadius,
-		LandingDamageMultiplier);
+		LandingDamageMultiplier,
+		true);
 	
 	// 후딜 시작
 	if (UWorld* World = Monster->GetWorld())

@@ -6,7 +6,32 @@ void FNF_BuildDraft::Reset()
 {
 	Selections.Reset();
 	PickedItemIds.Reset();
-	PendingActiveSkill = NAME_None;
+	PendingSkill = NAME_None;
+}
+
+void FNF_BuildDraft::BeginFromBuild(const TArray<FNF_BuildSelection>& CurrentBuild)
+{
+	Reset();
+	Selections = CurrentBuild;
+	for (const FNF_BuildSelection& Selection : CurrentBuild)
+	{
+		PickedItemIds.Add(Selection.ItemId);
+	}
+}
+
+int32 FNF_BuildDraft::FindEmptySlot(ENF_ItemType Type, int32 SlotCount, FResolveItem ResolveItemData, FName IgnoreItemId) const
+{
+	for (int32 SlotIndex = 0; SlotIndex < SlotCount; ++SlotIndex)
+	{
+		const bool bOccupied = Selections.ContainsByPredicate([&](const FNF_BuildSelection& Selection)
+		{
+			FNF_BuildItemData Existing;
+			return Selection.SlotIndex == SlotIndex && Selection.ItemId != IgnoreItemId &&
+			       ResolveItemData(Selection.ItemId, Existing) && Existing.ItemType == Type;
+		});
+		if (!bOccupied) return SlotIndex;
+	}
+	return INDEX_NONE;
 }
 
 void FNF_BuildDraft::Place(FName ItemId, int32 SlotIndex, TFunctionRef<bool(const FNF_BuildSelection&)> ShouldReplace)
@@ -30,23 +55,41 @@ bool FNF_BuildDraft::Remove(FName ItemId)
 
 bool FNF_BuildDraft::Revert(FName ItemId)
 {
-	if (PendingActiveSkill == ItemId)
+	if (PendingSkill == ItemId)
 	{
-		PendingActiveSkill = NAME_None;
+		PendingSkill = NAME_None;
 		return true;
 	}
 	return Remove(ItemId);
 }
 
-bool FNF_BuildDraft::SelectItem(FName ItemId, const UNF_BuildRulesDataAsset* Rules, FResolveItem ResolveItemData)
+bool FNF_BuildDraft::SelectItem(FName ItemId, const UNF_BuildRulesDataAsset* Rules, FResolveItem ResolveItemData, bool bChoosePassiveSlot)
 {
 	FNF_BuildItemData Data;
 	if (!IsValid(Rules) || !ResolveItemData(ItemId, Data) || Rules->GetSlotCount(Data.ItemType) < 1)
 	{
 		return false;
 	}
-	PendingActiveSkill = Data.ItemType == ENF_ItemType::ActiveSkill ? ItemId : NAME_None;
-	if (PendingActiveSkill.IsNone())
+	PendingType = Data.ItemType;
+	PendingSkill = (PendingType == ENF_ItemType::ActiveSkill || (PendingType == ENF_ItemType::PassiveSkill && bChoosePassiveSlot)) ? ItemId : NAME_None;
+	// @Owner: 황준현 | 2026-11-23. 패시브는 칸 선택 팝업이 없으므로, 비어 있는 칸이 있으면 바로 넣는다.
+	// 열린 칸이 모두 차 있을 때만 칸 선택 대기로 두고, 오른쪽 장착 현황에서 바꿀 칸을 누르게 한다.
+	if (PendingType == ENF_ItemType::PassiveSkill && !PendingSkill.IsNone())
+	{
+		const int32 EmptySlot = FindEmptySlot(PendingType, Rules->GetSlotCount(PendingType), ResolveItemData, ItemId);
+		if (EmptySlot != INDEX_NONE)
+		{
+			PendingSkill = NAME_None;
+			Place(ItemId, EmptySlot, [&ResolveItemData, ItemId, EmptySlot](const FNF_BuildSelection& Selection) {
+				FNF_BuildItemData Existing;
+				return Selection.ItemId == ItemId ||
+				       (ResolveItemData(Selection.ItemId, Existing) && Existing.ItemType == ENF_ItemType::PassiveSkill &&
+				        Selection.SlotIndex == EmptySlot);
+			});
+			return true;
+		}
+	}
+	if (PendingSkill.IsNone())
 	{
 		const int32 TargetSlotIndex = FNF_BuildItemSlots::GetDefaultSlotIndex(Data);
 		if (!FNF_BuildItemSlots::CanUseSlot(Data, TargetSlotIndex) ||
@@ -63,22 +106,22 @@ bool FNF_BuildDraft::SelectItem(FName ItemId, const UNF_BuildRulesDataAsset* Rul
 	return true;
 }
 
-bool FNF_BuildDraft::AssignActiveSkill(int32 SlotIndex, const UNF_BuildRulesDataAsset* Rules,
+bool FNF_BuildDraft::AssignSkill(int32 SlotIndex, const UNF_BuildRulesDataAsset* Rules,
                                        FResolveItem ResolveItemData)
 {
 	FNF_BuildItemData Data;
-	if (!IsValid(Rules) || !ResolveItemData(PendingActiveSkill, Data) || Data.ItemType != ENF_ItemType::ActiveSkill ||
-	    SlotIndex < 0 || SlotIndex > 1 || SlotIndex >= Rules->ActiveSkillSlots)
+	if (!IsValid(Rules) || !ResolveItemData(PendingSkill, Data) || (Data.ItemType != ENF_ItemType::ActiveSkill && Data.ItemType != ENF_ItemType::PassiveSkill) ||
+	    !FNF_BuildItemSlots::CanUseSlot(Data, SlotIndex) || SlotIndex >= Rules->GetSlotCount(Data.ItemType))
 	{
 		return false;
 	}
-	Place(PendingActiveSkill, SlotIndex, [this, &ResolveItemData, SlotIndex](const FNF_BuildSelection& Selection) {
+	Place(PendingSkill, SlotIndex, [this, &ResolveItemData, SlotIndex](const FNF_BuildSelection& Selection) {
 		FNF_BuildItemData Existing;
 		const bool bResolved = ResolveItemData(Selection.ItemId, Existing);
-		return Selection.ItemId == PendingActiveSkill ||
-		       (bResolved && Existing.ItemType == ENF_ItemType::ActiveSkill && Selection.SlotIndex == SlotIndex);
+		return Selection.ItemId == PendingSkill ||
+		       (bResolved && Existing.ItemType == PendingType && Selection.SlotIndex == SlotIndex);
 	});
-	PendingActiveSkill = NAME_None;
+	PendingSkill = NAME_None;
 	return true;
 }
 
@@ -108,7 +151,8 @@ bool FNF_BuildDraft::RevertSlot(ENF_ItemType ItemType, int32 SlotIndex, const TA
 		Selections.RemoveAll(
 		    [EquippedId](const FNF_BuildSelection& Selection) { return Selection.ItemId == EquippedId; });
 		Selections.Add(*Equipped);
-		PickedItemIds.Remove(EquippedId);
+		// 되돌린 기존 장착 항목도 빌드에 들어가므로 코스트에 포함한다.
+		PickedItemIds.Add(EquippedId);
 		bChanged = true;
 	}
 

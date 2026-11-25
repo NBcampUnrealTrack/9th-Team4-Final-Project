@@ -13,6 +13,7 @@
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -36,6 +37,8 @@ UNFGA_BossLineStrike::UNFGA_BossLineStrike()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	WarningMaterial = Material.Object;
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_LineStrike_Warning;
+	StrikeCueTag = NFGameplayCueTags::GameplayCue_Boss_LineStrike_Strike;
 }
 
 void UNFGA_BossLineStrike::ActivateAbility(FGameplayAbilitySpecHandle Handle,
@@ -152,6 +155,7 @@ void UNFGA_BossLineStrike::BeginWarning()
 	}
 	FVector Origin;
 	FindGroundPoint(Boss, Origin);
+	StrikeOrigin = Origin;
 	const float Length = FMath::Max(LineLength, 1.f);
 	const float StartOffset = FMath::Clamp(LineStartOffset, 0.f, Length - 1.f);
 	for (const float AngleOffset : LineAngles)
@@ -184,6 +188,7 @@ void UNFGA_BossLineStrike::BeginWarning()
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 		return;
 	}
+	if (WarningCueTag.IsValid()) ExecuteBossSoundCue(WarningCueTag, nullptr, StrikeOrigin);
 	GetWorld()->GetTimerManager().SetTimer(WarningTimer, this, &ThisClass::BeginStrikeWindup,
 		FMath::Max(WarningDuration, 0.01f), false);
 }
@@ -198,6 +203,7 @@ void UNFGA_BossLineStrike::BeginStrikeWindup()
 		return;
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Windup: calling PlayStrikeMontage; strike in %.2fs"), StrikeDelay);
+	WindupStartTime = GetWorld()->GetTimeSeconds();
 	PlayStrikeMontage();
 	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
 	if (StrikeDelay > 0.f)
@@ -219,6 +225,7 @@ void UNFGA_BossLineStrike::Strike()
 	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Strike: Areas=%d calling PlayStrikeNiagara"), StrikeTransforms.Num());
 	PlayStrikeNiagara();
 	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	if (StrikeCueTag.IsValid()) ExecuteBossSoundCue(StrikeCueTag, nullptr, StrikeOrigin);
 	// Cosmetic chain per line; damage below hits the whole warned rectangle at once regardless of the chain.
 	const TArray<FVector> Starts = StrikeStarts;
 	const TArray<FVector> Ends = StrikeEnds;
@@ -252,13 +259,70 @@ void UNFGA_BossLineStrike::Strike()
 	// This strike is done: clear its warnings/areas, then either warn the next strike or finish.
 	ClearCurrentStrike();
 	++CurrentStrikeIndex;
+	LastStrikeTime = GetWorld()->GetTimeSeconds();
+	if (ReturnMontage && ShotMontage)
+	{
+		// Walk back once the attack starts blending out (Attack1 holds its lunge until then).
+		const float ShotRate = FMath::Max(ShotMontagePlayRate, 0.01f);
+		float ShotStart = 0.f;
+		float SectionEnd = 0.f;
+		if (const int32 Section = ShotMontage->GetSectionIndex(ShotMontageStartSection); Section != INDEX_NONE)
+		{
+			ShotMontage->GetSectionStartAndEndTime(Section, ShotStart, SectionEnd);
+		}
+		const double ShotBlendOutTime = WindupStartTime + (ShotMontage->GetPlayLength() - ShotStart) / ShotRate
+			- ShotMontage->GetDefaultBlendOutTime();
+		const float Delay = static_cast<float>(ShotBlendOutTime - LastStrikeTime);
+		if (Delay > 0.f)
+		{
+			GetWorld()->GetTimerManager().SetTimer(ReturnTimer, this, &ThisClass::BeginReturn, Delay, false);
+		}
+		else BeginReturn();
+		return;
+	}
+	if (CurrentStrikeIndex < FMath::Max(StrikeCount, 1) && StrikeInterval > 0.f)
+	{
+		GetWorld()->GetTimerManager().SetTimer(NextStrikeTimer, this, &ThisClass::ContinueAfterStrike, StrikeInterval, false);
+		return;
+	}
+	ContinueAfterStrike();
+}
+
+void UNFGA_BossLineStrike::BeginReturn()
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || !World) return;
+	if (Boss->IsDefeated())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+	const float Rate = FMath::Max(ReturnMontagePlayRate, 0.01f);
+	float ReturnTime = 0.f;
+	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh)
+		&& ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), ReturnMontage, Rate, NAME_None))
+	{
+		ReturnTime = FMath::Max(ReturnMontage->GetPlayLength() / Rate - ReturnMontage->GetDefaultBlendOutTime(), 0.f);
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Return montage=%s duration=%.2fs"), *GetNameSafe(ReturnMontage.Get()), ReturnTime);
+	// Keep at least StrikeInterval between the strike and the next cycle, as without a return montage.
+	const bool bMoreStrikes = CurrentStrikeIndex < FMath::Max(StrikeCount, 1);
+	const float SinceStrike = static_cast<float>(World->GetTimeSeconds() - LastStrikeTime);
+	const float Wait = FMath::Max(ReturnTime, bMoreStrikes ? StrikeInterval - SinceStrike : 0.f);
+	if (Wait > 0.f)
+	{
+		World->GetTimerManager().SetTimer(ReturnEndTimer, this, &ThisClass::ContinueAfterStrike, Wait, false);
+	}
+	else ContinueAfterStrike();
+}
+
+void UNFGA_BossLineStrike::ContinueAfterStrike()
+{
+	if (!IsActive()) return;
 	if (CurrentStrikeIndex < FMath::Max(StrikeCount, 1))
 	{
-		if (StrikeInterval > 0.f)
-		{
-			GetWorld()->GetTimerManager().SetTimer(NextStrikeTimer, this, &ThisClass::BeginCycle, StrikeInterval, false);
-		}
-		else BeginCycle();
+		BeginCycle();
 		return;
 	}
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
@@ -341,6 +405,8 @@ void UNFGA_BossLineStrike::EndAbility(FGameplayAbilitySpecHandle Handle,
 		GetWorld()->GetTimerManager().ClearTimer(StrikeTimer);
 		GetWorld()->GetTimerManager().ClearTimer(NextStrikeTimer);
 		GetWorld()->GetTimerManager().ClearTimer(TurnTimer);
+		GetWorld()->GetTimerManager().ClearTimer(ReturnTimer);
+		GetWorld()->GetTimerManager().ClearTimer(ReturnEndTimer);
 	}
 	ClearCurrentStrike();
 	CurrentStrikeIndex = 0;

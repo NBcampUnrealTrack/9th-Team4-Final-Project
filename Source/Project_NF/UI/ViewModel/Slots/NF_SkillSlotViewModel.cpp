@@ -176,10 +176,20 @@ void UNF_SkillSlotViewModel::BindSources()
 	{
 		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 		{
-			BoundLevelAttribute = ASC->GetSet<UNF_PlayerLevelAttribute>();
-			if (const UNF_PlayerLevelAttribute* Level = BoundLevelAttribute.Get())
+			for (UAttributeSet* Set : ASC->GetSpawnedAttributes())
 			{
-				//UnlockChangedHandle = Level->OnSkillSlotUnlockChanged.AddUObject(this, &ThisClass::RefreshUnlockState);
+				auto* Level = Cast<UNF_PlayerLevelAttribute>(Set);
+				if (!Level) continue;
+				BoundLevelAttribute = Level;
+				if (SlotType == ENF_ItemType::ActiveSkill)
+				{
+					UnlockChangedHandle = Level->OnActiveSkillCUnLocked.AddUObject(this, &ThisClass::RefreshUnlockState);
+				}
+				else
+				{
+					UnlockChangedHandle = Level->OnPassiveSkillCUnLocked.AddUObject(this, &ThisClass::RefreshUnlockState);
+				}
+				break;
 			}
 		}
 	}
@@ -193,11 +203,22 @@ void UNF_SkillSlotViewModel::UnbindSources()
 		Build->OnBuildChanged.RemoveDynamic(this, &ThisClass::RefreshSlot);
 	}
 	
-	BuildComponent.Reset();
-	if (const UNF_PlayerLevelAttribute* Level = BoundLevelAttribute.Get())
+	if (UNF_PlayerLevelAttribute* Level = BoundLevelAttribute.Get())
 	{
-		//Level->OnSkillSlotUnlockChanged.Remove(UnlockChangedHandle);
+		if (SlotType == ENF_ItemType::ActiveSkill)
+		{
+			Level->OnActiveSkillCUnLocked.Remove(UnlockChangedHandle);
+		}
+		else
+		{
+			Level->OnPassiveSkillCUnLocked.Remove(UnlockChangedHandle);
+		}
 	}
+	
+	BuildComponent.Reset();
+	
+	
+
 	UnlockChangedHandle.Reset();
 	BoundLevelAttribute.Reset();
 }
@@ -258,22 +279,16 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 		{
 			if (Selection.SlotIndex != SlotIndex)continue;
 
-			const UNF_BuildItemDefinitionDataAsset* Item = Build->FindItemDefinition(Selection.ItemId);
-
+			const UDataAsset* Item = Build->GetItemSource(Selection.ItemId);
+			
 			FNF_BuildItemData ItemData;
-			if (!IsValid(Item) || !Build->ResolveItemData(Selection.ItemId, ItemData) ||
-				ItemData.ItemType != SlotType)
-				continue;
-
-			NewSkillId = Item->ItemId;
-			NewSkillName = Item->DisplayName;
-			NewSkillIcon = ResolveSkillIcon(Build, Selection.ItemId);
-
-			if (NewSkillName.IsEmpty())
+			if (!IsValid(Item) ||!Build->ResolveItemData(Selection.ItemId, ItemData) ||ItemData.ItemType != SlotType)
 			{
-				NewSkillName = FText::FromName(Item->ItemId);
+				continue;
 			}
-
+			NewSkillId = Selection.ItemId;
+			NewSkillName = FNF_BuildItemInfo::GetDisplayName(Item);
+			NewSkillIcon = ResolveSkillIcon(Build, Selection.ItemId);
 			break;
 		}
 	}
@@ -343,9 +358,8 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 
 void UNF_SkillSlotViewModel::StartRefreshTimer()
 {
-	if (SlotType != ENF_ItemType::ActiveSkill)return;
-	if (SlotIndex == INDEX_NONE) return;
-
+	if (SlotType != ENF_ItemType::ActiveSkill || SlotIndex == INDEX_NONE) return;
+	
 	APlayerController* Controller = GetViewModelContext().PlayerController.Get();
 
 	if (!IsValid(Controller))return;
@@ -362,6 +376,7 @@ void UNF_SkillSlotViewModel::StartRefreshTimer()
 		&ThisClass::RefreshSlot,
 		0.1f,
 		true);
+	
 }
 
 void UNF_SkillSlotViewModel::StopRefreshTimer()

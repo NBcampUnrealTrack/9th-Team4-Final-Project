@@ -12,6 +12,7 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildEquipmentApplier.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GAS/Tags/NFTag_Build.h"
@@ -33,12 +34,22 @@
 
 namespace
 {
-	UNF_BuildItemDefinitionDataAsset* MakeItem(UNF_BuildRulesDataAsset* Rules, FName Id, ENF_ItemType Type, int32 Cost)
+	// @Owner: 황준현 | 2026-11-25. ItemId는 원본 DA의 BuildIdentity가 소유한다. 같은 ID가 있으면 그 자리를 교체한다.
+	void SetSource(UNF_BuildRulesDataAsset* Rules, FName Id, UNF_BuildItemSourceDataAsset* Source)
 	{
-		UNF_BuildItemDefinitionDataAsset* Item = NewObject<UNF_BuildItemDefinitionDataAsset>(Rules);
-		Item->ItemId = Id;
+		Source->BuildIdentity.ItemId = Id;
+		const int32 Index = Rules->Items.IndexOfByPredicate([Id](const UDataAsset* Item)
+		{
+			return FNF_BuildItemInfo::GetItemId(Item) == Id;
+		});
+		if (Index == INDEX_NONE) Rules->Items.Add(Source);
+		else Rules->Items[Index] = Source;
+	}
+
+	UDataAsset* MakeItem(UNF_BuildRulesDataAsset* Rules, FName Id, ENF_ItemType Type, int32 Cost)
+	{
 		// 스킬은 빌드가 스킬 DA의 GrantTo로 부여하므로 스킬 DA 계열 테스트 원본을 사용한다.
-		UDataAsset* Source = nullptr;
+		UNF_BuildItemSourceDataAsset* Source = nullptr;
 		FNF_BuildItemData* Data = nullptr;
 		if (Type == ENF_ItemType::ActiveSkill)
 		{
@@ -60,9 +71,10 @@ namespace
 		}
 		Data->ItemType = Type;
 		Data->Cost = Cost;
-		Rules->Catalog.Add(Item);
-		Rules->ItemSources.Add(Id, Source);
-		return Item;
+		// 중복 ID 테스트를 위해 교체하지 않고 항상 추가한다.
+		Source->BuildIdentity.ItemId = Id;
+		Rules->Items.Add(Source);
+		return Source;
 	}
 
 	FNF_BuildItemData& SourceDataOf(UObject* Source)
@@ -72,9 +84,10 @@ namespace
 		return CastChecked<UNF_BuildTestItemSource>(Source)->Data;
 	}
 
-	FNF_BuildItemData& SourceData(UNF_BuildRulesDataAsset* Rules, const UNF_BuildItemDefinitionDataAsset* Item)
+	FNF_BuildItemData& SourceData(UNF_BuildRulesDataAsset* Rules, UDataAsset* Item)
 	{
-		return SourceDataOf(Rules->ItemSources.FindChecked(Item->ItemId).Get());
+		check(Rules->Items.Contains(Item));
+		return SourceDataOf(Item);
 	}
 
 	void SetSourceAvailable(UObject* Source, bool bAvailable)
@@ -95,7 +108,6 @@ namespace
 	UNF_BuildRulesDataAsset* MakeRules()
 	{
 		UNF_BuildRulesDataAsset* Rules = NewObject<UNF_BuildRulesDataAsset>();
-		Rules->CostLimitsByLevel = {8, 12};
 		MakeItem(Rules, TEXT("Rifle"), ENF_ItemType::Weapon, 2);
 		MakeItem(Rules, TEXT("Grenade"), ENF_ItemType::ActiveSkill, 2);
 		MakeItem(Rules, TEXT("Dash"), ENF_ItemType::ActiveSkill, 4);
@@ -113,14 +125,14 @@ bool FNF_BuildWeaponDefinitionTest::RunTest(const FString& Parameters)
 	UNF_WeaponDataAsset* WeaponSource = NewObject<UNF_WeaponDataAsset>(Rules);
 	WeaponSource->WeaponClass = ANF_WeaponBase::StaticClass();
 	WeaponSource->Cost = 2;
-	Rules->ItemSources.Add(TEXT("Rifle"), WeaponSource);
+	SetSource(Rules, TEXT("Rifle"), WeaponSource);
 	TestEqual(TEXT("Linked weapon in first slot accepted"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("Rifle"))}).Result,
 	          ENF_BuildResult::Success);
 	TestEqual(TEXT("Shared weapon component has no second equipment slot"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, {Select(TEXT("Rifle"), 1)}).Result,
 	          ENF_BuildResult::InvalidSlot);
-	SourceData(Rules, Rules->Catalog[1]).WeaponClass = ANF_WeaponBase::StaticClass();
+	SourceData(Rules, Rules->Items[1]).WeaponClass = ANF_WeaponBase::StaticClass();
 	TestEqual(TEXT("Skill cannot spawn a weapon"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Grenade"))}).Result,
@@ -134,11 +146,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildArmorSlotsTest, "NF.Build.ArmorSlots",
 bool FNF_BuildArmorSlotsTest::RunTest(const FString& Parameters)
 {
 	UNF_BuildRulesDataAsset* Rules = MakeRules();
-	UNF_BuildItemDefinitionDataAsset* Head = MakeItem(Rules, TEXT("Helmet"), ENF_ItemType::Armor, 1);
+	UDataAsset* Head = MakeItem(Rules, TEXT("Helmet"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, Head).ArmorSlot = ENF_ArmorSlot::HeadArmor;
-	UNF_BuildItemDefinitionDataAsset* Upper = MakeItem(Rules, TEXT("Vest"), ENF_ItemType::Armor, 1);
+	UDataAsset* Upper = MakeItem(Rules, TEXT("Vest"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, Upper).ArmorSlot = ENF_ArmorSlot::BodyArmor;
-	UNF_BuildItemDefinitionDataAsset* Lower = MakeItem(Rules, TEXT("Legs"), ENF_ItemType::Armor, 1);
+	UDataAsset* Lower = MakeItem(Rules, TEXT("Legs"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, Lower).ArmorSlot = ENF_ArmorSlot::LegArmor;
 	const TArray<FNF_BuildSelection> FullBuild = {
 		Select(TEXT("Rifle")), Select(TEXT("Helmet"), 0), Select(TEXT("Vest"), 1), Select(TEXT("Legs"), 2),
@@ -151,11 +163,20 @@ bool FNF_BuildArmorSlotsTest::RunTest(const FString& Parameters)
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Vest"), 0)}).Result,
 	          ENF_BuildResult::InvalidSlot);
-	TestEqual(TEXT("패시브는 두 번째 슬롯을 사용할 수 없다"),
+	TestEqual(TEXT("해금 전에는 두 번째 패시브 슬롯을 사용할 수 없다"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("HealthUp"), 1)}).Result,
 	          ENF_BuildResult::InvalidSlot);
-	UNF_BuildItemDefinitionDataAsset* OtherHead = MakeItem(Rules, TEXT("OtherHelmet"), ENF_ItemType::Armor, 1);
+	const TArray<FNF_BuildSelection> ExtraSlots = {
+		Select(TEXT("Rifle")), Select(TEXT("Grenade"), 2), Select(TEXT("HealthUp"), 1)
+	};
+	TestEqual(TEXT("각각 해금된 추가 슬롯에 장착 가능"),
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, ExtraSlots, nullptr, nullptr, {true, true}).Result,
+	          ENF_BuildResult::Success);
+	TestEqual(TEXT("액티브 해금만으로 패시브 B를 쓸 수 없다"),
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, ExtraSlots, nullptr, nullptr, {true, false}).Result,
+	          ENF_BuildResult::InvalidSlot);
+	UDataAsset* OtherHead = MakeItem(Rules, TEXT("OtherHelmet"), ENF_ItemType::Armor, 1);
 	SourceData(Rules, OtherHead).ArmorSlot = ENF_ArmorSlot::HeadArmor;
 	TestEqual(TEXT("같은 부위 두 개의 동시 장착을 거부한다"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12,
@@ -214,8 +235,8 @@ bool FNF_BuildCostTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("새로 고른 항목만 코스트에 포함"), OwnedResult.TotalCost,
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 12, OverLimit).TotalCost - 8);
 
-	SourceData(Rules, Rules->Catalog[0]).Cost = MAX_int32;
-	SourceData(Rules, Rules->Catalog[1]).Cost = MAX_int32;
+	SourceData(Rules, Rules->Items[0]).Cost = MAX_int32;
+	SourceData(Rules, Rules->Items[1]).Cost = MAX_int32;
 	TestEqual(TEXT("Cost sum cannot wrap to a cheap build"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, MAX_int32,
 	                                       {Select(TEXT("Rifle")), Select(TEXT("Grenade"))}).Result,
@@ -245,11 +266,11 @@ bool FNF_BuildSlotTest::RunTest(const FString& Parameters)
 	Check(TEXT("Hostile slot value cannot overflow"), {Select(TEXT("Rifle"), MAX_int32)}, ENF_BuildResult::InvalidSlot);
 	MakeItem(Rules, TEXT("Rifle"), ENF_ItemType::Weapon, 1);
 	Check(TEXT("Duplicate catalog ID rejected"), {Select(TEXT("Rifle"))}, ENF_BuildResult::InvalidRules);
-	Rules->Catalog.Pop();
-	SourceData(Rules, Rules->Catalog[0]).Cost = -1;
+	Rules->Items.Pop();
+	SourceData(Rules, Rules->Items[0]).Cost = -1;
 	Check(TEXT("Negative cost data rejected"), {Select(TEXT("Rifle"))}, ENF_BuildResult::InvalidRules);
-	SourceData(Rules, Rules->Catalog[0]).Cost = 2;
-	SourceData(Rules, Rules->Catalog[1]).EquippedEffects.Add(UGameplayEffect::StaticClass());
+	SourceData(Rules, Rules->Items[0]).Cost = 2;
+	SourceData(Rules, Rules->Items[1]).EquippedEffects.Add(UGameplayEffect::StaticClass());
 	Check(TEXT("Instant equipped GE rejected"), {Select(TEXT("Rifle")), Select(TEXT("Grenade"))},
 	      ENF_BuildResult::InvalidGrant);
 	return true;
@@ -269,24 +290,46 @@ bool FNF_BuildDraftIsolationTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("액티브 선택"), First.SelectItem(TEXT("Grenade"), Rules, Resolve));
 	TestTrue(TEXT("슬롯 선택 전에는 Draft에 배치하지 않는다"), First.Selections.IsEmpty());
-	TestFalse(TEXT("범위 밖 슬롯 거절"), First.AssignActiveSkill(2, Rules, Resolve));
-	TestTrue(TEXT("다른 슬롯에 배치"), First.AssignActiveSkill(1, Rules, Resolve));
+	TestFalse(TEXT("범위 밖 슬롯 거절"), First.AssignSkill(3, Rules, Resolve));
+	TestTrue(TEXT("다른 슬롯에 배치"), First.AssignSkill(1, Rules, Resolve));
 	TestTrue(TEXT("다시 선택한 장착 항목은 유료 선택으로 기록한다"), First.PickedItemIds.Contains(TEXT("Grenade")));
 	TestTrue(TEXT("원래 슬롯으로 복원"), First.RevertSlot(ENF_ItemType::ActiveSkill, 0, Current, Resolve));
 	TestEqual(TEXT("같은 스킬이 두 슬롯에 중복되지 않는다"), First.Selections.Num(), 1);
 	if (First.Selections.Num() != 1)
 		return false;
 	TestEqual(TEXT("확정 슬롯 복원"), First.Selections[0].SlotIndex, 0);
-	TestFalse(TEXT("복원 항목은 재구매로 처리하지 않는다"), First.PickedItemIds.Contains(TEXT("Grenade")));
+	TestTrue(TEXT("복원 항목도 코스트에 포함한다"), First.PickedItemIds.Contains(TEXT("Grenade")));
 	TestEqual(TEXT("확정 빌드는 편집의 영향을 받지 않는다"), Current[1].SlotIndex, 0);
 	TestTrue(TEXT("다른 플레이어의 Draft는 독립적이다"), Second.Selections.IsEmpty());
 
 	TestTrue(TEXT("대기 스킬 선택"), First.SelectItem(TEXT("Dash"), Rules, Resolve));
 	TestTrue(TEXT("대기 선택 취소"), First.Revert(TEXT("Dash")));
-	TestTrue(TEXT("대기 상태 해제"), First.PendingActiveSkill.IsNone());
+	TestTrue(TEXT("대기 상태 해제"), First.PendingSkill.IsNone());
 	TestEqual(TEXT("대기 취소는 기존 슬롯을 보존한다"), First.Selections.Num(), 1);
 	First.Reset();
-	TestTrue(TEXT("새 방문은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	TestTrue(TEXT("Reset은 빈 편집 상태"), First.Selections.IsEmpty() && First.PickedItemIds.IsEmpty());
+	First.BeginFromBuild(Current);
+	TestEqual(TEXT("새 방문은 확정 빌드에서 시작한다"), First.Selections.Num(), Current.Num());
+	TestTrue(TEXT("확정 빌드 항목은 모두 코스트에 포함한다"),
+		First.PickedItemIds.Contains(TEXT("Rifle")) && First.PickedItemIds.Contains(TEXT("Grenade")));
+
+	// @Owner: 황준현 | 2026-11-23. 패시브 2칸이 열려 있으면 빈 칸에 바로 들어가고, 모두 차면 칸 선택을 기다린다.
+	MakeItem(Rules, TEXT("ArmorUp"), ENF_ItemType::PassiveSkill, 1);
+	MakeItem(Rules, TEXT("SpeedUp"), ENF_ItemType::PassiveSkill, 1);
+	FNF_BuildDraft Passive;
+	TestTrue(TEXT("첫 패시브 선택"), Passive.SelectItem(TEXT("HealthUp"), Rules, Resolve, true));
+	TestTrue(TEXT("빈 칸이 있으면 바로 배치"), Passive.PendingSkill.IsNone() && Passive.Selections.Num() == 1);
+	TestTrue(TEXT("두 번째 패시브 선택"), Passive.SelectItem(TEXT("ArmorUp"), Rules, Resolve, true));
+	TestEqual(TEXT("두 번째 패시브는 남은 칸(1)에 배치"), Passive.Selections.Num() == 2 ? Passive.Selections[1].SlotIndex : -1, 1);
+	TestTrue(TEXT("두 패시브 모두 코스트에 포함"), Passive.PickedItemIds.Contains(TEXT("HealthUp")) && Passive.PickedItemIds.Contains(TEXT("ArmorUp")));
+	TestTrue(TEXT("세 번째 패시브 선택"), Passive.SelectItem(TEXT("SpeedUp"), Rules, Resolve, true));
+	TestEqual(TEXT("칸이 모두 차면 칸 선택 대기"), Passive.PendingSkill, FName(TEXT("SpeedUp")));
+	TestTrue(TEXT("고른 칸에 교체 배치"), Passive.AssignSkill(0, Rules, Resolve));
+	TestTrue(TEXT("교체된 패시브는 빠진다"), !Passive.Selections.ContainsByPredicate(
+		[](const FNF_BuildSelection& Selection) { return Selection.ItemId == TEXT("HealthUp"); }));
+	FNF_BuildDraft Single;
+	TestTrue(TEXT("패시브 1칸일 때 선택"), Single.SelectItem(TEXT("HealthUp"), Rules, Resolve, false));
+	TestTrue(TEXT("패시브 1칸이면 0번 칸에 바로 배치"), Single.PendingSkill.IsNone() && Single.Selections.Num() == 1 && Single.Selections[0].SlotIndex == 0);
 	return true;
 }
 
@@ -339,8 +382,8 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	Build->RegisterComponent();
 	UNF_BuildRulesDataAsset* Rules = MakeRules();
 	// 실제 스킬 DA처럼 조회값의 GA를 원본 DA의 GA와 맞춘다.
-	SourceData(Rules, Rules->Catalog[1]).AbilityClass = UNFGA_ActiveSkillBase::StaticClass();
-	SourceData(Rules, Rules->Catalog[2]).AbilityClass = UNFGA_ActiveSkillBase::StaticClass();
+	SourceData(Rules, Rules->Items[1]).AbilityClass = UNFGA_ActiveSkillBase::StaticClass();
+	SourceData(Rules, Rules->Items[2]).AbilityClass = UNFGA_ActiveSkillBase::StaticClass();
 	TestTrue(TEXT("Initialize authoritative ASC"), Build->InitializeAbilitySystem(ASC));
 	TestTrue(TEXT("Configure initial rules"), Shop->ConfigureRules(Rules));
 	TestEqual(TEXT("개인별 조건 초기화 전에는 적용 불가"),
@@ -356,7 +399,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	Shop->NF_Interaction(Controller);
 	TestTrue(TEXT("Interface interaction opens authorized session"), Build->GetCurrentShop() == Shop);
 	// 검증이 첫 항목에서 중단돼도 표시 금액과 교체 예상액은 전체 Draft를 기준으로 한다.
-	FNF_BuildItemData& PassiveData = SourceData(Rules, Rules->FindItemDefinition(TEXT("HealthUp")));
+	FNF_BuildItemData& PassiveData = SourceData(Rules, Rules->FindItemSource(TEXT("HealthUp")));
 	PassiveData.AbilityLevel = 0;
 	TestTrue(TEXT("패시브 선택"), Build->SelectDraftItem(TEXT("HealthUp")));
 	TestTrue(TEXT("패시브 뒤에 무기 선택"), Build->SelectDraftItem(TEXT("Rifle")));
@@ -365,7 +408,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("검증 실패 시에도 뒤에 선택한 무기까지 표시 금액에 포함"), Preview.DisplayCost, 3);
 	const FNF_BuildPreviewItem* PassiveRow = Preview.Catalog.FindByPredicate([](const FNF_BuildPreviewItem& Row)
 	{
-		return Row.Definition->ItemId == TEXT("HealthUp");
+		return Row.ItemId == TEXT("HealthUp");
 	});
 	if (TestNotNull(TEXT("카탈로그에 선택한 패시브가 표시된다"), PassiveRow))
 	{
@@ -378,11 +421,11 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Initial build committed"), Build->GetCurrentBuild().Num(), 2);
 	TestEqual(TEXT("일반 빌드 성공 후 Ready를 한 번 부여한다"),
 	          ASC->GetGameplayTagCount(NFTag_Build::State_Build_Ready), 1);
-	UNF_BuildItemDefinitionDataAsset* HeadItem = MakeItem(Rules, TEXT("TestHead"), ENF_ItemType::Armor, 0);
+	UDataAsset* HeadItem = MakeItem(Rules, TEXT("TestHead"), ENF_ItemType::Armor, 0);
 	SourceData(Rules, HeadItem).ArmorSlot = ENF_ArmorSlot::HeadArmor;
-	UNF_BuildItemDefinitionDataAsset* UpperItem = MakeItem(Rules, TEXT("TestUpper"), ENF_ItemType::Armor, 0);
+	UDataAsset* UpperItem = MakeItem(Rules, TEXT("TestUpper"), ENF_ItemType::Armor, 0);
 	SourceData(Rules, UpperItem).ArmorSlot = ENF_ArmorSlot::BodyArmor;
-	UNF_BuildItemDefinitionDataAsset* ReplacementHead = MakeItem(Rules, TEXT("TestHead2"), ENF_ItemType::Armor, 0);
+	UDataAsset* ReplacementHead = MakeItem(Rules, TEXT("TestHead2"), ENF_ItemType::Armor, 0);
 	SourceData(Rules, ReplacementHead).ArmorSlot = ENF_ArmorSlot::HeadArmor;
 	TestTrue(TEXT("머리 방어구 선택"), Build->SelectDraftItem(TEXT("TestHead")));
 	TestTrue(TEXT("상의 방어구 선택"), Build->SelectDraftItem(TEXT("TestUpper")));
@@ -455,7 +498,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	UNF_WeaponDataAsset* MissingEquipmentSource = NewObject<UNF_WeaponDataAsset>(Rules);
 	MissingEquipmentSource->ItemType = ENF_ItemType::Weapon;
 	MissingEquipmentSource->WeaponClass = ANF_WeaponBase::StaticClass();
-	Rules->ItemSources.Add(TEXT("MissingEquipmentWeapon"), MissingEquipmentSource);
+	SetSource(Rules, TEXT("MissingEquipmentWeapon"), MissingEquipmentSource);
 	const TArray<FNF_BuildSelection> EquipmentFailure = {Select(TEXT("MissingEquipmentWeapon")), Select(TEXT("Dash"))};
 	TestEqual(TEXT("장비 실패 테스트의 데이터 검증은 통과한다"), Build->PreviewBuild(EquipmentFailure).Result,
 	          ENF_BuildResult::Success);
@@ -470,11 +513,11 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	const TArray<FGameplayModifierInfo> SavedModifiers = Effect->Modifiers;
 	Effect->DurationPolicy = EGameplayEffectDurationType::Infinite;
 	Effect->Modifiers.AddDefaulted();
-	SourceData(Rules, Rules->Catalog[2]).EquippedEffects.Add(UGameplayEffect::StaticClass());
+	SourceData(Rules, Rules->Items[2]).EquippedEffects.Add(UGameplayEffect::StaticClass());
 	Build->RequestApplyBuild({Select(TEXT("Rifle")), Select(TEXT("Dash"))}, Shop);
 	Effect->DurationPolicy = SavedDuration;
 	Effect->Modifiers = SavedModifiers;
-	SourceData(Rules, Rules->Catalog[2]).EquippedEffects.Empty();
+	SourceData(Rules, Rules->Items[2]).EquippedEffects.Empty();
 	TestNotNull(TEXT("Failed replacement keeps original ability"), ASC->FindAbilitySpecFromHandle(OriginalHandle));
 	TestEqual(TEXT("Failed replacement cleans staged ability"), ASC->GetActivatableAbilities().Num(), 1);
 	TestEqual(TEXT("Failed replacement keeps original selection"), Build->GetCurrentBuild()[1].ItemId,
@@ -516,7 +559,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	ASC->RemoveLooseGameplayTag(NFTag_Player::State_Interaction_Active);
 	TestFalse(TEXT("닫힌 세션은 Tick하지 않는다"), Build->IsComponentTickEnabled());
 	TestNull(TEXT("상점을 닫으면 규칙 연결을 해제한다"), Build->GetRules());
-	TestNotNull(TEXT("상점을 닫아도 장착 항목 정의가 유지된다"), Build->FindItemDefinition(TEXT("Dash")));
+	TestEqual(TEXT("상점을 닫아도 장착 항목 이름이 유지된다"), Build->GetItemDisplayName(TEXT("Dash")).ToString(), FString(TEXT("Dash")));
 	FNF_BuildItemData EquippedData;
 	TestTrue(TEXT("상점을 닫아도 장착 스킬 데이터가 유지된다"), Build->ResolveItemData(TEXT("Dash"), EquippedData));
 	TestNotNull(TEXT("상점을 닫아도 장착 원본이 유지된다"), Build->GetItemSource(TEXT("Dash")));
@@ -657,30 +700,32 @@ bool FNF_BuildSourceContractTest::RunTest(const FString& Parameters)
 	const FNF_BuildItemData* GrenadeData = Snapshot.Find(TEXT("Grenade"));
 	if (!TestNotNull(TEXT("검증한 선택 항목의 장착용 스냅샷"), GrenadeData)) return false;
 	TestEqual(TEXT("장착용 스냅샷도 같은 원본 비용"), GrenadeData->Cost, 2);
-	SourceData(Rules, Rules->Catalog[1]).Cost = 7;
+	SourceData(Rules, Rules->Items[1]).Cost = 7;
 	TestEqual(TEXT("원본만 수정하면 기존 ID의 비용 검증에 반영"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build, &Snapshot).Result,
 	          ENF_BuildResult::CostLimitExceeded);
 	TestTrue(TEXT("실패 시 장착용 스냅샷을 남기지 않는다"), Snapshot.IsEmpty());
 
-	UDataAsset* Original = Rules->ItemSources.FindChecked(TEXT("Grenade"));
-	Rules->ItemSources.Remove(TEXT("Grenade"));
+	UDataAsset* Original = Rules->FindItemSource(TEXT("Grenade"));
+	const int32 GrenadeIndex = Rules->Items.IndexOfByKey(Original);
+	Rules->Items[GrenadeIndex] = nullptr;
 	FNF_BuildItemData Readback;
 	Readback.Cost = 99;
 	TestFalse(TEXT("원본 누락을 거절"), Rules->ResolveItemData(TEXT("Grenade"), Readback));
 	TestEqual(TEXT("실패 시 이전 조회값을 재사용하지 않는다"), Readback.Cost, -1);
+	// 원본이 곧 항목이므로 원본이 빠지면 카탈로그에 없는 항목이 된다.
 	TestEqual(TEXT("미연결 항목을 무료로 통과시키지 않는다"),
-	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::InvalidRules);
-	Rules->ItemSources.Add(TEXT("Grenade"), NewObject<UNF_BuildItemDefinitionDataAsset>(Rules));
+	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::UnknownItem);
+	Rules->Items[GrenadeIndex] = NewObject<UNF_BuildItemDefinitionDataAsset>(Rules, TEXT("Grenade"));
 	TestFalse(TEXT("인터페이스 미구현 원본 거절"), Rules->ResolveItemData(TEXT("Grenade"), Readback));
-	Rules->ItemSources.Add(TEXT("Grenade"), Original);
+	Rules->Items[GrenadeIndex] = Original;
 	SetSourceAvailable(Original, false);
 	TestFalse(TEXT("원본이 준비되지 않았으면 거절"), Rules->ResolveItemData(TEXT("Grenade"), Readback));
 	SetSourceAvailable(Original, true);
-	SourceData(Rules, Rules->Catalog[1]).Cost = 0;
+	SourceData(Rules, Rules->Items[1]).Cost = 0;
 	TestEqual(TEXT("원본에서 명시한 무료 항목은 허용"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::Success);
-	SourceData(Rules, Rules->Catalog[1]).ItemType = static_cast<ENF_ItemType>(255);
+	SourceData(Rules, Rules->Items[1]).ItemType = static_cast<ENF_ItemType>(255);
 	TestEqual(TEXT("원본의 잘못된 분류 거절"),
 	          UNF_BuildSystemSubsystem::ValidateSelections(Rules, 8, Build).Result, ENF_BuildResult::InvalidRules);
 	return true;
@@ -705,7 +750,7 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 
 	UNF_BuildRulesDataAsset* FirstRules = MakeRules();
 	UNF_BuildRulesDataAsset* SecondRules = MakeRules();
-	SourceData(SecondRules, SecondRules->Catalog[0]).Cost = 7;
+	SourceData(SecondRules, SecondRules->Items[0]).Cost = 7;
 	const TArray<FNF_BuildSelection> Current = {Select(TEXT("Rifle"))};
 	const TArray<FNF_BuildSelection> Draft = {Select(TEXT("Rifle")), Select(TEXT("HealthUp"))};
 	const TSet<FName> Picked = {FName(TEXT("HealthUp"))};
@@ -735,7 +780,7 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	{
 		const FNF_BuildPreviewItem* Row = TightPreview.Catalog.FindByPredicate([ItemId](const FNF_BuildPreviewItem& Item)
 		{
-			return Item.Definition && Item.Definition->ItemId == FName(ItemId);
+			return Item.ItemId == FName(ItemId);
 		});
 		return Row && Row->bExceedsCostLimit;
 	};
@@ -750,8 +795,8 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("다른 칸에 넣으면 기존 항목이 남는다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 1), 7);
 
 	FNF_BuildEquippedItem Snapshot;
-	Snapshot.Definition = FirstRules->Catalog[0];
-	Snapshot.Source = FirstRules->ItemSources.FindRef(TEXT("Rifle"));
+	Snapshot.ItemId = TEXT("Rifle");
+	Snapshot.Source = FirstRules->FindItemSource(TEXT("Rifle"));
 	FirstRules->ResolveItemData(TEXT("Rifle"), Snapshot.ItemData);
 	const TArray<FNF_BuildEquippedItem> SavedItems = {Snapshot};
 	const FNF_BuildQueryContext Closed = {nullptr, 8, true, Current, Draft, Picked, SavedItems};
@@ -794,7 +839,7 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 		Source->ArmorSlot = Slot;
 		Source->ArmorClass = ANF_ArmorBase::StaticClass();
 		Source->BaseDefence = Defence;
-		Rules->ItemSources.Add(Id, Source);
+		SetSource(Rules, Id, Source);
 		return Source;
 	};
 	UNF_ArmorDataAsset* T1 = MakeArmor(TEXT("Head.T1"), ENF_ArmorSlot::HeadArmor, 10.f);
@@ -842,7 +887,7 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 
 	UNF_WeaponDataAsset* WeaponSource = NewObject<UNF_WeaponDataAsset>(Rules);
 	WeaponSource->WeaponClass = ANF_WeaponBase::StaticClass();
-	Rules->ItemSources.Add(TEXT("Weapon.T2"), WeaponSource);
+	SetSource(Rules, TEXT("Weapon.T2"), WeaponSource);
 	FNF_BuildItemData WeaponData;
 	TestTrue(TEXT("Resolve weapon source"), Rules->ResolveItemData(TEXT("Weapon.T2"), WeaponData));
 	TestTrue(TEXT("Exact weapon source retained"), WeaponData.WeaponData == WeaponSource);
@@ -866,5 +911,27 @@ bool FNF_BuildEquipmentTransactionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+#if WITH_EDITOR
+// @Owner: 황준현 | 2026-11-25. ItemId가 빈 원본은 상점 항목이 아니다. 수집 시 Items에서 빠지고 ID를 대신 만들지 않는다.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildItemIdOptInTest, "NF.Build.ItemIdOptIn",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FNF_BuildItemIdOptInTest::RunTest(const FString& Parameters)
+{
+	UNF_BuildRulesDataAsset* Rules = MakeRules();
+	UDataAsset* Draft = MakeItem(Rules, NAME_None, ENF_ItemType::ActiveSkill, 0);
+	TestTrue(TEXT("Empty identity has no ItemId"), FNF_BuildItemInfo::GetItemId(Draft).IsNone());
+	TestFalse(TEXT("Empty ID is not a valid catalog row"), Rules->ReadCatalog().Last().IsValidItem());
+
+	Rules->CollectItemsFromDirectories();
+	TestFalse(TEXT("Collect drops sources without ItemId"), Rules->Items.Contains(Draft));
+	TestEqual(TEXT("Sources with ItemId stay"), Rules->Items.Num(), 4);
+	TestTrue(TEXT("Collect does not invent an ItemId"),
+	         CastChecked<UNF_BuildItemSourceDataAsset>(Draft)->BuildIdentity.ItemId.IsNone());
+	TestNotNull(TEXT("Existing IDs still resolve"), Rules->FindItemSource(TEXT("Dash")));
+	return true;
+}
+#endif
 
 #endif

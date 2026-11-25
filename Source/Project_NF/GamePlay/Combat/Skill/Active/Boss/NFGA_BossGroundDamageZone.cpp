@@ -128,6 +128,8 @@ void UNFGA_BossGroundDamageZone::ActivateAbility(const FGameplayAbilitySpecHandl
 	}
 
 	ZoneLocations.Reset();
+	ReturnEndTime = 0.0;
+	bZonesFinished = false;
 	TArray<ANF_Player*> Candidates;
 	const float TargetRangeSquared = FMath::Square(FMath::Max(TargetRange, 0.0f));
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
@@ -152,8 +154,9 @@ void UNFGA_BossGroundDamageZone::ActivateAbility(const FGameplayAbilitySpecHandl
 		if (FindGroundPoint(Candidates[Index], GroundLocation))
 		{
 			ZoneLocations.Add(GroundLocation);
-			// The decal warns where the zone will start dealing damage; it lives exactly until BeginDamageZones.
-			ShowTelegraph(GroundLocation, ZoneRadius, WarningDuration, false, FMath::Max(WarningDuration, 0.01f),
+			// The decal warns where the zone will start dealing damage; it lives exactly until StartZones.
+			const float TelegraphTime = FMath::Max(WarningDuration, 0.0f) + GetZoneStartDelay();
+			ShowTelegraph(GroundLocation, ZoneRadius, TelegraphTime, false, FMath::Max(TelegraphTime, 0.01f),
 				TelegraphMaterial.Get());
 		}
 	}
@@ -201,6 +204,42 @@ void UNFGA_BossGroundDamageZone::BeginDamageZones()
 		if (Delay > 0.0f) World->GetTimerManager().SetTimer(CastTimer, this, &ThisClass::PlayCast, Delay, false);
 		else PlayCast();
 		if (!IsActive()) return;
+	}
+
+	if (ReturnMontage && ZoneStartMontage)
+	{
+		// Walk back once the attack starts blending out (Attack2 holds its lunge until then).
+		const float Rate = FMath::Max(ZoneStartMontagePlayRate, 0.01f);
+		float SectionStart = 0.f;
+		float SectionEnd = 0.f;
+		if (const int32 Section = ZoneStartMontage->GetSectionIndex(ZoneStartMontageStartSection); Section != INDEX_NONE)
+		{
+			ZoneStartMontage->GetSectionStartAndEndTime(Section, SectionStart, SectionEnd);
+		}
+		const float ReturnDelay = FMath::Max((ZoneStartMontage->GetPlayLength() - SectionStart) / Rate
+			- ZoneStartMontage->GetDefaultBlendOutTime(), 0.0f);
+		World->GetTimerManager().SetTimer(ReturnTimer, this, &ThisClass::BeginReturn, FMath::Max(ReturnDelay, 0.01f), false);
+	}
+
+	const float ZoneDelay = GetZoneStartDelay();
+	if (ZoneDelay > 0.0f) World->GetTimerManager().SetTimer(ZoneStartTimer, this, &ThisClass::StartZones, ZoneDelay, false);
+	else StartZones();
+}
+
+float UNFGA_BossGroundDamageZone::GetZoneStartDelay() const
+{
+	return FMath::Max(ZoneStartDelay, 0.0f) / FMath::Max(ZoneStartMontagePlayRate, 0.01f);
+}
+
+void UNFGA_BossGroundDamageZone::StartZones()
+{
+	const ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !Boss || !World || !Boss->HasAuthority()) return;
+	if (Boss->IsDefeated())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
 	}
 
 	bZonesActive = true;
@@ -266,10 +305,43 @@ void UNFGA_BossGroundDamageZone::EndDamageZones()
 	}
 
 	ClearActiveZones();
-	if (IsActive())
+	bZonesFinished = true;
+	FinishAbility();
+}
+
+void UNFGA_BossGroundDamageZone::BeginReturn()
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !World) return;
+	if (IsValid(Boss) && Boss->HasAuthority() && !Boss->IsDefeated() && ReturnMontage)
 	{
-		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+		const float Rate = FMath::Max(ReturnMontagePlayRate, 0.01f);
+		if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh)
+			&& ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), ReturnMontage, Rate, NAME_None))
+		{
+			ReturnEndTime = World->GetTimeSeconds()
+				+ FMath::Max(ReturnMontage->GetPlayLength() / Rate - ReturnMontage->GetDefaultBlendOutTime(), 0.0f);
+		}
 	}
+	// If the zones are already over, the ability was only waiting for this walk back.
+	if (bZonesFinished) FinishAbility();
+}
+
+void UNFGA_BossGroundDamageZone::FinishAbility()
+{
+	UWorld* World = GetWorld();
+	if (!IsActive() || !World) return;
+	// Wait for a pending or playing walk back so the next pattern's montage does not cut it off.
+	const bool bReturnPending = World->GetTimerManager().IsTimerActive(ReturnTimer);
+	const double Remaining = ReturnEndTime - World->GetTimeSeconds();
+	if (bReturnPending) return; // BeginReturn calls back once the return montage is playing.
+	if (Remaining > 0.0)
+	{
+		World->GetTimerManager().SetTimer(FinishTimer, this, &ThisClass::FinishAbility, static_cast<float>(Remaining), false);
+		return;
+	}
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
 void UNFGA_BossGroundDamageZone::ExecuteZoneCue(const FGameplayTag CueTag, const FVector& Location) const
@@ -317,7 +389,11 @@ void UNFGA_BossGroundDamageZone::EndAbility(const FGameplayAbilitySpecHandle Han
 		World->GetTimerManager().ClearTimer(WarningTimer);
 		World->GetTimerManager().ClearTimer(WarningSoundTimer);
 		World->GetTimerManager().ClearTimer(CastTimer);
+		World->GetTimerManager().ClearTimer(ZoneStartTimer);
+		World->GetTimerManager().ClearTimer(ReturnTimer);
+		World->GetTimerManager().ClearTimer(FinishTimer);
 	}
+	ReturnEndTime = 0.0;
 	ClearActiveZones();
 	DestroyZoneEffects();
 	ZoneLocations.Reset();

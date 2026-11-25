@@ -28,7 +28,8 @@ public:
 	void SetShopViewModel(UNF_BuildShopViewModel* InViewModel);
 
 	// @Owner: 황준현 | 2026-11-19. 가로 한 줄(SlotsContainerName)로 놓인 칸들을 Columns열 격자로 다시 놓는다.
-	// 상점 오른쪽 세로 영역에 패널을 넣을 때 쓴다. 칸 순서는 무기, 머리, 상의, 하의, 액티브1, 액티브2, 패시브.
+	// 상점 오른쪽 세로 영역에 패널을 넣을 때 쓴다.
+	// 칸은 왼쪽 열에 무기·머리·상의·하의, 오른쪽 열에 액티브1·액티브2·액티브3·패시브1·패시브2로 놓인다.
 	void ArrangeSlotsInGrid(int32 Columns, const FMargin& CellPadding);
 
 	// 패널 제목(TitleWidgetName) 바로 옆에 "선택 중 코스트 / 최대 코스트"를 띄운다.
@@ -89,6 +90,12 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Passive;
 
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Active3;
+
+	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
+	TObjectPtr<UNF_BuildLoadoutSlotWidget> Slot_Passive2;
+
 	// 제목 옆 "선택 중 / 최대" 코스트 글자. 없으면 ShowCostNextToTitle이 런타임에 만든다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> Text_Cost;
@@ -104,7 +111,7 @@ private:
 	void HandleSlotClicked(UNF_BuildLoadoutSlotWidget* ClickedSlot);
 
 	// ViewModel LoadoutSlots와 같은 순서.
-	TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<7>> GetSlotWidgets() const;
+	TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> GetSlotWidgets() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_BuildShopViewModel> ViewModel;

@@ -4,11 +4,11 @@
 #include "Engine/DataAsset.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #include "NF_ArmorDataAsset.generated.h"
 
 UCLASS()
-class PROJECT_NF_API UNF_ArmorDataAsset : public UDataAsset, public INF_BuildItemSource
+class PROJECT_NF_API UNF_ArmorDataAsset	: public UNF_BuildItemSourceDataAsset
 {
 	GENERATED_BODY()
 
