@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #include "GamePlay/Combat/Skill/NF_SkillTypes.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillPreviewData.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillVisualSettings.h"
@@ -39,7 +39,7 @@ struct PROJECT_NF_API FNF_SkillChargeVisualSettings
 // @Owner: 이정준 (구현: Codex) | 2026-10-26
 // 공통 설정의 유일한 원본. GA는 이 정의를 직접 조회한다.
 UCLASS(BlueprintType)
-class PROJECT_NF_API UNF_SkillDataAsset : public UDataAsset, public INF_BuildItemSource
+class PROJECT_NF_API UNF_SkillDataAsset : public UNF_BuildItemSourceDataAsset
 {
 	GENERATED_BODY()
 public:

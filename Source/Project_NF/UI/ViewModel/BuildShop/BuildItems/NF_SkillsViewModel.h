@@ -17,7 +17,12 @@ class PROJECT_NF_API UNF_SkillsViewModel : public UNF_ViewModelBase
 	
 public:
 	void Configure(
-		const UNF_BuildItemDefinitionDataAsset* Item, const FNF_BuildItemData& ItemData,UTexture2D* InIcon,const FText& InDescription,float InCooldownSeconds);
+		FName InItemId, 
+		const FText& InDisplayName, 
+		const FNF_BuildItemData& ItemData,
+		UTexture2D* InIcon,
+		const FText& InDescription,
+		float InCooldownSeconds);
 
 private:
 	UPROPERTY(BlueprintReadOnly, FieldNotify, meta=(AllowPrivateAccess="true"))
