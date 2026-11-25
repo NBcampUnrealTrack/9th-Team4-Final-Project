@@ -298,6 +298,11 @@ void UNF_WeaponComponent::StopFire()
 	}
 	
 	bFireInputHeld = false;
+	// 입력을 놓아도 시작한 점사의 남은 탄은 발사한다.
+	if (IsValid(EquippedWeapon) && EquippedWeapon->HasPendingShots())
+	{
+		return;
+	}
 	
 	if (FireASC.IsValid() && FireAbilityHandle.IsValid())
 	{
