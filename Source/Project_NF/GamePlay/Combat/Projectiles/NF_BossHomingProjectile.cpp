@@ -3,7 +3,11 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
+#include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -24,6 +28,11 @@ ANF_BossHomingProjectile::ANF_BossHomingProjectile()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	if (Sphere.Succeeded()) Mesh->SetStaticMesh(Sphere.Object);
 	Mesh->SetRelativeScale3D(FVector(0.4f));
+	FlightAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("FlightAudio"));
+	FlightAudio->SetupAttachment(Mesh);
+	FlightAudio->bAutoActivate = false;
+	FlightAudio->bAutoDestroy = false;
+	ExplodeCueTag = NFGameplayCueTags::GameplayCue_Boss_HomingVolley_Explode;
 }
 
 void ANF_BossHomingProjectile::InitializeProjectile(ANF_Player* Target, float Speed, float TriggerRadius,
@@ -45,6 +54,20 @@ void ANF_BossHomingProjectile::BeginPlay()
 	if (HasAuthority())
 	{
 		GetWorldTimerManager().SetTimer(LifetimeTimer, this, &ThisClass::Explode, TrackingLifetime, false);
+	}
+	// Flight loop is local presentation: every client (and a listen server's host) plays it on its own copy.
+	if (FlightLoopSound && IsValid(FlightAudio) && GetNetMode() != NM_DedicatedServer)
+	{
+		float VolumeScale = 1.0f;
+		if (const UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this))
+		{
+			VolumeScale = Audio->GetSFXVolume() * Audio->GetMasterVolume();
+		}
+		FlightAudio->SetSound(FlightLoopSound);
+		if (FlightAttenuation) FlightAudio->AttenuationSettings = FlightAttenuation;
+		FlightAudio->SetVolumeMultiplier(FMath::Max(FlightVolume, 0.0f) * VolumeScale);
+		FlightAudio->SetPitchMultiplier(FMath::Max(FlightPitch, 0.01f));
+		FlightAudio->Play();
 	}
 }
 
@@ -116,7 +139,20 @@ void ANF_BossHomingProjectile::Explode()
 		Cue.EffectCauser = this;
 		Cue.RawMagnitude = ExplosionRadius;
 		ASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Boss_ProjectileImpact, Cue);
+		// Dedicated explosion sound cue. Runs through the boss ASC at a location, so it is not cut off when
+		// this actor is destroyed right below.
+		if (ExplodeCueTag.IsValid())
+		{
+			FGameplayCueParameters SoundCue;
+			SoundCue.Location = Center;
+			SoundCue.RawMagnitude = 1.0f;          // volume multiplier (UNFGC_Sound packing)
+			SoundCue.NormalizedMagnitude = 1.0f;   // pitch multiplier
+			SoundCue.Instigator = GetOwner();
+			SoundCue.EffectCauser = GetOwner();
+			ASC->ExecuteGameplayCue(ExplodeCueTag, SoundCue);
+		}
 	}
+	if (IsValid(FlightAudio)) FlightAudio->Stop();
 	TArray<FOverlapResult> Overlaps;
 	GetWorld()->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
 		FCollisionShape::MakeSphere(ExplosionRadius));

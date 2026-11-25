@@ -16,7 +16,6 @@ class PROJECT_NF_API UNF_ScoreboardEntryViewModel : public UNF_ViewModelBase
 public:
     void BindPlayer(ANF_PlayerState* Player);
     void UnbindPlayer();
-    void SetCombatStats(int32 NewKills, int32 NewDeaths);
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
     int32 TeamID = INDEX_NONE;
@@ -32,9 +31,16 @@ public:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
     int32 DeathCount = 0;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
+    int32 AssistCount = 0;
 
 private:
+    void RefreshCombatStats();
     void HandleLevelChanged(const FOnAttributeChangeData& Change);
     TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
+    TWeakObjectPtr<ANF_PlayerState> BoundPlayer;
+    
     FDelegateHandle LevelHandle;
+    FDelegateHandle CombatStatsHandle;
 };

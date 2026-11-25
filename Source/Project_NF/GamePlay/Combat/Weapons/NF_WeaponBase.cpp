@@ -2,6 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "Components/SceneComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -153,6 +154,34 @@ void ANF_WeaponBase::StopFire()
 			Weapons->StopFire();
 		}
 	}
+}
+
+void ANF_WeaponBase::PlayEmptyFireSound()
+{
+	if (!HasAuthority() || CurrentAmmo > 0 || bIsReloading ||
+		!IsValid(WeaponData) || WeaponData->EmptyFireSound == nullptr)
+	{
+		return;
+	}
+
+	AActor* Shooter = GetInstigator();
+	if (!IsValid(Shooter))
+	{
+		Shooter = GetOwner();
+	}
+	if (!IsValid(Shooter))
+	{
+		return;
+	}
+
+	FVector SoundLocation = GetActorLocation();
+	if (IsValid(WeaponMeshComponent) && WeaponMeshComponent->DoesSocketExist(GetMuzzleSocketName()))
+	{
+		SoundLocation = WeaponMeshComponent->GetSocketLocation(GetMuzzleSocketName());
+	}
+
+	// 일반 발사음과 동일하게 각 클라이언트의 AudioSubsystem::PlaySFXAtLocation으로 재생한다.
+	UNF_SoundLibrary::PlaySoundForAll(Shooter, WeaponData->EmptyFireSound.Get(), SoundLocation);
 }
 
 bool ANF_WeaponBase::CanFire() const

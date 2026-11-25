@@ -19,4 +19,10 @@ struct FNF_KillFeedEntry
 
 	UPROPERTY(BlueprintReadOnly)
 	FString VictimName;
+	
+	UPROPERTY(BlueprintReadOnly)
+	int32 AssistTeamId = INDEX_NONE;
+	
+	UPROPERTY(BlueprintReadOnly)
+	FString AssistName;
 };

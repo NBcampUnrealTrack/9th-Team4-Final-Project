@@ -11,6 +11,7 @@
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_BossDamage.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "TimerManager.h"
 
 namespace NFTag_BossFanVolley
@@ -24,6 +25,7 @@ UNFGA_BossFanVolley::UNFGA_BossFanVolley()
 	DamageDataTag = NFTag_BossDamage::FanVolley_Projectile;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	FireEventTag = NFTag_BossFanVolley::Event_Fire;
+	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_FanVolley_Fire;
 	ProjectileClass = ANF_BossLinearProjectile::StaticClass();
 }
 
@@ -176,6 +178,7 @@ void UNFGA_BossFanVolley::Fire()
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossFanVolley] Volley %d (yaw offset %.0f) fired %d/%d projectile(s)"),
 		CurrentVolleyIndex + 1, CurrentYawOffset, Spawned, Count);
+	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, Origin);
 	OnVolleyFired(CurrentVolleyIndex, CurrentYawOffset, Origin);
 	if (!IsActive()) return;
 
