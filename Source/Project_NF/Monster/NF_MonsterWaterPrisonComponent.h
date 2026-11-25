@@ -7,6 +7,7 @@
 
 class UNFGA_MonsterWaterPrison;
 class USphereComponent;
+class UWidgetComponent;
 
 UENUM(BlueprintType)
 enum class ENF_MonsterWaterPrisonPhase : uint8
@@ -65,7 +66,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|WaterPrison")
 	TSubclassOf<UNFGA_MonsterWaterPrison> ExplosionAbilityClass;
 
-	UPROPERTY(Replicated, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
+	UPROPERTY(ReplicatedUsing = RefreshStatusWidget, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
 	float WaterPrisonHealth = 0.0f;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Phase, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
@@ -78,13 +79,21 @@ private:
 	UFUNCTION()
 	void OnRep_Phase();
 
+	UFUNCTION()
+	void RefreshStatusWidget();
+
 	void ActivateWaterPrison();
 	void HandleTimeout();
 	void Resolve(bool bTimedOut);
+	void StartShieldCollapse();
 
 	FTimerHandle WaterPrisonTimerHandle;
+	FTimerHandle ShieldCollapseTimerHandle;
 	UPROPERTY(Transient)
 	TObjectPtr<USphereComponent> WaterPrisonCollision;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetComponent> WaterPrisonStatusWidget;
 
 	bool bExplosionRequested = false;
 };

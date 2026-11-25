@@ -197,6 +197,8 @@ private:
 	void TryUseItem();
 	void TryPing();
 	
+	bool IsReadyToFire();
+	
 	static constexpr int32 SkillButtonA_InputID = 0;
 	static constexpr int32 SkillButtonB_InputID = 1;
 	static constexpr int32 SkillButtonC_InputID = 2;

@@ -65,6 +65,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Weapon")
 	void StartFire();
 
+	// 발사 입력을 해제하고, 진행 중인 점사는 완료한다.
 	UFUNCTION(BlueprintCallable, Category="Weapon")
 	void StopFire();
 	
