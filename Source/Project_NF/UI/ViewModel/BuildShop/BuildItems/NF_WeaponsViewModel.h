@@ -19,7 +19,9 @@ class PROJECT_NF_API UNF_WeaponsViewModel : public UNF_ViewModelBase
 	
 public:
 	void Configure(
-		const UNF_BuildItemDefinitionDataAsset* Item, const FNF_BuildItemData& ItemData,
+		FName InItemId, 
+		const FText& InDisplayName, 
+		const FNF_BuildItemData& ItemData,
 		const UNF_WeaponDataAsset* WeaponData,
 		UTexture2D* InIcon,
 		const FText& InDescription);
