@@ -106,6 +106,8 @@ public:
 	const UNF_EquipmentGEDataAsset* GetEquipmentGEDataAsset() const;
 	const UNF_ConsumableGEDataAsset* GetConsumableGEDataAsset() const;
 	
+	bool ValidateLoadedBossEffects(FString& OutError) const;
+	
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_GERootDataAsset> LoadedRootGEDataAsset;
