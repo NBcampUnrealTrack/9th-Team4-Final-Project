@@ -15,7 +15,11 @@ struct PROJECT_NF_API FNF_BuildGrantHandles
 	GENERATED_BODY()
 
 	UPROPERTY()
-	TObjectPtr<UNF_BuildItemDefinitionDataAsset> Definition;
+	FName ItemId;
+
+	/** GA·GE의 SourceObject. 예전에는 래퍼 DA였으나 이제 원본 DA다. */
+	UPROPERTY()
+	TObjectPtr<UDataAsset> Source;
 
 	UPROPERTY()
 	FNF_BuildItemData ItemData;
@@ -46,8 +50,8 @@ struct PROJECT_NF_API FNF_BuildAbilityGrantManager
 	}
 
 private:
-	bool GrantItem(AActor* Owner, UAbilitySystemComponent* AbilitySystem, UNF_BuildItemDefinitionDataAsset* Definition,
-	               UObject* ItemSource, const FNF_BuildItemData& Data, int32 SlotIndex,
+	bool GrantItem(AActor* Owner, UAbilitySystemComponent* AbilitySystem, FName ItemId,
+	               UDataAsset* ItemSource, const FNF_BuildItemData& Data, int32 SlotIndex,
 	               FNF_BuildGrantHandles& OutHandles);
 	void RevokeItem(UAbilitySystemComponent* AbilitySystem, const FNF_BuildGrantHandles& Handles);
 	void RetryEffectRemovals();

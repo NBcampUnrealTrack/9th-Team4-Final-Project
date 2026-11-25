@@ -34,10 +34,9 @@ public:
 	void RegisterShop(ANF_BuildShopZone* Shop);
 	void UnregisterShop(ANF_BuildShopZone* Shop);
 
-	UNF_BuildItemDefinitionDataAsset* FindItemDefinition(const FNF_BuildQueryContext& Context, FName ItemId) const;
 	bool ResolveItemData(const FNF_BuildQueryContext& Context, FName ItemId, FNF_BuildItemData& OutData) const;
 	UDataAsset* GetItemSource(const FNF_BuildQueryContext& Context, FName ItemId) const;
-	TArray<UNF_BuildItemDefinitionDataAsset*> GetCatalogItems(
+	TArray<UDataAsset*> GetCatalogItems(
 		const FNF_BuildQueryContext& Context, ENF_ItemType ItemType, ENF_ArmorSlot ArmorPart) const;
 	FNF_BuildValidation PreviewBuild(
 		const FNF_BuildQueryContext& Context, const TArray<FNF_BuildSelection>& Selections) const;
