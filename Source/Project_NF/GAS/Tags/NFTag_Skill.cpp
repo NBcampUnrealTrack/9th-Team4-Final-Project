@@ -2,6 +2,8 @@
 
 namespace NFTag_Skill
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_OutOfCombatHeal, "Data.Heal.OutOfCombat", "비전투 회복 패시브의 1회 고정 회복량.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_OutOfCombatRegen, "UI.Status.OutOfCombatRegen", "비전투 체력 회복이 진행 중인 버프창 식별자.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Bleed, "UI.Status.Bleed", "버프창의 출혈 항목 식별자.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Berserker, "UI.Status.Berserker", "버프창의 버서커 항목 식별자.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Indomitable, "UI.Status.Indomitable", "버프창의 불굴 보호 항목 식별자.");
