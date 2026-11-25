@@ -103,6 +103,7 @@ bool ANF_WeaponBase::ApplyBuildWeaponData(UNF_WeaponDataAsset* NewData)
 		}
 	}
 	CancelReload();
+	CancelPendingShots();
 	WeaponData = NewData;
 	LastFireTime = -1.e30;
 	FiringSpread = FNF_WeaponSpreadState();
@@ -376,13 +377,23 @@ bool ANF_WeaponBase::FireProjectile()
 	if (GetRemainingFireDelay() > 0.f)
 		return false;
 
+	return SpawnShotProjectiles(CurrentAmmo == 1, 1);
+}
+
+bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
+{
+	if (!HasAuthority() || !GetWorld() || !IsValid(WeaponMeshComponent) ||
+		!IsValid(WeaponData) || !WeaponData->ProjectileClass || bIsReloading)
+	{
+		return false;
+	}
+
 	const FTransform MuzzleTransform = WeaponMeshComponent->GetSocketTransform(GetMuzzleSocketName(),
 			RTS_World);
 	const FVector Forward = GetFireDirection(MuzzleTransform);
 
 	const int32 PelletCount = WeaponData->ProjectilesPerShot;
 	AActor* Shooter = IsValid(GetInstigator()) ? GetInstigator() : GetOwner();
-	const bool bLastRound = CurrentAmmo == 1;
 	
 	const float ShotDamage = UNF_WeaponDamageLibrary::CalculateShotDamage(
 		Shooter, WeaponData->Damage, bLastRound);
@@ -442,7 +453,10 @@ bool ANF_WeaponBase::FireProjectile()
 	FiringSpread.Fraction = PostShotSpreadFraction;
 	FiringSpread.ServerTime = ShotServerTime;
 	ForceNetUpdate();
-	SetCurrentAmmo(CurrentAmmo - 1);
+	if (AmmoCost > 0)
+	{
+		SetCurrentAmmo(FMath::Max(0, CurrentAmmo - AmmoCost));
+	}
 	if (IsValid(Shooter))
 	{
 		// 산탄의 펠릿 수와 무관하게 성공한 발사당 한 번만 전송한다.
@@ -509,6 +523,7 @@ bool ANF_WeaponBase::CanReload() const
 
 void ANF_WeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CancelPendingShots();
 	CancelReload();
 	Super::EndPlay(EndPlayReason);
 }
