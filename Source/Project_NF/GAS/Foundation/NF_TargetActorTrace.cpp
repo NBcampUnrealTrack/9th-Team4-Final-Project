@@ -4,6 +4,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/State/NF_PlayerState.h"
 
 
 ANF_TargetActorTrace::ANF_TargetActorTrace()
@@ -19,13 +20,28 @@ void ANF_TargetActorTrace::StartTargeting(UGameplayAbility* Ability)
 	Super::StartTargeting(Ability);
 	
 	SourceActor = Ability->GetAvatarActorFromActorInfo();
-	MeleeAttackMeshComp = GetMeleeAttackMeshFromSourceActor(SourceActor);
-	ResetMeleeTrace();
 	
-	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(Ability->GetCurrentSourceObject()); // [추가] GA의 SourceObject = 데이터 에셋
+	auto* NF_Player = Cast<ANF_Player>(SourceActor);
+	if (IsValid(NF_Player) == false) return;
+	
+	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(Ability->GetCurrentSourceObject());
 	if (IsValid(NF_PlayerDataAsset) == false) return;
 	
-	MeleeTraceRadius = NF_PlayerDataAsset->MeleeTraceRadius;
+	CurrentWeaponType = NF_Player->NF_WeaponType;
+	
+	if (CurrentWeaponType == ENF_WeaponType::Dagger)
+	{
+		MeleeAttackMeshComp = GetMeleeAttackMeshFromSourceActor(SourceActor);
+		TraceRadius = NF_PlayerDataAsset->MeleeTraceRadius;
+	}
+	else if (CurrentWeaponType == ENF_WeaponType::Sword)
+	{
+		MeleeAttackMeshComp = NF_Player->SwordMeshComponent;
+		TraceRadius = NF_PlayerDataAsset->SwordMeleeTraceRadius;
+	}
+	
+	ResetMeleeTrace();
+	
 	MeleeSocket_Start = NF_PlayerDataAsset->MeleeSocket_Start;
 	MeleeSocket_End = NF_PlayerDataAsset->MeleeSocket_End;
 	
@@ -179,7 +195,7 @@ TArray<FHitResult> ANF_TargetActorTrace::GetMeleeTraceResults(AActor* InSourceAc
 			this,
 			Start,
 			End,
-			MeleeTraceRadius,
+			TraceRadius,
 			{UEngineTypes::ConvertToObjectType(ECC_Pawn)},
 			false,
 			IgnoreActors,

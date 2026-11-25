@@ -14,7 +14,9 @@ enum class ENF_MinimapMarkerType : uint8
 	Monster,
 	RevealedEnemy,
 	Objective,
-	Player
+	Player,
+	Boss,
+	Ping
 };
 
 USTRUCT(BlueprintType)
@@ -29,7 +31,10 @@ struct PROJECT_NF_API FNF_MinimapMarker
 	FVector WorldLocation = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap")
 	ENF_MinimapMarkerType Type = ENF_MinimapMarkerType::RevealedEnemy;
-	// 비워두면 종류별 색상의 사각형 표시. 아이콘은 회전하지 않는다.
+	// Only player markers use this to resolve their team's cosmetic color.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap")
+	int32 TeamID = INDEX_NONE;
+	// 비워두면 위젯의 종류별 기본 아이콘, 그것도 없으면 색상 사각형 표시. 아이콘은 회전하지 않는다.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap")
 	TObjectPtr<UTexture2D> Icon = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap", meta = (ClampMin = "1.0"))

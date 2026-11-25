@@ -33,6 +33,8 @@ public:
 	UNF_MonsterAttributeSet();
 	
 	APlayerState* GetLethalDamageInstigatorPlayerState() const;
+
+	void ConfirmOutOfHealth(APlayerState* Killer);
 	
 	virtual void GetLifetimeReplicatedProps(
 	TArray<FLifetimeProperty>& OutLifetimeProps) const override;

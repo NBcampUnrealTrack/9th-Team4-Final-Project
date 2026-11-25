@@ -4,10 +4,19 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
-class UNF_BuffDebuffViewModel;
+class UNF_ShotBlockedIndicator;
+class UNF_WeaponUIDataAsset;
+
+class UNF_ViewModelSubsystem;
 class UMVVMViewModelBase;
 class UNF_ViewModelBase;
-class UNF_ViewModelSubsystem;
+
+class UNF_HitFeedbackViewModel;
+class UNF_HitMarkerWidget;
+class UNF_BuffDebuffViewModel;
+class UNF_TeamPanelViewModel;
+class UNF_WeaponStatusViewModel;
+class UNF_CrosshairViewModel;
 
 class UNF_PlayerStatusWidget;
 class UNF_SkillSlotWidget;
@@ -15,10 +24,12 @@ class UNF_MinimapWidget;
 class UNF_TeamPanelWidget;
 class UNF_WeaponStatusWidget;
 class UNF_CrosshairPanelWidget;
+class UNF_BossStatusWidget;
+class UNF_PhaseNotifyWidget;
+class UNF_MatchStatusWidget;
+class UNF_EscapeNoticeWidget;
+class UNF_BloodScreenWidget;
 
-class UNF_TeamPanelViewModel;
-class UNF_WeaponStatusViewModel;
-class UNF_CrosshairViewModel;
 
 // 인게임 HUD 구성과 자식 위젯의 ViewModel 연결을 담당
 UCLASS(Abstract, Blueprintable)
@@ -36,16 +47,15 @@ public:
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
-
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	
 protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> BuffDebuffWidget;
 	
-	// WBP_NF_GameHUD의 자식 위젯 이름과 일치해야 한다.
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_PlayerStatusWidget> PlayerStatusWidget;
 
-	// PlayerStatusVM을 공유해 PlayerTeamId를 표시
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> PlayerTeamIdWidget;
 
@@ -56,13 +66,19 @@ protected:
 	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotTwo;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotThree;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlot;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> MatchStatusWidget;
+	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlotTwo;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> KillFeedWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_MinimapWidget> MinimapWidget;
@@ -75,7 +91,28 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_CrosshairPanelWidget> CrosshairPanelWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_ShotBlockedIndicator> ShotBlockedIndicator;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_BossStatusWidget> BossStatusWidget;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_PhaseNotifyWidget> PhaseNotifyWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_MatchStatusWidget> MatchStatusWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_EscapeNoticeWidget> EscapeNoticeWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_HitMarkerWidget> HitMarkerWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_BloodScreenWidget> BloodScreenWidget;
+	
 private:
 	void InitializeHUDViewModels();
 	void ReleaseHUDViewModels();
@@ -95,13 +132,17 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|UI")
 	TSubclassOf<UNF_BuffDebuffViewModel> BuffDebuffVM;
 	
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_HitFeedbackViewModel> HitFeedbackVM;
+	
+private:
+	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
+	bool bViewModelsInitialized = false;
+	
 	// HUD가 생성한 VM만 등록 해제
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UNF_ViewModelBase>> OwnedViewModels;
-
-	TWeakObjectPtr<UNF_ViewModelSubsystem> ViewModelSubsystem;
 	
-	
-	
-	bool bViewModelsInitialized = false;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_WeaponUIDataAsset> WeaponUIData;
 };

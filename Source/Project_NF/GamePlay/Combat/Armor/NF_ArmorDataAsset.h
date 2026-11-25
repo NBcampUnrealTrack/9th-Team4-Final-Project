@@ -17,14 +17,13 @@ public:
 	TSubclassOf<ANF_ArmorBase> ArmorClass;
 
 	virtual bool GetBuildItemData_Implementation(FNF_BuildItemData& OutData) const override;
-	
-	// 빌드 상점 툴팁에 표시할 설명. 수치는 아래 값에서 자동으로 표시되므로 적지 않는다.
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="UI", meta=(MultiLine=true))
 	FText Description;
 	
 	virtual FText GetBuildItemDescription() const override { return Description; }
 	virtual void GetBuildItemStatLines(TArray<FText>& OutLines) const override;
-	
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	int32 Cost = 0;
 	

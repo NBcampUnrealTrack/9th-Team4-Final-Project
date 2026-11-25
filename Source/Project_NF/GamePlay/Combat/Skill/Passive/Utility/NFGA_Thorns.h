@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
+#include "GamePlay/Combat/Skill/Passive/NF_IncomingDamageObserver.h"
 #include "NFGA_Thorns.generated.h"
 
 struct FOnAttributeChangeData;
@@ -25,6 +26,7 @@ protected:
 	float ReflectionRatio = 0.3f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Thorns", meta = (ClampMin = "0.0", Units = "s"))
 	float InternalCooldown = 1.0f;
+	// 기존 BP의 명시적 재정의용. None이면 Skill GE Manager의 ThornsDamageEffectClass 사용.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Thorns")
 	TSubclassOf<UGameplayEffect> ReflectionEffectClass;
 private:
@@ -35,6 +37,7 @@ private:
 	void OnCooldownReductionRateChanged(const FOnAttributeChangeData& Data);
 	TWeakObjectPtr<UAbilitySystemComponent> HealthASC;
 	FDelegateHandle HealthDelegate;
+	FNF_IncomingDamageObserver IncomingDamageObserver;
 	FDelegateHandle CooldownReductionHandle;
 	double NextReflectionTime = 0;
 	double CooldownStartTime = 0.0f;

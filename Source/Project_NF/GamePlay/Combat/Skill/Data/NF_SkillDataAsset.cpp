@@ -1,9 +1,11 @@
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimMontage.h"
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "GAS/Tags/NFTag_Cooldown.h"
 #include "Project_NF.h"
@@ -24,15 +26,65 @@ UNF_PassiveSkillDataAsset::UNF_PassiveSkillDataAsset()
 	SkillActivationMethod = ENF_SkillActivationMethod::OnGranted;
 }
 
+void UNF_SkillDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
+{
+	float DisplayCooldown = CooldownDuration;
+	bool bHasCooldown = bUseSharedCooldown && HasValidCooldownSettings();
+	if (!bUseSharedCooldown && AbilityClass)
+	{
+		const UNFGA_SkillBase* Ability = AbilityClass->GetDefaultObject<UNFGA_SkillBase>();
+		FGameplayTag Cooldown;
+		bHasCooldown = Ability &&
+			Ability->ReadLegacyCooldown(AbilityLevel, DisplayCooldown, Cooldown);
+	}
+	if (bHasCooldown && FMath::IsFinite(DisplayCooldown) && DisplayCooldown > 0.f)
+	{
+		OutLines.Add(FText::Format(FText::FromString(TEXT("쿨타임 {0}초")), FText::AsNumber(DisplayCooldown)));
+	}
+
+	if (const UNF_ActiveSkillDataAsset* Active = Cast<UNF_ActiveSkillDataAsset>(this))
+	{
+		if (Active->CastTime > 0.f)
+		{
+			OutLines.Add(FText::Format(FText::FromString(TEXT("시전 시간 {0}초")), FText::AsNumber(Active->CastTime)));
+		}
+		if (Active->ExecutionMode == ENF_SkillExecutionMode::Timed && Active->ExecutionDuration > 0.f)
+		{
+			OutLines.Add(FText::Format(FText::FromString(TEXT("지속 시간 {0}초")), FText::AsNumber(Active->ExecutionDuration)));
+		}
+	}
+}
+
+bool UNF_ActiveSkillDataAsset::HasValidMontageCompletionSettings() const
+{
+	if (!bExecuteAfterCastMontage) { return true; }
+	if (!CastMontage || bLoopCastMontage || CastMontage->HasRootMotion() || !CastMontage->bEnableAutoBlendOut
+		|| !FMath::IsFinite(CastMontage->RateScale) || CastMontage->RateScale <= 0.f
+		|| !FMath::IsFinite(CastMontage->GetPlayLength()) || CastMontage->GetPlayLength() <= 0.f
+		|| !FMath::IsFinite(CastMontagePlayRate) || CastMontagePlayRate <= 0.f) { return false; }
+	const int32 StartIndex = CastMontageStartSection.IsNone() ? 0 : CastMontage->GetSectionIndex(CastMontageStartSection);
+	if (!CastMontageStartSection.IsNone() && StartIndex == INDEX_NONE) { return false; }
+	// The replicated cosmetic clock follows linear playback. Reject asset section loops/jumps for this mode.
+	for (int32 Index = StartIndex; Index < CastMontage->CompositeSections.Num(); ++Index)
+	{
+		const FName ExpectedNext = Index + 1 < CastMontage->CompositeSections.Num()
+			? CastMontage->GetSectionName(Index + 1) : NAME_None;
+		if (CastMontage->CompositeSections[Index].NextSectionName != ExpectedNext) { return false; }
+	}
+	return true;
+}
+
 bool UNF_SkillDataAsset::HasValidSettings() const
 {
 	if (!AbilityClass || AbilityClass->HasAnyClassFlags(CLASS_Abstract) || AbilityLevel < 1 || BuildCost < 0 || !HasValidCooldownSettings()) { return false; }
 	if (const auto* Active = Cast<UNF_ActiveSkillDataAsset>(this))
 	{
 		return AbilityClass->IsChildOf(UNFGA_ActiveSkillBase::StaticClass())
+			&& Active->HasValidMontageCompletionSettings()
 			&& FMath::IsFinite(Active->CastTime) && Active->CastTime >= 0.f
 			&& FMath::IsFinite(Active->ExecutionDuration) && Active->ExecutionDuration >= 0.f
 			&& FMath::IsFinite(Active->CastMontagePlayRate) && Active->CastMontagePlayRate > 0.f
+			&& (!Active->VisualSettings.VisualActorClass || Active->VisualSettings.IsValid())
 			&& (!Active->ExecutionActorClass || Active->ExecutionMode != ENF_SkillExecutionMode::Timed || Active->ExecutionDuration > 0.f);
 	}
 	if (IsA<UNF_PassiveSkillDataAsset>()) { return AbilityClass->IsChildOf(UNFGA_PassiveSkillBase::StaticClass()); }

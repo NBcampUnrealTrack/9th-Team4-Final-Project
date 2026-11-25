@@ -3,6 +3,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
@@ -14,6 +15,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Player/Character/NFGA_MeleeAttack.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
+#include "Player/Data/NF_PlayerLevelDataTable.h"
 
 ANF_PlayerState::ANF_PlayerState()
 {
@@ -30,6 +32,7 @@ ANF_PlayerState::ANF_PlayerState()
 	KeyHolderAttributeSet = CreateDefaultSubobject<UNF_KeyHolderAttributeSet>(TEXT("KeyHolderAttributeSet"));
 }
 
+
 void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 {
 	if (IsValid(PlayerASC) == false) return;
@@ -39,23 +42,44 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 
 	GiveDefaultAbility();
 	
-	if (HasAuthority() == true && IsValid(PlayerStatusAttribute) == true)
+	if (HasAuthority() == true)
 	{
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_Death);
+		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_Player::Player_State_DownedDeath);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
 		
-		const float MaxHealth = PlayerStatusAttribute->GetMaxHealth();
-		const float MaxShield = PlayerStatusAttribute->GetMaxShield();
-		const float MaxDownedHealth = PlayerStatusAttribute->GetMaxDownedHealth();
+		if(IsValid(PlayerStatusAttribute) == true)
+		{
+			//Health가 바뀔 때마다(GE, SetHealth 모두) 저체력 비네트 큐 판정. 리스폰마다 다시 불리므로 먼저 해제해서 중복 연결 방지
+			PlayerASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).RemoveAll(PlayerStatusAttribute.Get());
+			PlayerASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).AddUObject(PlayerStatusAttribute.Get(), &UNF_PlayerStatusAttribute::UpdateLowHealthVignetteCue);
+			
+			PlayerStatusAttribute->OnDamagedByInstigator.RemoveAll(this);
+			PlayerStatusAttribute->OnDamagedByInstigator.AddUObject(this, &ThisClass::RecordKillerPlayerState);
+			PlayerStatusAttribute->OnOutOfDownedHealth.RemoveAll(this);
+			PlayerStatusAttribute->OnOutOfDownedHealth.AddUObject(this, &ThisClass::SelectAssistPlayerState);
+			
+			PlayerStatusAttribute->SetInComingDamage(0.0f);
+			PlayerStatusAttribute->SetHealth(PlayerStatusAttribute->GetMaxHealth());
+			PlayerStatusAttribute->SetShield(PlayerStatusAttribute->GetMaxShield());
+			PlayerStatusAttribute->SetDownedHealth(PlayerStatusAttribute->GetMaxDownedHealth());
+		}
 		
-		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetHealthAttribute(), MaxHealth);
-		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetShieldAttribute(), MaxShield);
-		PlayerASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetDownedHealthAttribute(), MaxDownedHealth);
+		if (IsValid(PlayerLevelAttribute) == true)
+		{
+			PlayerLevelAttribute->OnLevelUp.AddUObject(this, &ThisClass::OnLevelUpRewardToPlayerStatusCpp);
+			
+			PlayerLevelAttribute->SetCurrentLevel(PlayerLevelAttribute->GetCurrentLevel());
+			PlayerLevelAttribute->SetMaxLevel(PlayerLevelAttribute->GetDatatableSizeFromPlayerLevel());
+			PlayerLevelAttribute->SetTargetExp(PlayerLevelAttribute->GetDatatableFromPlayerLevel().TargetExp);
+			PlayerLevelAttribute->SetCurrentCost(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxCost);
+		}
 	}
 	
 	PlayerShieldRecovery();
 }
+
 
 void ANF_PlayerState::GiveDefaultAbility()
 {
@@ -72,14 +96,18 @@ void ANF_PlayerState::GiveDefaultAbility()
 			PlayerASC->GiveAbility(FGameplayAbilitySpec(EachAbility, 1, INDEX_NONE, NF_PlayerDataAsset));
 		}
 	}
+	
+	PlayerASC->GiveAbility(FGameplayAbilitySpec(NF_PlayerDataAsset->BP_NFGA_HitStop, 1, INDEX_NONE, NF_PlayerDataAsset));
 
 	bIsGiveAbility = true;
 }
 
-class UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
+
+UAbilitySystemComponent* ANF_PlayerState::GetAbilitySystemComponent() const
 {
 	return PlayerASC;
 }
+
 
 bool ANF_PlayerState::SetNFTeamID(int32 NewTeamID)
 {
@@ -95,12 +123,24 @@ bool ANF_PlayerState::SetNFTeamID(int32 NewTeamID)
 	return true;
 }
 
+
 void ANF_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ThisClass, NF_TeamID);
+	DOREPLIFETIME(ThisClass, MatchCombatStats);
 }
 
+
+void ANF_PlayerState::SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections)
+{
+	if (HasAuthority() == true)
+	{
+		if (IsValid(Rules) == false) return;
+		SavedBuild.Rules = const_cast<UNF_BuildRulesDataAsset*>(Rules);
+		SavedBuild.Selections = Selections;
+	}
+}
 
 void ANF_PlayerState::BeginPlay()
 {
@@ -118,17 +158,16 @@ void ANF_PlayerState::BeginPlay()
 void ANF_PlayerState::ConfigDataAsset()
 {
 	checkf(IsValid(NF_PlayerDataAsset) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]가  삽입되어있지않습니다."));
-	/*checkf(IsValid(NF_PlayerDataAsset->NF_IncomingDamage_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_IncomingDamage_GEClass]가  삽입되어있지않습니다."));
-	checkf(IsValid(NF_PlayerDataAsset->NF_IncomingExp_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_IncomingExp_GEClass]가  삽입되어있지않습니다."));
-	checkf(IsValid(NF_PlayerDataAsset->NF_ShieldRecovery_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_ShieldRecovery_GEClass]가  삽입되어있지않습니다."));
-	checkf(IsValid(NF_PlayerDataAsset->NF_ShieldRecoveryBlocked_GEClass) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [NF_ShieldRecoveryBlocked_GEClass]가  삽입되어있지않습니다."));*/
+	checkf(IsValid(NF_PlayerDataAsset->BP_NFGA_HitStop) == true, TEXT("[NF_PlayerState]의 [NF_PlayerDataAsset]의 [BP_NFGA_HitStop]가 삽입되어있지않습니다."));
 }
+
 
 void ANF_PlayerState::PlayerShieldRecovery()
 {
 	if (HasAuthority() == true)
 	{
 		if (bIsApplyShieldRecovery == true) return;
+		if (IsValid(NF_PlayerDataAsset) == false) return;
 		
 		auto NF_ShieldRecovery_GEClass = UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_ShieldRecovery_GEClass);
 		if (IsValid(NF_ShieldRecovery_GEClass) == false) return;
@@ -144,7 +183,129 @@ void ANF_PlayerState::PlayerShieldRecovery()
 	}
 }
 
+
+void ANF_PlayerState::OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel)
+{
+	if (IsValid(PlayerStatusAttribute) == true && IsValid(PlayerLevelAttribute) == true)
+	{
+		float AdditionalHP = GetAdditionalHP();
+		float AdditionalShield = GetAdditionalShield();
+		
+		PlayerStatusAttribute->SetHealth(AdditionalHP);
+		PlayerStatusAttribute->SetMaxHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
+		
+		PlayerStatusAttribute->SetShield(AdditionalShield);
+		PlayerStatusAttribute->SetMaxShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+		
+		PlayerStatusAttribute->SetDefence(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDefence);
+		PlayerStatusAttribute->SetAdditionalDamageToBoss(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDamageToBoss);
+	}
+}
+
+
+float ANF_PlayerState::GetAdditionalHP()
+{
+	return PlayerStatusAttribute->GetHealth() + 
+		(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP - PlayerStatusAttribute->GetMaxHealth());
+}
+
+
+float ANF_PlayerState::GetAdditionalShield()
+{
+	return PlayerStatusAttribute->GetShield() + 
+			(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield - PlayerStatusAttribute->GetMaxShield());
+}
+
+
+void ANF_PlayerState::RecordKillerPlayerState(AActor* InstigatorActor, float Damage)
+{
+	if (IsValid(InstigatorActor) == false) return;
+	
+	//피해자 = 이 PlayerState 자신 (DownedHP가 스스로 깎이는 경우)
+	if (InstigatorActor == this) return;
+	
+	//킬러가 플레이어가 아니면 무효
+	KillerPlayerState = Cast<APlayerState>(InstigatorActor);
+	if (KillerPlayerState == nullptr) return;
+	
+	float AccumulatedDamage = DamageInstigatorPlayerState_Map.FindRef(KillerPlayerState);
+	
+	DamageInstigatorPlayerState_Map.Add(KillerPlayerState, AccumulatedDamage + Damage);
+}
+
+
+void ANF_PlayerState::SelectAssistPlayerState()
+{
+	AssistPlayerState = nullptr;
+	
+	if (KillerPlayerState.IsValid() == false) return;
+	
+	//최대 누적 데미지
+	float MaxCumulativeDamage = 0.0f;
+	
+	//킬러를 뺀 사람 중 누적 데미지가 가장 큰 사람을 어시스트로
+	for (const auto& DamageInstigatorPlayerState : DamageInstigatorPlayerState_Map)
+	{
+		if (DamageInstigatorPlayerState.Key.IsValid() == false) continue;
+		
+		//어시스트 후보에서 제외
+		if (DamageInstigatorPlayerState.Key == KillerPlayerState) continue;
+		if (DamageInstigatorPlayerState.Value <= MaxCumulativeDamage) continue;
+		
+		MaxCumulativeDamage = DamageInstigatorPlayerState.Value;
+		AssistPlayerState = DamageInstigatorPlayerState.Key;
+	}
+}
+
+
+APlayerState* ANF_PlayerState::GetKillerPlayerState() const
+{
+	return KillerPlayerState.Get();
+}
+
+
+APlayerState* ANF_PlayerState::GetAssistPlayerState() const
+{
+	return AssistPlayerState.Get();
+}
+
+
 void ANF_PlayerState::OnRep_NFTeamID()
 {
 	OnTeamIDChanged.Broadcast();
 }
+
+
+#pragma region UI
+void ANF_PlayerState::AuthorityAddKill()
+{
+	if (HasAuthority() == true)
+	{
+		MatchCombatStats.KillCount++;
+		OnScoreboardDataChanged.Broadcast();
+	}
+}
+
+
+void ANF_PlayerState::AuthorityAddDeath()
+{
+	if (HasAuthority() == true)
+	{
+		MatchCombatStats.DeathCount++;
+		OnScoreboardDataChanged.Broadcast();
+	}
+}
+
+
+void ANF_PlayerState::OnRep_MatchCombatStats()
+{
+	OnScoreboardDataChanged.Broadcast();
+}
+
+
+void ANF_PlayerState::OnRep_PlayerName()
+{
+	Super::OnRep_PlayerName();
+	OnScoreboardDataChanged.Broadcast();
+}
+#pragma endregion 

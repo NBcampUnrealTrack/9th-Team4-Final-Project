@@ -12,6 +12,10 @@ class UNF_PlayerLifeComponent;
 class APawn;
 class UNF_PlayerLifeDataAsset;
 struct FOnAttributeChangeData;
+//민웅 추가
+class APlayerState;
+//민웅 추가 끝
+
 
 // 플레이어의 생존 상태
 UENUM(BlueprintType)
@@ -67,6 +71,8 @@ public:
 	// Health 회복 후 Downed에서 Alive로 변경
 	UFUNCTION(BlueprintCallable, Category = "Life")
 	bool Revive();
+	
+	float GetMaxReviveDistance() const;
 	
 	// 소생 GA에서 호출할 구조자 조건 검증 함수
 	bool CanReviveFrom(APawn* ReviverPawn) const;
@@ -136,6 +142,8 @@ private:
 	// 서버에서만 생존 상태를 변경하는 내부 함수
 	bool ChangeLifeState(ENFPlayerLifeState NewState);
 	
+	void CheckDownedTeammateOnTeamWipe();
+	
 	FActiveGameplayEffectHandle PausedDownedDrainHandle;
 	
 	TWeakObjectPtr<APawn> DownedDrainReviver;
@@ -170,4 +178,8 @@ private:
 	
 	// Bulid 잠금을 적용한 ASC 추적
 	TWeakObjectPtr<UAbilitySystemComponent> BuildLockASC;
+	
+	//민웅 추가
+	TWeakObjectPtr<APlayerState> CreditedKillerPlayerState; // 킬  귀속 받을 플레이어
+	//민웅 추가 끝
 };

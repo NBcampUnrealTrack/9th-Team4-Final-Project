@@ -29,6 +29,21 @@ bool FNF_MinimapProjectionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Square centered in slot"), Position.Equals(FVector2D(150, 100)));
 	TestFalse(TEXT("Zero span rejected"), UNF_MinimapWidget::ProjectWorldToMinimap(Center, Center, 0, FVector2D(200, 200), Position));
 	TestTrue(TEXT("Rejected output initialized"), Position.IsNearlyZero());
+	const FVector2D WorldMin(-1000, -2000), WorldMax(3000, 6000), FullMapSize(300, 200);
+	TestTrue(TEXT("Full map north-west included"), UNF_MinimapWidget::ProjectWorldToFullMap(
+		FVector(3000, -2000, 0), WorldMin, WorldMax, FullMapSize, Position));
+	TestTrue(TEXT("Full map north-west is top-left of centered square"), Position.Equals(FVector2D(50, 0)));
+	TestTrue(TEXT("Full map south-east included"), UNF_MinimapWidget::ProjectWorldToFullMap(
+		FVector(-1000, 6000, 0), WorldMin, WorldMax, FullMapSize, Position));
+	TestTrue(TEXT("Full map south-east is bottom-right"), Position.Equals(FVector2D(250, 200)));
+	TestTrue(TEXT("Player uses world position rather than screen center"), UNF_MinimapWidget::ProjectWorldToFullMap(
+		FVector(2000, 2000, 50), WorldMin, WorldMax, FullMapSize, Position));
+	TestTrue(TEXT("Off-center player stays off-center"), Position.Equals(FVector2D(150, 50)));
+	TestFalse(TEXT("Outside full map is not visible"), UNF_MinimapWidget::ProjectWorldToFullMap(
+		FVector(5000, 2000, 0), WorldMin, WorldMax, FullMapSize, Position));
+	TestTrue(TEXT("Outside coordinate preserved"), Position.Equals(FVector2D(150, -100)));
+	TestFalse(TEXT("Invalid map bounds rejected"), UNF_MinimapWidget::ProjectWorldToFullMap(
+		FVector::ZeroVector, WorldMin, WorldMin, FullMapSize, Position));
 	return true;
 }
 

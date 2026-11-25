@@ -7,6 +7,7 @@
 #include "AI/NF_MonsterAIController.h"
 #include "AbilitySystemInterface.h"
 #include "AbilitySystemComponent.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_Monster.h"
 #include "AIController.h"
 #include "BrainComponent.h"
@@ -18,6 +19,7 @@
 #include "GameFramework/Pawn.h"
 #include "Monster/NF_MonsterItemDrop.h"
 #include "Monster/NF_MonsterSpawner.h"
+#include "Monster/NF_MonsterWaterPrisonComponent.h"
 #include "Components/WidgetComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -68,6 +70,13 @@ ANF_Monster::ANF_Monster()
 	MonsterStatusWidgetComponent->SetDrawSize(FVector2D(220.0f, 55.0f));
 	MonsterStatusWidgetComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	MonsterStatusWidgetComponent->SetIsReplicated(false);
+}
+
+void ANF_Monster::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
+{
+	Super::GetActorEyesViewPoint(OutLocation, OutRotation);
+	// 이동 목표가 바뀌어도 시야는 회전 중인 몸의 방향을 따라감
+	OutRotation.Yaw = GetActorRotation().Yaw;
 }
 
 UAbilitySystemComponent* ANF_Monster::GetAbilitySystemComponent() const
@@ -281,7 +290,7 @@ void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* A
 	UpdateLocalStatusVisibility();
 }
 
-void ANF_Monster::ApplyBasicAttackHit()
+void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 {
 	if (!HasAuthority())
 	{
@@ -326,9 +335,10 @@ void ANF_Monster::ApplyBasicAttackHit()
         return;
     }
 
+    const FVector TargetLocation = TargetActor->GetActorLocation();
     const float DistanceSquared = FVector::DistSquared(
         GetActorLocation(),
-        TargetActor->GetActorLocation());
+        TargetLocation);
 
     if (DistanceSquared > FMath::Square(BasicAttackHitRange))
     {
@@ -342,7 +352,7 @@ void ANF_Monster::ApplyBasicAttackHit()
     }
 
     const FVector DirectionToTarget =
-        (TargetActor->GetActorLocation() - GetActorLocation()).GetSafeNormal();
+        (TargetLocation - GetActorLocation()).GetSafeNormal();
 
     const float ForwardDot =
         FVector::DotProduct(GetActorForwardVector(), DirectionToTarget);
@@ -395,21 +405,38 @@ void ANF_Monster::ApplyBasicAttackHit()
         return;
     }
 
-    EffectSpecHandle.Data->SetSetByCallerMagnitude(
-    NFTag_BossCombat::Data_Damage,
-FMath::Max(MonsterAttributeSet->GetAttackPower(), 0.0f));
+	float Damage = MonsterAttributeSet->GetAttackPower();
+	if (DamageOverride >= 0.0f)
+	{
+		Damage = DamageOverride;
+	}
+
+	EffectSpecHandle.Data->SetSetByCallerMagnitude(
+		NFTag_BossCombat::Data_Damage,
+		FMath::Max(Damage, 0.0f));
 	
 	const float TargetHealthBefore =
-	TargetASC->GetNumericAttribute(
-		UNF_PlayerStatusAttribute::GetHealthAttribute());
+		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());
+	const float TargetShieldBefore =
+		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetShieldAttribute());
 
     MonsterASC->ApplyGameplayEffectSpecToTarget(
         *EffectSpecHandle.Data.Get(),
         TargetASC);
 	
 	const float TargetHealthAfter =
-	TargetASC->GetNumericAttribute(
-		UNF_PlayerStatusAttribute::GetHealthAttribute());
+		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());
+	const float TargetShieldAfter =
+		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetShieldAttribute());
+
+	if (TargetHealthAfter < TargetHealthBefore || TargetShieldAfter < TargetShieldBefore)
+	{
+		FGameplayCueParameters CueParameters;
+		CueParameters.Location = TargetLocation;
+		CueParameters.Normal = DirectionToTarget;
+		CueParameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
+		MonsterASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Monster_Attack_Impact, CueParameters);
+	}
 
 	UE_LOG(
 		LogTemp,
@@ -557,7 +584,17 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 	OnRep_IsDead();
 	ForceNetUpdate();
 
-	SetLifeSpan(CorpseLifeSpan);
+	if (UNF_MonsterWaterPrisonComponent* WaterPrison =
+		FindComponentByClass<UNF_MonsterWaterPrisonComponent>())
+	{
+		if (WaterPrison->ShouldDeferCorpseRemoval())
+		{
+			// Rewards and death notifications have already been processed.
+			WaterPrison->StartAfterDeath();
+			return;
+		}
+	}
+	BeginCorpseRemoval();
 }
 
 void ANF_Monster::OnRep_IsDead()
@@ -594,6 +631,27 @@ void ANF_Monster::OnRep_IsDead()
 				*GetNameSafe(this), *GetNameSafe(DeathMontage));
 		}
 		
+	}
+
+	if (const UNF_MonsterWaterPrisonComponent* WaterPrison =
+		FindComponentByClass<UNF_MonsterWaterPrisonComponent>())
+	{
+		if (WaterPrison->ShouldDeferCorpseRemoval()) { return; }
+	}
+	BeginCorpseRemoval();
+}
+
+void ANF_Monster::BeginCorpseRemoval()
+{
+	if (!bIsDead || bCorpseRemovalStarted) { return; }
+
+	bCorpseRemovalStarted = true;
+	if (HasAuthority())
+	{
+		SetLifeSpan(CorpseLifeSpan);
+	}
+	if (GetNetMode() != NM_DedicatedServer)
+	{
 		StartCorpseRemovalVfx(CorpseLifeSpan);
 	}
 }

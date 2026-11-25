@@ -1,10 +1,13 @@
 #include "GAS/Abilities/NFGA_WeaponZoom.h"
 
+#include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 
 UNFGA_WeaponZoom::UNFGA_WeaponZoom()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Zoom);
 	SetAssetTags(AssetTagContainer);
@@ -15,6 +18,7 @@ UNFGA_WeaponZoom::UNFGA_WeaponZoom()
 	CancelAbilitiesWithTag.AddTag(NFTag_Player::Player_State_Traversal);
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Traversal);
 	
+	CancelAbilitiesWithTag.AddTag(NFTag_Player::Player_State_Reload);
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Reload);
 	
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
@@ -34,6 +38,12 @@ void UNFGA_WeaponZoom::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 	WeaponComponent->SetZoomActive(true);
+	
+	if (WeaponComponent->GetEquippedWeaponType() == ENF_WeaponType::SR)
+	{
+		UNF_GASFunctionLibrary::NF_AddLooseGameplayTagToActor(GetOwningActorFromActorInfo(), NFTag_Player::State_Snipe_ZoomIn, true);
+		bIsSnipeZoomTagAdded = true;
+	}
 }
 
 void UNFGA_WeaponZoom::EndAbility(const FGameplayAbilitySpecHandle Handle,
@@ -42,5 +52,12 @@ void UNFGA_WeaponZoom::EndAbility(const FGameplayAbilitySpecHandle Handle,
 {
 	if (WeaponComponent.IsValid()) WeaponComponent->SetZoomActive(false);
 	WeaponComponent.Reset();
+	
+	if (bIsSnipeZoomTagAdded == true)
+	{
+		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(GetOwningActorFromActorInfo(), NFTag_Player::State_Snipe_ZoomIn, true);
+		bIsSnipeZoomTagAdded = false;
+	}
+	
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

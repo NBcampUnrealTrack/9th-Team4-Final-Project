@@ -2,6 +2,9 @@
 
 namespace NFTag_Monster
 {
+	// @Owner: 경환 | 2026-11-18
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Monster_LightningRoar,
+		"Ability.Monster.LightningRoar", "몬스터가 포효하며 주변 지점에 낙뢰 피해를 주는 Ability");
 	//@경환 | 2026-10-12
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
 		State_Monster_Dead,
@@ -40,6 +43,12 @@ namespace NFTag_Monster
 		Ability_Monster_RangedAttack,
 		"Ability.Monster.RangedAttack",
 		"원거리 몬스터 투사체 공격");
+
+	// @Owner: 경환 | 2026-11-10
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(
+		Event_Monster_RangedAttack_Fire,
+		"Event.Monster.RangedAttack.Fire",
+		"몬스터의 원거리 공격 몽타주에서 투사체를 발사하는 이벤트");
 	
 	// @Owner: 경환 | 2026-10-19
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(

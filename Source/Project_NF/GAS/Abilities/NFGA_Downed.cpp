@@ -21,6 +21,8 @@ UNFGA_Downed::UNFGA_Downed()
 	// 서버에서 기절 행동 처리
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerInitiated;
 	
+	ActivationOwnedTags.AddTag(NFTag_Player::Player_State_Invincible);
+	
 	FGameplayTagContainer AssetTags = GetAssetTags();
 	AssetTags.AddTag(NFTag_LifeState::Ability_Life_Downed);
 	SetAssetTags(AssetTags);

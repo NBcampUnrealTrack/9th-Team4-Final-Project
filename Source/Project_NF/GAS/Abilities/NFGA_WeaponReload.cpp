@@ -3,9 +3,13 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "AbilitySystemComponent.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
+#include "GAS/Tags/NFGameplayCueTags.h"
 
 UNFGA_WeaponReload::UNFGA_WeaponReload()
 {
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Reload);
 	SetAssetTags(AssetTagContainer);
@@ -58,6 +62,15 @@ void UNFGA_WeaponReload::ActivateAbility(
 
 	Weapon->bIsReloading = true;
 	Weapon->ForceNetUpdate();
+	if (UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get())
+	{
+		FGameplayCueParameters Parameters;
+		Parameters.Instigator = ActorInfo->AvatarActor.Get();
+		Parameters.EffectCauser = EquippedWeapon;
+		Parameters.SourceObject = EquippedWeapon->GetWeaponData();
+		bReloadCueAdded = true;
+		ASC->AddGameplayCue(NFGameplayCueTags::GameplayCue_Weapon_Reload, Parameters);
+	}
 
 	PlayReloadAnimation();
 }
@@ -75,6 +88,14 @@ void UNFGA_WeaponReload::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
+	if (ActorInfo && ActorInfo->IsNetAuthority() && bReloadCueAdded)
+	{
+		bReloadCueAdded = false;
+		if (UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get())
+		{
+			ASC->RemoveGameplayCue(NFGameplayCueTags::GameplayCue_Weapon_Reload);
+		}
+	}
 	if (ActorInfo && ActorInfo->IsNetAuthority() && Weapon.IsValid())
 	{
 		Weapon->bIsReloading = false;

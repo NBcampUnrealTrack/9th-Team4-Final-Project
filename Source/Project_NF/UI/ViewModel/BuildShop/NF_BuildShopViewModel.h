@@ -13,7 +13,7 @@ struct FNF_BuildShopViewData;
 class UNF_BuildComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnShopBuildSourceChanged, UNF_BuildComponent*);
-
+DECLARE_MULTICAST_DELEGATE(FNF_OnShopBuildApplied);
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_BuildShopViewModel : public UNF_ViewModelBase
@@ -43,8 +43,10 @@ public:
     int32 GetCurrentCost() const { return CurrentCost; }
     int32 GetMaxCost() const { return MaxCost; }
     const FText& GetCostExceededMessage() const { return CostExceededMessage; }
-    
+    int32 GetRejectedCost() const { return RejectedCost; }
+    const FText& GetRejectedMessage() const { return RejectedMessage;}
     FNF_OnShopBuildSourceChanged OnBuildSourceChanged;
+    FNF_OnShopBuildApplied OnBuildApplied;
     
 protected:
     virtual void OnDeinitializeViewModel() override;
@@ -64,6 +66,8 @@ private:
     void HandleShopStateChanged(ENF_BuildShopUIState State);
     UFUNCTION()
     void HandleBuildResult(const FNF_BuildValidation& Validation);
+    UFUNCTION()
+    void HandleSelectionRejected(const FNF_BuildValidation& Reason);
 
     // 빌드 시스템의 상태가 바뀔 때 UI용 결과를 전달받는 함수
     void UpdateShop(const FNF_BuildShopViewData& NewData);
@@ -114,4 +118,14 @@ private:
     
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
     bool bIsShopOpen = false;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
+    int32 RejectedCost = 0;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
+    FText RejectedMessage;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
+    int32 CostWarningSerial = 0;
+
 };

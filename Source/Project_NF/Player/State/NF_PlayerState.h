@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/PlayerState.h"
+#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "NF_PlayerState.generated.h"
 
+class UNF_BuildRulesDataAsset;
 class UNF_PlayerLevelAttribute;
 class UNF_KeyHolderAttributeSet;
 class UGameplayAbility;
@@ -12,8 +14,20 @@ class UNF_PlayerDataAsset;
 class UNF_PlayerStatusAttribute;
 class UNF_AbilitySystemComponent;
 
-// generated.h include 아래, 클래스 선언 위
 DECLARE_MULTICAST_DELEGATE(FNF_OnTeamIDChanged);
+DECLARE_MULTICAST_DELEGATE(FNF_OnScoreboardDataChanged);
+
+USTRUCT()
+struct FNF_MatchCombatStats
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	int32 KillCount = 0;
+
+	UPROPERTY()
+	int32 DeathCount = 0;
+};
 
 UCLASS()
 class PROJECT_NF_API ANF_PlayerState : public APlayerState, public IAbilitySystemInterface
@@ -66,15 +80,62 @@ public:
 
 	FNF_OnTeamIDChanged OnTeamIDChanged;
 	
+	
+	//빌드쪽의 정보 저장 용도
+	void SaveConfirmedBuild(const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildSelection>& Selections);
+	const FNF_SavedPlayerBuild& GetSavedBuild() const { return SavedBuild; }
+	
+	//이 플레이어가 죽었을 때의 킬러 / 어시스트
+	APlayerState* GetKillerPlayerState() const;
+	APlayerState* GetAssistPlayerState() const;
+	
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	
 private:
-	void ConfigDataAsset();
-	void PlayerShieldRecovery();
+	UPROPERTY(Transient)
+	FNF_SavedPlayerBuild SavedBuild;
 	
 	UFUNCTION()
 	void OnRep_NFTeamID();
+	
+	void ConfigDataAsset();
+	void PlayerShieldRecovery();
+	
+	void OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel);
+	
+	float GetAdditionalHP();
+	float GetAdditionalShield();
+	
+	TWeakObjectPtr<APlayerState> KillerPlayerState;
+	
+	TWeakObjectPtr<APlayerState> AssistPlayerState;
+	
+	TMap<TWeakObjectPtr<APlayerState>, float> DamageInstigatorPlayerState_Map;
+	
+	void RecordKillerPlayerState(AActor* InstigatorActor, float Damage);
+	
+	void SelectAssistPlayerState();
+	
+	
+#pragma region UI
+public:
+	const FNF_MatchCombatStats& GetMatchCombatStats() const { return MatchCombatStats; }
+	void AuthorityAddKill();
+	void AuthorityAddDeath();
+	
+	FNF_OnScoreboardDataChanged OnScoreboardDataChanged;
+	
+protected:
+	virtual void OnRep_PlayerName() override;
+	
+private:
+	UPROPERTY(ReplicatedUsing = OnRep_MatchCombatStats)
+	FNF_MatchCombatStats MatchCombatStats;
+	
+	UFUNCTION()
+	void OnRep_MatchCombatStats(); 
+#pragma endregion 
 };

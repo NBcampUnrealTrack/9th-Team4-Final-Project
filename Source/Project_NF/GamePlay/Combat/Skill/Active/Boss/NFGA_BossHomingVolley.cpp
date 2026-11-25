@@ -46,6 +46,8 @@ void UNFGA_BossHomingVolley::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	Projectiles.Reset();
 	StartedRounds = 0;
 	bAllRoundsFinished = false;
+	LastMontageEndTime = 0.;
+	PendingTarget.Reset();
 	GetWorld()->GetTimerManager().SetTimer(CompletionTimer, this, &ThisClass::CheckProjectilesFinished, 0.05f, true);
 	BeginRound();
 }
@@ -89,19 +91,78 @@ void UNFGA_BossHomingVolley::FireNextMissile()
 	while (NextTargetIndex < RoundTargets.Num())
 	{
 		ANF_Player* Target = RoundTargets[NextTargetIndex++].Get();
-		const bool bFired = FireMissile(Target);
-		UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Round=%d Shot=%d Target=%s Fired=%d Active=%d"), StartedRounds, NextTargetIndex, *GetNameSafe(Target), bFired, IsActive());
-		// A BP launch callback can cancel/end the GA synchronously.
-		if (!IsActive()) return;
-		if (!bFired) continue;
-		LastShotTime = GetWorld()->GetTimeSeconds();
-		if (NextTargetIndex < RoundTargets.Num())
+		ANF_BossBase* Boss = GetBoss();
+		if (!IsValid(Boss)) return;
+		// Departed targets are skipped without spending a montage.
+		if (!IsValid(Target))
 		{
-			GetWorld()->GetTimerManager().SetTimer(SequenceTimer, this, &ThisClass::FireNextMissile, ShotInterval, false);
-			return;
+			UE_LOG(LogTemp, Warning, TEXT("[BossHomingDiag] Round=%d Shot=%d skipped: invalid target"), StartedRounds, NextTargetIndex);
+			continue;
 		}
+		// Each shot: montage starts now, the missile + launch Niagara follow after LaunchDelay.
+		ShotStartTime = GetWorld()->GetTimeSeconds();
+		PendingTarget = Target;
+		PlayShotMontage(Boss);
+		if (!IsActive()) return;
+		const float Delay = FMath::Max(LaunchDelay, 0.f) / FMath::Max(ShotMontagePlayRate, 0.01f);
+		if (Delay > 0.f)
+		{
+			GetWorld()->GetTimerManager().SetTimer(SequenceTimer, this, &ThisClass::LaunchPendingMissile, Delay, false);
+		}
+		else LaunchPendingMissile();
+		return;
 	}
 	FinishRound();
+}
+
+void UNFGA_BossHomingVolley::LaunchPendingMissile()
+{
+	if (!IsActive()) return;
+	ANF_Player* Target = PendingTarget.Get();
+	PendingTarget.Reset();
+	const bool bFired = FireMissile(Target);
+	UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Round=%d Shot=%d Target=%s Fired=%d Active=%d"), StartedRounds, NextTargetIndex, *GetNameSafe(Target), bFired, IsActive());
+	// A BP launch callback can cancel/end the GA synchronously.
+	if (!IsActive()) return;
+	if (bFired) LastShotTime = GetWorld()->GetTimeSeconds();
+	ScheduleNextShot();
+}
+
+void UNFGA_BossHomingVolley::ScheduleNextShot()
+{
+	if (!IsActive()) return;
+	if (NextTargetIndex >= RoundTargets.Num())
+	{
+		FinishRound();
+		return;
+	}
+	// The next shot starts only after the whole shot montage (or at least ShotInterval) has played.
+	const float Remaining = FMath::Max(static_cast<float>(ShotStartTime + GetShotCycleTime() - GetWorld()->GetTimeSeconds()), 0.01f);
+	GetWorld()->GetTimerManager().SetTimer(SequenceTimer, this, &ThisClass::FireNextMissile, Remaining, false);
+}
+
+float UNFGA_BossHomingVolley::GetShotCycleTime() const
+{
+	if (!ShotMontage) return ShotInterval;
+	float StartPosition = 0.f;
+	if (!ShotMontageStartSection.IsNone())
+	{
+		const int32 SectionIndex = ShotMontage->GetSectionIndex(ShotMontageStartSection);
+		float SectionEnd = 0.f;
+		if (SectionIndex != INDEX_NONE) ShotMontage->GetSectionStartAndEndTime(SectionIndex, StartPosition, SectionEnd);
+	}
+	const float MontageTime = FMath::Max(ShotMontage->GetPlayLength() - StartPosition, 0.f) / FMath::Max(ShotMontagePlayRate, 0.01f);
+	return FMath::Max(ShotInterval, MontageTime);
+}
+
+void UNFGA_BossHomingVolley::PlayShotMontage(ANF_BossBase* Boss)
+{
+	if (!ShotMontage || !IsValid(Boss) || !IsValid(Boss->GetBossSkeletalMesh())) return;
+	const auto* MontageRelay = ANF_SkillCastVisual::SpawnForCast(Boss, Boss->GetBossSkeletalMesh()->GetFName(), ShotMontage,
+		FMath::Max(ShotMontagePlayRate, 0.01f), ShotMontageStartSection);
+	LastMontageEndTime = GetWorld()->GetTimeSeconds() + GetShotCycleTime();
+	UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Montage request Relay=%s Montage=%s LaunchDelay=%.2f Cycle=%.2f"),
+		*GetNameSafe(MontageRelay), *GetPathNameSafe(ShotMontage.Get()), LaunchDelay, GetShotCycleTime());
 }
 
 bool UNFGA_BossHomingVolley::FireMissile(ANF_Player* Target)
@@ -145,12 +206,6 @@ bool UNFGA_BossHomingVolley::FireMissile(ANF_Player* Target)
 		Projectile->FinishSpawning(Transform);
 		UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Spawn Projectile=%s Location=%s Target=%s Speed=%.1f Valid=%d"), *GetNameSafe(Projectile), *Transform.GetLocation().ToString(), *GetNameSafe(Target), ProjectileSpeed, IsValid(Projectile));
 		if (!IsValid(Projectile) || Projectile->IsActorBeingDestroyed() || !IsActive()) return false;
-		if (ShotMontage && IsValid(Boss->GetBossSkeletalMesh()))
-		{
-			const auto* MontageRelay = ANF_SkillCastVisual::SpawnForCast(Boss, Boss->GetBossSkeletalMesh()->GetFName(), ShotMontage,
-				FMath::Max(ShotMontagePlayRate, 0.01f), ShotMontageStartSection);
-		UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Montage request Relay=%s Montage=%s"), *GetNameSafe(MontageRelay), *GetPathNameSafe(ShotMontage.Get()));
-		}
 		EffectTransform.SetScale3D(LaunchNiagaraScale);
 		ANF_BossNiagaraBurst::SpawnBurst(Boss, LaunchNiagaraSystem, EffectTransform.GetLocation(),
 			EffectTransform.Rotator(), LaunchNiagaraScale);
@@ -165,7 +220,9 @@ void UNFGA_BossHomingVolley::FinishRound()
 	if (StartedRounds < RoundCount)
 	{
 		// Invalid/departed targets must not extend the wait beyond the last actual shot.
-		const float Delay = FMath::Max(static_cast<float>(LastShotTime + RoundInterval - GetWorld()->GetTimeSeconds()), 0.01f);
+		// Also never cut the last shot's montage short.
+		const double NextRoundTime = FMath::Max(LastShotTime + RoundInterval, LastMontageEndTime);
+		const float Delay = FMath::Max(static_cast<float>(NextRoundTime - GetWorld()->GetTimeSeconds()), 0.01f);
 		UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Round=%d complete; next round in %.2fs TrackedProjectiles=%d"), StartedRounds, Delay, Projectiles.Num());
 		GetWorld()->GetTimerManager().SetTimer(SequenceTimer, this, &ThisClass::BeginRound, Delay, false);
 	}
@@ -194,6 +251,7 @@ void UNFGA_BossHomingVolley::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		GetWorld()->GetTimerManager().ClearTimer(SequenceTimer);
 	}
 	RoundTargets.Reset();
+	PendingTarget.Reset();
 	for (auto& Projectile : Projectiles)
 	{
 		if (Projectile.IsValid()) Projectile->Destroy();

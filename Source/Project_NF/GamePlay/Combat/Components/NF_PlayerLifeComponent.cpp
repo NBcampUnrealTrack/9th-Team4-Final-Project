@@ -7,6 +7,8 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GameplayEffectTypes.h"
 #include "GameplayEffect.h"
+#include "ViewportInteractionTypes.h"
+#include "Components/WidgetComponent.h"
 #include "Core/NF_GameMode.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GameFramework/Pawn.h"
@@ -22,6 +24,9 @@
 #include "GAS/Data/NF_SurvivalGEDataAsset.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
+//민웅 추가
+#include "Core/NF_GameState.h"
+//민웅 추가 끝
 
 UNF_PlayerLifeComponent::UNF_PlayerLifeComponent()
 {
@@ -288,6 +293,16 @@ void UNF_PlayerLifeComponent::NF_Interaction(const APlayerController* Interacted
 	}
 }
 
+float UNF_PlayerLifeComponent::GetMaxReviveDistance() const
+{
+	if (!IsValid(LifeDataAsset))
+	{
+		return 100.0f;
+	}
+	
+	return LifeDataAsset->MaxReviveDistance;
+}
+
 bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 {
 	const AActor* TargetActor = GetOwner();
@@ -374,7 +389,7 @@ bool UNF_PlayerLifeComponent::CanReviveFrom(APawn* ReviverPawn) const
 		return false;
 	}
 	
-	const float MaxReviveDistance = LifeDataAsset->MaxReviveDistance;
+	const float MaxReviveDistance = GetMaxReviveDistance();
 	
 	if (FVector::DistSquared(ReviverPawn->GetActorLocation(), TargetPawn->GetActorLocation()) > FMath::Square(MaxReviveDistance))
 	{
@@ -519,7 +534,73 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 		DownedDrainReviver.Reset();
 	}
 	
+	//민웅 추가
+	if (NewState == ENFPlayerLifeState::Alive)
+	{
+		CreditedKillerPlayerState.Reset();
+	}
+	else if (LifeState == ENFPlayerLifeState::Alive)
+	{
+		// Alive -> Downed 또는 Alive -> Dead에서 귀속 대상 확정
+		CreditedKillerPlayerState.Reset();
+
+		UAbilitySystemComponent* VictimASC =UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+
+		if (IsValid(VictimASC))
+		{
+			const UNF_PlayerStatusAttribute* Attributes =VictimASC->GetSet<UNF_PlayerStatusAttribute>();
+			
+			if (IsValid(Attributes))
+			{
+				CreditedKillerPlayerState =Attributes->GetLethalDamageInstigatorPlayerState();
+			}
+		}
+	}
+	//민웅 추가 끝
+	
 	LifeState = NewState;
+	
+	//민웅 추가
+	if (LifeState == ENFPlayerLifeState::Dead)// 상태를 먼저 Dead로 바꾼 뒤 전달하여 중복 진입 방지
+	{
+		APawn* VictimPawn = Cast<APawn>(GetOwner());
+
+		if (IsValid(VictimPawn))
+		{
+			ANF_PlayerState* VictimPlayerState =VictimPawn->GetPlayerState<ANF_PlayerState>();
+			ANF_PlayerState* KillerPlayerState =Cast<ANF_PlayerState>(CreditedKillerPlayerState.Get());
+
+			if (IsValid(VictimPlayerState))
+			{
+				//VictimPlayerState->AuthorityAddDeath();
+
+				if (IsValid(KillerPlayerState) && KillerPlayerState != VictimPlayerState)
+				{
+					const int32 KillerTeam = KillerPlayerState->GetNFTeamID();
+					const int32 VictimTeam = VictimPlayerState->GetNFTeamID();
+
+					if (KillerTeam > 0 && VictimTeam > 0 && KillerTeam != VictimTeam)
+					{
+						//KillerPlayerState->AuthorityAddKill();
+					}
+				}
+			}
+			
+			UWorld* World = GetWorld();
+
+			if (IsValid(World))
+			{
+				ANF_GameState* GameState =World->GetGameState<ANF_GameState>();
+
+				if (IsValid(GameState))
+				{
+					GameState->AuthorityPublishKillFeed(KillerPlayerState,VictimPlayerState);
+				}
+			}
+		}
+		CreditedKillerPlayerState.Reset();
+	}
+	//민웅 추가 끝
 	
 	// 체력 0 판정 대기 취소
 	bPendingHealthZeroCheck = false;
@@ -596,7 +677,84 @@ bool UNF_PlayerLifeComponent::ChangeLifeState(ENFPlayerLifeState NewState)
 	// 서버에서 생존 상태 변경 알림
 	OnLifeStateChanged.Broadcast(this, LifeState);
 	
+	if (LifeState == ENFPlayerLifeState::Dead)
+	{
+		CheckDownedTeammateOnTeamWipe();
+	}
+	
 	return true;
+}
+
+void UNF_PlayerLifeComponent::CheckDownedTeammateOnTeamWipe()
+{
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	
+	if (!IsValid(OwnerPawn) || !OwnerPawn->HasAuthority())
+	{
+		return;
+	}
+	
+	if (LifeState != ENFPlayerLifeState::Dead)
+	{
+		return;
+	}
+	
+	ANF_PlayerState* MyPlayerState = OwnerPawn->GetPlayerState<ANF_PlayerState>();
+	
+	if (!IsValid(MyPlayerState))
+	{
+		return;
+	}
+	
+	const int32 MyTeamID = MyPlayerState->NF_TeamID;
+	
+	if (MyTeamID < 1 || MyTeamID > 4)
+	{
+		return;
+	}
+	
+	const UWorld* World = GetWorld();
+	
+	if (!IsValid(World))
+	{
+		return;
+	}
+	
+	const AGameStateBase* GameState = World->GetGameState<AGameStateBase>();
+	
+	if (!IsValid(GameState))
+	{
+		return;
+	}
+	
+	for (APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		ANF_PlayerState* TeammateState = Cast<ANF_PlayerState>(PlayerState);
+		
+		if (!IsValid(TeammateState) || TeammateState == MyPlayerState || TeammateState->NF_TeamID != MyTeamID)
+		{
+			continue;
+		}
+		
+		APawn* TeammatePawn = TeammateState->GetPawn();
+		
+		if (!IsValid(TeammatePawn) || TeammatePawn->IsActorBeingDestroyed())
+		{
+			continue;
+		}
+		
+		UNF_PlayerLifeComponent* TeammateLife = TeammatePawn->FindComponentByClass<UNF_PlayerLifeComponent>();
+		
+		if (!IsValid(TeammateLife) || TeammateLife->GetLifeState() != ENFPlayerLifeState::Downed)
+		{
+			continue;
+		}
+		
+		if (TeammateLife->CheckAliveTeammate() == ENFTeammateCheckResult::NoAliveTeammate)
+		{
+			TeammateLife->EnterDead();
+		}
+	}
 }
 
 // 현재 생존 상태에 맞게 태그 변경

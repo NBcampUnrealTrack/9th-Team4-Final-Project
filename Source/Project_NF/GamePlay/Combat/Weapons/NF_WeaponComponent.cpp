@@ -2,6 +2,7 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponComponentConfigDataAsset.h"
 
 #include "GameFramework/Character.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -12,16 +13,30 @@
 #include "GAS/Abilities/NFGA_WeaponZoom.h"
 #include "GAS/Abilities/NFGA_WeaponReload.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "Player/Character/NF_Player.h"
+#include "UpperBodyBlend/UpperBodyLayer.h"
 
 UNF_WeaponComponent::UNF_WeaponComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
+}
+
+void UNF_WeaponComponent::RemoveAppliedZoomArmLength()
+{
+	if (IsValid(ZoomSpringArmComponent))
+		ZoomSpringArmComponent->TargetArmLength -= AppliedZoomArmLengthOffset;
+	AppliedZoomArmLengthOffset = 0.f;
+}
+
+bool UNF_WeaponComponent::IsControllingZoomSpringArm() const
+{
+	return bControllingZoomSpringArm && IsValid(ZoomSpringArmComponent);
 }
 
 ENF_WeaponType UNF_WeaponComponent::GetEquippedWeaponType() const
@@ -47,6 +62,12 @@ void UNF_WeaponComponent::BeginPlay()
 
 	if (IsValid(Config) == false)
 		return;
+
+	ZoomSpringArmComponent = GetOwner()->FindComponentByClass<USpringArmComponent>();
+	ZoomCameraComponent = GetOwner()->FindComponentByClass<UCameraComponent>();
+	// 기본 거리와 줌 보정이 합쳐진 뒤 스프링 암이 카메라 위치를 계산한다.
+	if (IsValid(ZoomSpringArmComponent))
+		ZoomSpringArmComponent->AddTickPrerequisiteComponent(this);
 	
 	if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
 	{
@@ -406,8 +427,14 @@ void UNF_WeaponComponent::SetZoomActive(bool bActive)
 
 void UNF_WeaponComponent::OnRep_ZoomActive()
 {
-	if (!bZoomActive) UpdateScopeCameraAttachment(false);
-	if (bZoomActive == false) UpdateScopedMeshes(false);
+	UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(Cast<ACharacter>(GetOwner()), bZoomActive);
+	if (!bZoomActive)
+	{
+		UpdateScopeCameraProjection(false);
+		UpdateScopeCameraAttachment(false);
+		UpdateScopedMeshes(false);
+		bScopeViewActive = false;
+	}
 	SetComponentTickEnabled(true);
 	OnZoomActiveChanged.Broadcast(bZoomActive);
 }
@@ -445,19 +472,19 @@ void UNF_WeaponComponent::UpdateScopeCameraAttachment(bool bAttach)
 {
 	if (bAttach == false)
 	{
-		if (bScopeCameraAttached && ZoomCamera.IsValid())
+		if (bScopeCameraAttached && bControllingZoomCamera && IsValid(ZoomCameraComponent))
 		{
 			if (OriginalCameraParent.IsValid())
 			{
-				ZoomCamera->AttachToComponent(OriginalCameraParent.Get(), FAttachmentTransformRules::KeepWorldTransform, OriginalCameraSocket);
+				ZoomCameraComponent->AttachToComponent(OriginalCameraParent.Get(), FAttachmentTransformRules::KeepWorldTransform, OriginalCameraSocket);
 			}
 			else
 			{
-				ZoomCamera->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+				ZoomCameraComponent->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 			}
-			ZoomCamera->SetAbsolute(bOriginalAbsoluteLocation, bOriginalAbsoluteRotation, bOriginalAbsoluteScale);
-			if (OriginalCameraParent.IsValid()) ZoomCamera->SetRelativeTransform(OriginalCameraTransform);
-			ZoomCamera->bUsePawnControlRotation = bOriginalUsePawnControlRotation;
+			ZoomCameraComponent->SetAbsolute(bOriginalAbsoluteLocation, bOriginalAbsoluteRotation, bOriginalAbsoluteScale);
+			if (OriginalCameraParent.IsValid()) ZoomCameraComponent->SetRelativeTransform(OriginalCameraTransform);
+			ZoomCameraComponent->bUsePawnControlRotation = bOriginalUsePawnControlRotation;
 		}
 		for (const auto& Entry : ScopeMeshTickOptions)
 		{
@@ -469,26 +496,26 @@ void UNF_WeaponComponent::UpdateScopeCameraAttachment(bool bAttach)
 		return;
 	}
 
-	if (bScopeCameraAttached || !ZoomCamera.IsValid() || !IsValid(EquippedWeapon)) return;
+	if (bScopeCameraAttached || !bControllingZoomCamera || !IsValid(ZoomCameraComponent) || !IsValid(EquippedWeapon)) return;
 	UStaticMeshComponent* Mesh = EquippedWeapon->GetWeaponMesh();
 	const FName Socket = EquippedWeapon->GetScopeSocketName();
 	if (!IsValid(Mesh) || !Mesh->DoesSocketExist(Socket)) return;
 
-	OriginalCameraParent = ZoomCamera->GetAttachParent();
-	OriginalCameraSocket = ZoomCamera->GetAttachSocketName();
-	OriginalCameraTransform = ZoomCamera->GetRelativeTransform();
-	bOriginalAbsoluteLocation = ZoomCamera->IsUsingAbsoluteLocation();
-	bOriginalAbsoluteRotation = ZoomCamera->IsUsingAbsoluteRotation();
-	bOriginalAbsoluteScale = ZoomCamera->IsUsingAbsoluteScale();
-	bOriginalUsePawnControlRotation = ZoomCamera->bUsePawnControlRotation;
-	if (!ZoomCamera->AttachToComponent(Mesh, FAttachmentTransformRules::KeepWorldTransform, Socket)) return;
-	
-	ZoomCamera->SetAbsolute(false, true, true);
-	ZoomCamera->SetRelativeLocation(FVector::ZeroVector);
-	ZoomCamera->bUsePawnControlRotation = true;
-	if (const APawn* Pawn = Cast<APawn>(GetOwner())) ZoomCamera->SetWorldRotation(Pawn->GetViewRotation());
+	OriginalCameraParent = ZoomCameraComponent->GetAttachParent();
+	OriginalCameraSocket = ZoomCameraComponent->GetAttachSocketName();
+	OriginalCameraTransform = ZoomCameraComponent->GetRelativeTransform();
+	bOriginalAbsoluteLocation = ZoomCameraComponent->IsUsingAbsoluteLocation();
+	bOriginalAbsoluteRotation = ZoomCameraComponent->IsUsingAbsoluteRotation();
+	bOriginalAbsoluteScale = ZoomCameraComponent->IsUsingAbsoluteScale();
+	bOriginalUsePawnControlRotation = ZoomCameraComponent->bUsePawnControlRotation;
+	if (!ZoomCameraComponent->AttachToComponent(Mesh, FAttachmentTransformRules::KeepWorldTransform, Socket)) return;
+
+	ZoomCameraComponent->SetAbsolute(false, true, true);
+	ZoomCameraComponent->SetRelativeLocation(FVector::ZeroVector);
+	ZoomCameraComponent->bUsePawnControlRotation = true;
+	if (const APawn* Pawn = Cast<APawn>(GetOwner())) ZoomCameraComponent->SetWorldRotation(Pawn->GetViewRotation());
 	bScopeCameraAttached = true;
-	
+
 	for (AActor* Actor : {GetOwner(), static_cast<AActor*>(EquippedWeapon.Get())})
 	{
 		TInlineComponentArray<USkeletalMeshComponent*> Meshes(Actor);
@@ -500,19 +527,57 @@ void UNF_WeaponComponent::UpdateScopeCameraAttachment(bool bAttach)
 	}
 }
 
+void UNF_WeaponComponent::UpdateScopeCameraProjection(bool bApply)
+{
+	// 이전 보정을 먼저 제거하여 정사영 이동량이 프레임마다 누적되지 않게 한다.
+	if (bScopeCameraProjected)
+	{
+		if (IsValid(ZoomCameraComponent))
+			ZoomCameraComponent->SetRelativeLocation(UnprojectedCameraRelativeLocation);
+		bScopeCameraProjected = false;
+	}
+	if (!bApply || !IsValid(ZoomCameraComponent) || !IsValid(EquippedWeapon)) return;
+
+	const UStaticMeshComponent* Mesh = EquippedWeapon->GetWeaponMesh();
+	const FName MuzzleSocket = EquippedWeapon->GetMuzzleSocketName();
+	if (!IsValid(Mesh) || !Mesh->DoesSocketExist(MuzzleSocket)) return;
+
+	UnprojectedCameraRelativeLocation = ZoomCameraComponent->GetRelativeLocation();
+	const FVector CameraLocation = ZoomCameraComponent->GetComponentLocation();
+	const FVector Direction = ZoomCameraComponent->GetForwardVector();
+	const FVector MuzzleLocation = Mesh->GetSocketLocation(MuzzleSocket);
+	const FVector ProjectedLocation = CameraLocation + Direction *
+		FVector::DotProduct(MuzzleLocation - CameraLocation, Direction);
+	// SetWorldLocation이 부모 좌표계의 상대 오프셋으로 변환한다. 이후 스프링 암을 따라간다.
+	ZoomCameraComponent->SetWorldLocation(ProjectedLocation, false);
+	bScopeCameraProjected = true;
+}
+
 void UNF_WeaponComponent::RestoreZoomCamera()
 {
+	UpdateScopeCameraProjection(false);
 	UpdateScopeCameraAttachment(false);
 	UpdateScopedMeshes(false);
-	if (ZoomCamera.IsValid()) ZoomCamera->SetFieldOfView(UnzoomedFieldOfView);
-	ZoomCamera.Reset();
+	if (bControllingZoomCamera && IsValid(ZoomCameraComponent)) ZoomCameraComponent->SetFieldOfView(UnzoomedFieldOfView);
+	if (IsControllingZoomSpringArm())
+	{
+		RemoveAppliedZoomArmLength();
+		ZoomSpringArmComponent->SocketOffset -= CurrentZoomSocketOffset;
+	}
+	AppliedZoomArmLengthOffset = 0.f;
+	CurrentZoomArmLengthOffset = 0.f;
+	CurrentZoomSocketOffset = FVector::ZeroVector;
+	bControllingZoomSpringArm = false;
+	bControllingZoomCamera = false;
 	PresentedZoomWeapon.Reset();
+	bScopeViewActive = false;
 }
 
 void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UpdateScopeCameraProjection(false);
 	
 	if (GetOwner()->HasAuthority() && bZoomActive && !CanZoom())
 		StopZoom();
@@ -526,43 +591,71 @@ void UNF_WeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		return;
 	}
 
-	if (ZoomCamera.IsValid() && (!ZoomCamera->IsActive() || PresentedZoomWeapon.Get() != EquippedWeapon.Get()))
+	if (bControllingZoomCamera && (!IsValid(ZoomCameraComponent) || !ZoomCameraComponent->IsActive() ||
+		PresentedZoomWeapon.Get() != EquippedWeapon.Get()))
 		RestoreZoomCamera();
 
 	const bool bApplyZoom = bZoomActive && CanZoom();
 	const UNF_WeaponDataAsset* ZoomData = bApplyZoom ? EquippedWeapon->GetWeaponData() : nullptr;
 	
-	if (ZoomCamera.IsValid() == false && bApplyZoom)
+	if (!bControllingZoomCamera && bApplyZoom && IsValid(ZoomCameraComponent) && ZoomCameraComponent->IsActive())
 	{
-		TInlineComponentArray<UCameraComponent*> Cameras(GetOwner());
-		for (UCameraComponent* Camera : Cameras)
-		{
-			if (Camera->IsActive())
-			{
-				ZoomCamera = Camera;
-				UnzoomedFieldOfView = Camera->FieldOfView;
-				PresentedZoomWeapon = EquippedWeapon;
-				break;
-			}
-		}
+		UnzoomedFieldOfView = ZoomCameraComponent->FieldOfView;
+		PresentedZoomWeapon = EquippedWeapon;
+		bControllingZoomCamera = true;
 	}
 	
-	if (ZoomCamera.IsValid())
+	if (bControllingZoomCamera && IsValid(ZoomCameraComponent))
 	{
 		if (ZoomData) ActiveZoomInterpSpeed = FMath::Max(0.f, ZoomData->ZoomInterpSpeed);
-		UpdateScopeCameraAttachment(ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope && ZoomData->bAttachScopeCameraToMuzzle);
-		UpdateScopedMeshes(ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope && ZoomData->bHideMeshesWhileScoped);
-		const float TargetFOV = bApplyZoom
+		const bool bUseScope = ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Scope;
+		const bool bShowScope = bUseScope && (bScopeViewActive ||
+			UUpperBodyLayerLibrary::IsUpperBodyAimReady(Cast<ACharacter>(GetOwner())));
+		UpdateScopeCameraAttachment(bShowScope && ZoomData->bAttachScopeCameraToMuzzle);
+		UpdateScopeCameraProjection(bShowScope && !ZoomData->bAttachScopeCameraToMuzzle);
+		UpdateScopedMeshes(bShowScope && ZoomData->bHideMeshesWhileScoped);
+		bScopeViewActive = bShowScope;
+		const float TargetFOV = bApplyZoom && (!bUseScope || bShowScope)
 			? FMath::Min(UnzoomedFieldOfView, FMath::Clamp(ZoomData->ZoomFieldOfView, 5.f, 170.f))
 			: UnzoomedFieldOfView;
 		
-		ZoomCamera->SetFieldOfView(FMath::FInterpTo(ZoomCamera->FieldOfView, TargetFOV, DeltaTime, ActiveZoomInterpSpeed));
+		ZoomCameraComponent->SetFieldOfView(FMath::FInterpTo(ZoomCameraComponent->FieldOfView, TargetFOV, DeltaTime, ActiveZoomInterpSpeed));
+
+		const bool bApplySpringArmZoom = ZoomData && ZoomData->ZoomMode == ENF_ZoomMode::Aim &&
+			ZoomData->bOverrideZoomSpringArm;
+		if (bApplySpringArmZoom && !bControllingZoomSpringArm && IsValid(ZoomSpringArmComponent))
+		{
+			bControllingZoomSpringArm = true;
+		}
+
+		bool bSpringArmRestored = true;
+		if (IsControllingZoomSpringArm())
+		{
+			const float TargetArmLengthOffset = bApplySpringArmZoom
+				? ZoomData->ZoomTargetArmLength : 0.f;
+			const FVector TargetSocketOffset = bApplySpringArmZoom
+				? ZoomData->ZoomSocketOffset : FVector::ZeroVector;
+			RemoveAppliedZoomArmLength();
+			ZoomSpringArmComponent->SocketOffset -= CurrentZoomSocketOffset;
+			CurrentZoomArmLengthOffset = FMath::FInterpTo(
+				CurrentZoomArmLengthOffset, TargetArmLengthOffset, DeltaTime, ActiveZoomInterpSpeed);
+			CurrentZoomSocketOffset = FMath::VInterpTo(
+				CurrentZoomSocketOffset, TargetSocketOffset, DeltaTime, ActiveZoomInterpSpeed);
+			// 실제 적용량을 저장해야 0으로 제한된 거리도 정확히 복원할 수 있다.
+			const float BaseArmLength = ZoomSpringArmComponent->TargetArmLength;
+			AppliedZoomArmLengthOffset = FMath::Max(0.f, BaseArmLength + CurrentZoomArmLengthOffset) - BaseArmLength;
+			ZoomSpringArmComponent->TargetArmLength += AppliedZoomArmLengthOffset;
+			ZoomSpringArmComponent->SocketOffset += CurrentZoomSocketOffset;
+			bSpringArmRestored = FMath::IsNearlyZero(CurrentZoomArmLengthOffset, 0.01f) &&
+				CurrentZoomSocketOffset.IsNearlyZero(0.01f);
+		}
 		
-		if (!bApplyZoom && FMath::IsNearlyEqual(ZoomCamera->FieldOfView, TargetFOV, 0.01f))
+		if (!bApplyZoom && bSpringArmRestored &&
+			FMath::IsNearlyEqual(ZoomCameraComponent->FieldOfView, TargetFOV, 0.01f))
 			RestoreZoomCamera();
 	}
 	
-	if (bZoomActive == false && ZoomCamera.IsValid() == false)
+	if (!bZoomActive && !bControllingZoomCamera)
 		SetComponentTickEnabled(false);
 }
 
@@ -600,4 +693,13 @@ void UNF_WeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UNF_WeaponComponent, EquippedWeapon);
 	DOREPLIFETIME(UNF_WeaponComponent, bZoomActive);
+}
+
+bool UNF_WeaponComponent::QueryShotObstruction(FVector& BlockedLocation) const
+{
+	BlockedLocation = FVector::ZeroVector;
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!bZoomActive || !Pawn || !Pawn->IsLocallyControlled() || !IsValid(EquippedWeapon))
+		return false;
+	return EquippedWeapon->QueryShotObstruction(BlockedLocation);
 }

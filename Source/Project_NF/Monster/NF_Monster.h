@@ -71,10 +71,15 @@ public:
 	ANF_Monster();
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	virtual void GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
 	
 	float GetBasicAttackHitRange() const { return BasicAttackHitRange; }
+	float GetBasicAttackStartRange() const
+	{
+		return FMath::Max(BasicAttackHitRange - BasicAttackStartRangeMargin, 0.0f);
+	}
 	
-	void ApplyBasicAttackHit();
+	void ApplyBasicAttackHit(float DamageOverride = -1.0f);
 	
 	void ApplyLandingDamage(
 	const FVector& LandingLocation,
@@ -98,6 +103,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Monster|Death")
 	bool IsDead() const { return bIsDead; }
+
+	void BeginCorpseRemoval();
 	
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Monster|Death")
 	void StartCorpseRemovalVfx(float CorpseDuration);
@@ -151,6 +158,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
 		meta = (ClampMin = "0.0"))
 	float BasicAttackHitRange = 250.0f;
+
+	/** Distance kept in reserve between attack activation and the hit notify. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
+		meta = (ClampMin = "0.0", Units = "cm"))
+	float BasicAttackStartRangeMargin = 50.0f;
 	
 	//hit
 	UFUNCTION()
@@ -230,6 +242,7 @@ protected:
 		ENF_MonsterAttributeProfile::Default;
 	
 private:
+	bool bCorpseRemovalStarted = false;
 	FVector HomeLocation;
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;

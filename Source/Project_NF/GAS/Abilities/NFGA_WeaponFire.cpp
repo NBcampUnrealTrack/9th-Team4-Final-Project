@@ -1,4 +1,6 @@
 #include "GAS/Abilities/NFGA_WeaponFire.h"
+#include "AbilitySystemComponent.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "GameFramework/Character.h"
@@ -13,6 +15,8 @@ UNFGA_WeaponFire::UNFGA_WeaponFire()
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Fire);
 	SetAssetTags(AssetTagContainer);
+
+	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	
 	CancelAbilitiesWithTag.AddTag(NFTag_Player::Player_State_Death);
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Death);
@@ -21,6 +25,8 @@ UNFGA_WeaponFire::UNFGA_WeaponFire()
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Traversal);
 	
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Reload);
+	
+	ActivationOwnedTags.AddTag(NFTag_Player::Player_State_Attack);
 	
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerInitiated;
@@ -46,6 +52,12 @@ void UNFGA_WeaponFire::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 	bAutomatic = Weapon->GetWeaponData()->FireMode == ENF_FireMode::Automatic;
+	
+	//김명현 추가 start
+	bIsFirstShotPending = true;
+	SetCanBeCanceled(false);
+	//김명현 추가 end
+	
 	TryFire();
 }
 
@@ -53,15 +65,27 @@ void UNFGA_WeaponFire::TryFire()
 {
 	if (IsActive() == false)
 		return;
+	if (const auto* ASC = GetAbilitySystemComponentFromActorInfo(); ASC && ASC->HasMatchingGameplayTag(NFTag_BossCombat::State_Stunned))
+	{
+		FinishFire(); return;
+	}
 	
+	// 안전 검사, 첫 발 대기 중에도 무기가 없어지거나, 교체되거나, 발사 불가 상태가 되면 즉시 종료
 	if (WeaponComponent.IsValid() == false || Weapon.IsValid() == false ||
-		WeaponComponent->IsFireInputHeld() == false || WeaponComponent->GetEquippedWeapon() != Weapon.Get() ||
+		WeaponComponent->GetEquippedWeapon() != Weapon.Get() ||
 		Weapon->CanFire() == false)
 	{
 		FinishFire();
 		return;
 	}
 
+	// 입력 유지 검사, 첫 발 대기 중이면 버튼을 뗐어도 발사 준비
+	if (bIsFirstShotPending == false && WeaponComponent->IsFireInputHeld() == false)
+	{
+		FinishFire();
+		return;
+	}
+	
 	const float Remaining = Weapon->GetRemainingFireDelay();
 	if (Remaining > 0.f)
 	{
@@ -85,6 +109,10 @@ void UNFGA_WeaponFire::TryFire()
 
 	if (!IsActive() || !Weapon.IsValid()) return;
 
+	//김명현 추가
+	bIsFirstShotPending = false;
+	SetCanBeCanceled(true);
+	
 	PlayFireAnimation();
 	if (!IsActive() || !Weapon.IsValid()) return;
 	if (!CurrentActorInfo->IsLocallyControlled())
@@ -92,7 +120,8 @@ void UNFGA_WeaponFire::TryFire()
 		ClientPlayFireAnimation();
 	}
 
-	if (bAutomatic == false || Weapon->CanFire() == false)
+	//김명현 추가 (|| WeaponComponent->IsFireInputHeld() == false)
+	if (bAutomatic == false || Weapon->CanFire() == false || WeaponComponent->IsFireInputHeld() == false)
 	{
 		FinishFire();
 		return;
@@ -125,6 +154,11 @@ void UNFGA_WeaponFire::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
+	//김명현 추가 start
+	bIsFirstShotPending = false;
+	SetCanBeCanceled(true);
+	//김명현 추가 end
+	
 	Weapon.Reset();
 	WeaponComponent.Reset();
 	

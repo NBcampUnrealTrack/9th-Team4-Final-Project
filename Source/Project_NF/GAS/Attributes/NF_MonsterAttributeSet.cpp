@@ -1,8 +1,11 @@
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
 #include "GameplayEffectExtension.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
+#include "Monster/NF_MonsterWaterPrisonComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/Controller/NF_PlayerController.h"
 
 UNF_MonsterAttributeSet::UNF_MonsterAttributeSet()
 {
@@ -137,12 +140,48 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 
 	SetIncomingDamage(0.0f);
 
-	if (Damage <= 0.0f)	{ return; }
+	if (!FMath::IsFinite(Damage) || Damage <= 0.0f) { return; }
 
-	const float NewHealth = FMath::Clamp(
-	GetHealth() - Damage,
-	0.0f,
-	GetMaxHealth());
+	// The corpse's water prison can still receive damage after monster death.
+	AActor* TargetActor = Data.Target.GetAvatarActor();
+	if (IsValid(TargetActor))
+	{
+		UNF_MonsterWaterPrisonComponent* WaterPrison =
+			TargetActor->FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+		if (IsValid(WaterPrison) && WaterPrison->TryHandleDamage(Damage)) { return; }
+	}
+
+	if (bIsOutOfHealth) { return; }
+
+	AActor* Instigator = Data.EffectSpec.GetContext().GetOriginalInstigator();
+	APlayerState* KillerPlayerState = Cast<APlayerState>(Instigator);
+	if (!IsValid(KillerPlayerState))
+	{
+		if (const APawn* InstigatorPawn = Cast<APawn>(Instigator))
+		{
+			KillerPlayerState = InstigatorPawn->GetPlayerState();
+		}
+	}
+
+	const float HealthBefore = GetHealth();
+	const float NewHealth = FMath::Clamp(HealthBefore - Damage, 0.0f, GetMaxHealth());
+
+	const UObject* SourceObject = Data.EffectSpec.GetContext().GetSourceObject();
+	if (NewHealth < HealthBefore && IsValid(KillerPlayerState)
+		&& Cast<ANF_WeaponProjectile>(SourceObject))
+	{
+		auto* AttackerPC = Cast<ANF_PlayerController>(KillerPlayerState->GetOwner());
+		if (IsValid(AttackerPC))
+		{
+			AttackerPC->NotifyWeaponHitConfirmed();
+		}
+	}
+
+	if (NewHealth <= 0.0f)
+	{
+		ConfirmOutOfHealth(KillerPlayerState);
+		return;
+	}
 
 	SetHealth(NewHealth);
 
@@ -152,32 +191,6 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 		TEXT("Monster Health after damage: %.1f"),
 		NewHealth);
 	
-	if (NewHealth <= 0.0f && bIsOutOfHealth == false)
-	{
-		bIsOutOfHealth = true;
-
-		AActor* Instigator =
-			Data.EffectSpec.GetContext().GetOriginalInstigator();
-
-		APlayerState* KillerPlayerState =
-			Cast<APlayerState>(Instigator);
-		
-		if (!IsValid(KillerPlayerState))
-		{
-			if (const APawn* InstigatorPawn = Cast<APawn>(Instigator))
-			{
-				KillerPlayerState = InstigatorPawn->GetPlayerState();
-			}
-		}
-
-		LethalDamageInstigatorPlayerState = KillerPlayerState;
-
-		UE_LOG(LogTemp, Warning, TEXT("Monster out of health"));
-
-		OnMonsterOutOfHealth.Broadcast();
-		return;
-	}
-
 	AActor* DamageSource =
 	Data.EffectSpec.GetContext().GetOriginalInstigator();
 
@@ -195,6 +208,17 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 	}
 
 	OnMonsterDamaged.Broadcast(Damage, DamageSource);
+}
+
+void UNF_MonsterAttributeSet::ConfirmOutOfHealth(APlayerState* Killer)
+{
+	if (bIsOutOfHealth) { return; }
+
+	bIsOutOfHealth = true;
+	LethalDamageInstigatorPlayerState = Killer;
+	SetHealth(0.0f);
+	UE_LOG(LogTemp, Warning, TEXT("Monster out of health"));
+	OnMonsterOutOfHealth.Broadcast();
 }
 
 APlayerState*

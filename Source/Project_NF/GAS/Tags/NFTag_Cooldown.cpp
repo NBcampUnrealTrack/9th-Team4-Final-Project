@@ -2,6 +2,10 @@
 
 namespace NFTag_Cooldown
 {
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Skill_Stealth, "Cooldown.Skill.Stealth");
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Skill_MeleeStun, "Cooldown.Skill.MeleeStun");
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Skill_DamageReduction, "Cooldown.Skill.DamageReduction");
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Skill_Drone, "Cooldown.Skill.Drone");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Cooldown_Duration, "Data.Cooldown.Duration", "공용 스킬 쿨타임 GE에 전달하는 지속시간(초)");
 	// @Owner: 지우 | 2026-10-23
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cooldown_Skill,"Cooldown.Skill","스킬 쿨타임 GE를 공통으로 구분하는 태그");

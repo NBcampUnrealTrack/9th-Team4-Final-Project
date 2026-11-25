@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Match/NF_MatchRules.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
@@ -11,6 +12,10 @@
 #include "NF_PlayerController.generated.h"
 
 
+class UNF_TeamSpectatorComponent;
+class UNF_ScoreboardWidget;
+class UNF_EnemyStatusWidgetComponent;
+class UNF_EnemyStatusDisplayComponent;
 class UNF_MatchResultPresenterComponent;
 enum class ENF_PlayerActionType : uint8;
 enum class ENF_PlayerInteractTypeEnum : uint8;
@@ -29,7 +34,6 @@ public:
 	ANF_PlayerController();
 	
 
-
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
@@ -41,8 +45,16 @@ protected:
 	
 	virtual void SetupInputComponent() override;
 	
+	virtual void AddYawInput(float Val) override;
+	virtual void AddPitchInput(float Val) override;
+	
 private:
+	/*void SubmitPendingMatchTeams();
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
+	FTimerHandle MatchTeamSubmissionTimer;*/
 	void ConfigDataAsset();
+	float GetMouseSensitive();
 	
 
 	
@@ -64,6 +76,9 @@ public:
 	bool bIsToggleZoom = false;
 	bool bIsZoomIn = false;
 	
+	float MouseSensitive = 1.0f;
+	float SR_ZoomSensitive = 0.5f;
+	
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	
 	void InputConfig();
@@ -84,8 +99,6 @@ public:
 	
 private:
 	void OpenOption(ENF_PlayerActionType PlayerActionType);
-	
-	
 #pragma endregion 
 
 	
@@ -95,7 +108,7 @@ protected:
 	UPROPERTY(Replicated)
 	ENF_BuildShopUIState CurrentBuildShopType = ENF_BuildShopUIState::None;
 	
-	UFUNCTION(BlueprintCallable, Category = "NF|UI")
+	UFUNCTION(BlueprintCallable, Category = "PlayerController|UI")
 	void ReleaseGameplayInputForUI();
 	
 	void OnInteractBuildShop(APlayerController* SendController, ENF_BuildShopUIState BuildShopType);
@@ -103,9 +116,35 @@ protected:
 	
 	
 #pragma region UI
+public:
+	UPROPERTY(EditAnywhere, Category = "PlayerController|UI")
+	TObjectPtr<UNF_EnemyStatusDisplayComponent> NF_EnemyStatusDisplayComponent;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerController|UI")
+	TObjectPtr<UNF_EnemyStatusWidgetComponent > NF_EnemyStatusWidgetComponent;
+	
+	UFUNCTION(Client, Unreliable)
+	void ClientRPC_NotifyTeamHit(APawn* TargetPawn, double HitServerTime);
+	
+	void NotifyWeaponHitConfirmed();
+	void NotifyDamageReceived();
+	
+	void AuthorityNotifyTeamHit(APawn* TargetPawn);
+	
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_ScoreboardWidget> ScoreboardWidget;
+	
+	UFUNCTION(Client, Unreliable)
+	void ClientRPC_NotifyWeaponHitConfirmed();
+	
+	UFUNCTION(Client, Reliable)
+	void ClientRPC_NotifyDamageReceived();
+	
 	void CreateGameHUD();
 	void RefreshViewModel();
+	
+	bool IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType);
 #pragma endregion 
 	
 
@@ -115,7 +154,7 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientHandleMatchCompleted(const FNF_MatchResult& Result);
 
-	UFUNCTION(BlueprintCallable, Category = "NF|Minimap|Reveal")
+	UFUNCTION(BlueprintCallable, Category = "PlayerController|Minimap|Reveal")
 	UNF_MinimapRevealRegistry* GetMinimapRevealRegistry();
 	
 private:
@@ -129,5 +168,16 @@ private:
 	void ClientReceiveMinimapReveals(const TArray<FNF_MinimapRevealMarker>& Markers);
 	
 	void RefreshMiniMap();
+#pragma endregion 
+	
+	
+#pragma region Spectator
+public:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Spectator", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_TeamSpectatorComponent> TeamSpectatorComponent;
+	
+private:
+	void BindTeamSpectatorFunction();
+
 #pragma endregion 
 };

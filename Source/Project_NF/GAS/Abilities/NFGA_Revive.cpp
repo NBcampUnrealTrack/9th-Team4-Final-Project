@@ -8,12 +8,16 @@
 #include "AbilitySystemComponent.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "../Tags/NFTag_Player.h"
+#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
+#include "Data/HelperFunction/NF_GASFunctionLibrary.h"
+#include "Player/Data/NF_PlayerDataAsset.h"
 
 UNFGA_Revive::UNFGA_Revive()
 {
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	
-	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
+	//김명현 추가 (서버와 클라 모두 돌아가도록 함)
+	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerInitiated;
 	
 	FGameplayTagContainer AssetTags = GetAssetTags();
 	AssetTags.AddTag(NFTag_LifeState::Ability_Life_Revive);
@@ -64,6 +68,21 @@ void UNFGA_Revive::ClearPendingReviveTarget()
 void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+	
+	//김명현 추가 Start (모션 추가를 위한 로직)
+	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
+	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+	
+	UAbilityTask_PlayMontageAndWait* ReviveMontageTask = 
+		UNF_GASFunctionLibrary::NF_PlayMontageAndWait(this, NF_PlayerDataAsset->ReviveMontage);
+	if (ReviveMontageTask == nullptr) return EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		
+	ReviveMontageTask->ReadyForActivation();
+	
+	if (ActorInfo == nullptr) return EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+	if (ActorInfo->IsNetAuthority() == false) return;
+	//김명현 추가 End
+	
 	
 	APawn* ReviverPawn = ActorInfo ? Cast<APawn>(ActorInfo->AvatarActor.Get()) : nullptr;
 	
@@ -226,6 +245,15 @@ void UNFGA_Revive::CheckReviveProgress()
 	
 		return;
 	}
+	
+	//김명현 추가 Start (소생자가 움직이면 바로 취소)
+	const float ReviveCancelSpeed = 10.0f;
+	if (ReviverPawn->GetVelocity().SizeSquared2D() > FMath::Square(ReviveCancelSpeed))
+	{
+		EndAbility(GetCurrentAbilitySpecHandle(), ActorInfo, GetCurrentActivationInfo(), true, true);
+		return;
+	}
+	//김명현 추가 End
 	
 	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetPawn);
 	

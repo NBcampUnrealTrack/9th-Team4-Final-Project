@@ -35,6 +35,7 @@ protected:
 	void CancelReloadAnimation();
 	
 private:
+	bool bReloadCueAdded = false;
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;
 	TWeakObjectPtr<ANF_WeaponBase> Weapon;
 };

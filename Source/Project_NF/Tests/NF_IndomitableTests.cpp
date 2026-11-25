@@ -4,8 +4,9 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
-#include "GAS/Effects/NF_CommonDamageEffects.h"
-#include "GAS/Tags/NFTag_BossCombat.h"
+#include "GameplayEffect.h"
+#include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GamePlay/Combat/Boss/NF_BossCombatEffects.h"
 #include "GamePlay/Combat/Skill/Passive/Attack/NFGA_Indomitable.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 
@@ -53,19 +54,30 @@ bool FNF_IndomitableTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Own query registers once and retains unrelated query"), Victim->GameplayEffectApplicationQueries.Num(), 2);
 	const auto Hit = [Attacker, Victim](float Damage)
 	{
-		auto DamageSpec = Attacker->MakeOutgoingSpec(UNFGE_CommonDamage::StaticClass(), 1.f, Attacker->MakeEffectContext());
-		DamageSpec.Data->SetSetByCallerMagnitude(NFTag_BossCombat::Data_Damage, Damage);
-		return Attacker->ApplyGameplayEffectSpecToTarget(*DamageSpec.Data.Get(), Victim).WasSuccessfullyApplied();
+		auto* Effect = NewObject<UGameplayEffect>(GetTransientPackage());
+		Effect->DurationPolicy = EGameplayEffectDurationType::Instant;
+		auto& Modifier = Effect->Modifiers.AddDefaulted_GetRef();
+		Modifier.Attribute = UNF_PlayerStatusAttribute::GetInComingDamageAttribute();
+		Modifier.ModifierOp = EGameplayModOp::AddBase;
+		Modifier.ModifierMagnitude = FScalableFloat(Damage);
+		// Match the production shared GE: monster damage + a boss-only execution coexist.
+		auto& MonsterModifier = Effect->Modifiers.AddDefaulted_GetRef();
+		MonsterModifier.Attribute = UNF_MonsterAttributeSet::GetIncomingDamageAttribute();
+		MonsterModifier.ModifierOp = EGameplayModOp::AddBase;
+		MonsterModifier.ModifierMagnitude = FScalableFloat(Damage);
+		Effect->Executions.AddDefaulted_GetRef().CalculationClass = UNFExecCalc_PlayerDamageToBoss::StaticClass();
+		FGameplayEffectSpec DamageSpec(Effect, Attacker->MakeEffectContext(), 1.f);
+		return Attacker->ApplyGameplayEffectSpecToTarget(DamageSpec, Victim).WasSuccessfullyApplied();
 	};
 	TestTrue(TEXT("Nonlethal shield hit allowed"), Hit(25.f));
-	TestEqual(TEXT("Defence/reduction yield 15 shield damage, not two executions"), Victim->GetNumericAttribute(Shield), 5.f);
+	TestEqual(TEXT("Incoming damage reduces shield before applying defence: 25 * 0.75"), Victim->GetNumericAttribute(Shield), 1.25f);
 	TestEqual(TEXT("Shield prevents health loss"), Victim->GetNumericAttribute(Health), 100.f);
 	Victim->SetNumericAttributeBase(Health, 10.f);
 	Victim->SetNumericAttributeBase(Shield, 20.f);
-	TestFalse(TEXT("Lethal residual health damage rejects GE"), Hit(45.f));
+	TestFalse(TEXT("Incoming lethal residual health damage rejects GE"), Hit(50.f));
 	TestEqual(TEXT("First lethal hit leaves health unchanged"), Victim->GetNumericAttribute(Health), 10.f);
 	TestEqual(TEXT("Entire GE rejected: shield unchanged too"), Victim->GetNumericAttribute(Shield), 20.f);
-	TestFalse(TEXT("Protection blocks even a shield-only common hit"), Hit(6.f));
+	TestFalse(TEXT("Protection blocks even a shield-only incoming hit"), Hit(6.f));
 
 	auto* Healing = NewObject<UGameplayEffect>(GetTransientPackage());
 	Healing->DurationPolicy = EGameplayEffectDurationType::Instant;

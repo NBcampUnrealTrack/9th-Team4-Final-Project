@@ -24,6 +24,7 @@ public:
 
 	void SpawnInitialMonsters();
 	bool SpawnMonster();
+	void ScheduleRespawn(float Delay);
 	void SpawnPendingMonster();
 
 	bool TryAlertGuardGroup(AActor* DamageSource);
@@ -67,10 +68,11 @@ public:
 		Category = "NF|Monster|Spawner")
 	bool bRespawnEnabled = true;
 
-	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
+	UPROPERTY(EditAnywhere, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner",
-		meta = (ClampMin = "0.0"))
-	float RespawnDelay = 6.0f;
+		meta = (ClampMin = "0.0", Units = "s",
+			ToolTip = "Seconds from each monster's death to its first respawn attempt. Zero schedules the attempt for the next tick."))
+	float RespawnDelay = 45.0f;
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Guard")
@@ -114,11 +116,8 @@ private:
 		int32& OutSlotIndex) const;
 	TSubclassOf<ANF_Monster> GetRandomMonsterClass() const;
 
-	int32 PendingRespawnCount = 0;
 	int32 PendingInitialSpawnCount = 0;
 	FTimerHandle InitialSpawnRetryTimerHandle;
-
-	FTimerHandle RespawnTimerHandle;
 
 	TWeakObjectPtr<AActor> GroupAggroTarget;
 

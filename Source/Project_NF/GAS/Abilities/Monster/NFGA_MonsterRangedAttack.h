@@ -47,6 +47,10 @@ protected:
 	float AttackInterval = 1.5f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
+		meta = (ClampMin = "1.0", Units = "cm"))
+	float ProjectileAttackRange = 1200.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
 		meta = (ClampMin = "0.0"))
 	float ProjectileSpawnForwardOffset = 100.0f;
 

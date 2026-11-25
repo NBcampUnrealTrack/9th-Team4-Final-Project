@@ -6,8 +6,11 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Player/Controller/NF_PlayerController.h"
+#include "Player/Component/NF_PingComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "UI/Minimap/NF_MinimapRevealRegistry.h"
+#include "EngineUtils.h"
+#include "GamePlay/Combat/Boss/NF_BossBase.h"
 
 void UNF_MinimapViewModel::OnInitializeViewModel()
 {
@@ -102,6 +105,21 @@ void UNF_MinimapViewModel::RefreshSnapshot()
             Next.bHasView = true;
             Next.ViewLocation = LocalPawn->GetActorLocation();
             Next.ViewYaw = Controller->GetControlRotation().Yaw;
+
+            // Generic/test controllers without a valid team keep the local prototype marker.
+            if (const auto* Ping = LocalPawn->FindComponentByClass<UNF_PingComponent>();
+                Ping && (!Controller->IsA<ANF_PlayerController>() || !LocalState || LocalState->NF_TeamID < 1))
+            {
+                FVector Location;
+                if (Ping->GetActivePingLocation(Location))
+                {
+                    FNF_MinimapMarker& Marker = Next.Markers.AddDefaulted_GetRef();
+                    Marker.Id = FName(TEXT("LocalPing"));
+                    Marker.WorldLocation = Location;
+                    Marker.Type = ENF_MinimapMarkerType::Ping;
+                    Marker.Size = 20.f;
+                }
+            }
         }
 
         int32 LocalTeamID = INDEX_NONE;
@@ -110,6 +128,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
         {
             LocalTeamID = LocalState->NF_TeamID;
         }
+        Next.LocalTeamID = LocalTeamID;
 
         // 실제 Pawn 위치로 이미 표시한 팀원.
         // 공개 목록의 팀원과 중복 표시하지 않기 위해 사용한다.
@@ -143,11 +162,27 @@ void UNF_MinimapViewModel::RefreshSnapshot()
 
                 Marker.WorldLocation = MemberPawn->GetActorLocation();
                 Marker.Type = ENF_MinimapMarkerType::Teammate;
+                Marker.TeamID = MemberState->NF_TeamID;
                 Marker.Size = 20.0f;
             }
         }
 
         ANF_PlayerController* NFController =Cast<ANF_PlayerController>(Controller);
+
+        // Boss positions are public. Enemy players still come only from authorized reveals below.
+        if (Next.bHasView)
+        {
+            for (TActorIterator<ANF_BossBase> It(World); It; ++It)
+            {
+                ANF_BossBase* Boss = *It;
+                if (!IsValid(Boss) || Boss->IsActorBeingDestroyed() || Boss->IsDefeated()) { continue; }
+                FNF_MinimapMarker& Marker = Next.Markers.AddDefaulted_GetRef();
+                Marker.Id = FName(*FString::Printf(TEXT("Boss_%s"), *Boss->GetName()));
+                Marker.WorldLocation = Boss->GetActorLocation();
+                Marker.Type = ENF_MinimapMarkerType::Boss;
+                Marker.Size = 24.0f;
+            }
+        }
 
         UNF_MinimapRevealRegistry* Registry = nullptr;
 
@@ -158,6 +193,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
 
         if (IsValid(Registry))
         {
+            Next.Markers.Append(Registry->GetVisibleTeamPings());
             for (const FNF_MinimapRevealMarker& Reveal :Registry->GetVisibleMarkers())
             {
                 if (Reveal.TargetId.IsNone())continue;
@@ -179,6 +215,7 @@ void UNF_MinimapViewModel::RefreshSnapshot()
                     FName(*FString::Printf(TEXT("Reveal_%d_%s"),static_cast<int32>(Reveal.Kind),*Reveal.TargetId.ToString()));
 
                 Marker.WorldLocation = Reveal.WorldLocation;
+                Marker.TeamID = Reveal.PlayerTeamID;
                 Marker.Size = 20.0f;
 
                 if (Reveal.Kind == ENF_MinimapRevealKind::EscapeKey)

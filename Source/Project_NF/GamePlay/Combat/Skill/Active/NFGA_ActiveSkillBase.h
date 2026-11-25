@@ -6,6 +6,13 @@
 class UAnimMontage;
 class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
+class ANF_SkillCastVisual;
+class ANF_SkillVisualActor;
+class UEnhancedInputComponent;
+class UInputMappingContext;
+class UInputAction;
+class UEnhancedInputLocalPlayerSubsystem;
+class APlayerController;
 
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_ActiveSkillBase : public UNFGA_SkillBase
@@ -19,7 +26,10 @@ public:
 	virtual bool ConfirmLocalInput(FGameplayAbilityTargetDataHandle& OutTargetData) override;
 	virtual void CancelLocalInput() override;
 	virtual bool IsLocalInputHolding() const override { return bLocalInputHolding; }
-	virtual bool ShouldActivateOnInputRelease() const override { return GetActiveSettings().bActivateOnInputRelease; }
+	virtual bool ShouldActivateOnInputRelease() const override { return false; }
+	bool HandleLocalSkillPressed();
+	bool ConfirmLocalSkillClick();
+	bool RequiresMouseConfirmation() const { return GetActiveSettings().bActivateOnInputRelease; }
 	virtual bool ShouldEndOnInputRelease() const override;
 	virtual void ReleaseSkillInput() override;
 	virtual bool PrepareConfirmedTargetData(const FGameplayAbilityTargetDataHandle& TargetData) override;
@@ -49,9 +59,22 @@ public:
 	bool ValidateConfirmedTargetData(const FGameplayAbilityTargetDataHandle& TargetData) const;
 	virtual bool ValidateConfirmedTargetData_Implementation(const FGameplayAbilityTargetDataHandle& TargetData) const;
 protected:
+	// Returns true when execution was deferred or canceled; callers must return immediately.
+	bool DeferExecutionForCastMontage(FSimpleDelegate Execution);
+	bool DeferActivationForCastMontage(const FGameplayEventData* TriggerEventData);
 	const UNF_ActiveSkillDataAsset& GetActiveSettings() const;
 	UNF_ActiveSkillDataAsset& GetMutableActiveDefaults();
 	void SetRuntimeExecutionDuration(float Duration);
+	// 개별 BP GA가 자체 시전 대기를 구현할 때도 호출 가능하다. 공통/네이티브 스킬은 자동 호출.
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
+	void StartChargeVisual();
+	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
+	void StopChargeVisual();
+	// 보통 CommitAbility가 자동 호출한다. 자체 Commit 경로를 쓰는 BP도 호출 가능하다.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Visual")
+	void StartSkillVisual();
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Visual")
+	void StopSkillVisual();
 	virtual void ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -61,9 +84,34 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill|Input")
 	void LocalInputCanceled();
 private:
+	bool RequestLocalSkillExecution(const FGameplayAbilityTargetDataHandle& TargetData);
+	bool InstallMouseConfirmationInput();
+	void RemoveMouseConfirmationInput();
+	void OnConfirmMouseInput();
+	void OnCancelMouseInput();
+	UPROPERTY(Transient)
+	TObjectPtr<UEnhancedInputComponent> ConfirmationInput;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> ConfirmationMapping;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ConfirmMouseAction;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> CancelMouseAction;
+	TWeakObjectPtr<APlayerController> ConfirmationController;
+	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> ConfirmationSubsystem;
 	friend class FNF_SkillCastMontageTest;
+	friend class FNF_SkillChargeVisualTest;
 	friend class FNF_EMPTest;
 	friend class FNF_SkillDeathBlockTest;
+	friend class FNF_SkillMontageCompletionTest;
+	friend class FNF_JumpPreparationTest;
+	void HandleCastMontageFinished(bool bInterrupted);
+	void CancelCastMontageWait();
+	FSimpleDelegate PendingMontageExecution;
+	bool bCastMontageCompleted = false;
+	bool bWaitingForCastMontage = false;
+	UPROPERTY(Transient)
+	FGameplayEventData DeferredActivationEvent;
 	void PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo);
 	void CheckLocalInputValidity();
 	bool UsesProjectileExecution() const;
@@ -71,12 +119,22 @@ private:
 	void FinishAutomaticExecution();
 	float RuntimeExecutionDuration = -1.f;
 	bool bCastMontageRequested = false;
+	bool bSkillVisualRequested = false;
+	bool bSkillVisualInstant = false;
 	bool bLocalInputHolding = false;
 	FTimerHandle LocalInputTimer;
 	FTimerHandle AutomaticCastTimer;
 	FTimerHandle AutomaticEndTimer;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCastVisual> ActiveChargeMontageVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCastVisual> ActiveCastMontageVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillVisualActor> ActiveSkillVisual;
 	UPROPERTY(Transient)
 	FGameplayAbilityTargetDataHandle ConfirmedTargetData;
 	UPROPERTY(Transient)

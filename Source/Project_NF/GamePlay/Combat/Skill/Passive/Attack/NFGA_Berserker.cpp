@@ -5,8 +5,8 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GamePlay/Combat/Damage/NF_WeaponDamageLibrary.h"
-#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Data/NF_SkillGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
@@ -41,6 +41,7 @@ void UNFGA_Berserker::ResetStacks()
 }
 void UNFGA_Berserker::UnbindHealth()
 {
+	IncomingDamageObserver.Unbind();
 	if (HealthASC.IsValid())
 	{
 		HealthASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute()).Remove(HealthDelegate);
@@ -71,6 +72,7 @@ void UNFGA_Berserker::BindHealth()
 		UE_LOG(LogProject_NF, Warning, TEXT("[Berserker] Player Health and offense attributes are required: %s"), *GetNameSafe(Avatar)); return;
 	}
 	HealthASC = ASC; BonusASC = OwnASC; ObservedAvatar = Avatar;
+	IncomingDamageObserver.Bind(this, ASC, [this](const FOnAttributeChangeData& Data) { HandleHealthChanged(Data); });
 	HealthDelegate = ASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetHealthAttribute())
 		.AddUObject(this, &ThisClass::HandleHealthChanged);
 	HealthDeathDelegate = ASC->RegisterGameplayTagEvent(NFTag_Player::Player_State_Death)
@@ -114,7 +116,12 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	else
 	{
 		const auto EffectClass = UNF_GEManagerSubsystem::FindEffect(GetAvatarActorFromActorInfo(), &UNF_SkillGEDataAsset::AttackDamageBonusEffectClass);
-		if (!EffectClass) { StackCount = 0; return; }
+		if (!EffectClass)
+		{
+			StackCount = 0;
+			UE_LOG(LogProject_NF, Error, TEXT("[Berserker] DA_NF_SkillGE.AttackDamageBonusEffectClass 조회 실패"));
+			return;
+		}
 		const auto Spec = MakeOutgoingGameplayEffectSpec(EffectClass, GetAbilityLevel());
 		if (!Spec.IsValid()) { StackCount = 0; return; }
 		Spec.Data->SetSetByCallerMagnitude(NFTag_Skill::Data_Weapon_AttackDamageBonus, Magnitude);

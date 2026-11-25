@@ -7,9 +7,11 @@
 
 class AActor;
 class APawn;
+class ANF_Monster;
 class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class UBehaviorTree;
+class UGameplayEffect;
 
 UCLASS()
 class PROJECT_NF_API ANF_MonsterAIController : public AAIController
@@ -18,6 +20,9 @@ class PROJECT_NF_API ANF_MonsterAIController : public AAIController
 	
 public:
 	ANF_MonsterAIController();
+	virtual FPathFollowingRequestResult MoveTo(const FAIMoveRequest& MoveRequest,
+		FNavPathSharedPtr* OutPath = nullptr) override;
+	void SetPendingPatrolDestination(const FVector& Destination);
 	
 	AActor* GetCurrentTargetActor() const;
 	
@@ -27,6 +32,7 @@ public:
 	void ApplyDamageAggro(AActor* DamageSource);
 
 	bool HasPersistentDamageAggro() const { return bPersistentDamageAggro; }
+	void UpdateDamageAggro();
 
 	void SetGuardFocusActor(AActor* InGuardFocusActor);
 
@@ -40,6 +46,15 @@ public:
 	
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
+	virtual void OnUnPossess() override;
+	virtual void OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Recovery")
+	bool bRecoverFromStuckChase = true;
+
+	// Instant GE: Health Add / Set By Caller / Data.Consumable.HealthRestore
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Recovery")
+	TSubclassOf<UGameplayEffect> ReturnHealEffect;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Monster|AI")
 	TObjectPtr<UAIPerceptionComponent> MonsterPerceptionComponent;
@@ -84,13 +99,51 @@ protected:
 		meta = (ClampMin = "0.0", Units = "cm"))
 	float TargetSwitchDistanceMargin = 250.0f;
 
+	// 0이면 피격 어그로의 거리 기반 해제를 사용하지 않는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Targeting",
+		meta = (ClampMin = "0.0", Units = "cm"))
+	float DamageAggroReleaseDistance = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Targeting",
+		meta = (ClampMin = "0.0", Units = "s"))
+	float DamageAggroReleaseDelay = 4.0f;
+
 	UFUNCTION()
 	void HandleTargetPerceptionUpdated(
 		AActor* UpdatedActor,
 		FAIStimulus Stimulus);
 	
 private:
-	bool IsValidPlayerTarget(AActor* TargetActor) const;
+	void UpdateChaseRecovery();
+	void BeginReturnHome();
+	void FinishReturnHome(bool bTryTeleport);
+	void ApplyReturnHeal(ANF_Monster& Monster) const;
+
+	FTimerHandle ChaseRecoveryTimer;
+	FAIRequestID ChaseMoveId = FAIRequestID::InvalidRequest;
+	FAIRequestID ReturnMoveId = FAIRequestID::InvalidRequest;
+	TWeakObjectPtr<AActor> RecoveryTarget;
+	FVector ChaseSampleLocation = FVector::ZeroVector;
+	FVector ReturnSampleLocation = FVector::ZeroVector;
+	float ChaseSampleTime = 0.0f;
+	float ReturnDeadline = 0.0f;
+	bool bChaseBlocked = false;
+	bool bRetriedChase = false;
+	bool bReturningHome = false;
+
+	void HandleSightGained(AActor* TargetActor);
+	void HandleSightLost(AActor* TargetActor);
+	void UpdatePatrolSight();
+	bool CanSeePatrolTarget(const APawn& Monster, const AActor& Target,
+		const FVector& EyesLocation, const FVector& SightDirection, float SightRadius) const;
+
+	TOptional<FVector> PendingPatrolDestination;
+	FAIRequestID PatrolMoveId = FAIRequestID::InvalidRequest;
+	FTimerHandle PatrolSightTimer;
+	TWeakObjectPtr<AActor> PatrolSightTarget;
+	float LastPatrolYaw = 0.0f;
+
+	bool IsValidPlayerTarget(const AActor* TargetActor) const;
 
 	bool ShouldSwitchTarget(AActor* CandidateActor) const;
 
@@ -102,6 +155,7 @@ private:
 
 	// A player that damages the monster remains its target until force-cleared.
 	bool bPersistentDamageAggro = false;
+	float LastDamageAggroTime = 0.0f;
 
 	TWeakObjectPtr<AActor> PersistentAggroTarget;
 };

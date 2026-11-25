@@ -21,4 +21,5 @@ protected:
 	
 	void AttachWeaponToSocket(UStaticMeshComponent* WeaponMeshComponent, FName WeaponSocketNameToUsed);
 
+	
 };

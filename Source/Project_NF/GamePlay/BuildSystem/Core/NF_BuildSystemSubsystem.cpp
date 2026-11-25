@@ -92,33 +92,18 @@ void UNF_BuildSystemSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-UNF_BuildItemDefinitionDataAsset* UNF_BuildSystemSubsystem::FindItemDefinition(
-	const FNF_BuildQueryContext& Context, FName ItemId) const
-{
-	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
-	if (IsValid(Rules))
-	{
-		if (UNF_BuildItemDefinitionDataAsset* Definition = Rules->FindItemDefinition(ItemId)) { return Definition; }
-	}
-	for (const FNF_BuildEquippedItem& Item : Context.EquippedItems)
-	{
-		if (IsValid(Item.Definition) && Item.Definition->ItemId == ItemId) { return Item.Definition; }
-	}
-	return nullptr;
-}
-
 bool UNF_BuildSystemSubsystem::ResolveItemData(
 	const FNF_BuildQueryContext& Context, FName ItemId, FNF_BuildItemData& OutData) const
 {
 	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	OutData = FNF_BuildItemData();
-	if (IsValid(Rules) && Rules->FindItemDefinition(ItemId))
+	if (IsValid(Rules) && Rules->FindItemSource(ItemId))
 	{
 		return Rules->ResolveItemData(ItemId, OutData);
 	}
 	for (const FNF_BuildEquippedItem& Item : Context.EquippedItems)
 	{
-		if (IsValid(Item.Definition) && Item.Definition->ItemId == ItemId)
+		if (!Item.ItemId.IsNone() && Item.ItemId == ItemId)
 		{
 			OutData = Item.ItemData;
 			return true;
@@ -127,12 +112,12 @@ bool UNF_BuildSystemSubsystem::ResolveItemData(
 	return false;
 }
 
-TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildSystemSubsystem::GetCatalogItems(
+TArray<UDataAsset*> UNF_BuildSystemSubsystem::GetCatalogItems(
 	const FNF_BuildQueryContext& Context, ENF_ItemType ItemType,
 	ENF_ArmorSlot ArmorPart) const
 {
 	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
-	TArray<UNF_BuildItemDefinitionDataAsset*> Result;
+	TArray<UDataAsset*> Result;
 
 	if (!IsValid(Rules) || !Context.bInitialized)
 	{
@@ -141,12 +126,12 @@ TArray<UNF_BuildItemDefinitionDataAsset*> UNF_BuildSystemSubsystem::GetCatalogIt
 
 	for (const FNF_BuildCatalogItem& Item : Rules->ReadCatalog())
 	{
-		if (!IsValid(Item.Definition) || Item.Data.Cost < 0 || Item.Data.ItemType != ItemType) { continue; }
+		if (!Item.IsValidItem() || Item.Data.Cost < 0 || Item.Data.ItemType != ItemType) { continue; }
 		// 방어구는 지정한 부위만 표시한다. None이면 전체 부위.
 		if (ItemType == ENF_ItemType::Armor &&
 			ArmorPart != ENF_ArmorSlot::None &&
 			Item.Data.ArmorSlot != ArmorPart) { continue; }
-		Result.Add(Item.Definition);
+		Result.Add(Item.Source);
 	}
 
 	return Result;
@@ -164,7 +149,7 @@ FNF_BuildValidation UNF_BuildSystemSubsystem::PreviewBuild(
 		return Validation;
 	}
 
-	return ValidateBuild(Context.Rules, Context.CostLimit, Selections, Context.CurrentBuild, Context.PickedItemIds.Array());
+	return ValidateBuild(Context.Rules, Context.CostLimit, Selections, Context.CurrentBuild, Context.PickedItemIds.Array(), nullptr, Context.SkillSlots);
 }
 
 FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQueryContext& Context) const
@@ -174,15 +159,15 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	const TArray<FNF_BuildCatalogItem> Items = IsValid(Rules) ? Rules->ReadCatalog() : TArray<FNF_BuildCatalogItem>{};
 	const TArray<FNF_BuildSelection> FreeSelections = GetFreeSelections(Context.CurrentBuild, Context.PickedItemIds.Array());
 	Preview.Validation = Context.bInitialized
-		? UNF_BuildSystemSubsystem::ValidateCatalog(Rules, Items, Context.CostLimit, Context.DraftBuild, nullptr, &FreeSelections)
+		? UNF_BuildSystemSubsystem::ValidateCatalog(Rules, Items, Context.CostLimit, Context.DraftBuild, nullptr, &FreeSelections, Context.SkillSlots)
 		: PreviewBuild(Context, Context.DraftBuild);
 
 	TMap<FName, const FNF_BuildCatalogItem*> ById;
 	for (const FNF_BuildCatalogItem& Item : Items)
 	{
-		if (IsValid(Item.Definition))
+		if (Item.IsValidItem())
 		{
-			ById.FindOrAdd(Item.Definition->ItemId, &Item);
+			ById.FindOrAdd(Item.ItemId, &Item);
 		}
 	}
 
@@ -203,10 +188,11 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 		else
 		{
 			// 현재 상점에 없는 기존 장착품은 복제된 장착 스냅샷으로 표시한다.
-			Row.Definition = FindItemDefinition(Context, Selection.ItemId);
+			Row.Source = GetItemSource(Context, Selection.ItemId);
+			Row.ItemId = IsValid(Row.Source) ? Selection.ItemId : NAME_None;
 			ResolveItemData(Context, Selection.ItemId, Row.Data);
 		}
-		if (!IsValid(Row.Definition) || Row.Data.Cost < 0) continue;
+		if (!Row.IsValidItem() || Row.Data.Cost < 0) continue;
 		Row.SlotIndex = Selection.SlotIndex;
 		if (!FreeIds.Contains(Selection.ItemId)) Total += Row.Data.Cost;
 		Preview.Draft.Add(MoveTemp(Row));
@@ -217,35 +203,86 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	if (!Context.bInitialized) return Preview;
 	for (const FNF_BuildCatalogItem& Item : Items)
 	{
-		if (!IsValid(Item.Definition) || Item.Data.Cost < 0) continue;
+		if (!Item.IsValidItem() || Item.Data.Cost < 0) continue;
 		FNF_BuildPreviewItem& Row = Preview.Catalog.Emplace_GetRef(Item);
-		if (Item.Data.ItemType == ENF_ItemType::ActiveSkill) continue;
+		const FName CatalogItemId = Item.ItemId;
+		// 이미 Draft에 있는 항목을 누르면 선택 취소이므로 코스트 제한 대상이 아니다.
+		const bool bInDraft = Preview.Draft.ContainsByPredicate([CatalogItemId](const FNF_BuildPreviewItem& Existing)
+		{
+			return Existing.ItemId == CatalogItemId;
+		});
+		if (Item.Data.ItemType == ENF_ItemType::ActiveSkill ||
+			(Item.Data.ItemType == ENF_ItemType::PassiveSkill && Context.SkillSlots.bPassiveB))
+		{
+			// 칸을 아직 고르지 않았으므로 가장 싸게 놓을 수 있는 칸 기준으로 판단한다.
+			int32 CheapestCost = MAX_int32;
+			for (int32 ActiveSlot = 0; IsValid(Rules) && ActiveSlot < Rules->GetSlotCount(Item.Data.ItemType); ++ActiveSlot)
+			{
+				if (!Context.SkillSlots.Allows(Item.Data.ItemType, ActiveSlot)) continue;
+				const int32 SlotCost = GetCostAfterPlacement(Context, CatalogItemId, ActiveSlot);
+				if (SlotCost >= 0) CheapestCost = FMath::Min(CheapestCost, SlotCost);
+			}
+			Row.bExceedsCostLimit = !bInDraft && CheapestCost != MAX_int32 && CheapestCost > Context.CostLimit;
+			continue;
+		}
 
 		Row.SlotIndex = FNF_BuildItemSlots::GetDefaultSlotIndex(Item.Data);
 		int64 CandidateCost = Total + Item.Data.Cost;
 		for (const FNF_BuildPreviewItem& Existing : Preview.Draft)
 		{
 			const bool bReplaced = Existing.Data.ItemType == Item.Data.ItemType && Existing.SlotIndex == Row.SlotIndex;
-			if ((bReplaced || Existing.Definition->ItemId == Item.Definition->ItemId) &&
-				!FreeIds.Contains(Existing.Definition->ItemId))
+			if ((bReplaced || Existing.ItemId == Item.ItemId) &&
+				!FreeIds.Contains(Existing.ItemId))
 			{
 				CandidateCost -= Existing.Data.Cost;
 			}
 		}
 		Row.CostAfterSelection = static_cast<int32>(FMath::Min<int64>(CandidateCost, MAX_int32));
+		Row.bExceedsCostLimit = !bInDraft && Row.CostAfterSelection > Context.CostLimit;
 	}
 	return Preview;
+}
+
+int32 UNF_BuildSystemSubsystem::GetCostAfterPlacement(const FNF_BuildQueryContext& Context, FName ItemId, int32 SlotIndex) const
+{
+	FNF_BuildItemData NewData;
+	if (!ResolveItemData(Context, ItemId, NewData) || NewData.Cost < 0)
+	{
+		return INDEX_NONE;
+	}
+
+	// 새 항목은 이번 방문에 고른 것이 되므로 코스트를 낸다. 나머지는 GetShopPreview와 같은 무료 규칙을 쓴다.
+	TSet<FName> Picked = Context.PickedItemIds;
+	Picked.Add(ItemId);
+	TSet<FName> FreeIds;
+	for (const FNF_BuildSelection& Selection : GetFreeSelections(Context.CurrentBuild, Picked.Array()))
+	{
+		FreeIds.Add(Selection.ItemId);
+	}
+
+	int64 Total = NewData.Cost;
+	for (const FNF_BuildSelection& Selection : Context.DraftBuild)
+	{
+		if (Selection.ItemId == ItemId) continue;
+
+		FNF_BuildItemData Data;
+		if (!ResolveItemData(Context, Selection.ItemId, Data) || Data.Cost < 0) continue;
+		// 같은 칸에 있던 항목은 교체되어 빠진다.
+		if (Data.ItemType == NewData.ItemType && Selection.SlotIndex == SlotIndex) continue;
+		if (!FreeIds.Contains(Selection.ItemId)) Total += Data.Cost;
+	}
+	return static_cast<int32>(FMath::Min<int64>(Total, MAX_int32));
 }
 
 UDataAsset* UNF_BuildSystemSubsystem::GetItemSource(const FNF_BuildQueryContext& Context, FName ItemId) const
 {
 	if (const UNF_BuildRulesDataAsset* Rules = Context.Rules)
 	{
-		if (Rules->FindItemDefinition(ItemId)) { return Rules->ItemSources.FindRef(ItemId); }
+		if (UDataAsset* Source = Rules->FindItemSource(ItemId)) { return Source; }
 	}
 	for (const FNF_BuildEquippedItem& Item : Context.EquippedItems)
 	{
-		if (IsValid(Item.Definition) && Item.Definition->ItemId == ItemId) { return Item.Source; }
+		if (!Item.ItemId.IsNone() && Item.ItemId == ItemId) { return Item.Source; }
 	}
 	return nullptr;
 }
@@ -282,10 +319,10 @@ void UNF_BuildSystemSubsystem::UnregisterShop(ANF_BuildShopZone* Shop)
 FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateBuild(
 	const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 	const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
-	TMap<FName, FNF_BuildItemData>* OutSelectedData) const
+	TMap<FName, FNF_BuildItemData>* OutSelectedData, FNF_BuildSkillSlotAccess Access) const
 {
 	const TArray<FNF_BuildSelection> FreeSelections = GetFreeSelections(CurrentBuild, PaidItemIds);
-	return UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, Selections, OutSelectedData, &FreeSelections);
+	return UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, Selections, OutSelectedData, &FreeSelections, Access);
 }
 
 bool UNF_BuildSystemSubsystem::CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AActor* Player) const
@@ -301,14 +338,14 @@ bool UNF_BuildSystemSubsystem::CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AA
 ENF_BuildFallbackAction UNF_BuildSystemSubsystem::PrepareFallbackBuild(
 	ANF_BuildShopZone* Shop, AActor* Player, int32 CostLimit,
 	const TArray<FNF_BuildSelection>& CurrentBuild, bool bReady,
-	TArray<FNF_BuildSelection>& OutSelections) const
+	TArray<FNF_BuildSelection>& OutSelections, FNF_BuildSkillSlotAccess Access) const
 {
 	OutSelections.Reset();
 	if (!CanApplyFallbackBuild(Shop, Player)) return ENF_BuildFallbackAction::Reject;
 	const UNF_BuildRulesDataAsset* Rules = Shop->GetRules();
 	// 매치 시작 정책은 기존 장착품을 포함한 전체 비용으로 준비 여부를 판단한다.
 	if (bReady && !CurrentBuild.IsEmpty() &&
-		UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, CurrentBuild).Result == ENF_BuildResult::Success)
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, CurrentBuild, nullptr, nullptr, Access).Result == ENF_BuildResult::Success)
 	{
 		return ENF_BuildFallbackAction::KeepCurrent;
 	}
@@ -319,16 +356,16 @@ ENF_BuildFallbackAction UNF_BuildSystemSubsystem::PrepareFallbackBuild(
 FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateSelections(const UNF_BuildRulesDataAsset* Rules, int32 CostLimit,
                                                  const TArray<FNF_BuildSelection>& Selections,
                                                  TMap<FName, FNF_BuildItemData>* OutSelectedData,
-                                                 const TArray<FNF_BuildSelection>* OwnedSelections)
+                                                 const TArray<FNF_BuildSelection>* OwnedSelections, FNF_BuildSkillSlotAccess Access)
 {
 	return ValidateCatalog(Rules, IsValid(Rules) ? Rules->ReadCatalog() : TArray<FNF_BuildCatalogItem>{},
-	                       CostLimit, Selections, OutSelectedData, OwnedSelections);
+	                       CostLimit, Selections, OutSelectedData, OwnedSelections, Access);
 }
 
 FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
 	const UNF_BuildRulesDataAsset* Rules, const TArray<FNF_BuildCatalogItem>& Items, int32 CostLimit,
 	const TArray<FNF_BuildSelection>& Selections, TMap<FName, FNF_BuildItemData>* OutSelectedData,
-	const TArray<FNF_BuildSelection>* OwnedSelections)
+	const TArray<FNF_BuildSelection>* OwnedSelections, FNF_BuildSkillSlotAccess Access)
 {
 	if (OutSelectedData) OutSelectedData->Reset();
 	FNF_BuildValidation Validation;
@@ -360,9 +397,8 @@ FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
 	TSet<FName> SkippedItemIds;
 	for (const FNF_BuildCatalogItem& Item : Items)
 	{
-		const UNF_BuildItemDefinitionDataAsset* Definition = Item.Definition;
 		const FNF_BuildItemData& Data = Item.Data;
-		const FName ItemId = IsValid(Definition) ? Definition->ItemId : NAME_None;
+		const FName ItemId = Item.IsValidItem() ? Item.ItemId : NAME_None;
 		// @Owner: 황준현 | 2026-11-05. 부위 미지정 방어구도 다른 설정 오류처럼 해당 항목만 제외한다.
 		// 한 항목 때문에 상점 적용과 매치 시작 기본 빌드 전체가 막히지 않게 한다.
 		if (ItemId.IsNone() || SkippedItemIds.Contains(ItemId) || Catalog.Contains(ItemId) ||
@@ -425,6 +461,10 @@ FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
 		}
 		ItemIds.Add(Selection.ItemId);
 
+		if (!Access.Allows(Data.ItemType, Selection.SlotIndex))
+		{
+			return Fail(ENF_BuildResult::InvalidSlot, TEXT("아직 해금되지 않은 스킬 슬롯입니다."));
+		}
 		if (!FNF_BuildItemSlots::CanUseSlot(Data, Selection.SlotIndex) ||
 			Selection.SlotIndex >= Rules->GetSlotCount(Data.ItemType))
 		{
