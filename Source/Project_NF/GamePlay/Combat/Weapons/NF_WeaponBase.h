@@ -57,6 +57,13 @@ public:
 	virtual float GetFireInterval() const;
 	float GetRemainingFireDelay() const;
 
+	UFUNCTION(BlueprintPure, Category="Weapon|Recoil")
+	float GetRecoilMultiplier() const { return RecoilMultiplier; }
+
+	// 서버의 패시브 로직에서 최종 배율을 설정한다. 기본 반동으로 복원할 때는 1을 전달한다.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Weapon|Recoil")
+	void SetRecoilMultiplier(float NewMultiplier);
+
 	UFUNCTION(BlueprintPure, Category="Weapon|Spread")
 	float GetCurrentSpreadFraction() const;
 	class UStaticMeshComponent* GetWeaponMesh() const { return WeaponMeshComponent; }
@@ -86,10 +93,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Weapon")
 	TObjectPtr<class UStaticMeshComponent> WeaponMeshComponent;
 
-	UPROPERTY(EditDefaultsOnly, ReplicatedUsing=OnRep_WeaponData, BlueprintReadOnly, Category="Weapon")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon", ReplicatedUsing=OnRep_WeaponData)
 	TObjectPtr<class UNF_WeaponDataAsset> WeaponData;
 	
-	UPROPERTY(ReplicatedUsing=OnRep_CurrentAmmo, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon", ReplicatedUsing=OnRep_CurrentAmmo)
 	int32 CurrentAmmo = 0;
 
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
@@ -97,6 +104,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload")
 	TObjectPtr<UNF_InteractionPopUpComponent> ReloadPopUpComponent;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Recoil", Replicated)
+	float RecoilMultiplier = 1.f;
 	
 private:
 	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.

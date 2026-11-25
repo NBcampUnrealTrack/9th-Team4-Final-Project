@@ -6,6 +6,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayEffect.h"
 #include "UObject/UnrealType.h"
+#include "../Data/NF_BossGEDataAsset.h"
 
 namespace
 {
@@ -17,6 +18,12 @@ namespace
 			EFieldIteratorFlags::ExcludeSuper);
 			RootIt; ++RootIt)
 		{
+			if (RootIt->GetFName() == GET_MEMBER_NAME_CHECKED(UNF_GERootDataAsset, BossGEDataAsset))
+			{
+				checkf(!RootDA->BossGEDataAsset.IsNull(), TEXT("[GEManager] Root DA에 보스 GE 카테고리 경로가 지정되지 않았습니다."));
+				continue;
+			}
+			
 			const FObjectPropertyBase* CategoryProperty = CastField<FObjectPropertyBase>(*RootIt);
 			
 			if (!CategoryProperty || !CategoryProperty->PropertyClass || 
@@ -137,4 +144,37 @@ const UNF_EquipmentGEDataAsset* UNF_GEManagerSubsystem::GetEquipmentGEDataAsset(
 const UNF_ConsumableGEDataAsset* UNF_GEManagerSubsystem::GetConsumableGEDataAsset() const
 {
 	return IsValid(LoadedRootGEDataAsset) ? LoadedRootGEDataAsset->ConsumableGEDataAsset.Get() : nullptr;
+}
+
+bool UNF_GEManagerSubsystem::ValidateLoadedBossEffects(FString& OutError) const
+{
+	OutError.Reset();
+	
+	const UNF_BossGEDataAsset* BossGE = GetBossGEDataAsset();
+	
+	if (!IsValid(BossGE))
+	{
+		OutError = TEXT("루트가 가리키는 보스 GE 카테고리가 로드되지 않았습니다");
+		return false;
+	}
+	
+	if (!BossGE->PlayerDamageToBossEffectClass)
+	{
+		OutError = TEXT("DA_NF_BossGE의 PlayerDamageToBossEffectClass가 비어 있습니다");
+		return false;
+	}
+	
+	if (!BossGE->BossStunEffectClass)
+	{
+		OutError = TEXT("DA_NF_BossGE의 BossStunEffectClass가 비어 있습니다");
+		return false;
+	}
+	
+	if (!BossGE->BossAirborneEffectClass)
+	{
+		OutError = TEXT("DA_NF_BossGE의 BossAirborneEffectClass가 비어 있습니다");
+		return false;
+	}
+	
+	return true;
 }
