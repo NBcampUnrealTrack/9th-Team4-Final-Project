@@ -36,6 +36,7 @@ void UNFGA_Berserker::ResetStacks()
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(ExpiryTimer); }
 	const auto Previous = BonusEffect;
 	BonusEffect = FActiveGameplayEffectHandle(); StackCount = 0;
+	StackExpiresAt = 0.0;
 	StopPassiveActiveCue();
 	if (BonusASC.IsValid() && Previous.IsValid()) { BonusASC->RemoveActiveGameplayEffect(Previous); }
 }
@@ -136,7 +137,13 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	}
 	if (StackCount > 0 && StackDuration > 0)
 	{
+		StackExpiresAt = GetWorld()->GetTimeSeconds() + static_cast<double>(StackDuration);
 		GetWorld()->GetTimerManager().SetTimer(ExpiryTimer, this, &ThisClass::ResetStacks, StackDuration, false);
+	}
+	else
+	{
+		StackExpiresAt = 0.0;
+		GetWorld()->GetTimerManager().ClearTimer(ExpiryTimer);
 	}
 	if (StackCount > 0)
 	{
@@ -146,4 +153,20 @@ void UNFGA_Berserker::HandleHealthChanged(const FOnAttributeChangeData& Data)
 			if (auto* Avatar = GetAvatarActorFromActorInfo()) { NotifyPassiveTriggered(Avatar, Avatar->GetActorLocation(), StackCount); }
 		}
 	}
+}
+
+bool UNFGA_Berserker::GetBuffStatus(FNF_BuffStatusEntry& Status) const
+{
+	Status = FNF_BuffStatusEntry();
+	const auto* ASC = BonusASC.Get();
+	if (!ASC || StackCount <= 0 || IsDead() || !ASC->GetActiveGameplayEffect(BonusEffect)
+		|| (StackExpiresAt > 0.0 && GetWorld() && GetWorld()->GetTimeSeconds() >= StackExpiresAt)) { return false; }
+	Status.EffectTag = NFTag_Skill::UI_Status_Berserker;
+	Status.bActive = true;
+	Status.bInfinite = StackExpiresAt <= 0.0;
+	Status.StackCount = StackCount;
+	Status.MaxStackCount = MaxStacks;
+	Status.Duration = Status.bInfinite ? 0.f : StackDuration;
+	Status.EndServerTime = StackExpiresAt;
+	return true;
 }
