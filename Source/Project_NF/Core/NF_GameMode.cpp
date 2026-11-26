@@ -27,6 +27,30 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Loading/NF_AssetManager.h"
+#include "UObject/SoftObjectPath.h"
+namespace
+{
+	void LogBossAssetState(const TCHAR* Stage)
+	{
+		static const FSoftObjectPath Paths[] =
+		{
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Boss/Dino/BP_DinoBoss.BP_DinoBoss_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Boss/HandWalker/BP_HandWalkerBoss.BP_HandWalkerBoss_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Boss/Scolopendra/BP_ScolBoss.BP_ScolBoss_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Data/Boss/DT_BossCombat.DT_BossCombat")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/ST_BossPatternCycle.ST_BossPatternCycle")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/GAS/GEManager/Categories/DA_NF_BossGE.DA_NF_BossGE"))
+		};
+
+		for (const FSoftObjectPath& Path : Paths)
+		{
+			const bool bLoaded = IsValid(Path.ResolveObject());
+
+			UE_LOG(LogTemp, Display, TEXT("[BossLoadCheck] %s | %s | Loaded=%d"),
+				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
+		}
+	}
+}
 
 ANF_GameMode::ANF_GameMode()
 {
@@ -52,6 +76,8 @@ void ANF_GameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
+	LogBossAssetState(TEXT("ServerStart")); //보스페이즈 비동기로딩 테스트용
+	
 	if (IsValid(PlayerRespawnComponent))
 	{
 		PlayerRespawnComponent->EvaluateRespawnPermission.BindUObject(
@@ -531,6 +557,12 @@ void ANF_GameMode::EnterBuild()
 		&ThisClass::HandleBuildPhaseExpired,
 		BuildDuration,
 		false);
+	
+	bBuildResolvedForFarming = false;
+	bFarmingAssetsReady = false;
+
+	UNF_AssetManager::Get().LoadServerPhaseAssets(
+		ENF_MatchPhase::Farming,FNF_OnPhaseAssetsLoaded::CreateUObject(this, &ThisClass::HandleFarmingAssetsLoaded));
 }
 
 void ANF_GameMode::HandleBuildPhaseExpired()
@@ -574,6 +606,8 @@ void ANF_GameMode::EnterFarming()
 	bBossAssetsReady = false;
 	bFarmingTimeExpired = false;
 
+	LogBossAssetState(TEXT("BeforeRequest"));//보스페이즈 비동기로딩 테스트용
+	
 	UNF_AssetManager::Get().LoadServerPhaseAssets(
 		ENF_MatchPhase::Boss,FNF_OnPhaseAssetsLoaded::CreateUObject(this,&ThisClass::HandleBossAssetsLoaded));
 }
@@ -792,7 +826,8 @@ void ANF_GameMode::HandleBuildResolveSucceeded()
 
 	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Build) return;
 
-	EnterFarming();
+	bBuildResolvedForFarming = true;
+	TryEnterFarming();
 }
 
 void ANF_GameMode::HandleBuildResolveFailed(const FString& Reason)
@@ -1014,7 +1049,34 @@ UNF_BossEncounterComponent* ANF_GameMode::GetBossEncounterComponent() const
 void ANF_GameMode::HandleFarmingPhaseExpired()
 {
 	bFarmingTimeExpired = true;
+	UE_LOG(LogTemp, Display, TEXT("[BossLoadCheck] FarmingExpired"));//보스페이즈 비동기로딩 테스트용
 	TryRequestBossSpawn();
+}
+
+void ANF_GameMode::HandleFarmingAssetsLoaded(const FString& Error)
+{
+	const ANF_GameState* NFGameState = GetNFGameState();
+	if (!IsValid(NFGameState) || bMatchAborting || bMatchFinalized) return;
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Build) return;
+
+	if (!Error.IsEmpty())
+	{
+		NFAbortMatch(FString::Printf(TEXT("파밍 에셋 로드 실패: %s"), *Error));
+		return;
+	}
+
+	bFarmingAssetsReady = true;
+	TryEnterFarming();
+}
+
+void ANF_GameMode::TryEnterFarming()
+{
+	const ANF_GameState* NFGameState = GetNFGameState();
+	if (!IsValid(NFGameState) || bMatchAborting || bMatchFinalized) return;
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Build) return;
+	if (!bBuildResolvedForFarming || !bFarmingAssetsReady) return;
+
+	EnterFarming();
 }
 
 void ANF_GameMode::HandleBossAssetsLoaded(const FString& Error)
@@ -1044,7 +1106,7 @@ void ANF_GameMode::HandleBossAssetsLoaded(const FString& Error)
 		NFAbortMatch(ValidationError);
 		return;
 	}
-	
+	LogBossAssetState(TEXT("Ready"));//보스페이즈 비동기로딩 테스트용
 	bBossAssetsReady = true;
 	TryRequestBossSpawn();
 }
@@ -1077,7 +1139,7 @@ void ANF_GameMode::HandleBossSpawnSucceeded(ANF_BossBase* Boss)
 		NFAbortMatch(TEXT("보스 출현 결과를 확인할 수 없습니다."), ENF_MatchEndReason::RuntimeFailure);
 		return;
 	}
-
+	UE_LOG(LogTemp, Display, TEXT("[BossLoadCheck] SpawnSucceeded %s"), *GetNameSafe(Boss));//보스페이즈 비동기로딩 테스트용
 	// Boss 페이즈 변경을 통해 ViewModel에서 출현 알림을 생성한다.
 	EnterBoss();
 }
