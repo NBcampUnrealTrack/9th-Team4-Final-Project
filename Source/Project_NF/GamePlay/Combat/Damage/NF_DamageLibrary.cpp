@@ -7,6 +7,7 @@
 #include "GamePlay/Combat/Components/NF_ApplyEffectComponent.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "GamePlay/Combat/Skill/Passive/Attack/NFGA_ShieldBreaker.h"
 
 namespace
 {
@@ -48,20 +49,30 @@ FNF_OnDamageResolved& UNF_DamageLibrary::OnDamageResolved()
 FActiveGameplayEffectHandle UNF_DamageLibrary::ApplyEffectAndReportDamage(UAbilitySystemComponent* TargetASC, const FGameplayEffectSpec& Spec)
 {
 	if (!IsValid(TargetASC)) { return {}; }
-	if (!OnDamageResolved().IsBound() || !TargetASC->IsOwnerActorAuthoritative() || !Spec.Def
+	if (!TargetASC->IsOwnerActorAuthoritative() || !Spec.Def
 		|| Spec.Def->DurationPolicy != EGameplayEffectDurationType::Instant || Spec.GetPeriod() > 0.f)
 	{
 		return TargetASC->ApplyGameplayEffectSpecToSelf(Spec);
 	}
-	const TWeakObjectPtr<UAbilitySystemComponent> TargetGuard = TargetASC;
-	const TWeakObjectPtr<AActor> Target = TargetASC->GetAvatarActor_Direct();
 	auto* SourceASC = Spec.GetContext().GetOriginalInstigatorAbilitySystemComponent();
+	const auto* TargetStats = TargetASC->GetSet<UNF_PlayerStatusAttribute>();
+	const float ShieldMultiplier = TargetStats && TargetStats->GetShield() > 0.f ? UNFGA_ShieldBreaker::GetDamageMultiplier(SourceASC) : 1.f;
+	if (!OnDamageResolved().IsBound() && ShieldMultiplier <= 1.f) { return TargetASC->ApplyGameplayEffectSpecToSelf(Spec); }
+	const TWeakObjectPtr<UAbilitySystemComponent> TargetGuard = TargetASC;
+	const TWeakObjectPtr<UAbilitySystemComponent> SourceGuard = SourceASC;
+	const TWeakObjectPtr<AActor> Target = TargetASC->GetAvatarActor_Direct();
 	const TWeakObjectPtr<AActor> Source = SourceASC ? SourceASC->GetAvatarActor_Direct() : nullptr;
 	const auto Before = ReadDamageVitals(TargetASC);
 	FDamageApplication Application;
 	Application.TargetASC = TargetASC;
 	DamageApplications.Add(&Application);
 	const auto Handle = TargetASC->ApplyGameplayEffectSpecToSelf(Spec);
+	if (TargetGuard.IsValid() && SourceGuard.IsValid() && ShieldMultiplier > 1.f)
+	{
+		const auto AfterBaseDamage = ReadDamageVitals(TargetASC);
+		const float BaseShieldLoss = FMath::Max(0.f, Before.Shield - AfterBaseDamage.Shield - Application.NestedLoss.Shield);
+		UNFGA_ShieldBreaker::ApplyRegisteredBonus(SourceASC, TargetASC, Spec, BaseShieldLoss, ShieldMultiplier);
+	}
 	DamageApplications.Pop(EAllowShrinking::No);
 	if (!TargetGuard.IsValid()) { return Handle; }
 	const auto After = ReadDamageVitals(TargetASC);
