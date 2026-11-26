@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_WeaponTrinketComponent;
 class UNF_PingComponent;
 class UNF_InteractionComponent;
 struct FGameplayTag;
@@ -70,8 +71,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Cosmetic")
+	TObjectPtr<UNF_WeaponTrinketComponent > NF_WeaponTrinketComponent; 
+	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
 	TObjectPtr<UNF_InteractionComponent> NF_InteractionComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Interaction")
+	TObjectPtr<UNF_PingComponent> NF_PingComponent;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|UI")
 	TObjectPtr<USceneComponent>  InteractionPopUpUISceneComponent;
@@ -99,9 +106,6 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
-	TObjectPtr<UNF_PingComponent> NF_PingComponent;
 	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)

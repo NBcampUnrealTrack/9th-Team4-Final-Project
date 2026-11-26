@@ -24,6 +24,7 @@
 #include "Player/State/NF_PlayerState.h"
 #include "Engine/LocalPlayer.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_WeaponTrinketComponent.h"
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
@@ -118,6 +119,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	//Consumable
 	NF_ConsumableComponent = CreateDefaultSubobject<UNF_ConsumableComponent>(TEXT("NF_ConsumableComponent"));
+	NF_WeaponTrinketComponent = CreateDefaultSubobject<UNF_WeaponTrinketComponent>(TEXT("NF_WeaponTrinketComponent"));
 	
 	//Cosmetic
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
