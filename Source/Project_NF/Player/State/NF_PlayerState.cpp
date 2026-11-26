@@ -194,11 +194,11 @@ void ANF_PlayerState::OnLevelUpRewardToPlayerStatusCpp(int32 NewLevel)
 		float AdditionalHP = GetAdditionalHP();
 		float AdditionalShield = GetAdditionalShield();
 		
-		PlayerStatusAttribute->SetHealth(AdditionalHP);
 		PlayerStatusAttribute->SetMaxHealth(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxHP);
+		PlayerStatusAttribute->SetHealth(AdditionalHP);
 		
-		PlayerStatusAttribute->SetShield(AdditionalShield);
 		PlayerStatusAttribute->SetMaxShield(PlayerLevelAttribute->GetDatatableFromPlayerLevel().MaxShield);
+		PlayerStatusAttribute->SetShield(AdditionalShield);
 		
 		PlayerStatusAttribute->SetDefence(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDefence);
 		PlayerStatusAttribute->SetAdditionalDamageToBoss(PlayerLevelAttribute->GetDatatableFromPlayerLevel().AdditionalDamageToBoss);
