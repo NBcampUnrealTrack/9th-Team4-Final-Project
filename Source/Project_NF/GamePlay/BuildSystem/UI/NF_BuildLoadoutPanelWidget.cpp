@@ -202,6 +202,13 @@ void UNF_BuildLoadoutPanelWidget::NativeOnInitialized()
 	}
 
 	// 디자이너에 코스트 글자(Text_Cost)를 둔 경우 그 위젯을 쓴다.
+	if (!TitleText.IsEmpty() && WidgetTree)
+	{
+		if (UTextBlock* Title = Cast<UTextBlock>(WidgetTree->FindWidget(TitleWidgetName)))
+		{
+			Title->SetText(TitleText);
+		}
+	}
 	if (Text_Cost)
 	{
 		CostText = Text_Cost;
