@@ -8,7 +8,6 @@
 #include "Component/NF_BossResolutionComponent.h"
 #include "Component/NF_BuildReadyComponent.h"
 #include "Component/NF_MatchDepartureComponent.h"
-#include "Component/NF_MatchLoadingComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -40,7 +39,6 @@ ANF_GameMode::ANF_GameMode()
 	EscapeKeyComponent =CreateDefaultSubobject<UNF_EscapeKeyComponent>(TEXT("EscapeKeyComponent"));
 	EscapeComponent = CreateDefaultSubobject<UNF_EscapeComponent>(TEXT("EscapeComponent"));
 	PlayerRespawnComponent = CreateDefaultSubobject<UNF_PlayerRespawnComponent>(TEXT("PlayerRespawnComponent"));
-	MatchLoadingComponent = CreateDefaultSubobject<UNF_MatchLoadingComponent>(TEXT("MatchLoadingComponent"));
 }
 
 bool ANF_GameMode::ShouldUseDedicatedMatchSubsystem() const
@@ -138,11 +136,6 @@ void ANF_GameMode::PostLogin(APlayerController* NewPlayer)
 		if (IsValid(PlayerRespawnComponent))
 		{
 			PlayerRespawnComponent->RegisterPlayer(PlayerState);
-		}
-
-		if (IsValid(MatchLoadingComponent))
-		{
-			MatchLoadingComponent->RegisterPlayer(NewPlayer);
 		}
 	}
 
@@ -917,9 +910,6 @@ void ANF_GameMode::TryCompleteInitialTeamSpawns()
 		UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
 		if (!IsValid(ASC) || ASC->GetAvatarActor() != PlayerPawn)return;
 
-		// 클라이언트가 매치 에셋 로딩 완료를 보고할 때까지 대기한다.
-		if (IsValid(MatchLoadingComponent) && !MatchLoadingComponent->IsPlayerLoadComplete(PlayerState))return;
-
 		UNF_PlayerLifeComponent* LifeComponent =
 			PlayerPawn->FindComponentByClass<UNF_PlayerLifeComponent>();
 
@@ -1463,12 +1453,6 @@ void ANF_GameMode::HandleWaitingPhaseExpired()
 	if (GetNumPlayers() != InitialRequiredPlayers)
 	{
 		NFAbortMatch(TEXT("제한시간 안에 필요한 참가자가 접속하지 않았습니다."),ENF_MatchEndReason::WaitingPlayersTimeout);
-		return;
-	}
-
-	if (!bTeamsReady && IsValid(MatchLoadingComponent) && !MatchLoadingComponent->AreAllPlayersLoadComplete())
-	{
-		NFAbortMatch(TEXT("제한시간 안에 클라이언트 로딩이 완료되지 않았습니다."),ENF_MatchEndReason::WaitingInitializationTimeout);
 		return;
 	}
 
