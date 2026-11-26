@@ -25,16 +25,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Shield Breaker")
 	float GetShieldDamageBonusPercent() const;
 
-	// 전용 피해 GE에서 명중 시 호출한다. 기존 공통 피해 함수는 수정하지 않는다.
+	// 공격 시 보유 중인 패시브의 증가율을 합산한다. 테스트 ASC와 PlayerState ASC 모두 확인한다.
 	static float GetDamageMultiplier(UAbilitySystemComponent* SourceASC);
 	static FNF_ShieldBreakerDamageSplit SplitDamage(float Damage, float Shield, float ShieldMultiplier);
+	// 공통 GE 전달 경로에서 원래 공격이 실제로 깎은 실드량을 전달한다.
+	static void ApplyRegisteredBonus(UAbilitySystemComponent* SourceASC, UAbilitySystemComponent* TargetASC,
+		const FGameplayEffectSpec& OriginalSpec, float ActualShieldDamage, float ShieldMultiplier);
 
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override { return false; }
 
 protected:
-	// 50을 입력하면 쉴드에 주는 피해만 1.5배가 된다.
+	// 50이면 실제 실드 피해의 50%를 추가 적용한다. 남은 실드까지만 적용하며 HP에는 영향을 주지 않는다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Shield Breaker",
 		meta = (ClampMin = "0.0", Units = "%"))
 	float ShieldDamageBonusPercent = 50.f;

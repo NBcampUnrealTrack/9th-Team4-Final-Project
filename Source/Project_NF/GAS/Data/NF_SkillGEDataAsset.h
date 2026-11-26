@@ -5,6 +5,7 @@
 #include "NF_SkillGEDataAsset.generated.h"
 
 class UGameplayEffect;
+class UNFGE_ShieldBreakerBonusDamage;
 
 // 기존 Active 폴더의 스킬 이름에 대응하는 쿨타임 GE 등록 칸.
 // 사용하려는 항목에만 실제 쿨타임 GE를 지정한다. 피해/버프 GE와 구분한다.
@@ -76,6 +77,9 @@ public:
 	TSubclassOf<UGameplayEffect> MagicBulletEffectClass;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
 	TSubclassOf<UGameplayEffect> ThornsDamageEffectClass;
+	// 실드브레이커 보유자의 공격 후 자동 적용. 무기/스킬 피해 GE는 교체하지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
+	TSubclassOf<UNFGE_ShieldBreakerBonusDamage> ShieldBreakerDamageEffectClass;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Skill|Passive")
 	TSubclassOf<UGameplayEffect> DoubleJumpEffectClass;
 	

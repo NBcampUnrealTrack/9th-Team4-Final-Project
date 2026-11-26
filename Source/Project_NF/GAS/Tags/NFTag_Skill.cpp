@@ -2,6 +2,11 @@
 
 namespace NFTag_Skill
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_ShieldBreaker_BonusDamage, "Data.ShieldBreaker.BonusDamage", "실드브레이커 추가 실드 감소량. GE에는 음수로 전달한다.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_ShieldBreakerBonus, "Damage.ShieldBreakerBonus", "실드브레이커 추가 피해. 원래 공격과 별개의 명중으로 처리하지 않는다.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_GroundZone, "Damage.GroundZone", "장판의 주기 피해. 명중 장판 패시브를 다시 발동시키지 않는다.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_LifeSteal_Heal, "Data.LifeSteal.Heal", "실제 HP+실드 피해를 기준으로 계산한 HP 회복량.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_LifeSteal_Activate, "GameplayCue.Skill.LifeSteal.Activate", "흡혈로 실제 HP가 회복됐을 때 소유자 위치에서 재생.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_ShieldBurst_Activate, "GameplayCue.Skill.ShieldBurst.Activate", "실드 파괴 시 소유자 위치에서 폭발 연출.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_ShieldBurst, "Damage.ShieldBurst", "실드 폭발 피해. 폭발 간 재귀 발동을 방지한다.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_OutOfCombatHeal, "Data.Heal.OutOfCombat", "비전투 회복 패시브의 1회 고정 회복량.");
