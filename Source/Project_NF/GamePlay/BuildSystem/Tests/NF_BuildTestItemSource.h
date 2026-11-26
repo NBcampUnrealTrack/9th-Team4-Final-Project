@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #include "GamePlay/Combat/Skill/Active/NFGA_ActiveSkillBase.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
@@ -10,7 +10,7 @@
 
 /** 자동화 테스트가 원본 담당자의 DA를 대신한다. 저장 가능한 게임 데이터가 아니다. */
 UCLASS(Transient, NotBlueprintable)
-class UNF_BuildTestItemSource : public UDataAsset, public INF_BuildItemSource
+class UNF_BuildTestItemSource : public UNF_BuildItemSourceDataAsset
 {
 	GENERATED_BODY()
 

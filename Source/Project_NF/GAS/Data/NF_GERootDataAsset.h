@@ -36,7 +36,7 @@ public:
 	TObjectPtr<UNF_MonsterGEDataAsset> MonsterGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
-	TObjectPtr<UNF_BossGEDataAsset> BossGEDataAsset;
+	TSoftObjectPtr<UNF_BossGEDataAsset> BossGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
 	TObjectPtr<UNF_SkillGEDataAsset> SkillGEDataAsset;

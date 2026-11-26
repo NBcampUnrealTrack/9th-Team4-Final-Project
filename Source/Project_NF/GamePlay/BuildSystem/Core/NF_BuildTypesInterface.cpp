@@ -6,6 +6,28 @@ bool INF_BuildItemSource::GetBuildItemData_Implementation(FNF_BuildItemData& Out
 	return false;
 }
 
+FName FNF_BuildItemInfo::GetItemId(const UObject* Source)
+{
+	const INF_BuildItemSource* ItemSource = Cast<INF_BuildItemSource>(Source);
+	if (!IsValid(Source) || !ItemSource)
+	{
+		return NAME_None;
+	}
+	const FNF_BuildItemIdentity* Identity = ItemSource->GetBuildIdentity();
+	return Identity ? Identity->ItemId : NAME_None;
+}
+
+FText FNF_BuildItemInfo::GetDisplayName(const UObject* Source)
+{
+	const INF_BuildItemSource* ItemSource = Cast<INF_BuildItemSource>(Source);
+	if (!IsValid(Source) || !ItemSource)
+	{
+		return FText::GetEmpty();
+	}
+	const FNF_BuildItemIdentity* Identity = ItemSource->GetBuildIdentity();
+	return Identity && !Identity->DisplayName.IsEmpty() ? Identity->DisplayName : FText::FromName(GetItemId(Source));
+}
+
 int32 FNF_BuildItemSlots::GetDefaultSlotIndex(const FNF_BuildItemData& Data)
 {
 	if (Data.ItemType != ENF_ItemType::Armor)
