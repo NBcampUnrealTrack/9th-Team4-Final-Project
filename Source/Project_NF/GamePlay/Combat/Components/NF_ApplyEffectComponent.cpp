@@ -2,6 +2,7 @@
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "GameplayEffect.h"
+#include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
 #include "GameFramework/Actor.h"
 
 namespace
@@ -64,7 +65,7 @@ bool UNF_ApplyEffectComponent::SubmitSpec(AActor* Authority, AActor* Target, con
 	Context.AddOrigin(Origin);
 	if (Hit.GetActor() || Hit.bBlockingHit) { Context.AddHitResult(Hit, true); }
 	TargetSpec.SetContext(Context, true);
-	const FActiveGameplayEffectHandle Handle = ASC->ApplyGameplayEffectSpecToSelf(TargetSpec);
+	const FActiveGameplayEffectHandle Handle = UNF_DamageLibrary::ApplyEffectAndReportDamage(ASC, TargetSpec);
 	if (OutHandle) { *OutHandle = Handle; }
 	return true;
 }
