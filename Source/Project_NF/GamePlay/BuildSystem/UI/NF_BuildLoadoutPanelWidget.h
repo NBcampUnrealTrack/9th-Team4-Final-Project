@@ -55,6 +55,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Layout")
 	FName TitleWidgetName = TEXT("Text_Title");
 
+	// @Owner: 황준현 | 2026-11-26. 제목(TitleWidgetName) 글자. 옆에 "선택 중 / 최대" 코스트가 붙는다.
+	// 비워 두면 WBP 디자이너에 적힌 글자를 그대로 쓴다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
+	FText TitleText = FText::FromString(TEXT("코스트"));
+
 	// {0}=선택 중 코스트, {1}=최대 코스트.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI|Text")
 	FText CostFormat = FText::FromString(TEXT("{0} / {1}"));

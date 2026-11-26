@@ -1,6 +1,5 @@
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
 #if WITH_EDITOR
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -91,14 +90,6 @@ void UNF_BuildRulesDataAsset::PostLoad()
 		ActiveSkillSlots = FixedActiveSkillSlots;
 		PassiveSkillSlots = FixedPassiveSkillSlots;
 	}
-#if WITH_EDITORONLY_DATA
-	if (!Catalog.IsEmpty() || !ItemSources.IsEmpty())
-	{
-		UE_LOG(LogTemp, Warning,
-		       TEXT("빌드 Rules %s에 레거시 Catalog/ItemSources가 남아 있습니다. 에디터에서 MigrateLegacyCatalog를 실행하세요."),
-		       *GetPathName());
-	}
-#endif
 }
 
 #if WITH_EDITOR
@@ -195,87 +186,6 @@ void UNF_BuildRulesDataAsset::CollectItemsFromDirectories()
 	}
 }
 
-void UNF_BuildRulesDataAsset::MigrateLegacyCatalog()
-{
-	if (Catalog.IsEmpty() && ItemSources.IsEmpty())
-	{
-		UE_LOG(LogTemp, Log, TEXT("빌드 Rules %s: 옮길 레거시 데이터가 없습니다."), *GetName());
-		return;
-	}
-	Modify();
-
-	TMap<UDataAsset*, FName> AssignedIds;
-	// 이전 실행에서 성공한 원본의 ID를 재시도 중 다른 레거시 연결로 덮어쓰지 않는다.
-	for (UDataAsset* Source : Items)
-	{
-		const FName ItemId = FNF_BuildItemInfo::GetItemId(Source);
-		if (IsValid(Source) && !ItemId.IsNone())
-		{
-			AssignedIds.Add(Source, ItemId);
-		}
-	}
-	TArray<int32> MigratedIndices;
-	TSet<FName> MigratedIds;
-	int32 MigratedCount = 0;
-	for (int32 Index = 0; Index < Catalog.Num(); ++Index)
-	{
-		const UNF_BuildItemDefinitionDataAsset* Definition = Catalog[Index];
-		if (!IsValid(Definition) || Definition->ItemId.IsNone())
-		{
-			continue;
-		}
-		UDataAsset* Source = ItemSources.FindRef(Definition->ItemId);
-		UNF_BuildItemSourceDataAsset* TypedSource = Cast<UNF_BuildItemSourceDataAsset>(Source);
-		if (!IsValid(TypedSource))
-		{
-			UE_LOG(LogTemp, Error, TEXT("레거시 이전 실패: ItemId %s의 원본이 없거나 BuildIdentity를 지원하지 않습니다 (%s)."),
-			       *Definition->ItemId.ToString(), *GetNameSafe(Source));
-			continue;
-		}
-		if (const FName* Existing = AssignedIds.Find(TypedSource))
-		{
-			if (*Existing != Definition->ItemId)
-			{
-				UE_LOG(LogTemp, Error,
-				       TEXT("레거시 이전 실패: 원본 %s가 ItemId %s와 %s에 함께 연결되어 있습니다. 하나의 원본은 하나의 ID만 가질 수 있습니다. %s는 건너뜁니다."),
-				       *TypedSource->GetName(), *Existing->ToString(), *Definition->ItemId.ToString(),
-				       *Definition->ItemId.ToString());
-				continue;
-			}
-		}
-		AssignedIds.Add(TypedSource, Definition->ItemId);
-
-		TypedSource->Modify();
-		TypedSource->BuildIdentity.ItemId = Definition->ItemId;
-		TypedSource->BuildIdentity.DisplayName = Definition->DisplayName;
-		Items.AddUnique(TypedSource);
-		MigratedIndices.Add(Index);
-		MigratedIds.Add(Definition->ItemId);
-		++MigratedCount;
-	}
-
-	// @Owner: 황준현 | 2026-11-25. 성공한 연결만 제거하고 실패한 연결은 수정·재시도할 수 있게 보존한다.
-	for (int32 Index = MigratedIndices.Num() - 1; Index >= 0; --Index)
-	{
-		Catalog.RemoveAt(MigratedIndices[Index]);
-	}
-	for (const FName ItemId : MigratedIds)
-	{
-		const bool bStillReferenced = Catalog.ContainsByPredicate(
-			[ItemId](const TObjectPtr<UNF_BuildItemDefinitionDataAsset>& Definition)
-			{
-				return IsValid(Definition) && Definition->ItemId == ItemId;
-			});
-		if (!bStillReferenced)
-		{
-			ItemSources.Remove(ItemId);
-		}
-	}
-	UE_LOG(LogTemp, Log,
-	       TEXT("빌드 Rules %s: %d개 항목을 옮겼습니다. 남은 레거시 Catalog %d개, ItemSources %d개. Rules와 수정된 원본 DA를 저장하고, 남은 연결을 해결한 뒤 래퍼 삭제를 검토하세요."),
-	       *GetName(), MigratedCount, Catalog.Num(), ItemSources.Num());
-}
-
 void UNF_BuildRulesDataAsset::PreSave(FObjectPreSaveContext ObjectSaveContext)
 {
 	Super::PreSave(ObjectSaveContext);
@@ -298,11 +208,6 @@ EDataValidationResult UNF_BuildRulesDataAsset::IsDataValid(FDataValidationContex
 	if (!HasFixedSlotCounts())
 	{
 		AddError(TEXT("슬롯 수는 무기 1, 방어구 3, 액티브 3, 패시브 2로 고정입니다."));
-	}
-
-	if (!Catalog.IsEmpty() || !ItemSources.IsEmpty())
-	{
-		AddError(TEXT("레거시 Catalog/ItemSources가 남아 있습니다. MigrateLegacyCatalog 버튼을 실행하고 저장하세요."));
 	}
 
 	// 카탈로그: 중복 ID, 조회 실패, 부위 미지정 방어구. 런타임 검증기는 이런 항목을 조용히 제외한다.

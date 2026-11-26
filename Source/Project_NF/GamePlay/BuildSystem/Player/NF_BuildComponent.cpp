@@ -504,11 +504,8 @@ bool UNF_BuildComponent::ApplyFallbackBuildForMatchStart(ANF_BuildShopZone* Shop
 	const FNF_BuildValidation Validation = CommitBuildOnServer(Selections, Rules, PaidItemIds);
 	const bool bSucceeded = Validation.Result == ENF_BuildResult::Success && IsValid(AbilitySystem) &&
 	                        AbilitySystem->HasMatchingGameplayTag(NFTag_Build::State_Build_Ready);
-	if (bSucceeded)
-	{
-		CloseBuildSession();
-	}
-	else
+	// 페이즈 만료는 기본 장착만 확정한다. 열려 있는 상점에서는 편집을 이어간다.
+	if (!bSucceeded)
 	{
 		// 잠금 상태 등 정상적인 거절도 이 경로를 지나므로 경고로 남긴다.
 		UE_LOG(LogTemp, Warning, TEXT("기본 빌드 적용 실패: %s, Rules=%s, 결과=%d, 코스트 %d / %d, 사유: %s"),
