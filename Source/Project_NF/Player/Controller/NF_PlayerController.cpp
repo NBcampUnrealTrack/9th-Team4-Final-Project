@@ -345,24 +345,24 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 		}
 	}
 
-void ANF_PlayerController::OnChangedToggleOption(APlayerController* PlayerController, const FNF_InputModeSettings& ToggleOption)
-{
-	if (IsLocalController() == true && this == PlayerController)
+	void ANF_PlayerController::OnChangedToggleOption(APlayerController* PlayerController, const FNF_InputModeSettings& ToggleOption)
 	{
-		bIsToggleZoom_PC = ToggleOption.bIsZoomToggle;
-		bIsSprintToggle_PC = ToggleOption.bIsSprintToggle;
-		bIsWalkToggle_PC = ToggleOption.bIsWalkToggle;
-		bIsCrouchToggle_PC = ToggleOption.bIsCrouchToggle;
-		
-		UMotionMatchingComponent* MotionMatchingComponent = UMotionMatchingInputLibrary::GetControlledMotionMatchingComponent(this);
-		if (IsValid(MotionMatchingComponent) == false) return;
-		
-		MotionMatchingComponent->SetSprintToggle(bIsSprintToggle_PC);
-		MotionMatchingComponent->SetWalkToggle(bIsWalkToggle_PC);
-		MotionMatchingComponent->SetCrouchToggle(bIsCrouchToggle_PC);
+		if (IsLocalController() == true && this == PlayerController)
+		{
+			bIsToggleZoom_PC = ToggleOption.bIsZoomToggle;
+			bIsSprintToggle_PC = ToggleOption.bIsSprintToggle;
+			bIsWalkToggle_PC = ToggleOption.bIsWalkToggle;
+			bIsCrouchToggle_PC = ToggleOption.bIsCrouchToggle;
+			
+			UMotionMatchingComponent* MotionMatchingComponent = UMotionMatchingInputLibrary::GetControlledMotionMatchingComponent(this);
+			if (IsValid(MotionMatchingComponent) == false) return;
+			
+			MotionMatchingComponent->SetSprintToggle(bIsSprintToggle_PC);
+			MotionMatchingComponent->SetWalkToggle(bIsWalkToggle_PC);
+			MotionMatchingComponent->SetCrouchToggle(bIsCrouchToggle_PC);
+		}
 	}
-}
-#pragma endregion
+	#pragma endregion
 #pragma endregion
 
 
