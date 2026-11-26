@@ -62,6 +62,15 @@ void ANF_PlayerController::AcknowledgePossession(class APawn* P)
 	if (IsLocalController() == true)
 	{
 		RefreshViewModel();
+		
+		if (IsValid(P) == false) return;
+		
+		auto* MotionMatchingComponent = P->FindComponentByClass<UMotionMatchingComponent>();
+		if (IsValid(MotionMatchingComponent) == false) return;
+		
+		MotionMatchingComponent->SetSprintToggle(bIsSprintToggle_PC);
+		MotionMatchingComponent->SetWalkToggle(bIsWalkToggle_PC);
+		MotionMatchingComponent->SetCrouchToggle(bIsCrouchToggle_PC);
 	}
 }
 
@@ -93,7 +102,7 @@ void ANF_PlayerController::OnToggleZoomChanged(bool bNewIsToggleZoom)
 {
 	if (IsLocalController() == true)
 	{
-		bIsToggleZoom = bNewIsToggleZoom;
+		bIsToggleZoom_PC = bNewIsToggleZoom;
 	}
 }
 
@@ -115,6 +124,8 @@ void ANF_PlayerController::InputConfig()
 void ANF_PlayerController::ConfigBindDelegate()
 {
 	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnInteractBuildShop, OnInteractBuildShop);
+	
+	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnInputModeChanged, OnChangedToggleOption)
 }
 
 
@@ -179,6 +190,11 @@ void ANF_PlayerController::BindInputButton()
 	EIC->BindAction(NF_PlayerControllerDataAsset->ZoomToggleSettingButton, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::ToggleSettingButton);
 	
+	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Next_Button, ETriggerEvent::Started, this,
+	&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Next);
+	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Pre_Button, ETriggerEvent::Started, this,
+		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Pre);
+	
 	
 	//Attack
 	EIC->BindAction(NF_PlayerControllerDataAsset->MeleeAttack, ETriggerEvent::Started, this, 
@@ -223,10 +239,6 @@ void ANF_PlayerController::BindInputButton()
 	EIC->BindAction(NF_PlayerControllerDataAsset->PingButton, ETriggerEvent::Started, this,
 		&ThisClass::TryAction, ENF_PlayerActionType::Ping);
 	
-	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Next_Button, ETriggerEvent::Started, this,
-		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Next);
-	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Pre_Button, ETriggerEvent::Started, this,
-		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Pre);
 	
 	//스코어보드
 	EIC->BindAction(NF_PlayerControllerDataAsset->ScoreboardButton, ETriggerEvent::Started, this, 
@@ -265,8 +277,8 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 		//Toggle 옵션 키 (test용도)
 		if (PlayerActionType == ENF_PlayerActionType::ToggleSettingButton)
 		{
-			bIsToggleZoom = !bIsToggleZoom;
-			UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("토글 실행 %d"), bIsToggleZoom));
+			bIsToggleZoom_PC = !bIsToggleZoom_PC;
+			UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("토글 실행 %d"), bIsToggleZoom_PC));
 			return;
 		}
 		
@@ -283,26 +295,26 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 	{
 		if (PlayerActionType == ENF_PlayerActionType::ZoomIn)
 		{
-			if (bIsToggleZoom == false)
+			if (bIsToggleZoom_PC == false)
 			{
 				NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(OnPlayerAction, this, PlayerActionType);
 				return;
 			}
 			
-			if (bIsToggleZoom == true && bIsZoomIn == false)
+			if (bIsToggleZoom_PC == true && bIsZoomIn == false)
 			{
 				bIsZoomIn = true;
 				NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(OnPlayerAction, this, PlayerActionType);
 			}
 			
-			else if (bIsToggleZoom == true && bIsZoomIn == true)
+			else if (bIsToggleZoom_PC == true && bIsZoomIn == true)
 			{
 				bIsZoomIn = false;
 				PlayerActionType = ENF_PlayerActionType::ZoomOut;
 				NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(OnPlayerAction, this, PlayerActionType);
 			}
 		}
-		if (bIsToggleZoom == false && PlayerActionType == ENF_PlayerActionType::ZoomOut)
+		if (bIsToggleZoom_PC == false && PlayerActionType == ENF_PlayerActionType::ZoomOut)
 		{
 			NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(OnPlayerAction, this, PlayerActionType);
 			return;
@@ -332,7 +344,25 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 			return;
 		}
 	}
-	#pragma endregion
+
+void ANF_PlayerController::OnChangedToggleOption(APlayerController* PlayerController, const FNF_InputModeSettings& ToggleOption)
+{
+	if (IsLocalController() == true && this == PlayerController)
+	{
+		bIsToggleZoom_PC = ToggleOption.bIsZoomToggle;
+		bIsSprintToggle_PC = ToggleOption.bIsSprintToggle;
+		bIsWalkToggle_PC = ToggleOption.bIsWalkToggle;
+		bIsCrouchToggle_PC = ToggleOption.bIsCrouchToggle;
+		
+		UMotionMatchingComponent* MotionMatchingComponent = UMotionMatchingInputLibrary::GetControlledMotionMatchingComponent(this);
+		if (IsValid(MotionMatchingComponent) == false) return;
+		
+		MotionMatchingComponent->SetSprintToggle(bIsSprintToggle_PC);
+		MotionMatchingComponent->SetWalkToggle(bIsWalkToggle_PC);
+		MotionMatchingComponent->SetCrouchToggle(bIsCrouchToggle_PC);
+	}
+}
+#pragma endregion
 #pragma endregion
 
 
