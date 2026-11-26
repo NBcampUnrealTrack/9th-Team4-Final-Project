@@ -9,16 +9,18 @@ class ANF_Player;
 class UAnimMontage;
 class UGameplayEffect;
 class UNiagaraSystem;
+class USoundBase;
 
 /**
  * Slam burst (HandWalker pattern 1). Repeats SlamCount times:
  *   1) optional: turn the mesh front (MeshForwardAxis) toward the nearest living player (TurnDuration)
  *   2) play SlamMontage; at ImpactTime the hand hits the ground
- *   3) ProjectileCount projectiles fly out evenly around the impact point (8 = every 45°), no warning decal
+ *   3) every living player within ImpactDamageRadius of the impact point is hit once (no warning decal), then
+ *      ProjectileCount projectiles fly out evenly around the impact point (8 = every 45°), no warning decal
  *   4) wait for the montage to end (+ SlamInterval), then the next slam
  * The boss actor never moves. Attack3 leaps ~4-5 m forward visually, so the impact point is taken from
  * ImpactMeshOffset in mesh space (default: 4 m ahead of the mesh origin along mesh +Y).
- * Damage key: Boss.Damage.SlamBurst.Projectile.
+ * Damage keys: Boss.Damage.SlamBurst.Projectile (projectiles), Boss.Damage.SlamBurst.Impact (slam circle).
  */
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_BossSlamBurst : public UNFGA_BossPatternBase
@@ -27,6 +29,7 @@ class PROJECT_NF_API UNFGA_BossSlamBurst : public UNFGA_BossPatternBase
 
 public:
 	UNFGA_BossSlamBurst();
+	virtual void GetDamageDataTags(TArray<FGameplayTag>& OutTags) const override;
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -81,6 +84,30 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact")
 	FVector ImpactNiagaraScale = FVector::OneVector;
+
+	// ---- Impact damage (small circle at the slam point, no warning decal)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage")
+	bool bApplyImpactDamage = true;
+
+	/** 2D radius around the impact point. Every living player inside takes ImpactDamage once per slam. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bApplyImpactDamage"))
+	float ImpactDamageRadius = 300.0f;
+
+	/** Players this far above/below the impact point are outside the hit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bApplyImpactDamage"))
+	float ImpactDamageHalfHeight = 300.0f;
+
+	/** Key into the boss combat data row for the impact hit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (Categories = "Boss.Damage", EditCondition = "bApplyImpactDamage"))
+	FGameplayTag ImpactDamageDataTag;
+
+	/** Fallback when the boss combat data row has no ImpactDamageDataTag entry. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (ClampMin = "0.0", EditCondition = "bApplyImpactDamage"))
+	float ImpactDamage = 40.0f;
+
+	/** Draw the impact damage circle with debug lines (server world, visible in PIE). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (EditCondition = "bApplyImpactDamage"))
+	bool bDrawImpactDebug = false;
 
 	// ---- Projectiles
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1", ClampMax = "64"))
@@ -143,10 +170,43 @@ protected:
 	FGameplayTag DamageMagnitudeTag;
 
 	// ---- Sound
+	// Every sound below is picked at random on the server (same choice on every client) and sent as the cue's
+	// SourceObject; the UNFGC_Sound child plays it through UNF_AudioSubsystem::PlaySFXAtLocation.
+
+	/** Executed on every client before each slam (WarningSoundTime after the slam montage starts), at the boss.
+	 * GC_Boss_SlamBurst_Warning. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WarningCueTag;
+
+	/** One is picked at random per slam (e.g. handwarning1~3). Empty = no warning sound. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TArray<TObjectPtr<USoundBase>> WarningSounds;
+
+	/** Animation seconds (at play rate 1) from slam montage start to the warning sound. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (ClampMin = "0.0", Units = "s"))
+	float WarningSoundTime = 0.0f;
+
 	/** Executed on every client once per slam when the ground is hit and the projectiles fly out, at the impact point.
-	 * GC_Boss_SlamBurst_Impact plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	 * GC_Boss_SlamBurst_Impact. Empty tag = no cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag ImpactCueTag;
+
+	/** One is picked at random per slam (e.g. handCrash). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TArray<TObjectPtr<USoundBase>> ImpactSounds;
+
+	/** Executed on every client when the hand moves back after the slam (ReturnSoundTime), at the boss.
+	 * GC_Boss_SlamBurst_Return. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag ReturnCueTag;
+
+	/** One is picked at random per slam (e.g. handback1~2). Empty = no return sound. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TArray<TObjectPtr<USoundBase>> ReturnSounds;
+
+	/** Animation seconds (at play rate 1) from slam montage start to the move back. Attack3 starts back at ~2.25 s. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (ClampMin = "0.0", Units = "s"))
+	float ReturnSoundTime = 2.25f;
 
 private:
 	void BeginSlam();
@@ -155,6 +215,11 @@ private:
 	void Impact();
 	void FinishSlam();
 	void FireProjectiles(const FVector& Center, float BaseYaw);
+	void ApplyImpactDamage(const FVector& Center);
+	void PlayWarningSound();
+	void PlayReturnSound();
+	void PlayRandomSlamSound(const FGameplayTag& CueTag, const TArray<TObjectPtr<USoundBase>>& Sounds,
+		const FVector& Location) const;
 	FVector ComputeImpactPoint() const;
 	FVector GetMeshForward2D() const;
 	FVector ProjectToGround(const FVector& Location) const;
@@ -170,4 +235,6 @@ private:
 	TArray<TWeakObjectPtr<ANF_BossLinearProjectile>> Projectiles;
 	FTimerHandle PhaseTimer;
 	FTimerHandle TurnTimer;
+	FTimerHandle WarningSoundTimer;
+	FTimerHandle ReturnSoundTimer;
 };

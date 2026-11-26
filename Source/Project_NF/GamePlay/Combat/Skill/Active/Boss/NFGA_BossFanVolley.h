@@ -9,6 +9,7 @@ class ANF_BossLinearProjectile;
 class UAnimMontage;
 class UGameplayEffect;
 class UNiagaraSystem;
+class USoundBase;
 
 namespace NFTag_BossFanVolley
 {
@@ -33,6 +34,7 @@ class PROJECT_NF_API UNFGA_BossFanVolley : public UNFGA_BossPatternBase
 
 public:
 	UNFGA_BossFanVolley();
+	virtual void GetDamageDataTags(TArray<FGameplayTag>& OutTags) const override;
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -134,7 +136,7 @@ protected:
 	TSubclassOf<ANF_BossLinearProjectile> ProjectileClass;
 
 	// ---- Fire VFX (slam impact, played on every volley when the projectiles leave)
-	/** One-shot (non-looping) Niagara played at the slam point on each volley. Empty = no effect. */
+	/** Niagara played at the slam point on each volley. Empty = no effect. Looping systems need FireNiagaraDuration. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|VFX")
 	TObjectPtr<UNiagaraSystem> FireNiagara;
 
@@ -156,6 +158,61 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|VFX", meta = (ClampMin = "0.01"))
 	float FireNiagaraPlayRate = 1.0f;
 
+	/** Game seconds before the effect is stopped (spawning stops, live particles get ~1 s, then it is cut).
+	 * Required for looping systems such as NS_MeshLaser. 0 = until the system completes by itself. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|VFX", meta = (ClampMin = "0.0", Units = "s"))
+	float FireNiagaraDuration = 0.0f;
+
+	// ---- Body hits (no decal): the hand steps back, then lunges forward into the slam on every volley
+	/** Circle hit behind the boss while it steps back (BackHitTime after each volley montage starts). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")
+	bool bApplyBackHit = true;
+
+	/** Animation seconds (at play rate 1) from the volley montage start to the back hit. Attack4 root moves back
+	 *  fastest around 0.17 ~ 0.33 s and stops at ~0.67 s. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "0.0", Units = "s"))
+	float BackHitTime = 0.33f;
+
+	/** Back hit centre in mesh space (scales with the mesh), projected to the ground. The HandWalker faces +Y. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")
+	FVector BackHitMeshOffset = FVector(0.0f, -450.0f, 0.0f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "1.0", Units = "cm"))
+	float BackHitRadius = 600.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (Categories = "Boss.Damage"))
+	FGameplayTag BackHitDamageDataTag;
+
+	/** Fallback when the boss combat data row has no BackHitDamageDataTag entry. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "0.0"))
+	float BackHitDamage = 30.0f;
+
+	/** Circle hit in front of the boss when it lunges forward and the projectiles/Niagara fire. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")
+	bool bApplyFrontHit = true;
+
+	/** Front hit centre in mesh space (scales with the mesh), projected to the ground. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")
+	FVector FrontHitMeshOffset = FVector(0.0f, 450.0f, 0.0f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "1.0", Units = "cm"))
+	float FrontHitRadius = 600.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (Categories = "Boss.Damage"))
+	FGameplayTag FrontHitDamageDataTag;
+
+	/** Fallback when the boss combat data row has no FrontHitDamageDataTag entry. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "0.0"))
+	float FrontHitDamage = 30.0f;
+
+	/** Vertical half extent of both hit cylinders around the ground point. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "1.0", Units = "cm"))
+	float BodyHitHalfHeight = 300.0f;
+
+	/** Draw the hit cylinders for 1.5 s (red = back, orange = front) to tune offsets/radii. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")
+	bool bDrawBodyHitDebug = false;
+
 	// ---- Damage
 	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
@@ -164,16 +221,36 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	FGameplayTag DamageMagnitudeTag;
 
+	/** Executed on every client before each volley's slam (WarningSoundTime after the volley montage starts), at the boss.
+	 * GC_Boss_FanVolley_Warning. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WarningCueTag;
+
+	/** One is picked at random on the server per volley; UNFGC_Sound plays it via UNF_AudioSubsystem::PlaySFXAtLocation. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TArray<TObjectPtr<USoundBase>> WarningSounds;
+
+	/** Animation seconds (at play rate 1) from the volley montage start to the warning sound. Keep it before FireTime. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (ClampMin = "0.0", Units = "s"))
+	float WarningSoundTime = 0.0f;
+
 	/** Executed on every client once per volley when the projectiles fly out (the slam), at the projectile origin.
-	 * GC_Boss_FanVolley_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	 * GC_Boss_FanVolley_Fire plays FireSound via PlaySFXAtLocation. Empty tag = no cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag FireCueTag;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TObjectPtr<USoundBase> FireSound;
 
 private:
 	enum class ETurnPurpose : uint8 { NextVolley, ReturnToOriginal };
 
 	void StartVolley();
 	void Fire();
+	void PlayWarningSound();
+	void ApplyBackHit();
+	void ApplyBodyHit(const FVector& MeshOffset, float Radius, const FGameplayTag& DataTag, float FallbackDamage,
+		const FColor& DebugColor, const TCHAR* Label);
 	void AfterVolley();
 	void StartTurn(float TargetYaw, float Duration, ETurnPurpose Purpose);
 	void UpdateTurn();
@@ -205,4 +282,6 @@ private:
 	TArray<TWeakObjectPtr<ANF_BossLinearProjectile>> Projectiles;
 	FTimerHandle PhaseTimer;
 	FTimerHandle TurnTimer;
+	FTimerHandle WarningSoundTimer;
+	FTimerHandle BackHitTimer;
 };
