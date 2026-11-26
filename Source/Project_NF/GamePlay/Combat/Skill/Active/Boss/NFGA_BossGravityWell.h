@@ -13,6 +13,7 @@ class UAnimMontage;
 class UGameplayEffect;
 class UNiagaraSystem;
 class UMaterialInterface;
+class USoundBase;
 
 namespace NFTag_BossGravityWell
 {
@@ -193,15 +194,29 @@ protected:
 	FGameplayTag DamageMagnitudeTag;
 
 	// ---- Sound
-	/** Executed on every client when the black-hole projectile is fired, at the muzzle.
-	 * GC_Boss_GravityWell_Fire plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	// Each sound is sent as the cue's SourceObject; the UNFGC_Sound child plays it on every client through
+	// UNF_AudioSubsystem::PlaySFXAtLocation. Empty tag = no cue.
+
+	/** Executed on every client when the black-hole projectile is fired, at the muzzle (GC_Boss_GravityWell_Fire). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag FireCueTag;
 
-	/** Executed on every client when the black hole explodes (damage), at the well centre.
-	 * GC_Boss_GravityWell_Explode plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TObjectPtr<USoundBase> FireSound;
+
+	/** Executed on every client when the black hole opens at the landing point (GC_Boss_GravityWell_WellStart). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
+	FGameplayTag WellStartCueTag;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TObjectPtr<USoundBase> WellStartSound;
+
+	/** Executed on every client when the black hole collapses and explodes, at the well centre (GC_Boss_GravityWell_Explode). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag ExplodeCueTag;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Sound")
+	TObjectPtr<USoundBase> ExplodeSound;
 
 private:
 	void BeginTurn();
