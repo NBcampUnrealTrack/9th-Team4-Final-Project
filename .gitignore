@@ -678,6 +678,7 @@ Content/ProjectNF/Persnal/Jiyoo/
 Content/ProjectNF/Persnal/JunHyun/
 Content/ProjectNF/Dev/Player/MotionMatching/*
 !Content/ProjectNF/Dev/Player/MotionMatching/UpperBodyBlend/
+!Content/ProjectNF/Dev/Player/MotionMatching/Input/
 !Content/ProjectNF/Dev/Player/MotionMatching/Audio/
 !Content/ProjectNF/Dev/Player/MotionMatching/Animation/
 Content/ProjectNF/Dev/Player/MotionMatching/Animation/*
