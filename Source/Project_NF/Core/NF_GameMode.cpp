@@ -1054,7 +1054,21 @@ void ANF_GameMode::HandleFarmingAssetsLoaded(const FString& Error)
 		NFAbortMatch(FString::Printf(TEXT("파밍 에셋 로드 실패: %s"), *Error));
 		return;
 	}
+	const UNF_GEManagerSubsystem* GEManager = UNF_GEManagerSubsystem::Get(this);
+	if (!IsValid(GEManager))
+	{
+		NFAbortMatch(TEXT("파밍 GE 검증 실패: GEManager를 찾을 수 없습니다."));
+		return;
+	}
 
+	FString ValidationError;
+	if (!GEManager->ValidateLoadedMonsterEffects(ValidationError) ||
+		!GEManager->ValidateLoadedConsumableEffects(ValidationError) ||
+		!GEManager->ValidateLoadedSurvivalEffects(ValidationError))
+	{
+		NFAbortMatch(FString::Printf(TEXT("파밍 GE 검증 실패: %s"), *ValidationError));
+		return;
+	}
 	bFarmingAssetsReady = true;
 	TryEnterFarming();
 }
