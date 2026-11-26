@@ -1,6 +1,12 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossFanVolley.h"
 
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+#include "GAS/Tags/NFTag_LifeState.h"
+#include "Player/Character/NF_Player.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -12,6 +18,7 @@
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_BossDamage.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 namespace NFTag_BossFanVolley
@@ -25,8 +32,71 @@ UNFGA_BossFanVolley::UNFGA_BossFanVolley()
 	DamageDataTag = NFTag_BossDamage::FanVolley_Projectile;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	FireEventTag = NFTag_BossFanVolley::Event_Fire;
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_FanVolley_Warning;
 	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_FanVolley_Fire;
 	ProjectileClass = ANF_BossLinearProjectile::StaticClass();
+	BackHitDamageDataTag = NFTag_BossDamage::FanVolley_BackHit;
+	FrontHitDamageDataTag = NFTag_BossDamage::FanVolley_FrontHit;
+}
+
+void UNFGA_BossFanVolley::GetDamageDataTags(TArray<FGameplayTag>& OutTags) const
+{
+	Super::GetDamageDataTags(OutTags);
+	if (bApplyBackHit && BackHitDamageDataTag.IsValid()) OutTags.AddUnique(BackHitDamageDataTag);
+	if (bApplyFrontHit && FrontHitDamageDataTag.IsValid()) OutTags.AddUnique(FrontHitDamageDataTag);
+}
+
+void UNFGA_BossFanVolley::ApplyBackHit()
+{
+	if (!CheckBossAlive()) return;
+	ApplyBodyHit(BackHitMeshOffset, BackHitRadius, BackHitDamageDataTag, BackHitDamage, FColor::Red, TEXT("Back"));
+}
+
+void UNFGA_BossFanVolley::ApplyBodyHit(const FVector& MeshOffset, const float Radius, const FGameplayTag& DataTag,
+	const float FallbackDamage, const FColor& DebugColor, const TCHAR* Label)
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsValid(Boss) || !World) return;
+
+	// Mesh space, so the offset follows the boss facing and the mesh scale.
+	FVector Center = Boss->GetActorLocation();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
+	{
+		Center = Mesh->GetComponentTransform().TransformPosition(MeshOffset);
+	}
+	Center = ProjectToGround(Center);
+	const float HitRadius = FMath::Max(Radius, 1.0f);
+	const float HalfHeight = FMath::Max(BodyHitHalfHeight, 1.0f);
+	if (bDrawBodyHitDebug)
+	{
+		DrawDebugCylinder(World, Center - FVector(0.0f, 0.0f, HalfHeight), Center + FVector(0.0f, 0.0f, HalfHeight),
+			HitRadius, 32, DebugColor, false, 1.5f);
+	}
+
+	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass),
+		DamageMagnitudeTag, GetConfiguredDamage(DataTag, FallbackDamage));
+	int32 HitCount = 0;
+	for (TActorIterator<ANF_Player> It(World); It; ++It)
+	{
+		ANF_Player* Player = *It;
+		if (!IsValid(Player)) continue;
+		if (const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Player);
+			ASC && ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
+		{
+			continue;
+		}
+		const FVector PlayerLocation = Player->GetActorLocation();
+		if (FVector::DistSquared2D(PlayerLocation, Center) > FMath::Square(HitRadius)
+			|| FMath::Abs(PlayerLocation.Z - Center.Z) > HalfHeight)
+		{
+			continue;
+		}
+		ApplyEffectToActor(Player, DamageSpec);
+		++HitCount;
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossFanVolley] Volley %d %s hit: %d player(s) Radius=%.1f"),
+		CurrentVolleyIndex + 1, Label, HitCount, HitRadius);
 }
 
 float UNFGA_BossFanVolley::ToGameTime(const float AnimTime) const
@@ -116,12 +186,41 @@ void UNFGA_BossFanVolley::StartVolley()
 	bWaitingForFire = true;
 	PlayVolleyMontage(CurrentVolleyIndex);
 	if (!IsActive()) return;
+	if (const float WarningDelay = ToGameTime(WarningSoundTime); WarningDelay > 0.0f)
+	{
+		World->GetTimerManager().SetTimer(WarningSoundTimer, this, &ThisClass::PlayWarningSound, WarningDelay, false);
+	}
+	else PlayWarningSound();
+	if (bApplyBackHit)
+	{
+		if (const float BackDelay = ToGameTime(BackHitTime); BackDelay > 0.0f)
+		{
+			World->GetTimerManager().SetTimer(BackHitTimer, this, &ThisClass::ApplyBackHit, BackDelay, false);
+		}
+		else ApplyBackHit();
+		if (!IsActive()) return;
+	}
 	const float Delay = ToGameTime(FireTime);
 	if (Delay > 0.0f)
 	{
 		World->GetTimerManager().SetTimer(PhaseTimer, this, &ThisClass::Fire, Delay, false);
 	}
 	else Fire();
+}
+
+void UNFGA_BossFanVolley::PlayWarningSound()
+{
+	const ANF_BossBase* Boss = GetBoss();
+	// No cue tag: nothing plays (an empty tag would otherwise fall back to the generic GameplayCue.Sound route).
+	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated() || !WarningCueTag.IsValid()) return;
+	TArray<USoundBase*, TInlineAllocator<4>> Candidates;
+	for (USoundBase* Sound : WarningSounds)
+	{
+		if (IsValid(Sound)) Candidates.Add(Sound);
+	}
+	// The server picks the sound so every client hears the same one.
+	USoundBase* Picked = Candidates.Num() > 0 ? Candidates[FMath::RandHelper(Candidates.Num())] : nullptr;
+	ExecuteBossSoundCue(WarningCueTag, Picked, Boss->GetActorLocation());
 }
 
 void UNFGA_BossFanVolley::HandleFireEvent(FGameplayEventData Payload)
@@ -154,7 +253,13 @@ void UNFGA_BossFanVolley::Fire()
 		}
 		FxLocation = ProjectToGround(FxLocation) + FVector(0.0f, 0.0f, FireNiagaraHeight);
 		const FRotator FxRotation = bAlignFireNiagaraToFan ? FRotator(0.0f, BaseYaw, 0.0f) : FRotator::ZeroRotator;
-		ANF_BossNiagaraBurst::SpawnBurst(Boss, FireNiagara, FxLocation, FxRotation, FireNiagaraScale, FireNiagaraPlayRate);
+		ANF_BossNiagaraBurst::SpawnBurst(Boss, FireNiagara, FxLocation, FxRotation, FireNiagaraScale, FireNiagaraPlayRate,
+			FireNiagaraDuration);
+	}
+
+	if (bApplyFrontHit)
+	{
+		ApplyBodyHit(FrontHitMeshOffset, FrontHitRadius, FrontHitDamageDataTag, FrontHitDamage, FColor::Orange, TEXT("Front"));
 	}
 
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass),
@@ -178,7 +283,7 @@ void UNFGA_BossFanVolley::Fire()
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossFanVolley] Volley %d (yaw offset %.0f) fired %d/%d projectile(s)"),
 		CurrentVolleyIndex + 1, CurrentYawOffset, Spawned, Count);
-	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, Origin);
+	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, FireSound, Origin);
 	OnVolleyFired(CurrentVolleyIndex, CurrentYawOffset, Origin);
 	if (!IsActive()) return;
 
@@ -294,6 +399,8 @@ void UNFGA_BossFanVolley::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	{
 		World->GetTimerManager().ClearTimer(PhaseTimer);
 		World->GetTimerManager().ClearTimer(TurnTimer);
+		World->GetTimerManager().ClearTimer(WarningSoundTimer);
+		World->GetTimerManager().ClearTimer(BackHitTimer);
 	}
 	// Any exit (cancel, boss death, StateTree abort) leaves the boss facing its original direction.
 	RestoreOriginalYaw();

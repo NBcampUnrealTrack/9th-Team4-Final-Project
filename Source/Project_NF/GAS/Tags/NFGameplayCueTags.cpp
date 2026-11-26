@@ -60,14 +60,22 @@ namespace NFGameplayCueTags
 		"GameplayCue.Boss.HomingVolley.Launch", "HomingVolley 패턴 유도탄이 생성(발사)될 때마다 발사 위치에서 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_HomingVolley_Explode,
 		"GameplayCue.Boss.HomingVolley.Explode", "HomingVolley 패턴 유도탄이 폭발할 때 폭발 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_FanVolley_Warning,
+		"GameplayCue.Boss.FanVolley.Warning", "FanVolley 패턴 볼리마다 내려찍기 전(볼리 몽타주 시작 시) 재생하는 경고 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_FanVolley_Fire,
 		"GameplayCue.Boss.FanVolley.Fire", "FanVolley 패턴 내려찍으며 부채꼴 투사체가 발사될 때(볼리마다 1회) 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GravityWell_Fire,
 		"GameplayCue.Boss.GravityWell.Fire", "GravityWell 패턴 블랙홀 투사체를 발사할 때 총구 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GravityWell_WellStart,
+		"GameplayCue.Boss.GravityWell.WellStart", "GravityWell 패턴 투사체가 착지해 블랙홀이 생길 때 블랙홀 위치에서 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_GravityWell_Explode,
 		"GameplayCue.Boss.GravityWell.Explode", "GravityWell 패턴 블랙홀이 폭발할 때 폭발 위치에서 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SlamBurst_Warning,
+		"GameplayCue.Boss.SlamBurst.Warning", "SlamBurst 패턴 내려찍기 전(내려찍기 몽타주 시작 시) 재생하는 경고 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SlamBurst_Impact,
 		"GameplayCue.Boss.SlamBurst.Impact", "SlamBurst 패턴 내려찍으며 원형 투사체가 발사될 때(내려찍기마다 1회) 재생하는 사운드.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SlamBurst_Return,
+		"GameplayCue.Boss.SlamBurst.Return", "SlamBurst 패턴 내려찍은 뒤 손이 원래 자리로 돌아갈 때 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SummonRange_Summon,
 		"GameplayCue.Boss.SummonRange.Summon", "SummonRange 패턴 소환 나이아가라가 재생될 때 각 소환 위치에서 재생하는 사운드.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Boss_SummonRange_Fire,

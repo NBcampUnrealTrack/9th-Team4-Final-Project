@@ -88,12 +88,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon")
 	bool bRemoveMonstersOnEnd = true;
 
-	/** Non-looping Niagara played on the ground at each summon point. */
+	/** Niagara played on the ground at each summon point. Looping systems need SummonNiagaraDuration. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon VFX")
 	TObjectPtr<UNiagaraSystem> SummonNiagara;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon VFX")
 	FVector SummonNiagaraScale = FVector::OneVector;
+
+	/** Game seconds before the summon effect is stopped (spawning stops, live particles get ~1 s, then it is cut).
+	 * Required for looping systems such as NS_Portal_1. 0 = until the system completes by itself. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon VFX", meta = (ClampMin = "0.0", Units = "s"))
+	float SummonNiagaraDuration = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon VFX", meta = (Units = "cm"))
 	float SummonNiagaraZOffset = 0.0f;
@@ -117,7 +122,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Fire")
 	TSubclassOf<ANF_BossLinearProjectile> ProjectileClass;
 
-	/** Bone or socket on the boss mesh the shots start from. None or missing = MuzzleMeshOffset. */
+	/** Bone or socket on the boss mesh the shots start from (HandWalker: FireSocket). None or missing = MuzzleMeshOffset. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Fire")
 	FName MuzzleSocket;
 

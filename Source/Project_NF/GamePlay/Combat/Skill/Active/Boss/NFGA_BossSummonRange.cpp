@@ -28,6 +28,7 @@ UNFGA_BossSummonRange::UNFGA_BossSummonRange()
 	ProjectileClass = ANF_BossLinearProjectile::StaticClass();
 	SummonCueTag = NFGameplayCueTags::GameplayCue_Boss_SummonRange_Summon;
 	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_SummonRange_Fire;
+	MuzzleSocket = TEXT("FireSocket");
 }
 
 bool UNFGA_BossSummonRange::IsLivingPlayer(const ANF_Player* Player)
@@ -86,9 +87,11 @@ FVector UNFGA_BossSummonRange::GetMuzzleLocation() const
 	if (!IsValid(Boss)) return FVector::ZeroVector;
 	const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
 	if (!IsValid(Mesh)) return Boss->GetActorLocation() + FVector(0.0f, 0.0f, MuzzleMeshOffset.Z);
-	if (!MuzzleSocket.IsNone() && Mesh->DoesSocketExist(MuzzleSocket))
+	if (!MuzzleSocket.IsNone())
 	{
-		return Mesh->GetSocketLocation(MuzzleSocket);
+		if (Mesh->DoesSocketExist(MuzzleSocket)) return Mesh->GetSocketLocation(MuzzleSocket);
+		UE_LOG(LogTemp, Warning, TEXT("[BossSummonRange] Socket %s not found on %s; using MuzzleMeshOffset."),
+			*MuzzleSocket.ToString(), *GetNameSafe(Mesh->GetSkeletalMeshAsset()));
 	}
 	return Mesh->GetComponentTransform().TransformPosition(MuzzleMeshOffset);
 }
@@ -180,7 +183,7 @@ void UNFGA_BossSummonRange::Summon()
 		if (SummonNiagara)
 		{
 			ANF_BossNiagaraBurst::SpawnBurst(Boss, SummonNiagara, FxLocation, FRotator(0.0f, BaseYaw + Angle, 0.0f),
-				SummonNiagaraScale);
+				SummonNiagaraScale, 1.0f, SummonNiagaraDuration);
 		}
 		if (SummonCueTag.IsValid()) ExecuteBossSoundCue(SummonCueTag, nullptr, FxLocation);
 	}
