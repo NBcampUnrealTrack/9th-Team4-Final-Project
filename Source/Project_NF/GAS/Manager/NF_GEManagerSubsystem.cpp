@@ -8,6 +8,8 @@
 #include "UObject/UnrealType.h"
 #include "../Data/NF_BossGEDataAsset.h"
 #include "../Data/NF_MonsterGEDataAsset.h"
+#include "../Data/NF_SurvivalGEDataAsset.h"
+#include "../Data/NF_ConsumableGEDataAsset.h"
 
 namespace
 {
@@ -29,6 +31,20 @@ namespace
 			{
 				checkf(!RootDA->MonsterGEDataAsset.IsNull(),
 					TEXT("[GEManager] Root DA에 몬스터 GE 카테고리 경로가 지정되지 않았습니다"));
+				continue;
+			}
+			
+			if (RootIt->GetFName() == GET_MEMBER_NAME_CHECKED(UNF_GERootDataAsset, SurvivalGEDataAsset))
+			{
+				checkf(!RootDA->SurvivalGEDataAsset.IsNull(),
+					TEXT("[GEManager] 생존 GE 카테고리 경로가 비어 있습니다."));
+				continue;
+			}
+			
+			if (RootIt->GetFName() == GET_MEMBER_NAME_CHECKED(UNF_GERootDataAsset, ConsumableGEDataAsset))
+			{
+				checkf(!RootDA->ConsumableGEDataAsset.IsNull(),
+					TEXT("[GEManager] 소모품 GE 카테고리 경로가 비어 있습니다."));
 				continue;
 			}
 			
@@ -218,6 +234,48 @@ bool UNF_GEManagerSubsystem::ValidateLoadedMonsterEffects(FString& OutError) con
 
 			return false;
 		}
+	}
+
+	return true;
+}
+
+bool UNF_GEManagerSubsystem::ValidateLoadedConsumableEffects(FString& OutError) const
+{
+	OutError.Reset();
+
+	const UNF_ConsumableGEDataAsset* ConsumableGE = GetConsumableGEDataAsset();
+
+	if (!IsValid(ConsumableGE))
+	{
+		OutError = TEXT("루트 DA가 가리키는 DA_NF_ConsumableGE가 로드되지 않았습니다.");
+		return false;
+	}
+
+	if (!ConsumableGE->HealthPotionEffectClass)
+	{
+		OutError = TEXT("DA_NF_ConsumableGE의 HealthPotionEffectClass가 비어 있습니다.");
+		return false;
+	}
+
+	return true;
+}
+
+bool UNF_GEManagerSubsystem::ValidateLoadedSurvivalEffects(FString& OutError) const
+{
+	OutError.Reset();
+
+	const UNF_SurvivalGEDataAsset* SurvivalGE = GetSurvivalGEDataAsset();
+
+	if (!IsValid(SurvivalGE))
+	{
+		OutError = TEXT("루트 DA가 가리키는 DA_NF_SurvivalGE가 로드되지 않았습니다.");
+		return false;
+	}
+
+	if (!SurvivalGE->ReviveHealthEffectClass)
+	{
+		OutError = TEXT("DA_NF_SurvivalGE의 ReviveHealthEffectClass가 비어 있습니다.");
+		return false;
 	}
 
 	return true;

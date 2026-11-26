@@ -1063,8 +1063,8 @@ void ANF_GameMode::HandleFarmingAssetsLoaded(const FString& Error)
 
 	FString ValidationError;
 	if (!GEManager->ValidateLoadedMonsterEffects(ValidationError) ||
-		!GEManager->ValidateLoadedConsumableEffects(OutError) ||
-		!GEManager->ValidateLoadedSurvivalEffects(OutError))
+		!GEManager->ValidateLoadedConsumableEffects(ValidationError) ||
+		!GEManager->ValidateLoadedSurvivalEffects(ValidationError))
 	{
 		NFAbortMatch(FString::Printf(TEXT("파밍 GE 검증 실패: %s"), *ValidationError));
 		return;
