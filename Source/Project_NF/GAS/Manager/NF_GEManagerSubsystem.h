@@ -107,6 +107,7 @@ public:
 	const UNF_ConsumableGEDataAsset* GetConsumableGEDataAsset() const;
 	
 	bool ValidateLoadedBossEffects(FString& OutError) const;
+	bool ValidateLoadedMonsterEffects(FString& OutError) const;
 	
 private:
 	UPROPERTY(Transient)

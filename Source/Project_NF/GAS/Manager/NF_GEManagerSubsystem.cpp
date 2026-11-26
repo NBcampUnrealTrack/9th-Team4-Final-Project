@@ -7,6 +7,7 @@
 #include "GameplayEffect.h"
 #include "UObject/UnrealType.h"
 #include "../Data/NF_BossGEDataAsset.h"
+#include "../Data/NF_MonsterGEDataAsset.h"
 
 namespace
 {
@@ -21,6 +22,13 @@ namespace
 			if (RootIt->GetFName() == GET_MEMBER_NAME_CHECKED(UNF_GERootDataAsset, BossGEDataAsset))
 			{
 				checkf(!RootDA->BossGEDataAsset.IsNull(), TEXT("[GEManager] Root DA에 보스 GE 카테고리 경로가 지정되지 않았습니다."));
+				continue;
+			}
+			
+			if (RootIt->GetFName() == GET_MEMBER_NAME_CHECKED(UNF_GERootDataAsset, MonsterGEDataAsset))
+			{
+				checkf(!RootDA->MonsterGEDataAsset.IsNull(),
+					TEXT("[GEManager] Root DA에 몬스터 GE 카테고리 경로가 지정되지 않았습니다"));
 				continue;
 			}
 			
@@ -176,5 +184,41 @@ bool UNF_GEManagerSubsystem::ValidateLoadedBossEffects(FString& OutError) const
 		return false;
 	}
 	
+	return true;
+}
+
+bool UNF_GEManagerSubsystem::ValidateLoadedMonsterEffects(FString& OutError) const
+{
+	OutError.Reset();
+
+	const UNF_MonsterGEDataAsset* MonsterGE = GetMonsterGEDataAsset();
+
+	if (!IsValid(MonsterGE))
+	{
+		OutError = TEXT("루트 DA가 가리키는 몬스터 GE 카테고리가 로드되지 않았습니다.");
+		return false;
+	}
+
+	for (TFieldIterator<FClassProperty> It(MonsterGE->GetClass(),
+		EFieldIteratorFlags::ExcludeSuper); It; ++It)
+	{
+		const FClassProperty* Property = *It;
+
+		if (!Property->MetaClass ||
+			!Property->MetaClass->IsChildOf(UGameplayEffect::StaticClass()))
+		{
+			continue;
+		}
+
+		if (!IsValid(Property->GetObjectPropertyValue_InContainer(MonsterGE)))
+		{
+			OutError = FString::Printf(
+				TEXT("%s의 %s에 GE 클래스가 지정되지 않았습니다."),
+				*GetNameSafe(MonsterGE), *Property->GetName());
+
+			return false;
+		}
+	}
+
 	return true;
 }
