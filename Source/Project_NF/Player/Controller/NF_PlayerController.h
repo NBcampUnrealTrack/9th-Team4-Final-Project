@@ -1,17 +1,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Core/Match/NF_MatchRules.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "Player/Data/NF_PlayerActionType.h"
-#include "Player/Data/NF_PlayerInteractTypeEnum.h"
-#include "Player/Data/NF_PlayerStateDelegate.h"
 #include "UI/Minimap/NF_MinimapRevealRegistry.h"
 #include "NF_PlayerController.generated.h"
 
 
+struct FNF_InputModeSettings;
 class UNF_TeamSpectatorComponent;
 class UNF_ScoreboardWidget;
 class UNF_EnemyStatusWidgetComponent;
@@ -54,6 +52,7 @@ private:
 	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
 	FTimerHandle MatchTeamSubmissionTimer;*/
 	void ConfigDataAsset();
+	void ConfigBindDelegate();
 	float GetMouseSensitive();
 	
 
@@ -73,8 +72,14 @@ public:
 	
 	ENF_PlayerActionType NF_PlayerActionType = ENF_PlayerActionType::None;
 	
-	bool bIsToggleZoom = false;
+	
+	bool bIsToggleZoom_PC = false;
+	bool bIsSprintToggle_PC = false;
+	bool bIsWalkToggle_PC = false;
+	bool bIsCrouchToggle_PC = true;
+	
 	bool bIsZoomIn = false;
+	
 	
 	float MouseSensitive = 1.0f;
 	float SR_ZoomSensitive = 0.5f;
@@ -85,7 +90,7 @@ public:
 	
 	void BindInputButton();
 	
-	void ConfigBindDelegate();
+	
 	
 	void TryAction(ENF_PlayerActionType PlayerActionType);
 	
@@ -99,6 +104,8 @@ public:
 	
 private:
 	void OpenOption(ENF_PlayerActionType PlayerActionType);
+	
+	void OnChangedToggleOption(APlayerController* PlayerController, const FNF_InputModeSettings& ToggleOption);
 #pragma endregion 
 
 	

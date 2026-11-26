@@ -630,6 +630,87 @@ void UMotionMatchingComponent::ToggleCrouch()
 }
 
 
+// [추가] 토글 방식 설정
+void UMotionMatchingComponent::SetSprintToggle(bool bIsToggle)
+{
+	bIsSprintToggle = bIsToggle;
+}
+
+
+void UMotionMatchingComponent::SetWalkToggle(bool bIsToggle)
+{
+	bIsWalkToggle = bIsToggle;
+}
+
+
+void UMotionMatchingComponent::SetCrouchToggle(bool bIsToggle)
+{
+	bIsCrouchToggle = bIsToggle;
+}
+
+
+// [추가] 홀드 = 누르는 동안 질주 / 토글 = 누를 때마다 on/off
+void UMotionMatchingComponent::SprintInput(bool bIsPressed)
+{
+	if (bIsSprintToggle == false)
+	{
+		SetWantsToSprint(bIsPressed);
+		return;
+	}
+
+	if (bIsPressed == false) return;
+
+	if (CharacterInputState.bIsWantsToSprint == true)
+	{
+		SetWantsToSprint(false);
+		return;
+	}
+
+	SetWantsToSprint(true);
+}
+
+
+// [추가] 토글 = 누를 때 전환 / 홀드 = 현재 걷기 상태가 누름 상태와 다를 때만 전환
+void UMotionMatchingComponent::WalkInput(bool bIsPressed)
+{
+	if (bIsWalkToggle == true)
+	{
+		if (bIsPressed == true) { ToggleWantsToWalk(); }
+		return;
+	}
+
+	if (CharacterInputState.bIsWantsToWalk != bIsPressed)
+	{
+		ToggleWantsToWalk();
+	}
+}
+
+
+// [추가] 토글 = 누를 때 전환 / 홀드 = 누르면 앉고, 떼면 공중이어도 바로 일어남
+void UMotionMatchingComponent::CrouchInput(bool bIsPressed)
+{
+	ACharacter* OwnerCharacter = GetOwnerCharacter();
+	if (IsValid(OwnerCharacter) == false) return;
+
+	if (bIsCrouchToggle == true)
+	{
+		if (bIsPressed == true) { ToggleCrouch(); }
+		return;
+	}
+
+	if (bIsPressed == true)
+	{
+		if (OwnerCharacter->bIsCrouched == false) { ToggleCrouch(); }
+		return;
+	}
+
+	if (OwnerCharacter->bIsCrouched == true)
+	{
+		OwnerCharacter->UnCrouch();
+	}
+}
+
+
 void UMotionMatchingComponent::StartJumpInput()
 {
 	if (TryTraversalFromInput() == true) return;

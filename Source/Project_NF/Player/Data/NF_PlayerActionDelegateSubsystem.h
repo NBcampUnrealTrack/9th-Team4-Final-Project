@@ -6,18 +6,31 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "NF_PlayerActionDelegateSubsystem.generated.h"
 
+
+struct FNF_InputModeSettings
+{
+	bool bIsZoomToggle = false;
+	bool bIsSprintToggle = false;
+	bool bIsWalkToggle = false;
+	bool bIsCrouchToggle = true;
+};
+
 enum class ENF_PlayerActionType : uint8;
 enum class ENF_BuildShopUIState : uint8;
 
+#pragma region Delegate
+//TwoParams
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPlayerAction, APlayerController*, ENF_PlayerActionType);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPlayerBindingSkill, APlayerController*, ENF_PlayerActionType);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInteractBuildShop, APlayerController*, ENF_BuildShopUIState);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FNF_OnInputModeChanged, APlayerController*, const FNF_InputModeSettings&);
 
+//OneParams
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnDamageReceived, APlayerController*);
 
+//ZeroParams
 DECLARE_MULTICAST_DELEGATE(FNF_OnWeaponHitConfirmed);
-
-
+#pragma endregion 
 
 UCLASS()
 class PROJECT_NF_API UNF_PlayerActionDelegateSubsystem : public UWorldSubsystem
@@ -38,18 +51,21 @@ public:
 	}
 
 public:
+	//TwoParams
 	FOnPlayerAction OnPlayerAction;
 	FOnPlayerBindingSkill OnPlayerBindingSkill;
 	FOnInteractBuildShop OnInteractBuildShop;
+	FNF_OnInputModeChanged OnInputModeChanged;
 	
+	//OneParams
 	FNF_OnDamageReceived OnDamageReceived;
 	
+	//ZeroParams
 	FNF_OnWeaponHitConfirmed OnWeaponHitConfirmed;
 };
 
 
 #pragma region Broadcast & Binding Macro
-
 #define NF_BROADCAST_TO_PLAYER_DELEGATE_TwoParams(DelegateVar, OneParams, TwoParams)\
 {\
 	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
@@ -75,8 +91,10 @@ public:
 {\
 	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\
 	if (IsValid(GetWorld()) == true) { PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>(); }\
-	PADS->DelegateVar.RemoveAll(this);\
-	if (IsValid(PADS) == true) { PADS->DelegateVar.AddUObject(this, &ThisClass::BindingFunc); }\
+	if (IsValid(PADS) == true)\
+	{\
+		PADS->DelegateVar.RemoveAll(this);\
+		PADS->DelegateVar.AddUObject(this, &ThisClass::BindingFunc);\
+	}\
 }
-
 #pragma endregion
