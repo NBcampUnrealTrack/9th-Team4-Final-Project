@@ -3,10 +3,6 @@
 #include "NF_MatchmakingSubsystem.h"
 #include "Core/Match/NF_LocalMatchRules.h"
 #include "Core/Match/NF_LocalMatchLobbyGameMode.h"
-#include "Core/Loading/NF_AssetLoadingSubsystem.h"
-#include "Core/Loading/NF_LoadingScreenSubsystem.h"
-#include "Core/Loading/NF_LoadingTypes.h"
-#include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
@@ -918,51 +914,7 @@ void UNF_MatchmakingSubsystem::SetMatchState(ENFMatchState NewState)
 			bServerTravelRequested = false;
 		}
 		MatchState = NewState;
-		ApplyLoadingForMatchState(MatchState);
 		OnMatchStateChanged.Broadcast(MatchState);
-	}
-}
-
-void UNF_MatchmakingSubsystem::ApplyLoadingForMatchState(ENFMatchState NewState)
-{
-	UGameInstance* GameInstance = GetGameInstance();
-	UNF_AssetLoadingSubsystem* Loading = GameInstance ? GameInstance->GetSubsystem<UNF_AssetLoadingSubsystem>() : nullptr;
-	UNF_LoadingScreenSubsystem* LoadingScreen = GameInstance ? GameInstance->GetSubsystem<UNF_LoadingScreenSubsystem>() : nullptr;
-
-	switch (NewState)
-	{
-	case ENFMatchState::ServerPreparing:
-		// 서버 할당을 기다리는 동안 매치 에셋을 미리 받는다.
-		if (Loading)
-		{
-			Loading->RequestScope(NF_LoadingScope::Match);
-		}
-		break;
-
-	case ENFMatchState::ServerConnecting:
-		// 다음 맵 이동(데디서버 접속)부터 로딩 화면을 띄운다.
-		if (LoadingScreen)
-		{
-			LoadingScreen->ShowOnNextMapLoad();
-		}
-		break;
-
-	case ENFMatchState::Ended:
-	case ENFMatchState::Canceled:
-		// 정상 종료, Abort, 큐 취소 모두 이 두 상태로 모인다.
-		if (Loading)
-		{
-			Loading->ReleaseScope(NF_LoadingScope::Boss);
-			Loading->ReleaseScope(NF_LoadingScope::Match);
-		}
-		if (LoadingScreen)
-		{
-			LoadingScreen->CancelPendingShow();
-		}
-		break;
-
-	default:
-		break;
 	}
 }
 

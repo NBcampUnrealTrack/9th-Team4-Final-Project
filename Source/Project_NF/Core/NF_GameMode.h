@@ -27,7 +27,6 @@ class UNF_BossEncounterComponent;
 class UNF_BossResolutionComponent;
 class UNF_BossContributionRewardComponent;
 class UNF_PlayerRespawnComponent;
-class UNF_MatchLoadingComponent;
 
 struct FNFServerTeamIdAssignment;
 struct FNF_BossDefeatResult;

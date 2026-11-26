@@ -36,25 +36,6 @@
 
 namespace
 {
-	/**
-	 * Boss 로딩 범위(Farming 중 프리로드)에서 이미 메모리에 올라온 에셋을 우선 사용한다.
-	 * 프리로드되지 않았다면 경고를 남기고 기존처럼 동기 로드로 대체한다.
-	 * → 경고가 보이면 Boss 매니페스트에 해당 에셋을 추가할 것.
-	 */
-	template <typename T>
-	T* FindPreloadedBossAsset(const TCHAR* ObjectPath)
-	{
-		if (T* Preloaded = FindObject<T>(nullptr, ObjectPath))
-		{
-			return Preloaded;
-		}
-
-		UE_LOG(LogTemp, Warning,
-			TEXT("[Loading] Boss asset was not preloaded; falling back to synchronous load. Add it to the Boss manifest: %s"),
-			ObjectPath);
-		return LoadObject<T>(nullptr, ObjectPath);
-	}
-
 	/** Root bone translation (bone space of the source animation) of Montage's first slot at montage Position. */
 	bool SampleMontageRoot(const UAnimMontage* Montage, float Position, FVector& OutRoot)
 	{
@@ -305,7 +286,7 @@ void ANF_BossBase::BeginPlay()
 	bHasActiveCombatData = false;
 	if (!BossCombatDataTable)
 	{
-		BossCombatDataTable = FindPreloadedBossAsset<UDataTable>(
+		BossCombatDataTable = LoadObject<UDataTable>(nullptr,
 			TEXT("/Game/ProjectNF/Dev/Data/Boss/DT_BossCombat.DT_BossCombat"));
 	}
 	if (BossCombatDataTable)
@@ -361,7 +342,7 @@ void ANF_BossBase::BeginPlay()
 
 	if (!BossStateTree)
 	{
-		BossStateTree = FindPreloadedBossAsset<UStateTree>(
+		BossStateTree = LoadObject<UStateTree>(nullptr,
 			TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/ST_BossPatternCycle.ST_BossPatternCycle"));
 	}
 
