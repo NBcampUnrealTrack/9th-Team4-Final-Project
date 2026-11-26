@@ -41,6 +41,12 @@ public:
 	 */
 	void SetCameraSuspended(bool bSuspended);
 
+	/** 연출 카메라가 비추는 로비 캐릭터. 캐릭터 커스터마이징이 외형 미리보기에 쓴다. */
+	AActor* GetFocusActor() const { return FocusActor; }
+
+	/** 연출 카메라와 같은 정면 방향(대상 Yaw + FrontYawOffset). */
+	FRotator GetFocusFrontRotation() const;
+
 	/** 매칭 UI가 열렸을 때 호출한다. 매칭 배경음으로 바꾸고, 매칭 UI의 시작/취소 버튼에 배경음 전환을 연결한다. */
 	void HandleMatchmakingOpened(UNF_MatchmakingWidget* MatchmakingWidget);
 
@@ -156,6 +162,7 @@ private:
 	TWeakObjectPtr<UNF_MatchmakingWidget> BoundMatchmakingWidget;
 
 	void ResolveFocusActor();
+	void ApplyConfirmedCharacterPreset();
 	APlayerController* GetLocalController() const;
 	void TakeViewTarget(bool bApplyInputMode);
 	void ApplyCameraTransform(float Alpha);

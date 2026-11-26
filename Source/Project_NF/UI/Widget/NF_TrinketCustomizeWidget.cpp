@@ -1,6 +1,8 @@
 #include "UI/Widget/NF_TrinketCustomizeWidget.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
@@ -12,7 +14,10 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Core/Customization/NF_CharacterPreset.h"
+#include "Core/Customization/NF_CharacterPresetSubsystem.h"
 #include "Core/Lobby/NF_LobbyCameraDirector.h"
+#include "Core/Lobby/NF_LobbyCharacterPreview.h"
 #include "Core/Lobby/NF_TrinketPreviewStage.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -24,6 +29,7 @@
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketDataAsset.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketLoadoutSubsystem.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketSettings.h"
+#include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 
@@ -32,6 +38,7 @@ namespace
 	const FLinearColor NormalButtonColor(0.08f, 0.12f, 0.2f, 0.85f);
 	const FLinearColor SelectedButtonColor(0.08f, 0.38f, 0.75f, 1.0f);
 	const FLinearColor ExitButtonColor(0.25f, 0.25f, 0.25f, 0.9f);
+	const FName LobbyCharacterTag(TEXT("LobbyCharacter"));
 
 	ENF_WeaponType GetPreviewWeaponType(const FNF_TrinketPreviewWeapon& PreviewWeapon)
 	{
@@ -61,14 +68,13 @@ void UNF_TrinketCustomizeWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	BuildWidgetTree();
-	if (ExitButton)
-	{
-		ExitButton->OnClicked.AddDynamic(this, &ThisClass::HandleExitClicked);
-	}
-	if (ApplyAllButton)
-	{
-		ApplyAllButton->OnClicked.AddDynamic(this, &ThisClass::HandleApplyAllClicked);
-	}
+	CharacterCategoryButton->OnClicked.AddDynamic(this, &ThisClass::HandleCharacterCategoryClicked);
+	WeaponCategoryButton->OnClicked.AddDynamic(this, &ThisClass::HandleWeaponCategoryClicked);
+	PrevPresetButton->OnClicked.AddDynamic(this, &ThisClass::HandlePrevPresetClicked);
+	NextPresetButton->OnClicked.AddDynamic(this, &ThisClass::HandleNextPresetClicked);
+	ConfirmPresetButton->OnClicked.AddDynamic(this, &ThisClass::HandleConfirmPresetClicked);
+	ApplyAllButton->OnClicked.AddDynamic(this, &ThisClass::HandleApplyAllClicked);
+	ExitButton->OnClicked.AddDynamic(this, &ThisClass::HandleExitClicked);
 }
 
 void UNF_TrinketCustomizeWidget::NativeConstruct()
@@ -78,40 +84,45 @@ void UNF_TrinketCustomizeWidget::NativeConstruct()
 	Config = UNF_TrinketSettings::LoadTrinketConfig();
 	const UGameInstance* GameInstance = GetGameInstance();
 	Loadout = GameInstance ? GameInstance->GetSubsystem<UNF_TrinketLoadoutSubsystem>() : nullptr;
+	const ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
+	Presets = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_CharacterPresetSubsystem>() : nullptr;
 
+	Mode = EMode::Menu;
 	SelectedWeaponIndex = INDEX_NONE;
+	PreviewPresetIndex = GetBasePresetIndex();
 	bTransitioning = false;
 	bClosing = false;
-	ApplyAllButton->SetIsEnabled(false);
 	ClearStatus();
 
 	WeaponList->ClearChildren();
 	WeaponButtons.Reset();
 	Proxies.Reset();
-	TrinketPanel->SetVisibility(ESlateVisibility::Collapsed);
 
-	if (IsValid(Config) == false)
+	if (IsValid(Config))
 	{
-		AddLabel(WeaponList, NSLOCTEXT("NFTrinket", "NoConfig", "악세사리 Config가 지정되지 않았습니다."), 18, FMargin(0.0f, 8.0f));
-		return;
+		for (int32 Index = 0; Index < Config->PreviewWeapons.Num(); ++Index)
+		{
+			const FNF_TrinketPreviewWeapon& PreviewWeapon = Config->PreviewWeapons[Index];
+			if (GetPreviewWeaponType(PreviewWeapon) == ENF_WeaponType::None)
+				continue;
+
+			UButton* Button = AddTextButton(WeaponList, PreviewWeapon.DisplayName, NAME_None, 280.0f, 56.0f, FMargin(24.0f, 5.0f, 0.0f, 5.0f));
+			UNF_TrinketCustomizeButtonProxy* Proxy = NewObject<UNF_TrinketCustomizeButtonProxy>(this);
+			Proxy->Owner = this;
+			Proxy->bWeapon = true;
+			Proxy->Index = Index;
+			Button->OnClicked.AddDynamic(Proxy, &UNF_TrinketCustomizeButtonProxy::HandleClicked);
+			Proxies.Add(Proxy);
+			WeaponButtons.SetNum(FMath::Max(WeaponButtons.Num(), Index + 1));
+			WeaponButtons[Index] = Button;
+		}
+	}
+	if (WeaponButtons.IsEmpty())
+	{
+		AddLabel(WeaponList, NSLOCTEXT("NFTrinket", "NoConfig", "악세사리 Config가 지정되지 않았습니다."), 18, FMargin(24.0f, 8.0f, 0.0f, 0.0f));
 	}
 
-	for (int32 Index = 0; Index < Config->PreviewWeapons.Num(); ++Index)
-	{
-		const FNF_TrinketPreviewWeapon& PreviewWeapon = Config->PreviewWeapons[Index];
-		if (GetPreviewWeaponType(PreviewWeapon) == ENF_WeaponType::None)
-			continue;
-
-		UButton* Button = AddTextButton(WeaponList, PreviewWeapon.DisplayName, NAME_None, 280.0f, 64.0f, FMargin(0.0f, 6.0f));
-		UNF_TrinketCustomizeButtonProxy* Proxy = NewObject<UNF_TrinketCustomizeButtonProxy>(this);
-		Proxy->Owner = this;
-		Proxy->bWeapon = true;
-		Proxy->Index = Index;
-		Button->OnClicked.AddDynamic(Proxy, &UNF_TrinketCustomizeButtonProxy::HandleClicked);
-		Proxies.Add(Proxy);
-		WeaponButtons.SetNum(FMath::Max(WeaponButtons.Num(), Index + 1));
-		WeaponButtons[Index] = Button;
-	}
+	RefreshModeWidgets();
 	RefreshHighlights();
 }
 
@@ -123,8 +134,8 @@ void UNF_TrinketCustomizeWidget::NativeDestruct()
 		World->GetTimerManager().ClearTimer(StatusTimer);
 	}
 
-	// 나가기 버튼이 아닌 이유로(페이드 도중 포함) 닫혀도 로비 카메라·화면 밝기·시작 화면은 되돌린다.
-	if (Stage.IsValid() || bTransitioning)
+	// 나가기 버튼이 아닌 이유로(페이드 도중 포함) 닫혀도 로비 카메라·캐릭터 외형·화면 밝기·시작 화면은 되돌린다.
+	if (HasCameraOverride() || bTransitioning || Mode == EMode::Character)
 	{
 		ReturnToLobbyCamera();
 		if (APlayerController* Controller = GetController(); Controller && Controller->PlayerCameraManager)
@@ -153,13 +164,170 @@ void UNF_TrinketCustomizeWidget::SetReturnWidget(UUserWidget* Widget)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Input
+// Category
+
+void UNF_TrinketCustomizeWidget::HandleCharacterCategoryClicked()
+{
+	if (bTransitioning || bClosing || Mode == EMode::Character)
+		return;
+
+	FadeThrough([this]()
+	{
+		LeaveWeaponView();
+		EnterCharacterView();
+	});
+}
+
+void UNF_TrinketCustomizeWidget::HandleWeaponCategoryClicked()
+{
+	if (bTransitioning || bClosing || Mode == EMode::Weapon)
+		return;
+
+	if (Mode == EMode::Character)
+	{
+		// 캐릭터 카메라에서 로비 카메라로 돌아간 뒤 무기 목록을 보여 준다.
+		FadeThrough([this]()
+		{
+			LeaveCharacterView(true);
+			SetDirectorSuspended(false);
+			Mode = EMode::Weapon;
+			RefreshModeWidgets();
+			RefreshHighlights();
+		});
+		return;
+	}
+
+	Mode = EMode::Weapon;
+	RefreshModeWidgets();
+	RefreshHighlights();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Character
+
+void UNF_TrinketCustomizeWidget::EnterCharacterView()
+{
+	Mode = EMode::Character;
+	PreviewPresetIndex = GetBasePresetIndex();
+	ShowPreviewPreset(PreviewPresetIndex);
+
+	AActor* LobbyCharacter = FindLobbyCharacter();
+	UWorld* World = GetWorld();
+	if (IsValid(LobbyCharacter) && World && CharacterCamera.IsValid() == false)
+	{
+		// 캐릭터 경계 상자의 높이가 화면에 다 들어오도록 정면에서 거리를 잡는다.
+		const FBox Bounds = LobbyCharacter->GetComponentsBoundingBox(true);
+		const FVector Center = Bounds.IsValid ? Bounds.GetCenter() : LobbyCharacter->GetActorLocation() + FVector(0.0f, 0.0f, 90.0f);
+		const float HalfHeight = Bounds.IsValid ? FMath::Max(Bounds.GetExtent().Z, 50.0f) : 90.0f;
+
+		ANF_LobbyCameraDirector* Director = FindDirector();
+		const FRotator Front = Director ? Director->GetFocusFrontRotation()
+			: FRotator(0.0f, LobbyCharacter->GetActorRotation().Yaw + 90.0f, 0.0f);
+		const float HalfFovRadians = FMath::DegreesToRadians(CharacterCameraFieldOfView * 0.5f);
+		const float Distance = HalfHeight * CharacterFramingMargin / FMath::Tan(HalfFovRadians);
+		const FVector CameraLocation = Center + Front.Vector() * Distance;
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ACameraActor* Camera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), CameraLocation,
+			(Center - CameraLocation).Rotation(), Params);
+		if (Camera)
+		{
+			Camera->GetCameraComponent()->SetFieldOfView(CharacterCameraFieldOfView);
+			Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+			CharacterCamera = Camera;
+		}
+	}
+
+	SetDirectorSuspended(true);
+	if (APlayerController* Controller = GetController(); Controller && CharacterCamera.IsValid())
+	{
+		Controller->SetViewTarget(CharacterCamera.Get());
+	}
+
+	ClearStatus();
+	RefreshModeWidgets();
+	RefreshHighlights();
+}
+
+void UNF_TrinketCustomizeWidget::LeaveCharacterView(const bool bRevert)
+{
+	if (bRevert && PreviewPresetIndex != GetBasePresetIndex())
+	{
+		// 확정하지 않은 미리보기는 버린다.
+		PreviewPresetIndex = GetBasePresetIndex();
+		ShowPreviewPreset(PreviewPresetIndex);
+	}
+	if (ACameraActor* Camera = CharacterCamera.Get())
+	{
+		Camera->Destroy();
+	}
+	CharacterCamera.Reset();
+	if (Mode == EMode::Character)
+	{
+		Mode = EMode::Menu;
+	}
+}
+
+void UNF_TrinketCustomizeWidget::ShowPreviewPreset(const int32 PresetIndex)
+{
+	FNF_LobbyCharacterPreview::ApplyPreset(FindLobbyCharacter(), PresetIndex);
+	RefreshPresetLabel();
+}
+
+int32 UNF_TrinketCustomizeWidget::GetBasePresetIndex() const
+{
+	return Presets && Presets->HasConfirmed() ? Presets->GetConfirmedIndex() : 0;
+}
+
+void UNF_TrinketCustomizeWidget::HandlePrevPresetClicked()
+{
+	if (bTransitioning || bClosing || Mode != EMode::Character)
+		return;
+
+	PreviewPresetIndex = NF_CharacterPreset::Wrap(PreviewPresetIndex - 1);
+	ShowPreviewPreset(PreviewPresetIndex);
+}
+
+void UNF_TrinketCustomizeWidget::HandleNextPresetClicked()
+{
+	if (bTransitioning || bClosing || Mode != EMode::Character)
+		return;
+
+	PreviewPresetIndex = NF_CharacterPreset::Wrap(PreviewPresetIndex + 1);
+	ShowPreviewPreset(PreviewPresetIndex);
+}
+
+void UNF_TrinketCustomizeWidget::HandleConfirmPresetClicked()
+{
+	if (bTransitioning || bClosing || Mode != EMode::Character || Presets == nullptr)
+		return;
+
+	Presets->ConfirmIndex(PreviewPresetIndex);
+	RefreshPresetLabel();
+	ShowStatus(FText::Format(NSLOCTEXT("NFTrinket", "PresetConfirmed", "프리셋 {0}을(를) 확정했습니다. 이 모습으로 전투에 나갑니다."),
+		FText::AsNumber(PreviewPresetIndex + 1)));
+}
+
+void UNF_TrinketCustomizeWidget::RefreshPresetLabel()
+{
+	if (PresetLabel == nullptr)
+		return;
+
+	const bool bConfirmed = Presets && Presets->HasConfirmed() && Presets->GetConfirmedIndex() == PreviewPresetIndex;
+	PresetLabel->SetText(FText::Format(
+		bConfirmed ? NSLOCTEXT("NFTrinket", "PresetLabelConfirmed", "프리셋 {0} / {1}  (확정됨)")
+			: NSLOCTEXT("NFTrinket", "PresetLabel", "프리셋 {0} / {1}"),
+		FText::AsNumber(PreviewPresetIndex + 1), FText::AsNumber(NF_CharacterPreset::Count)));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Weapon
 
 void UNF_TrinketCustomizeWidget::HandleWeaponClicked(const int32 WeaponIndex)
 {
-	if (bTransitioning || bClosing || IsValid(Config) == false || Config->PreviewWeapons.IsValidIndex(WeaponIndex) == false)
-		return;
-	if (WeaponIndex == SelectedWeaponIndex)
+	if (bTransitioning || bClosing || Mode != EMode::Weapon || IsValid(Config) == false ||
+		Config->PreviewWeapons.IsValidIndex(WeaponIndex) == false || WeaponIndex == SelectedWeaponIndex)
 		return;
 
 	FadeThrough([this, WeaponIndex]()
@@ -185,25 +353,6 @@ void UNF_TrinketCustomizeWidget::HandleTrinketClicked(const int32 TrinketIndex)
 		PreviewStage->ShowTrinket(Trinket, Config->FindMount(PreviewWeapon.WeaponData));
 	}
 	RefreshHighlights();
-}
-
-void UNF_TrinketCustomizeWidget::HandleExitClicked()
-{
-	if (bTransitioning || bClosing)
-		return;
-
-	// 총을 보고 있지 않으면 카메라가 그대로이므로 바로 닫는다.
-	if (Stage.IsValid() == false)
-	{
-		CloseScreen();
-		return;
-	}
-
-	bClosing = true;
-	FadeThrough([this]()
-	{
-		ReturnToLobbyCamera();
-	});
 }
 
 void UNF_TrinketCustomizeWidget::HandleApplyAllClicked()
@@ -232,33 +381,121 @@ void UNF_TrinketCustomizeWidget::HandleApplyAllClicked()
 	ShowStatus(FText::Format(NSLOCTEXT("NFTrinket", "ApplyAllDone", "모든 총에 '{0}'을(를) 적용했습니다."), TrinketName));
 }
 
-void UNF_TrinketCustomizeWidget::ShowStatus(const FText& Message)
+void UNF_TrinketCustomizeWidget::ShowWeaponOnStage(const int32 WeaponIndex)
 {
-	if (StatusLabel == nullptr)
+	if (IsValid(Config) == false || Config->PreviewWeapons.IsValidIndex(WeaponIndex) == false)
 		return;
 
-	StatusLabel->SetText(Message);
-	StatusLabel->SetVisibility(ESlateVisibility::HitTestInvisible);
-	if (UWorld* World = GetWorld(); World && StatusDuration > 0.0f)
+	UWorld* World = GetWorld();
+	if (Stage.IsValid() == false && World)
 	{
-		World->GetTimerManager().SetTimer(StatusTimer, FTimerDelegate::CreateUObject(this, &ThisClass::ClearStatus), StatusDuration, false);
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Stage = World->SpawnActor<ANF_TrinketPreviewStage>(ANF_TrinketPreviewStage::StaticClass(),
+			ANF_TrinketPreviewStage::GetDefaultSpawnOffset(), FRotator::ZeroRotator, Params);
+	}
+	ANF_TrinketPreviewStage* PreviewStage = Stage.Get();
+	if (PreviewStage == nullptr)
+		return;
+
+	Mode = EMode::Weapon;
+	SelectedWeaponIndex = WeaponIndex;
+	const FNF_TrinketPreviewWeapon& PreviewWeapon = Config->PreviewWeapons[WeaponIndex];
+	PreviewStage->ShowWeapon(PreviewWeapon.WeaponData);
+	PreviewStage->ShowTrinket(GetSelectedTrinket(), Config->FindMount(PreviewWeapon.WeaponData));
+
+	// 로비 연출 카메라가 매 프레임 뷰를 되찾지 않도록 멈추고 무대 카메라로 바꾼다.
+	SetDirectorSuspended(true);
+	if (APlayerController* Controller = GetController())
+	{
+		Controller->SetViewTarget(PreviewStage);
+	}
+
+	RebuildTrinketList();
+	ClearStatus();
+	RefreshModeWidgets();
+	RefreshHighlights();
+}
+
+void UNF_TrinketCustomizeWidget::LeaveWeaponView()
+{
+	if (ANF_TrinketPreviewStage* PreviewStage = Stage.Get())
+	{
+		PreviewStage->Destroy();
+	}
+	Stage.Reset();
+	SelectedWeaponIndex = INDEX_NONE;
+	if (Mode == EMode::Weapon)
+	{
+		Mode = EMode::Menu;
 	}
 }
 
-void UNF_TrinketCustomizeWidget::ClearStatus()
+const UNF_TrinketDataAsset* UNF_TrinketCustomizeWidget::GetSelectedTrinket() const
 {
-	if (UWorld* World = GetWorld())
+	if (IsValid(Config) == false || Config->PreviewWeapons.IsValidIndex(SelectedWeaponIndex) == false)
+		return nullptr;
+
+	const ENF_WeaponType WeaponType = GetPreviewWeaponType(Config->PreviewWeapons[SelectedWeaponIndex]);
+
+	// 게임에서 서버로 보내는 값과 같게 맞춘다. 저장값이 있으면 저장값, 없으면 Config 기본값.
+	if (Loadout && Loadout->HasSavedLoadout())
 	{
-		World->GetTimerManager().ClearTimer(StatusTimer);
+		return Loadout->GetTrinket(WeaponType);
 	}
-	if (StatusLabel)
+	const FNF_TrinketSelection* Default = Config->DefaultSelections.FindByPredicate([WeaponType](const FNF_TrinketSelection& Selection)
 	{
-		StatusLabel->SetVisibility(ESlateVisibility::Collapsed);
-	}
+		return Selection.WeaponType == WeaponType;
+	});
+	return Default ? Default->Trinket.Get() : nullptr;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Stage / camera
+// Exit / camera
+
+void UNF_TrinketCustomizeWidget::HandleExitClicked()
+{
+	if (bTransitioning || bClosing)
+		return;
+
+	// 로비 카메라 그대로라면(메뉴·무기 목록만 보던 상태) 바로 닫는다.
+	if (HasCameraOverride() == false)
+	{
+		ReturnToLobbyCamera();
+		CloseScreen();
+		return;
+	}
+
+	bClosing = true;
+	FadeThrough([this]()
+	{
+		ReturnToLobbyCamera();
+	});
+}
+
+void UNF_TrinketCustomizeWidget::ReturnToLobbyCamera()
+{
+	LeaveCharacterView(true);
+	LeaveWeaponView();
+	SetDirectorSuspended(false);
+	Mode = EMode::Menu;
+	ClearStatus();
+	RefreshModeWidgets();
+	RefreshHighlights();
+}
+
+void UNF_TrinketCustomizeWidget::SetDirectorSuspended(const bool bSuspended)
+{
+	if (ANF_LobbyCameraDirector* Director = FindDirector())
+	{
+		Director->SetCameraSuspended(bSuspended);
+	}
+}
+
+bool UNF_TrinketCustomizeWidget::HasCameraOverride() const
+{
+	return Stage.IsValid() || CharacterCamera.IsValid();
+}
 
 void UNF_TrinketCustomizeWidget::FadeThrough(TFunction<void()> OnDark)
 {
@@ -295,68 +532,6 @@ void UNF_TrinketCustomizeWidget::FadeThrough(TFunction<void()> OnDark)
 		}), FadeDuration, false);
 }
 
-void UNF_TrinketCustomizeWidget::ShowWeaponOnStage(const int32 WeaponIndex)
-{
-	if (IsValid(Config) == false || Config->PreviewWeapons.IsValidIndex(WeaponIndex) == false)
-		return;
-
-	UWorld* World = GetWorld();
-	if (Stage.IsValid() == false && World)
-	{
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		Stage = World->SpawnActor<ANF_TrinketPreviewStage>(ANF_TrinketPreviewStage::StaticClass(),
-			ANF_TrinketPreviewStage::GetDefaultSpawnOffset(), FRotator::ZeroRotator, Params);
-	}
-	ANF_TrinketPreviewStage* PreviewStage = Stage.Get();
-	if (PreviewStage == nullptr)
-		return;
-
-	SelectedWeaponIndex = WeaponIndex;
-	const FNF_TrinketPreviewWeapon& PreviewWeapon = Config->PreviewWeapons[WeaponIndex];
-	PreviewStage->ShowWeapon(PreviewWeapon.WeaponData);
-	PreviewStage->ShowTrinket(GetSelectedTrinket(), Config->FindMount(PreviewWeapon.WeaponData));
-
-	// 로비 연출 카메라가 매 프레임 뷰를 되찾지 않도록 멈추고 무대 카메라로 바꾼다.
-	if (ANF_LobbyCameraDirector* Director = FindDirector())
-	{
-		Director->SetCameraSuspended(true);
-	}
-	if (APlayerController* Controller = GetController())
-	{
-		Controller->SetViewTarget(PreviewStage);
-	}
-
-	RebuildTrinketList();
-	TrinketPanel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	ApplyAllButton->SetIsEnabled(true);
-	ClearStatus();
-	RefreshHighlights();
-}
-
-void UNF_TrinketCustomizeWidget::ReturnToLobbyCamera()
-{
-	if (ANF_LobbyCameraDirector* Director = FindDirector())
-	{
-		Director->SetCameraSuspended(false);
-	}
-	if (ANF_TrinketPreviewStage* PreviewStage = Stage.Get())
-	{
-		PreviewStage->Destroy();
-	}
-	Stage.Reset();
-	SelectedWeaponIndex = INDEX_NONE;
-	if (ApplyAllButton)
-	{
-		ApplyAllButton->SetIsEnabled(false);
-	}
-	ClearStatus();
-	if (TrinketPanel)
-	{
-		TrinketPanel->SetVisibility(ESlateVisibility::Collapsed);
-	}
-}
-
 void UNF_TrinketCustomizeWidget::CloseScreen()
 {
 	ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
@@ -385,27 +560,89 @@ ANF_LobbyCameraDirector* UNF_TrinketCustomizeWidget::FindDirector() const
 	return nullptr;
 }
 
-const UNF_TrinketDataAsset* UNF_TrinketCustomizeWidget::GetSelectedTrinket() const
+AActor* UNF_TrinketCustomizeWidget::FindLobbyCharacter() const
 {
-	if (IsValid(Config) == false || Config->PreviewWeapons.IsValidIndex(SelectedWeaponIndex) == false)
-		return nullptr;
-
-	const ENF_WeaponType WeaponType = GetPreviewWeaponType(Config->PreviewWeapons[SelectedWeaponIndex]);
-
-	// 게임에서 서버로 보내는 값과 같게 맞춘다. 저장값이 있으면 저장값, 없으면 Config 기본값.
-	if (Loadout && Loadout->HasSavedLoadout())
+	if (const ANF_LobbyCameraDirector* Director = FindDirector(); Director && IsValid(Director->GetFocusActor()))
 	{
-		return Loadout->GetTrinket(WeaponType);
+		return Director->GetFocusActor();
 	}
-	const FNF_TrinketSelection* Default = Config->DefaultSelections.FindByPredicate([WeaponType](const FNF_TrinketSelection& Selection)
+	TArray<AActor*> Tagged;
+	UGameplayStatics::GetAllActorsWithTag(this, LobbyCharacterTag, Tagged);
+	return Tagged.IsEmpty() ? nullptr : Tagged[0];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Status
+
+void UNF_TrinketCustomizeWidget::ShowStatus(const FText& Message)
+{
+	if (StatusLabel == nullptr)
+		return;
+
+	StatusLabel->SetText(Message);
+	StatusLabel->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (UWorld* World = GetWorld(); World && StatusDuration > 0.0f)
 	{
-		return Selection.WeaponType == WeaponType;
-	});
-	return Default ? Default->Trinket.Get() : nullptr;
+		World->GetTimerManager().SetTimer(StatusTimer, FTimerDelegate::CreateUObject(this, &ThisClass::ClearStatus), StatusDuration, false);
+	}
+}
+
+void UNF_TrinketCustomizeWidget::ClearStatus()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StatusTimer);
+	}
+	if (StatusLabel)
+	{
+		StatusLabel->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Widgets
+
+void UNF_TrinketCustomizeWidget::RefreshModeWidgets()
+{
+	const bool bCharacter = Mode == EMode::Character;
+	const bool bWeapon = Mode == EMode::Weapon;
+
+	WeaponList->SetVisibility(bWeapon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	TrinketPanel->SetVisibility(bWeapon && Stage.IsValid() ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+
+	SetButtonShown(PrevPresetButton, bCharacter);
+	SetButtonShown(NextPresetButton, bCharacter);
+	SetButtonShown(ConfirmPresetButton, bCharacter);
+	ConfirmPresetButton->SetIsEnabled(Presets != nullptr);
+	PresetLabel->SetVisibility(bCharacter ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+
+	SetButtonShown(ApplyAllButton, bWeapon);
+	ApplyAllButton->SetIsEnabled(bWeapon && SelectedWeaponIndex != INDEX_NONE);
+}
+
+void UNF_TrinketCustomizeWidget::RefreshHighlights()
+{
+	CharacterCategoryButton->SetBackgroundColor(Mode == EMode::Character ? SelectedButtonColor : NormalButtonColor);
+	WeaponCategoryButton->SetBackgroundColor(Mode == EMode::Weapon ? SelectedButtonColor : NormalButtonColor);
+
+	for (int32 Index = 0; Index < WeaponButtons.Num(); ++Index)
+	{
+		if (UButton* Button = WeaponButtons[Index])
+		{
+			Button->SetBackgroundColor(Index == SelectedWeaponIndex ? SelectedButtonColor : NormalButtonColor);
+		}
+	}
+
+	const UNF_TrinketDataAsset* Selected = GetSelectedTrinket();
+	for (int32 Index = 0; Index < TrinketButtons.Num(); ++Index)
+	{
+		if (UButton* Button = TrinketButtons[Index])
+		{
+			const bool bSelected = TrinketOptions.IsValidIndex(Index) && TrinketOptions[Index] == Selected;
+			Button->SetBackgroundColor(bSelected ? SelectedButtonColor : NormalButtonColor);
+		}
+	}
+}
 
 void UNF_TrinketCustomizeWidget::RebuildTrinketList()
 {
@@ -450,27 +687,6 @@ void UNF_TrinketCustomizeWidget::RebuildTrinketList()
 	}
 }
 
-void UNF_TrinketCustomizeWidget::RefreshHighlights()
-{
-	for (int32 Index = 0; Index < WeaponButtons.Num(); ++Index)
-	{
-		if (UButton* Button = WeaponButtons[Index])
-		{
-			Button->SetBackgroundColor(Index == SelectedWeaponIndex ? SelectedButtonColor : NormalButtonColor);
-		}
-	}
-
-	const UNF_TrinketDataAsset* Selected = GetSelectedTrinket();
-	for (int32 Index = 0; Index < TrinketButtons.Num(); ++Index)
-	{
-		if (UButton* Button = TrinketButtons[Index])
-		{
-			const bool bSelected = TrinketOptions.IsValidIndex(Index) && TrinketOptions[Index] == Selected;
-			Button->SetBackgroundColor(bSelected ? SelectedButtonColor : NormalButtonColor);
-		}
-	}
-}
-
 void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 {
 	if (!WidgetTree)
@@ -479,7 +695,7 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 	UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Root"));
 	WidgetTree->RootWidget = Root;
 
-	// 왼쪽: 제목 + 무기 버튼
+	// 왼쪽: 제목 + [캐릭터] [총기] + (총기 모드) 무기 버튼
 	UVerticalBox* LeftPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("LeftPanel"));
 	if (UOverlaySlot* LeftSlot = Root->AddChildToOverlay(LeftPanel))
 	{
@@ -488,10 +704,15 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 		LeftSlot->SetPadding(FMargin(80.0f, 0.0f, 0.0f, 0.0f));
 	}
 	AddLabel(LeftPanel, TitleText, 34, FMargin(0.0f, 0.0f, 0.0f, 18.0f));
+	CharacterCategoryButton = AddTextButton(LeftPanel, CharacterCategoryText, TEXT("CharacterCategoryButton"), 280.0f, 64.0f, FMargin(0.0f, 6.0f));
+	WeaponCategoryButton = AddTextButton(LeftPanel, WeaponCategoryText, TEXT("WeaponCategoryButton"), 280.0f, 64.0f, FMargin(0.0f, 6.0f));
 	WeaponList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("WeaponList"));
-	LeftPanel->AddChildToVerticalBox(WeaponList);
+	if (UVerticalBoxSlot* ListSlot = LeftPanel->AddChildToVerticalBox(WeaponList))
+	{
+		ListSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 0.0f));
+	}
 
-	// 오른쪽: 악세사리 버튼(무기를 고르기 전에는 숨김)
+	// 오른쪽: 악세사리 버튼(총을 고른 뒤에만 보임)
 	UVerticalBox* RightPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TrinketPanel"));
 	if (UOverlaySlot* RightSlot = Root->AddChildToOverlay(RightPanel))
 	{
@@ -503,9 +724,8 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 	TrinketList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TrinketList"));
 	RightPanel->AddChildToVerticalBox(TrinketList);
 	TrinketPanel = RightPanel;
-	TrinketPanel->SetVisibility(ESlateVisibility::Collapsed);
 
-	// 아래 가운데: 안내 문구 + [모든 총에 적용] [나가기]
+	// 아래 가운데: 프리셋 번호 + 안내 문구 + [이전][다음][확정] / [모든 총에 적용] + [나가기]
 	UVerticalBox* BottomPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("BottomPanel"));
 	if (UOverlaySlot* BottomSlot = Root->AddChildToOverlay(BottomPanel))
 	{
@@ -513,10 +733,14 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 		BottomSlot->SetVerticalAlignment(VAlign_Bottom);
 		BottomSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 110.0f));
 	}
+	PresetLabel = AddLabel(BottomPanel, FText::GetEmpty(), 26, FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 	StatusLabel = AddLabel(BottomPanel, FText::GetEmpty(), 20, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
-	if (UVerticalBoxSlot* StatusSlot = Cast<UVerticalBoxSlot>(StatusLabel->Slot))
+	for (UTextBlock* Label : {PresetLabel.Get(), StatusLabel.Get()})
 	{
-		StatusSlot->SetHorizontalAlignment(HAlign_Center);
+		if (UVerticalBoxSlot* LabelSlot = Cast<UVerticalBoxSlot>(Label->Slot))
+		{
+			LabelSlot->SetHorizontalAlignment(HAlign_Center);
+		}
 	}
 	StatusLabel->SetVisibility(ESlateVisibility::Collapsed);
 
@@ -525,11 +749,24 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 	{
 		RowSlot->SetHorizontalAlignment(HAlign_Center);
 	}
-	ApplyAllButton = AddTextButton(BottomRow, ApplyAllText, TEXT("ApplyAllButton"), 360.0f, 72.0f, FMargin());
+	const FMargin Gap(16.0f, 0.0f, 0.0f, 0.0f);
+	PrevPresetButton = AddTextButton(BottomRow, PrevPresetText, TEXT("PrevPresetButton"), 240.0f, 72.0f, FMargin());
+	NextPresetButton = AddTextButton(BottomRow, NextPresetText, TEXT("NextPresetButton"), 240.0f, 72.0f, Gap);
+	ConfirmPresetButton = AddTextButton(BottomRow, ConfirmPresetText, TEXT("ConfirmPresetButton"), 240.0f, 72.0f, Gap);
+	ConfirmPresetButton->SetBackgroundColor(SelectedButtonColor);
+	ApplyAllButton = AddTextButton(BottomRow, ApplyAllText, TEXT("ApplyAllButton"), 300.0f, 72.0f, FMargin());
 	ApplyAllButton->SetBackgroundColor(SelectedButtonColor);
-	ApplyAllButton->SetIsEnabled(false);
-	ExitButton = AddTextButton(BottomRow, ExitText, TEXT("ExitButton"), 360.0f, 72.0f, FMargin(24.0f, 0.0f, 0.0f, 0.0f));
+	ExitButton = AddTextButton(BottomRow, ExitText, TEXT("ExitButton"), 240.0f, 72.0f, Gap);
 	ExitButton->SetBackgroundColor(ExitButtonColor);
+}
+
+void UNF_TrinketCustomizeWidget::SetButtonShown(UButton* Button, const bool bShown)
+{
+	// 버튼은 SizeBox 안에 있으므로 SizeBox째로 숨겨야 줄 간격이 남지 않는다.
+	if (Button == nullptr)
+		return;
+	UWidget* Target = Button->GetParent() ? static_cast<UWidget*>(Button->GetParent()) : static_cast<UWidget*>(Button);
+	Target->SetVisibility(bShown ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 }
 
 UButton* UNF_TrinketCustomizeWidget::AddTextButton(UPanelWidget* Parent, const FText& Text, const FName Name,

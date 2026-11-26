@@ -19,6 +19,7 @@
 #include "Monster/NF_Monster.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 UNFGA_BossSummonRange::UNFGA_BossSummonRange()
@@ -185,8 +186,9 @@ void UNFGA_BossSummonRange::Summon()
 			ANF_BossNiagaraBurst::SpawnBurst(Boss, SummonNiagara, FxLocation, FRotator(0.0f, BaseYaw + Angle, 0.0f),
 				SummonNiagaraScale, 1.0f, SummonNiagaraDuration);
 		}
-		if (SummonCueTag.IsValid()) ExecuteBossSoundCue(SummonCueTag, nullptr, FxLocation);
 	}
+	// One summon sound at the boss (not per portal, which stacked up to SummonAngles.Num() copies).
+	if (SummonCueTag.IsValid()) ExecuteBossSoundCue(SummonCueTag, SummonSound, Center);
 
 	// The pattern length is measured from the summon.
 	World->GetTimerManager().SetTimer(EndTimer, this, &ThisClass::FinishPattern, FMath::Max(PatternDuration, 0.1f), false);
@@ -261,7 +263,7 @@ void UNFGA_BossSummonRange::FireShot()
 	{
 		ANF_BossNiagaraBurst::SpawnBurst(Boss, FireNiagara, Origin, Direction.Rotation(), FireNiagaraScale);
 	}
-	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, Origin);
+	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, FireSound, Origin);
 
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass),
 		DamageMagnitudeTag, GetConfiguredDamage(DamageDataTag, Damage));

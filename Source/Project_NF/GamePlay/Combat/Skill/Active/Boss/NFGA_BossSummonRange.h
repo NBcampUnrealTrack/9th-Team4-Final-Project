@@ -10,6 +10,7 @@ class ANF_Player;
 class UAnimMontage;
 class UGameplayEffect;
 class UNiagaraSystem;
+class USoundBase;
 
 /**
  * Summon pattern (HandWalker last pattern, Attack1).
@@ -154,14 +155,21 @@ protected:
 	FVector FireNiagaraScale = FVector::OneVector;
 
 	// ---- Sound
-	/** Executed on every client at each summon point when the summon Niagara plays.
-	 * GC_Boss_SummonRange_Summon plays the sound by overriding Play Cue Sound. Empty tag = no cue. */
+	/** Executed on every client once at the boss when the summon Niagara plays.
+	 * GC_Boss_SummonRange_Summon plays SummonSound via UNF_AudioSubsystem::PlaySFXAtLocation. Empty tag = no cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag SummonCueTag;
 
-	/** Executed on every client at the muzzle on each boss shot. Empty tag = no cue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Sound")
+	TObjectPtr<USoundBase> SummonSound;
+
+	/** Executed on every client at the muzzle on each boss shot; GC_Boss_SummonRange_Fire plays FireSound via
+	 * PlaySFXAtLocation. Empty tag = no cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag FireCueTag;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Sound")
+	TObjectPtr<USoundBase> FireSound;
 
 	// ---- Damage
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
