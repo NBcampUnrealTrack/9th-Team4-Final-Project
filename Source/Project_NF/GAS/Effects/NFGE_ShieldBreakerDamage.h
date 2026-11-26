@@ -15,7 +15,7 @@ protected:
 		FGameplayEffectCustomExecutionOutput& Output) const override;
 };
 
-// 적용하려는 공격의 피해 GE로 지정한다. Data.Damage SetByCaller를 사용한다.
+// 구형 공격용 GE 호환 클래스. 새 DA_NF_SkillGE 등록에는 NFGE_ShieldBreakerBonusDamage를 사용한다.
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGE_ShieldBreakerDamage : public UNFGE_CommonDamage
 {

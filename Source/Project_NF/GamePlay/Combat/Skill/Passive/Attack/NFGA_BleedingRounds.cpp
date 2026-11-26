@@ -150,9 +150,10 @@ void UNFGA_BleedingRounds::HandleHit(UAbilitySystemComponent* TargetASC, const F
 	}
 	FGameplayTagContainer Tags;
 	Spec.GetAllAssetTags(Tags);
-	if (Tags.HasTag(NFTag_Skill::Damage_Bleed) || Tags.HasTag(NFTag_Skill::Damage_Reflected))
+	if (Tags.HasTag(NFTag_Skill::Damage_Bleed) || Tags.HasTag(NFTag_Skill::Damage_Reflected)
+		|| Tags.HasTag(NFTag_Skill::Damage_ShieldBreakerBonus))
 	{
-		LogBleed(TEXT("HitRejected"), TEXT("Reason=Bleed or reflected damage"));
+		LogBleed(TEXT("HitRejected"), TEXT("Reason=Bleed, reflected or ShieldBreaker bonus damage"));
 		return;
 	}
 	auto* SourceASC = Spec.GetContext().GetOriginalInstigatorAbilitySystemComponent();
