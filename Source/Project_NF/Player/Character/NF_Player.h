@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_PlayerStatusAttribute;
 class UNF_WeaponTrinketComponent;
 class UNF_PingComponent;
 class UNF_InteractionComponent;
@@ -153,7 +154,9 @@ private:
 	void ConfigStatusAttribute();
 	void ConfigLevelAttribute();
 	
-	void GainExpToKiller();
+	void GainExp();
+	void GainExpToKiller(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude);
+	void GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude);
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	

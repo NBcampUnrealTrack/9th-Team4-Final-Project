@@ -752,12 +752,12 @@ void ANF_Player::OnOutOfHealthCpp()
 	if (HasAuthority() == true)
 	{
 		NF_PlayerLifeComponent->HandleHealthReachedZero();
-		GainExpToKiller();
+		GainExp();
 	}
 }
 
 
-void ANF_Player::GainExpToKiller()
+void ANF_Player::GainExp()
 {
 	auto* VictimPlayerStatusAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerStatusAttribute>();
 	if (IsValid(VictimPlayerStatusAttribute) == false) return;
@@ -765,24 +765,18 @@ void ANF_Player::GainExpToKiller()
 	auto* VictimPlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>();
 	if (IsValid(VictimPlayerLevelAttribute) == false) return;
 	
-	auto* VictimPlayerState = GetPlayerState<APlayerState>();
+	auto* VictimPlayerState = GetPlayerState<ANF_PlayerState>();
 	if (IsValid(VictimPlayerState) == false) return;
-		
+	
 	auto* NF_KillerPlayerState = Cast<ANF_PlayerState>(VictimPlayerStatusAttribute->GetLethalDamageInstigatorPlayerState());
-	if (IsValid(NF_KillerPlayerState) == false) return;
-	if (IsValid(NF_KillerPlayerState->NF_PlayerDataAsset) == false) return;
 	
-	if (NF_KillerPlayerState == VictimPlayerState) return;
-	
-	auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
 	const auto& NF_IncomingExp_GEClass = 
 		UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
 	
 	float VictimPlayerDropExpOnDeath = VictimPlayerLevelAttribute->GetDatatableFromPlayerLevel().DropExpOnDeath;
 	
-	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-		NF_KillerPlayerASC, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath,NFTag_Player::Data_InComingEXP);
-	
+	GainExpToKiller(NF_KillerPlayerState, VictimPlayerState, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath);
+	GainExpToAssist(NF_KillerPlayerState, VictimPlayerState, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath);
 	
 	#pragma region 명우님 요청으로 주석
 	//TODO 명우님 요청 사항으로 주석 된 내용
@@ -795,7 +789,41 @@ void ANF_Player::GainExpToKiller()
 		}
 	}*/
 	#pragma endregion 
+}
+
+
+void ANF_Player::GainExpToKiller(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, 
+TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude)
+{
+	if (IsValid(KillerPlayerState) == true)
+	{
+		if (IsValid(KillerPlayerState->NF_PlayerDataAsset) == false) return;
 	
+		if (KillerPlayerState == VictimPlayerState) return;
+	
+		auto* NF_KillerPlayerASC = KillerPlayerState->GetAbilitySystemComponent();
+		
+		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
+			NF_KillerPlayerASC, GE_Class, GE_Magnitude,NFTag_Player::Data_InComingEXP);
+	}
+}
+
+
+void ANF_Player::GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude)
+{
+	VictimPlayerState->SelectAssistPlayerState();
+	
+	auto* NF_AssistPlayerState = Cast<ANF_PlayerState>(VictimPlayerState->GetAssistPlayerState());
+	if (IsValid(NF_AssistPlayerState) == true)
+	{
+		if (IsValid(NF_AssistPlayerState->NF_PlayerDataAsset) == false) return;
+		if (NF_AssistPlayerState == KillerPlayerState) return;
+		
+		float AssistExp = GE_Magnitude * NF_AssistPlayerState->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
+	
+		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
+			NF_AssistPlayerState->GetAbilitySystemComponent(), GE_Class, AssistExp, NFTag_Player::Data_InComingEXP);
+	}
 }
 
 
