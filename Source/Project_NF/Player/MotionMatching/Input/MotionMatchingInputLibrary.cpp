@@ -1,4 +1,4 @@
-#include "Input/MotionMatchingInputLibrary.h"
+﻿#include "Input/MotionMatchingInputLibrary.h"
 #include "Input/MotionMatchingInputDataAsset.h" // [변경] v0.0.2
 #include "Component/MotionMatchingComponent.h"
 #include "EnhancedInputComponent.h"
@@ -144,7 +144,7 @@ void UMotionMatchingInputLibrary::BindStateInput(UEnhancedInputComponent* Enhanc
 			UMotionMatchingComponent* MotionMatchingComponent = GetControlledMotionMatchingComponent(WeakPlayerController.Get());
 			if (IsValid(MotionMatchingComponent) == false) return;
 
-			MotionMatchingComponent->SetWantsToSprint(Value.Get<bool>());
+			MotionMatchingComponent->SprintInput(Value.Get<bool>()); // [변경] 토글/홀드 판단은 컴포넌트가 함
 		});
 	}
 
@@ -155,7 +155,7 @@ void UMotionMatchingInputLibrary::BindStateInput(UEnhancedInputComponent* Enhanc
 			UMotionMatchingComponent* MotionMatchingComponent = GetControlledMotionMatchingComponent(WeakPlayerController.Get());
 			if (IsValid(MotionMatchingComponent) == false) return;
 
-			MotionMatchingComponent->ToggleWantsToWalk();
+			MotionMatchingComponent->WalkInput(Value.Get<bool>()); // [변경] 누름/뗌 전달 (IA_Walk에 Released 트리거 필요)
 		});
 	}
 
@@ -188,7 +188,7 @@ void UMotionMatchingInputLibrary::BindStateInput(UEnhancedInputComponent* Enhanc
 			UMotionMatchingComponent* MotionMatchingComponent = GetControlledMotionMatchingComponent(WeakPlayerController.Get());
 			if (IsValid(MotionMatchingComponent) == false) return;
 
-			MotionMatchingComponent->ToggleCrouch();
+			MotionMatchingComponent->CrouchInput(Value.Get<bool>()); // [변경] 누름/뗌 전달 (IA_Crouch에 Released 트리거 필요)
 		});
 	}
 }
