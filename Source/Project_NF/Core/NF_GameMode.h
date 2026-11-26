@@ -78,9 +78,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Respawn")
 	TObjectPtr<UNF_PlayerRespawnComponent> PlayerRespawnComponent;
-
-	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Loading")
-	TObjectPtr<UNF_MatchLoadingComponent> MatchLoadingComponent;
 #pragma endregion
 	
 #pragma region MatchCommon
