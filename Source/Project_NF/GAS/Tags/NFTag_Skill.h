@@ -4,6 +4,8 @@
 
 namespace NFTag_Skill
 {
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_ShieldBurst_Activate);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_ShieldBurst);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_OutOfCombatHeal);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Status_OutOfCombatRegen);
 	// 버프창의 공통 식별자. 실제 ASC에 부여하는 상태 태그와 별개이다.

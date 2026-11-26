@@ -4,15 +4,17 @@
 #include "GameplayEffectExtension.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 
-// IncomingDamage is executed before its AttributeSet changes Health with a setter.
-// Pair that execution with its completion to retain the original hit context and actual HP loss.
+// IncomingDamage is executed before its AttributeSet changes Health/Shield with setters.
+// Pair that execution with its completion to retain the original hit context and actual attribute loss.
 struct FNF_IncomingDamageObserver
 {
-	void Bind(UObject* Listener, UAbilitySystemComponent* InASC, TFunction<void(const FOnAttributeChangeData&)> InCallback)
+	void Bind(UObject* Listener, UAbilitySystemComponent* InASC, TFunction<void(const FOnAttributeChangeData&)> InCallback,
+		FGameplayAttribute Attribute = UNF_PlayerStatusAttribute::GetHealthAttribute())
 	{
 		Unbind();
 		if (!IsValid(Listener) || !IsValid(InASC) || !InASC->IsOwnerActorAuthoritative()) { return; }
 		ASC = InASC;
+		ObservedAttribute = Attribute;
 		Callback = MoveTemp(InCallback);
 		IncomingHandle = InASC->GetGameplayAttributeValueChangeDelegate(UNF_PlayerStatusAttribute::GetInComingDamageAttribute())
 			.AddWeakLambda(Listener, [this](const FOnAttributeChangeData& Data)
@@ -22,18 +24,18 @@ struct FNF_IncomingDamageObserver
 					|| !FMath::IsFinite(Data.GEModData->EvaluatedData.Magnitude)
 					|| Data.GEModData->EvaluatedData.Magnitude <= 0.f) { return; }
 				const auto* Spec = &Data.GEModData->EffectSpec;
-				if (!HealthBefore.Contains(Spec))
+				if (!AttributeBefore.Contains(Spec))
 				{
-					HealthBefore.Add(Spec, ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()));
+					AttributeBefore.Add(Spec, ASC->GetNumericAttribute(ObservedAttribute));
 				}
 			});
 		const auto Complete = [this](UAbilitySystemComponent*, const FGameplayEffectSpec& Spec, FActiveGameplayEffectHandle)
 		{
 			float Before;
-			if (!HealthBefore.RemoveAndCopyValue(&Spec, Before) || !ASC.IsValid()) { return; }
-			const float After = ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());
+			if (!AttributeBefore.RemoveAndCopyValue(&Spec, Before) || !ASC.IsValid()) { return; }
+			const float After = ASC->GetNumericAttribute(ObservedAttribute);
 			if (!FMath::IsFinite(Before) || !FMath::IsFinite(After) || After >= Before) { return; }
-			FGameplayModifierEvaluatedData Evaluated(UNF_PlayerStatusAttribute::GetHealthAttribute(), EGameplayModOp::AddBase, After - Before);
+			FGameplayModifierEvaluatedData Evaluated(ObservedAttribute, EGameplayModOp::AddBase, After - Before);
 			FGameplayEffectModCallbackData Context(Spec, Evaluated, *ASC.Get());
 			FOnAttributeChangeData Change;
 			Change.Attribute = Evaluated.Attribute;
@@ -58,12 +60,13 @@ struct FNF_IncomingDamageObserver
 		}
 		ASC.Reset();
 		IncomingHandle.Reset(); AppliedHandle.Reset(); PeriodicHandle.Reset();
-		HealthBefore.Reset(); Callback = nullptr;
+		AttributeBefore.Reset(); Callback = nullptr;
 	}
 
 private:
 	TWeakObjectPtr<UAbilitySystemComponent> ASC;
+	FGameplayAttribute ObservedAttribute;
 	FDelegateHandle IncomingHandle, AppliedHandle, PeriodicHandle;
-	TMap<const FGameplayEffectSpec*, float> HealthBefore;
+	TMap<const FGameplayEffectSpec*, float> AttributeBefore;
 	TFunction<void(const FOnAttributeChangeData&)> Callback;
 };

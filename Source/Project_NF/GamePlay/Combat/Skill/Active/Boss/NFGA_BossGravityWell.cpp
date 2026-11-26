@@ -22,6 +22,7 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 namespace NFTag_BossGravityWell
@@ -36,6 +37,7 @@ UNFGA_BossGravityWell::UNFGA_BossGravityWell()
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	FireEventTag = NFTag_BossGravityWell::Event_Fire;
 	FireCueTag = NFGameplayCueTags::GameplayCue_Boss_GravityWell_Fire;
+	WellStartCueTag = NFGameplayCueTags::GameplayCue_Boss_GravityWell_WellStart;
 	ExplodeCueTag = NFGameplayCueTags::GameplayCue_Boss_GravityWell_Explode;
 	ProjectileClass = ANF_BossGravityWellProjectile::StaticClass();
 }
@@ -265,7 +267,7 @@ void UNFGA_BossGravityWell::Fire()
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossGravityWell] Fire from %s to %s (travel %.2fs, projectile=%s)"),
 		*Origin.ToString(), *Target.ToString(), TravelTime, *GetNameSafe(Projectile));
-	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, nullptr, Origin);
+	if (FireCueTag.IsValid()) ExecuteBossSoundCue(FireCueTag, FireSound, Origin);
 	OnProjectileFired(Origin, Target);
 	if (!IsActive()) return;
 	if (!Projectile)
@@ -307,6 +309,7 @@ void UNFGA_BossGravityWell::HandleProjectileLanded(ANF_BossGravityWellProjectile
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossGravityWell] Well opened at %s (radius %.0f, pull %.0f, %.2fs until explosion)"),
 		*WellCenter.ToString(), WellRadius, PullStrength, WellTime);
+	if (WellStartCueTag.IsValid()) ExecuteBossSoundCue(WellStartCueTag, WellStartSound, WellCenter);
 	OnGravityWellStarted(WellCenter);
 }
 
@@ -334,7 +337,7 @@ void UNFGA_BossGravityWell::Explode()
 		ANF_BossNiagaraBurst::SpawnBurst(Boss, ExplosionNiagara, WellCenter, FRotator::ZeroRotator, ExplosionNiagaraScale,
 			ExplosionNiagaraPlayRate);
 	}
-	if (ExplodeCueTag.IsValid()) ExecuteBossSoundCue(ExplodeCueTag, nullptr, WellCenter);
+	if (ExplodeCueTag.IsValid()) ExecuteBossSoundCue(ExplodeCueTag, ExplodeSound, WellCenter);
 
 	const float Radius = ExplosionRadius > 0.0f ? ExplosionRadius : WellRadius;
 	const float FinalDamage = GetConfiguredDamage(DamageDataTag, Damage);
