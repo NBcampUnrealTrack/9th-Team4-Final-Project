@@ -15,7 +15,10 @@ FPrimaryAssetId UNF_AssetManager::GetPhaseAssetId(ENF_MatchPhase Phase)
     {
         return FPrimaryAssetId(FPrimaryAssetType(TEXT("NF_PhaseAssetSet")),FName(TEXT("DA_BossAssetSetDataAsset")));
     }
-
+    if (Phase == ENF_MatchPhase::Farming)
+    {
+        return FPrimaryAssetId(FPrimaryAssetType(TEXT("NF_PhaseAssetSet")),FName(TEXT("DA_FarmingAssetSetDataAsset")));
+    }
     return FPrimaryAssetId();
 }
 
