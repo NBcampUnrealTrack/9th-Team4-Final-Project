@@ -4,6 +4,7 @@
 
 namespace NFTag_Skill
 {
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_GroundZone);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_LifeSteal_Heal);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_LifeSteal_Activate);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_ShieldBurst_Activate);

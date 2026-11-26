@@ -2,6 +2,7 @@
 
 namespace NFTag_Skill
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_GroundZone, "Damage.GroundZone", "장판의 주기 피해. 명중 장판 패시브를 다시 발동시키지 않는다.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_LifeSteal_Heal, "Data.LifeSteal.Heal", "실제 HP+실드 피해를 기준으로 계산한 HP 회복량.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_LifeSteal_Activate, "GameplayCue.Skill.LifeSteal.Activate", "흡혈로 실제 HP가 회복됐을 때 소유자 위치에서 재생.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_ShieldBurst_Activate, "GameplayCue.Skill.ShieldBurst.Activate", "실드 파괴 시 소유자 위치에서 폭발 연출.");
