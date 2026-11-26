@@ -155,8 +155,8 @@ private:
 	void ConfigLevelAttribute();
 	
 	void GainExp();
-	void GainExpToKiller(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float Magnitude);
-	void GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float Magnitude);
+	void GainExpToKiller(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude);
+	void GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude);
 	
 	void OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon);
 	

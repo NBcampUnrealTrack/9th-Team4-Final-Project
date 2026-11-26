@@ -793,7 +793,7 @@ void ANF_Player::GainExp()
 
 
 void ANF_Player::GainExpToKiller(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, 
-TSubclassOf<UGameplayEffect> GE_Class, float Magnitude)
+TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude)
 {
 	if (IsValid(KillerPlayerState) == true)
 	{
@@ -804,12 +804,12 @@ TSubclassOf<UGameplayEffect> GE_Class, float Magnitude)
 		auto* NF_KillerPlayerASC = KillerPlayerState->GetAbilitySystemComponent();
 		
 		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-			NF_KillerPlayerASC, GE_Class, Magnitude,NFTag_Player::Data_InComingEXP);
+			NF_KillerPlayerASC, GE_Class, GE_Magnitude,NFTag_Player::Data_InComingEXP);
 	}
 }
 
 
-void ANF_Player::GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float Magnitude)
+void ANF_Player::GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude)
 {
 	VictimPlayerState->SelectAssistPlayerState();
 	
@@ -819,7 +819,7 @@ void ANF_Player::GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerS
 		if (IsValid(NF_AssistPlayerState->NF_PlayerDataAsset) == false) return;
 		if (NF_AssistPlayerState == KillerPlayerState) return;
 		
-		float AssistExp = Magnitude * NF_AssistPlayerState->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
+		float AssistExp = GE_Magnitude * NF_AssistPlayerState->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
 	
 		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
 			NF_AssistPlayerState->GetAbilitySystemComponent(), GE_Class, AssistExp, NFTag_Player::Data_InComingEXP);
