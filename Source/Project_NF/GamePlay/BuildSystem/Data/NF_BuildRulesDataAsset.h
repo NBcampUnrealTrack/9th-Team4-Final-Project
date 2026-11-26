@@ -9,7 +9,7 @@
 /**
  * @Owner: 황준현 | 2026-10-26.
  * [레거시] 예전 상점 래퍼. 2026-11-25부터 ItemId/DisplayName은 원본 DA의 BuildIdentity가 소유한다.
- * 기존 Rules 에셋을 읽고 MigrateLegacyCatalog를 실행하기 위해서만 남겨 둔다. 새로 만들지 않는다.
+ * 기존 래퍼 에셋을 로드하기 위해 유지한다. 새 상점 항목은 원본 DA를 Items에 등록한다.
  */
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_BuildItemDefinitionDataAsset : public UPrimaryDataAsset
@@ -99,28 +99,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|AutoCollect",
 		meta = (MustImplement = "/Script/Project_NF.NF_BuildItemSource"))
 	TArray<TSoftObjectPtr<UDataAsset>> ExcludedSources;
-
-	/** [레거시] MigrateLegacyCatalog 실행 전 데이터. 런타임에 사용하지 않는다. */
-	UPROPERTY(VisibleAnywhere, Category = "NF|Build|Legacy", AdvancedDisplay)
-	TArray<TObjectPtr<UNF_BuildItemDefinitionDataAsset>> Catalog;
-
-	/** [레거시] MigrateLegacyCatalog 실행 전 데이터. 런타임에 사용하지 않는다. */
-	UPROPERTY(VisibleAnywhere, Category = "NF|Build|Legacy", AdvancedDisplay)
-	TMap<FName, TObjectPtr<UDataAsset>> ItemSources;
 #endif
 
 #if WITH_EDITOR
 	/** SourceDirectories에서 ItemId가 있는 원본을 추가하고, ID가 비었거나 제외 목록에 있는 항목은 뺀다. Rules 저장 시에도 실행된다. */
 	UFUNCTION(CallInEditor, Category = "NF|Build|AutoCollect")
 	void CollectItemsFromDirectories();
-
-	/**
-	 * 레거시 Catalog/ItemSources를 한 번만 옮긴다. 래퍼의 ItemId·DisplayName을 원본 DA의 BuildIdentity에 복사하고
-	 * 원본을 Items에 추가한 뒤 성공한 레거시 연결만 제거한다. 실패한 연결은 재시도를 위해 남긴다.
-	 * 실행 후 Rules와 수정된 원본 DA를 모두 저장해야 한다.
-	 */
-	UFUNCTION(CallInEditor, Category = "NF|Build|Legacy")
-	void MigrateLegacyCatalog();
 
 	virtual void PreSave(FObjectPreSaveContext ObjectSaveContext) override;
 
