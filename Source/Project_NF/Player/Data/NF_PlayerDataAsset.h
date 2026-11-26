@@ -128,4 +128,7 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistExpPercent (어시스트 경험치 %)")
+	float AssistExpPercent = 40.0f;
 };
