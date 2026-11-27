@@ -12,6 +12,7 @@
 #include "GamePlay/Combat/Projectiles/NF_BossLinearProjectile.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_BossDamage.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
@@ -307,6 +308,8 @@ void UNFGA_BossSlamBurst::ApplyImpactDamage(const FVector& Center)
 
 	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass),
 		DamageMagnitudeTag, GetConfiguredDamage(ImpactDamageDataTag, ImpactDamage));
+	// The slam circle is a melee hit (the projectiles are not).
+	if (DamageSpec.IsValid()) DamageSpec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 	int32 HitCount = 0;
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
