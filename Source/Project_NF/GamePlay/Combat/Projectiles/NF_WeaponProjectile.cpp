@@ -25,6 +25,8 @@
 #include "Player/Character/NF_Player.h"
 #include "GameplayEffect.h"
 #include "Monster/NF_Monster.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
 
 ANF_WeaponProjectile::ANF_WeaponProjectile()
 {
@@ -93,6 +95,13 @@ void ANF_WeaponProjectile::BeginPlay()
 	if (IsValid(GetInstigator()))
 	{
 		CapsuleComponent->IgnoreActorWhenMoving(GetInstigator(), true);
+		
+		//추가: 쏜 사람의 캡슐도 이 총알을 무시 → 걸을 때 자기 총알에 막히지 않음 (ShooterCharacter: 발사한 캐릭터)
+		auto* ShooterCharacter = Cast<ACharacter>(GetInstigator());
+		if (IsValid(ShooterCharacter) == true)
+		{
+			ShooterCharacter->GetCapsuleComponent()->IgnoreActorWhenMoving(this, true);
+		}
 	}
 }
 
