@@ -24,9 +24,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Audio", meta = (WorldContext = "WorldContextObject"))
 	static UNF_AudioSubsystem* Get(const UObject* WorldContextObject);
 
-	/** Plays non-spatial audio such as UI sounds on this client. */
+	/**
+	 * Plays non-spatial audio such as UI sounds on this client (scaled by SFX * Master volume).
+	 * Returns the spawned component so callers can stop, fade or loop it.
+	 * Pass bAutoDestroy = false when the caller keeps the component and cleans it up itself.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "NF|Audio|SFX")
-	void PlaySFX(USoundBase* Sound, float Volume = 1.0f, float Pitch = 1.0f, float StartTime = 0.0f);
+	UAudioComponent* PlaySFX(USoundBase* Sound, float Volume = 1.0f, float Pitch = 1.0f, float StartTime = 0.0f, bool bAutoDestroy = true);
 
 	/** Plays spatial audio locally. In multiplayer, invoke this on each client that should hear it. */
 	UFUNCTION(BlueprintCallable, Category = "NF|Audio|SFX")

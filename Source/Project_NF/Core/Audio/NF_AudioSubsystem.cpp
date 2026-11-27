@@ -69,24 +69,28 @@ UNF_AudioSubsystem* UNF_AudioSubsystem::Get(const UObject* WorldContextObject)
 	return IsValid(GameInstance) ? GameInstance->GetSubsystem<UNF_AudioSubsystem>() : nullptr;
 }
 
-void UNF_AudioSubsystem::PlaySFX(
+UAudioComponent* UNF_AudioSubsystem::PlaySFX(
 	USoundBase* Sound,
 	const float Volume,
 	const float Pitch,
-	const float StartTime)
+	const float StartTime,
+	const bool bAutoDestroy)
 {
 	UWorld* World = GetWorld();
 	if (!IsValid(Sound) || !CanPlayAudio(World))
 	{
-		return;
+		return nullptr;
 	}
 
-	UGameplayStatics::PlaySound2D(
+	return UGameplayStatics::SpawnSound2D(
 		World,
 		Sound,
 		SanitizeNonNegative(Volume, 1.0f) * SFXVolume * MasterVolume,
 		SanitizePitch(Pitch),
-		SanitizeNonNegative(StartTime, 0.0f));
+		SanitizeNonNegative(StartTime, 0.0f),
+		nullptr,
+		false,
+		bAutoDestroy);
 }
 
 void UNF_AudioSubsystem::PlaySFXAtLocation(
