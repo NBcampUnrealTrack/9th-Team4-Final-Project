@@ -22,6 +22,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillSoundActor.h"
 
 UNFGA_ActiveSkillBase::UNFGA_ActiveSkillBase()
 {
@@ -61,6 +62,17 @@ void UNFGA_ActiveSkillBase::CommitExecute(const FGameplayAbilitySpecHandle Handl
 {
 	StopChargeVisual();
 	Super::CommitExecute(Handle, ActorInfo, ActivationInfo);
+	if (IsActive() && GetSkillType() == ENF_SkillType::Active && ActorInfo && ActorInfo->IsNetAuthority()
+		&& !bActivationSoundRequested)
+	{
+		bActivationSoundRequested = true;
+		const bool bLoop = GetActiveSettings().bLoopActivationSound && GetSkillExecutionMode() != ENF_SkillExecutionMode::Instant;
+		const float SoundDuration = bLoop && GetSkillExecutionMode() == ENF_SkillExecutionMode::Timed
+			? GetExecutionDuration() : 0.f;
+		auto* Sound = ANF_SkillSoundActor::SpawnForSkill(GetAvatarActorFromActorInfo(),
+			GetActiveSettings().ActivationSound, SoundDuration, bLoop);
+		if (bLoop) { ActiveActivationSound = Sound; }
+	}
 	// All native active skills commit at effect execution, after targeting/cast delay checks.
 	// Do not wait for the animation or bind animation completion to EndAbility.
 	if (IsActive() && GetSkillType() == ENF_SkillType::Active) { PlayCastMontage(ActorInfo); }
@@ -111,6 +123,11 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 	const auto& Settings = GetActiveSettings();
 	if (!IsActive() || !Info || !Info->IsNetAuthority()
 		|| !FMath::IsFinite(GetCastTime()) || GetCastTime() <= 0.f) { return; }
+	// 사운드는 몽타주/Niagara 지정 여부와 독립적으로 시작한다.
+	if (!IsValid(ActiveChargeSound))
+	{
+		ActiveChargeSound = ANF_SkillSoundActor::SpawnForSkill(GetAvatarActorFromActorInfo(), Settings.ChargeSound, GetCastTime());
+	}
 	if (Settings.ChargeMontage && !IsValid(ActiveChargeMontageVisual) && Info->SkeletalMeshComponent.IsValid())
 	{
 		auto* Visual = ANF_SkillCastVisual::SpawnForCast(GetAvatarActorFromActorInfo(), Info->SkeletalMeshComponent->GetFName(),
@@ -134,6 +151,8 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 
 void UNFGA_ActiveSkillBase::StopChargeVisual()
 {
+	if (IsValid(ActiveChargeSound)) { ActiveChargeSound->Destroy(); }
+	ActiveChargeSound = nullptr;
 	if (IsValid(ActiveChargeVisual)) { ActiveChargeVisual->Destroy(); }
 	ActiveChargeVisual = nullptr;
 	if (IsValid(ActiveChargeMontageVisual)) { ActiveChargeMontageVisual->Destroy(); }
@@ -292,6 +311,9 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 	bSkillVisualInstant = false;
 	CancelCastMontageWait();
 	bCastMontageRequested = false;
+	bActivationSoundRequested = false;
+	if (IsValid(ActiveActivationSound)) { ActiveActivationSound->Destroy(); }
+	ActiveActivationSound = nullptr;
 	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->Destroy(); }
 	ActiveCastMontageVisual = nullptr;
 	StopChargeVisual();
@@ -684,6 +706,8 @@ bool UNFGA_ActiveSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle
 }
 void UNFGA_ActiveSkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	if (IsValid(ActiveActivationSound)) { ActiveActivationSound->Destroy(); }
+	ActiveActivationSound = nullptr;
 	CancelCastMontageWait();
 	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->Destroy(); }
 	ActiveCastMontageVisual = nullptr;

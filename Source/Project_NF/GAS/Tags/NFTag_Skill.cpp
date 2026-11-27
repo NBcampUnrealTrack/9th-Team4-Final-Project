@@ -25,6 +25,7 @@ namespace NFTag_Skill
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Thorns_Activate, "GameplayCue.Skill.Thorns.Activate", "가시갑옷 반사 성공 순간 연출. RawMagnitude는 반사 GE에 전달한 피해량.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Berserker_Activate, "GameplayCue.Skill.Berserker.Activate", "버서커 새 중첩 연출. RawMagnitude는 현재 중첩 수.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Indomitable_Activate, "GameplayCue.Skill.Indomitable.Activate", "불굴 발동 순간 몽타주·이펙트 연출. RawMagnitude는 차단한 예상 HP 피해량.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_DoubleJump_Activate, "GameplayCue.Skill.DoubleJump.Activate", "실제 추가 점프 성공 시 호출할 연출. 장착 시점에는 호출하지 않는다.");
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_Reflected, "Data.Damage.Reflected",
