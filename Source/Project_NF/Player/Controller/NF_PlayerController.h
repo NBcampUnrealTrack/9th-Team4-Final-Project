@@ -47,10 +47,6 @@ protected:
 	virtual void AddPitchInput(float Val) override;
 	
 private:
-	/*void SubmitPendingMatchTeams();
-	UFUNCTION(Server, Reliable)
-	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
-	FTimerHandle MatchTeamSubmissionTimer;*/
 	void ConfigDataAsset();
 	void ConfigBindDelegate();
 	float GetMouseSensitive();
@@ -108,7 +104,6 @@ private:
 	void OnChangedToggleOption(APlayerController* PlayerController, const FNF_InputModeSettings& ToggleOption);
 #pragma endregion 
 
-	
 
 #pragma region BuildShop
 protected:
@@ -153,7 +148,6 @@ private:
 	
 	bool IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType);
 #pragma endregion 
-	
 
 
 #pragma region NotDevelopedByMe
@@ -185,6 +179,19 @@ public:
 	
 private:
 	void BindTeamSpectatorFunction();
+#pragma endregion 
+	
 
+#pragma region MatchSystem
+private:
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
+	
+	void SubmitPendingMatchTeams();
+	
+	void MatchingTimer();
+	void ClearMatchingTimer();
+	
+	FTimerHandle MatchTeamSubmissionTimer;
 #pragma endregion 
 };
