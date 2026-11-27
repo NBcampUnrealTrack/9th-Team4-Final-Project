@@ -7,8 +7,6 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GameplayEffectTypes.h"
 #include "GameplayEffect.h"
-#include "ViewportInteractionTypes.h"
-#include "Components/WidgetComponent.h"
 #include "Core/NF_GameMode.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GameFramework/Pawn.h"
@@ -22,7 +20,6 @@
 #include "GAS/Abilities/NFGA_Revive.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Data/NF_SurvivalGEDataAsset.h"
-#include "Kismet/KismetSystemLibrary.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 //민웅 추가
 #include "Core/NF_GameState.h"
