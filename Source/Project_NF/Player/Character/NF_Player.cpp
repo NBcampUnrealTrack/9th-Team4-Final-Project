@@ -487,7 +487,7 @@ bool ANF_Player::IsReadyToFire()
 }
 
 
-void ANF_Player::TryChangeVisualMesh(int32 Index)
+	void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
 		if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == false) return;
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);
