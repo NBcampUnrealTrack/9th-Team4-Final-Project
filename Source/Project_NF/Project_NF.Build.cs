@@ -37,7 +37,6 @@ public class Project_NF : ModuleRules
 			"MotionWarping",
 			"AnimGraphRuntime",
 			"AnimGraphRuntime",
-			"AnimationModifierLibrary",
 			"AnimationWarpingRuntime"
 		});
 
@@ -47,7 +46,8 @@ public class Project_NF : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {"CoreOnline", "OnlineSubsystem", "OnlineSubsystemUtils", "EngineCameras", "Niagara" });
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "StateTreeEditorModule", "PropertyBindingUtils", "UnrealEd", "AssetRegistry" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "StateTreeEditorModule", "PropertyBindingUtils", "UnrealEd", "AssetRegistry",
+				"AnimationModifierLibrary" }); // editor-only (depends on UnrealEd); must stay out of Server/Game targets
 		}
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
 		

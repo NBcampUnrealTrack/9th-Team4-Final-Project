@@ -21,6 +21,7 @@
 #include "Project_NF.h"
 #include "OnlineSubsystem.h"
 #include "OnlineSessionSettings.h"
+#include "Online/OnlineSessionNames.h"
 #include "OnlineSubsystemUtils.h"
 #include "steam/steam_api.h"
 
@@ -62,15 +63,23 @@ namespace
 		return NamedSession ? FCString::Strtoui64(*NamedSession->GetSessionIdStr(), nullptr, 10) : 0;
 	}
 
+	// The Steam OSS parses every lobby-level key of a search result as "<Name>_<type>" and rejects the whole
+	// lobby when any key lacks a known type suffix. Raw keys such as "NF_MATCH_STATE" therefore made every
+	// other client's lobby unjoinable (each client created its own lobby). Store our direct lobby data as
+	// "<Key>_RAW_s": parseable as a string setting, and distinct from the OSS-owned "<Key>_s" so that
+	// UpdateSession cannot overwrite values written here.
 	bool SetSteamLobbyData(uint64 LobbyId, const ANSICHAR* Key, const FString& Value)
 	{
-		return LobbyId != 0 && SteamMatchmaking() && SteamMatchmaking()->SetLobbyData(CSteamID(LobbyId), Key, TCHAR_TO_UTF8(*Value));
+		if (LobbyId == 0 || !SteamMatchmaking()) return false;
+		const FString SteamKey = FString(ANSI_TO_TCHAR(Key)) + TEXT("_RAW_s");
+		return SteamMatchmaking()->SetLobbyData(CSteamID(LobbyId), TCHAR_TO_UTF8(*SteamKey), TCHAR_TO_UTF8(*Value));
 	}
 
 	FString GetSteamLobbyData(uint64 LobbyId, const ANSICHAR* Key)
 	{
 		if (LobbyId == 0 || !SteamMatchmaking()) return FString();
-		const char* Value = SteamMatchmaking()->GetLobbyData(CSteamID(LobbyId), Key);
+		const FString SteamKey = FString(ANSI_TO_TCHAR(Key)) + TEXT("_RAW_s");
+		const char* Value = SteamMatchmaking()->GetLobbyData(CSteamID(LobbyId), TCHAR_TO_UTF8(*SteamKey));
 		return Value ? UTF8_TO_TCHAR(Value) : FString();
 	}
 
@@ -150,8 +159,16 @@ namespace
 void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	// ini value = shared address published to the lobby (normally the public IP).
+	// -NFServerAddress= = this client's own route to the same server (e.g. LAN IP next to the server);
+	// it is used only for this client's travel and is never published to other members.
 	GConfig->GetString(TEXT("NF.Matchmaking"), TEXT("DedicatedServerAddress"), ConfiguredServerAddress, GGameIni);
-	FParse::Value(FCommandLine::Get(), TEXT("NFServerAddress="), ConfiguredServerAddress);
+	FParse::Value(FCommandLine::Get(), TEXT("NFServerAddress="), LocalOverrideServerAddress);
+	if (ConfiguredServerAddress.IsEmpty())
+	{
+		// No shared address packaged: fall back to publishing the explicit one, as before.
+		ConfiguredServerAddress = LocalOverrideServerAddress;
+	}
 	ServerHandoffTicker = FTSTicker::GetCoreTicker().AddTicker(
 		FTickerDelegate::CreateUObject(this, &ThisClass::TickServerHandoff), 0.5f);
 	if (GEngine)
@@ -312,6 +329,8 @@ bool UNF_MatchmakingSubsystem::JoinParty(const FString& PartyId, const FString& 
 	SessionSearch = MakeShared<FOnlineSessionSearch>();
 	SessionSearch->bIsLanQuery = false;
 	SessionSearch->MaxSearchResults = 50;
+	// Without SEARCH_LOBBIES the Steam OSS queries dedicated game servers instead of lobbies.
+	SessionSearch->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
 	SessionSearch->QuerySettings.Set(LobbyKindKey, FString(TEXT("Party")), EOnlineComparisonOp::Equals);
 	SessionSearch->QuerySettings.Set(PartyIdKey, PartyId, EOnlineComparisonOp::Equals);
 	FindSessionsCompleteHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(FOnFindSessionsCompleteDelegate::CreateUObject(this, &ThisClass::HandleFindSessionsComplete));
@@ -674,6 +693,19 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	{
 		FailServerHandoff(TEXT("로비에서 전달된 서버 주소가 유효하지 않습니다."));
 		return true;
+	}
+	// The lobby address proves the server is ready; a client launched with an explicit
+	// -NFServerAddress= reaches that same server through its own route instead.
+	if (!LocalOverrideServerAddress.IsEmpty())
+	{
+		if (!IsServerEndpoint(LocalOverrideServerAddress))
+		{
+			FailServerHandoff(TEXT("-NFServerAddress 값이 유효하지 않습니다. 형식: IP:포트"));
+			return true;
+		}
+		UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Lobby published %s; using command-line address %s for this client."),
+			*Address, *LocalOverrideServerAddress);
+		Address = LocalOverrideServerAddress;
 	}
 	APlayerController* PC = GetGameInstance()->GetFirstLocalPlayerController();
 	if (!PC || !PC->IsLocalController()) return true;
@@ -1168,6 +1200,9 @@ void UNF_MatchmakingSubsystem::BeginLobbySearchOrCreate()
 	SessionSearch = MakeShared<FOnlineSessionSearch>();
 	SessionSearch->bIsLanQuery = false;
 	SessionSearch->MaxSearchResults = 100;
+	// Without SEARCH_LOBBIES the Steam OSS queries dedicated game servers, never finds other players'
+	// match lobbies, and every client ends up creating its own lobby.
+	SessionSearch->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
 	SessionSearch->QuerySettings.Set(MatchmakingSessionKey, true, EOnlineComparisonOp::Equals);
 	SessionSearch->QuerySettings.Set(MatchQueueIdKey, ActiveQueueDefinition.QueueId.ToString(), EOnlineComparisonOp::Equals);
 	SessionSearch->QuerySettings.Set(MatchRulesVersionKey, LexToString(ActiveQueueDefinition.RulesVersion), EOnlineComparisonOp::Equals);

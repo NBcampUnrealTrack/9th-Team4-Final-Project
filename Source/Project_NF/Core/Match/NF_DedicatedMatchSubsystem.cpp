@@ -15,9 +15,6 @@
 #include "Player/State/NF_PlayerState.h"
 #include "Player/Controller/NF_PlayerController.h"
 #include "TimerManager.h"
-#include "AbilitySystemComponent.h"
-#include "GameFramework/Pawn.h"
-#include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 
 namespace
 {
@@ -264,11 +261,9 @@ void UNF_DedicatedMatchSubsystem::TryApplyTeamAssignments()
 			return;
 		}
 		ConnectedStates.Add(PlayerState);
-		APawn* Pawn = PlayerState->GetPawn();
-		UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
-		// Clients retry submission while Waiting. Do not consume the one-shot event before GAS/Pawns are ready.
-		if (!IsValid(Pawn) || !IsValid(ASC) || ASC->GetAvatarActor() != Pawn ||
-			!Pawn->FindComponentByClass<UNF_PlayerLifeComponent>()) return;
+		// Do not wait for Pawns/GAS here: ANF_GameMode::RestartPlayer only spawns Pawns after a TeamId is
+		// assigned, so requiring a Pawn first deadlocked the match in Waiting. The GameMode spawns the
+		// initial Pawns in HandleServerTeamIdsAssigned and waits for GAS in TryCompleteInitialTeamSpawns.
 	}
 	if (ConnectedStates.Num() != ExpectedPlayerCount)
 	{
