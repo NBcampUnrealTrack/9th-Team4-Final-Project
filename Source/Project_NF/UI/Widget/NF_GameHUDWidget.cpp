@@ -148,6 +148,12 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(PassiveSkillSlotTwo.Get(), PassiveSkillTwoVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PhaseNotifyWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MatchStatusWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	
+	if (IsValid(WaitingLoadingWidget.Get()))
+	{
+		if (!AssignViewModel(WaitingLoadingWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	}
+	
 	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(DeathStatusWidget.Get(), DeathStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(KillFeedWidget.Get(), KillFeedVM)){bAllAssigned = false;}
