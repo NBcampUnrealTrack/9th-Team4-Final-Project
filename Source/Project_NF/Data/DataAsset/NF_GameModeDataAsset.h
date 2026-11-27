@@ -29,8 +29,8 @@ public:
 	TSubclassOf<ANF_BuildShopZone> FieldShopClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop", meta = (ClampMin = "0"))
-	int32 MinFieldShopCount = 0;
+	int32 MinFieldShopCount = 4;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop", meta = (ClampMin = "0"))
-	int32 MaxFieldShopCount = 0;
+	int32 MaxFieldShopCount = 6;
 };
