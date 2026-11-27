@@ -27,6 +27,7 @@ UNFGA_Indomitable::UNFGA_Indomitable()
 	GetMutableSkillDefaults().SkillCategory = ENF_SkillCategory::Utility;
 	GetMutableSkillDefaults().SkillActivationMethod = ENF_SkillActivationMethod::OnGranted;
 	GetMutablePassiveDefaults().bActivatePassiveOnGrant = false;
+	GetMutablePassiveDefaults().ActivationCueTag = NFTag_Skill::GameplayCue_Skill_Indomitable_Activate;
 	GetMutableSkillDefaults().BuildCost = 4;
 }
 
@@ -387,15 +388,30 @@ void UNFGA_Indomitable::EmitActivationCues()
 	auto* OwnASC = GetAbilitySystemComponentFromActorInfo();
 	auto* Avatar = ObservedAvatar.Get();
 	const auto* AbilitySpec = OwnASC ? OwnASC->FindAbilitySpecFromHandle(CurrentSpecHandle) : nullptr;
+	const bool bCanContinue = CanContinueSkillExecution();
 	if (bRemoving || !ASC || !IsValid(Avatar) || Avatar->IsActorBeingDestroyed()
 		|| Avatar != GetAvatarActorFromActorInfo() || ASC->GetAvatarActor_Direct() != Avatar
-		|| !AbilitySpec || AbilitySpec->GetPrimaryInstance() != this || !CanContinueSkillExecution()
-		|| ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()) <= 0.f) { return; }
+		|| !AbilitySpec || AbilitySpec->GetPrimaryInstance() != this || !bCanContinue
+		|| ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()) <= 0.f)
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[Indomitable][연출 생략] Removing=%d HealthASC=%s OwnASC=%s Avatar=%s Granted=%d CanContinue=%d Health=%.2f"),
+			bRemoving, *GetNameSafe(ASC), *GetNameSafe(OwnASC), *GetNameSafe(Avatar),
+			AbilitySpec && AbilitySpec->GetPrimaryInstance() == this, bCanContinue,
+			ASC ? ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()) : -1.f);
+		return;
+	}
 	const float Damage = PendingTriggerDamage;
 	PendingTriggerDamage = 0.f;
 	if (GetWorld() && GetWorld()->GetTimeSeconds() < ProtectionEndsAt) { StartPassiveActiveCue(); }
 	if (!bRemoving && HealthASC.Get() == ASC && ObservedAvatar.Get() == Avatar)
 	{
+		const auto CueTag = GetPassiveSettings().ActivationCueTag;
+		UE_LOG(LogProject_NF, Warning, TEXT("[Indomitable][연출 전달] Avatar=%s ASC=%s Cue=%s PassiveDA=%s"),
+			*GetNameSafe(Avatar), *GetNameSafe(OwnASC), *CueTag.ToString(), *GetNameSafe(GetPassiveData()));
+		if (!CueTag.IsValid())
+		{
+			UE_LOG(LogProject_NF, Warning, TEXT("[Indomitable][연출 설정 누락] 패시브 DA의 Activation Cue Tag에 GameplayCue.Skill.Indomitable.Activate를 지정하세요."));
+		}
 		NotifyPassiveTriggered(Avatar, Avatar->GetActorLocation(), Damage);
 	}
 }

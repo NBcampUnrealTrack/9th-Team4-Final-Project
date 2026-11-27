@@ -419,7 +419,7 @@ void UNF_BuildComponent::SendApplyBuild(const TArray<FNF_BuildSelection>& Select
 void UNF_BuildComponent::ServerApplyBuild_Implementation(const TArray<FNF_BuildSelection>& Selections,
                                                          ANF_BuildShopZone* ShopZone, const TArray<FName>& PaidItemIds)
 {
-	// 클라이언트가 보낸 목록은 장착 항목의 무료 처리를 없애기만 하므로 코스트를 줄일 수 없다.
+	// PaidItemIds와 무관하게 서버가 기존 장착품을 포함한 전체 선택 비용을 검증한다.
 	ClientBuildRequestCompleted(ApplyBuildOnServer(Selections, ShopZone, PaidItemIds));
 }
 

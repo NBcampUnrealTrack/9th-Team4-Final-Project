@@ -174,8 +174,6 @@ private:
 	};
 
 	void SetMatchState(ENFMatchState NewState);
-	// 매치 상태 전환에 맞춰 로딩 범위 요청/해제와 로딩 화면 예약을 수행한다.
-	void ApplyLoadingForMatchState(ENFMatchState NewState);
 	void RecalculateQueue();
 	void HandleQueueTimeout();
 	void HandleFindSessionsComplete(bool bWasSuccessful);

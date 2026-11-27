@@ -14,6 +14,7 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -224,6 +225,7 @@ void UNFGA_BossSpinLineStrike::Strike()
 	}
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, Damage));
+	if (Spec.IsValid()) Spec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 	for (ANF_Player* Player : Victims)
 	{
 		ApplyEffectToActor(Player, Spec);

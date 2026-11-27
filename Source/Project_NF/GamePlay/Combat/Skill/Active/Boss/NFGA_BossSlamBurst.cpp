@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
@@ -11,20 +12,31 @@
 #include "GamePlay/Combat/Projectiles/NF_BossLinearProjectile.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_BossDamage.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 UNFGA_BossSlamBurst::UNFGA_BossSlamBurst()
 {
 	DamageDataTag = NFTag_BossDamage::SlamBurst_Projectile;
+	ImpactDamageDataTag = NFTag_BossDamage::SlamBurst_Impact;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	ProjectileClass = ANF_BossLinearProjectile::StaticClass();
+	WarningCueTag = NFGameplayCueTags::GameplayCue_Boss_SlamBurst_Warning;
 	ImpactCueTag = NFGameplayCueTags::GameplayCue_Boss_SlamBurst_Impact;
+	ReturnCueTag = NFGameplayCueTags::GameplayCue_Boss_SlamBurst_Return;
+}
+
+void UNFGA_BossSlamBurst::GetDamageDataTags(TArray<FGameplayTag>& OutTags) const
+{
+	Super::GetDamageDataTags(OutTags);
+	if (bApplyImpactDamage && ImpactDamageDataTag.IsValid()) OutTags.AddUnique(ImpactDamageDataTag);
 }
 
 bool UNFGA_BossSlamBurst::IsLivingPlayer(const ANF_Player* Player)
@@ -194,6 +206,20 @@ void UNFGA_BossSlamBurst::StartSlamMontage()
 	MontageStartTime = World->GetTimeSeconds();
 	PlaySlamMontage(CurrentSlamIndex);
 	if (!IsActive()) return;
+
+	FTimerManager& Timers = World->GetTimerManager();
+	if (const float WarningDelay = ToGameTime(WarningSoundTime); WarningDelay > 0.0f)
+	{
+		Timers.SetTimer(WarningSoundTimer, this, &ThisClass::PlayWarningSound, WarningDelay, false);
+	}
+	else PlayWarningSound();
+	if (const float ReturnDelay = ToGameTime(ReturnSoundTime); ReturnDelay > 0.0f)
+	{
+		Timers.SetTimer(ReturnSoundTimer, this, &ThisClass::PlayReturnSound, ReturnDelay, false);
+	}
+	else PlayReturnSound();
+	if (!IsActive()) return;
+
 	const float Delay = ToGameTime(ImpactTime);
 	if (Delay > 0.0f)
 	{
@@ -218,10 +244,11 @@ void UNFGA_BossSlamBurst::Impact()
 	{
 		ANF_BossNiagaraBurst::SpawnBurst(Boss, ImpactNiagara, Center, FRotator::ZeroRotator, ImpactNiagaraScale);
 	}
+	if (bApplyImpactDamage) ApplyImpactDamage(Center);
 	const float BaseYaw = GetMeshForward2D().Rotation().Yaw + ProjectileAngleOffset
 		+ ProjectileAngleStepPerSlam * CurrentSlamIndex;
 	FireProjectiles(Center, BaseYaw);
-	if (ImpactCueTag.IsValid()) ExecuteBossSoundCue(ImpactCueTag, nullptr, Center);
+	PlayRandomSlamSound(ImpactCueTag, ImpactSounds, Center);
 	OnSlamImpact(CurrentSlamIndex, Center);
 	if (!IsActive()) return;
 
@@ -266,6 +293,70 @@ void UNFGA_BossSlamBurst::FireProjectiles(const FVector& Center, const float Bas
 		CurrentSlamIndex + 1, FMath::Max(SlamCount, 1), *Center.ToString(), Spawned, Count);
 }
 
+void UNFGA_BossSlamBurst::ApplyImpactDamage(const FVector& Center)
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	const float Radius = FMath::Max(ImpactDamageRadius, 1.0f);
+	const float HalfHeight = FMath::Max(ImpactDamageHalfHeight, 1.0f);
+	if (bDrawImpactDebug)
+	{
+		DrawDebugCylinder(World, Center - FVector(0.0f, 0.0f, HalfHeight), Center + FVector(0.0f, 0.0f, HalfHeight),
+			Radius, 32, FColor::Red, false, 1.5f);
+	}
+
+	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass),
+		DamageMagnitudeTag, GetConfiguredDamage(ImpactDamageDataTag, ImpactDamage));
+	// The slam circle is a melee hit (the projectiles are not).
+	if (DamageSpec.IsValid()) DamageSpec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
+	int32 HitCount = 0;
+	for (TActorIterator<ANF_Player> It(World); It; ++It)
+	{
+		ANF_Player* Player = *It;
+		if (!IsLivingPlayer(Player)) continue;
+		const FVector PlayerLocation = Player->GetActorLocation();
+		if (FVector::DistSquared2D(PlayerLocation, Center) > FMath::Square(Radius)
+			|| FMath::Abs(PlayerLocation.Z - Center.Z) > HalfHeight)
+		{
+			continue;
+		}
+		ApplyEffectToActor(Player, DamageSpec);
+		++HitCount;
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossSlamBurst] Slam %d/%d impact hit %d player(s) Radius=%.1f"),
+		CurrentSlamIndex + 1, FMath::Max(SlamCount, 1), HitCount, Radius);
+}
+
+void UNFGA_BossSlamBurst::PlayWarningSound()
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	PlayRandomSlamSound(WarningCueTag, WarningSounds, Boss->GetActorLocation());
+}
+
+void UNFGA_BossSlamBurst::PlayReturnSound()
+{
+	const ANF_BossBase* Boss = GetBoss();
+	if (!IsActive() || !IsValid(Boss) || Boss->IsDefeated()) return;
+	PlayRandomSlamSound(ReturnCueTag, ReturnSounds, Boss->GetActorLocation());
+}
+
+void UNFGA_BossSlamBurst::PlayRandomSlamSound(const FGameplayTag& CueTag, const TArray<TObjectPtr<USoundBase>>& Sounds,
+	const FVector& Location) const
+{
+	// No cue tag: nothing plays (an empty tag would otherwise fall back to the generic GameplayCue.Sound route).
+	if (!CueTag.IsValid()) return;
+	TArray<USoundBase*, TInlineAllocator<4>> Candidates;
+	for (USoundBase* Sound : Sounds)
+	{
+		if (IsValid(Sound)) Candidates.Add(Sound);
+	}
+	// The server picks the sound so every client hears the same one; UNFGC_Sound plays it via PlaySFXAtLocation.
+	USoundBase* Picked = Candidates.Num() > 0 ? Candidates[FMath::RandHelper(Candidates.Num())] : nullptr;
+	ExecuteBossSoundCue(CueTag, Picked, Location);
+}
+
 void UNFGA_BossSlamBurst::FinishSlam()
 {
 	if (!IsActive()) return;
@@ -298,6 +389,8 @@ void UNFGA_BossSlamBurst::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	{
 		World->GetTimerManager().ClearTimer(PhaseTimer);
 		World->GetTimerManager().ClearTimer(TurnTimer);
+		World->GetTimerManager().ClearTimer(WarningSoundTimer);
+		World->GetTimerManager().ClearTimer(ReturnSoundTimer);
 	}
 	// Cancel (boss death, StateTree abort) removes the projectiles still in flight.
 	if (bWasCancelled)

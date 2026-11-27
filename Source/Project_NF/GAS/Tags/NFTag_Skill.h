@@ -4,6 +4,11 @@
 
 namespace NFTag_Skill
 {
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_ShieldBreaker_BonusDamage);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_ShieldBreakerBonus);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_GroundZone);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_LifeSteal_Heal);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_LifeSteal_Activate);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_ShieldBurst_Activate);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_ShieldBurst);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_OutOfCombatHeal);
@@ -23,6 +28,7 @@ namespace NFTag_Skill
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22 | 패시브 발동 연출 식별자 (조건 태그 아님)
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_Thorns_Activate);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_Berserker_Activate);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_Indomitable_Activate);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Skill_DoubleJump_Activate);
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22 | 가시갑옷 반사량 및 재반사 방지
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_Reflected);

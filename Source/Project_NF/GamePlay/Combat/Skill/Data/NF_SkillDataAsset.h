@@ -6,6 +6,7 @@
 #include "GamePlay/Combat/Skill/NF_SkillTypes.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillPreviewData.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillVisualSettings.h"
+#include "GamePlay/Combat/Skill/Data/NF_SkillSoundSettings.h"
 #include "GameplayAbilitySpec.h"
 #include "NF_SkillDataAsset.generated.h"
 
@@ -150,6 +151,16 @@ public:
 	// Cast Time 동안만 재생한다. None이면 추가 연출을 생성하지 않는다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Charge")
 	FNF_SkillChargeVisualSettings ChargeVisual;
+	// 차징 시작 시 캐릭터에 부착 재생. 차징 완료/취소/GA 종료 시 중단한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Audio")
+	FNF_SkillSoundSettings ChargeSound;
+	// 실제 Commit 시 재생. 아래 반복 옵션을 끄면 위치에서 일회 재생한다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Audio")
+	FNF_SkillSoundSettings ActivationSound;
+	// Timed/Continuous 스킬은 종료/취소까지 재생을 유지한다. Instant는 기존 일회 재생.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Audio",
+		meta = (DisplayName = "Loop Activation Sound While Active"))
+	bool bLoopActivationSound = false;
 	// 실제 스킬 Commit 시 생성하는 추가 연출. 피해/충돌용 ExecutionActor와 별개다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Visual")
 	FNF_SkillVisualSettings VisualSettings;

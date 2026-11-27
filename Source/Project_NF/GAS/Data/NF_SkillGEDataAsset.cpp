@@ -4,6 +4,7 @@
 #include "GAS/Effects/NFGE_TacticalSkills.h"
 #include "GAS/Effects/NFGE_WeaponPassives.h"
 #include "GAS/Effects/NFGE_ThornsDamage.h"
+#include "GAS/Effects/NFGE_ShieldBreakerBonusDamage.h"
 #include "GAS/Effects/NFGE_DoubleJump.h"
 #include "GAS/Effects/NFGE_SkillCooldown.h"
 
@@ -18,6 +19,7 @@ UNF_SkillGEDataAsset::UNF_SkillGEDataAsset()
 	AttackDamageBonusEffectClass = UNFGE_AttackDamageBonus::StaticClass();
 	MagicBulletEffectClass = UNFGE_MagicBullet::StaticClass();
 	ThornsDamageEffectClass = UNFGE_ThornsDamage::StaticClass();
+	ShieldBreakerDamageEffectClass = UNFGE_ShieldBreakerBonusDamage::StaticClass();
 	DoubleJumpEffectClass = UNFGE_DoubleJump::StaticClass();
 	SharedCooldownEffectClass = UNFGE_SkillCooldown::StaticClass();
 }
