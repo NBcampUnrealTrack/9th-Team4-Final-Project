@@ -59,6 +59,7 @@ void UNF_BuildShopViewModel::UpdateShop(const FNF_BuildShopViewData& NewData)
 	if (NewData.bIsShopOpen &&
 		!NewData.bIsAwaitingBuildResult &&
 		!NewData.bIsChoosingActiveSkillSlot &&
+		!NewData.bIsChoosingPassiveSkillSlot &&
 		!NewData.bIsCostExceeded && 
 		NewData.DraftValidation.Result == ENF_BuildResult::Success)
 	{
@@ -198,7 +199,7 @@ void UNF_BuildShopViewModel::SelectCatalogItem(FName ItemId)
 			return Selection.ItemId == ItemId;
 		});
 
-		if ((Source->GetPickedItemIds().Contains(ItemId) && bInDraft) || Source->GetPendingActiveSkill() == ItemId)
+		if ((Source->GetPickedItemIds().Contains(ItemId) && bInDraft) || Source->GetPendingSkill() == ItemId)
 		{
 			Source->RevertDraftItem(ItemId);
 			return;
@@ -250,7 +251,7 @@ void UNF_BuildShopViewModel::ClickLoadoutSlot(int32 LoadoutIndex)
 	ClearApplyResult();
 	if (SlotData.bCanChooseSlot)
 	{
-		Source->AssignSelectedActiveSkill(SlotData.SlotIndex);              
+		Source->AssignSelectedSkill(SlotData.ItemType, SlotData.SlotIndex);
 	}
 	else if (SlotData.Change != ENF_BuildSlotChange::Unchanged)
 	{
@@ -275,7 +276,8 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	Data.bIsShopOpen = IsValid(Source->GetCurrentShop());
 	Data.bIsAwaitingBuildResult = Source->IsAwaitingBuildResult();
 	Data.bIsChoosingActiveSkillSlot = !Source->GetPendingActiveSkill().IsNone();
-
+	Data.bIsChoosingPassiveSkillSlot =!Source->GetPendingSkill().IsNone() && !Data.bIsChoosingActiveSkillSlot;
+	
 	const bool bCanEdit = Data.bIsShopOpen && !Data.bIsAwaitingBuildResult;
 	const FNF_BuildShopPreview Preview = Source->GetShopPreview();
 
@@ -304,8 +306,13 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		SlotData.SlotIndex = SlotIndex;
 		SlotData.SlotName = FText::FromString(SlotName);
 		SlotData.bIsUnlocked = Source->GetSkillSlotAccess().Allows(ItemType, SlotIndex);
-		SlotData.bCanChooseSlot = bCanEdit && Data.bIsChoosingActiveSkillSlot && ItemType == ENF_ItemType::ActiveSkill;
 
+		const bool bChoosingThisType =
+			(ItemType == ENF_ItemType::ActiveSkill && Data.bIsChoosingActiveSkillSlot) ||
+			(ItemType == ENF_ItemType::PassiveSkill && Data.bIsChoosingPassiveSkillSlot);
+
+		SlotData.bCanChooseSlot = bCanEdit && SlotData.bIsUnlocked && bChoosingThisType;
+		
 		const FNF_BuildPreviewItem* SlotRow =
 			Preview.Draft.FindByPredicate([ItemType, SlotIndex](const FNF_BuildPreviewItem& Row)
 		{
@@ -349,7 +356,7 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		}
 
 		// ③ 클릭 동작. 칸 선택 대기 중인 액티브 스킬이 있으면 그 칸에 배치하는 것이 우선이다.
-		if (bCanEdit)
+		if (bCanEdit && SlotData.bIsUnlocked)
 		{
 			if (SlotData.bCanChooseSlot)
 			{
@@ -381,7 +388,9 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 	AddSlot(Data.SkillSlots, ENF_ItemType::ActiveSkill, 0, TEXT("액티브 1"));
 	AddSlot(Data.SkillSlots, ENF_ItemType::ActiveSkill, 1, TEXT("액티브 2"));
 	AddSlot(Data.SkillSlots, ENF_ItemType::PassiveSkill, 0, TEXT("패시브"));
-
+	AddSlot(Data.SkillSlots, ENF_ItemType::ActiveSkill, 2, TEXT("액티브 3"));
+	AddSlot(Data.SkillSlots, ENF_ItemType::PassiveSkill, 1, TEXT("패시브 2"));
+	
 	TSet<FName> DraftItemIds;
 	for (const FNF_BuildPreviewItem& Row : Preview.Draft)
 	{
