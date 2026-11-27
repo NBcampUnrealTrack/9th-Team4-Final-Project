@@ -78,6 +78,9 @@ namespace NFTag_Player
 	// @Owner: 명현 | 2026-11-17
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_LowHealth);
 	
+	// @Owner: 명현 | 2026-11-28
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_LevelUp);
+	
 	// @Owner: 명현 | 2026-11-17
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Slayer_Equip);
 	
