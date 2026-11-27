@@ -91,6 +91,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName HitStopSocket_GC = "HitStopSocket_GC";
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Socket", DisplayName = "LevelUpVFXSocket (레벨업 VFX·사운드 위치 소켓)")
+	FName LevelUpVFXSocket = "LevelUpVFXSocket";
+	
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "SlayerAttackComboMontage (슬레이어 콤보 몽타주, 0번부터 순서대로)")
 	TArray<TObjectPtr<UAnimMontage>> SlayerAttackComboMontageArray;
