@@ -44,6 +44,7 @@ public:
 	// @Owner: 황준현 | 2026-11-16. ItemId를 SlotIndex에 놓았을 때의 표시 코스트. 같은 칸의 기존 항목은 교체된 것으로 계산한다.
 	// 원본을 해석할 수 없으면 INDEX_NONE.
 	int32 GetCostAfterPlacement(const FNF_BuildQueryContext& Context, FName ItemId, int32 SlotIndex) const;
+	// 기존 호출부 호환을 위해 CurrentBuild/PaidItemIds를 받지만, 비용은 전체 Selections로 계산한다.
 	FNF_BuildValidation ValidateBuild(
 		const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
 		const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
@@ -59,6 +60,4 @@ private:
 	bool HandleApplyFallbackBuild(ANF_PlayerState* PlayerState);
 	TWeakObjectPtr<ANF_GameMode> RegisteredGameMode;
 	TArray<TWeakObjectPtr<ANF_BuildShopZone>> Shops;
-	TArray<FNF_BuildSelection> GetFreeSelections(
-		const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds) const;
 };

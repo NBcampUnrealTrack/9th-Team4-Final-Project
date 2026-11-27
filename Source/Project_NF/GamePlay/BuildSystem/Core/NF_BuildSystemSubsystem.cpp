@@ -157,9 +157,8 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	FNF_BuildShopPreview Preview;
 	const UNF_BuildRulesDataAsset* Rules = Context.Rules;
 	const TArray<FNF_BuildCatalogItem> Items = IsValid(Rules) ? Rules->ReadCatalog() : TArray<FNF_BuildCatalogItem>{};
-	const TArray<FNF_BuildSelection> FreeSelections = GetFreeSelections(Context.CurrentBuild, Context.PickedItemIds.Array());
 	Preview.Validation = Context.bInitialized
-		? UNF_BuildSystemSubsystem::ValidateCatalog(Rules, Items, Context.CostLimit, Context.DraftBuild, nullptr, &FreeSelections, Context.SkillSlots)
+		? UNF_BuildSystemSubsystem::ValidateCatalog(Rules, Items, Context.CostLimit, Context.DraftBuild, nullptr, nullptr, Context.SkillSlots)
 		: PreviewBuild(Context, Context.DraftBuild);
 
 	TMap<FName, const FNF_BuildCatalogItem*> ById;
@@ -169,12 +168,6 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 		{
 			ById.FindOrAdd(Item.ItemId, &Item);
 		}
-	}
-
-	TSet<FName> FreeIds;
-	for (const FNF_BuildSelection& Selection : FreeSelections)
-	{
-		FreeIds.Add(Selection.ItemId);
 	}
 
 	int64 Total = 0;
@@ -194,7 +187,7 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 		}
 		if (!Row.IsValidItem() || Row.Data.Cost < 0) continue;
 		Row.SlotIndex = Selection.SlotIndex;
-		if (!FreeIds.Contains(Selection.ItemId)) Total += Row.Data.Cost;
+		Total += Row.Data.Cost;
 		Preview.Draft.Add(MoveTemp(Row));
 	}
 	// 검증이 중간에 실패해도 UI에는 전체 선택 금액을 표시한다.
@@ -231,8 +224,7 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 		for (const FNF_BuildPreviewItem& Existing : Preview.Draft)
 		{
 			const bool bReplaced = Existing.Data.ItemType == Item.Data.ItemType && Existing.SlotIndex == Row.SlotIndex;
-			if ((bReplaced || Existing.ItemId == Item.ItemId) &&
-				!FreeIds.Contains(Existing.ItemId))
+			if (bReplaced || Existing.ItemId == Item.ItemId)
 			{
 				CandidateCost -= Existing.Data.Cost;
 			}
@@ -251,15 +243,7 @@ int32 UNF_BuildSystemSubsystem::GetCostAfterPlacement(const FNF_BuildQueryContex
 		return INDEX_NONE;
 	}
 
-	// 새 항목은 이번 방문에 고른 것이 되므로 코스트를 낸다. 나머지는 GetShopPreview와 같은 무료 규칙을 쓴다.
-	TSet<FName> Picked = Context.PickedItemIds;
-	Picked.Add(ItemId);
-	TSet<FName> FreeIds;
-	for (const FNF_BuildSelection& Selection : GetFreeSelections(Context.CurrentBuild, Picked.Array()))
-	{
-		FreeIds.Add(Selection.ItemId);
-	}
-
+	// 기존 장착 여부와 무관하게 배치 후 남는 모든 항목의 코스트를 합산한다.
 	int64 Total = NewData.Cost;
 	for (const FNF_BuildSelection& Selection : Context.DraftBuild)
 	{
@@ -269,7 +253,7 @@ int32 UNF_BuildSystemSubsystem::GetCostAfterPlacement(const FNF_BuildQueryContex
 		if (!ResolveItemData(Context, Selection.ItemId, Data) || Data.Cost < 0) continue;
 		// 같은 칸에 있던 항목은 교체되어 빠진다.
 		if (Data.ItemType == NewData.ItemType && Selection.SlotIndex == SlotIndex) continue;
-		if (!FreeIds.Contains(Selection.ItemId)) Total += Data.Cost;
+		Total += Data.Cost;
 	}
 	return static_cast<int32>(FMath::Min<int64>(Total, MAX_int32));
 }
@@ -285,20 +269,6 @@ UDataAsset* UNF_BuildSystemSubsystem::GetItemSource(const FNF_BuildQueryContext&
 		if (!Item.ItemId.IsNone() && Item.ItemId == ItemId) { return Item.Source; }
 	}
 	return nullptr;
-}
-
-TArray<FNF_BuildSelection> UNF_BuildSystemSubsystem::GetFreeSelections(
-	const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds) const
-{
-	TArray<FNF_BuildSelection> FreeSelections;
-	for (const FNF_BuildSelection& Equipped : CurrentBuild)
-	{
-		if (!PaidItemIds.Contains(Equipped.ItemId))
-		{
-			FreeSelections.Add(Equipped);
-		}
-	}
-	return FreeSelections;
 }
 
 void UNF_BuildSystemSubsystem::RegisterShop(ANF_BuildShopZone* Shop)
@@ -318,11 +288,11 @@ void UNF_BuildSystemSubsystem::UnregisterShop(ANF_BuildShopZone* Shop)
 
 FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateBuild(
 	const UNF_BuildRulesDataAsset* Rules, int32 CostLimit, const TArray<FNF_BuildSelection>& Selections,
-	const TArray<FNF_BuildSelection>& CurrentBuild, const TArray<FName>& PaidItemIds,
+	const TArray<FNF_BuildSelection>& /*CurrentBuild*/, const TArray<FName>& /*PaidItemIds*/,
 	TMap<FName, FNF_BuildItemData>* OutSelectedData, FNF_BuildSkillSlotAccess Access) const
 {
-	const TArray<FNF_BuildSelection> FreeSelections = GetFreeSelections(CurrentBuild, PaidItemIds);
-	return UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, Selections, OutSelectedData, &FreeSelections, Access);
+	// 일반 적용은 UI와 동일하게 전체 선택 비용을 검증한다. 클라이언트 목록으로 비용을 면제하지 않는다.
+	return UNF_BuildSystemSubsystem::ValidateSelections(Rules, CostLimit, Selections, OutSelectedData, nullptr, Access);
 }
 
 bool UNF_BuildSystemSubsystem::CanApplyFallbackBuild(ANF_BuildShopZone* Shop, AActor* Player) const
