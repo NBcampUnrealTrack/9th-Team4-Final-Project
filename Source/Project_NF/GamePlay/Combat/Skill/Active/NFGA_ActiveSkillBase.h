@@ -119,6 +119,7 @@ private:
 	void FinishAutomaticExecution();
 	float RuntimeExecutionDuration = -1.f;
 	bool bCastMontageRequested = false;
+	bool bActivationSoundRequested = false;
 	bool bSkillVisualRequested = false;
 	bool bSkillVisualInstant = false;
 	bool bLocalInputHolding = false;
@@ -129,6 +130,10 @@ private:
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<class ANF_SkillSoundActor> ActiveChargeSound;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillSoundActor> ActiveActivationSound;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeMontageVisual;
 	UPROPERTY(Transient)
