@@ -274,6 +274,7 @@ void UNF_WeaponComponent::StartFire()
 {
 	if (GetOwner()->HasAuthority() == false)
 	{
+		bFireInputHeld = true;
 		ServerStartFire();
 		return;
 	}
@@ -293,6 +294,7 @@ void UNF_WeaponComponent::StopFire()
 {
 	if (GetOwner()->HasAuthority() == false)
 	{
+		bFireInputHeld = false;
 		ServerStopFire();
 		return;
 	}
