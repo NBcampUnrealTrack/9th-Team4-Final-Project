@@ -13,6 +13,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 
 namespace
 {
@@ -79,7 +80,7 @@ bool UNF_BuildLoadoutPanelWidget::ArrangeSlotsInTree(UWidgetTree& Tree, FName Co
 	UUniformGridPanel* Grid = Tree.ConstructWidget<UUniformGridPanel>(UUniformGridPanel::StaticClass(), TEXT("UniformGrid_Slots"));
 	Grid->SetSlotPadding(CellPadding);
 	// 원래 컨테이너가 있던 슬롯(여백·정렬)을 그대로 이어받는다.
-	if (!Outer->ReplaceChild(Container, Grid)) return false;
+	if (!NF_BuildWidgetUtils::ReplaceChild(Outer, Container, Grid)) return false;
 	OutNewWidgets.Add(Grid);
 
 	for (int32 Index = 0; Index < Cells.Num(); ++Index)
@@ -113,7 +114,7 @@ UTextBlock* UNF_BuildLoadoutPanelWidget::AddTitleCostInTree(UWidgetTree& Tree, F
 
 	// 제목 자리에 [제목  코스트] 한 줄을 넣는다. 원래 슬롯(여백·정렬)은 그대로 이어받는다.
 	UHorizontalBox* Row = Tree.ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("HorizontalBox_TitleRow"));
-	if (!Outer->ReplaceChild(Title, Row)) return nullptr;
+	if (!NF_BuildWidgetUtils::ReplaceChild(Outer, Title, Row)) return nullptr;
 	OutNewWidgets.Add(Row);
 	Row->AddChildToHorizontalBox(Title)->SetVerticalAlignment(VAlign_Center);
 
