@@ -76,7 +76,8 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->bUsePawnControlRotation = true;
 	SpringArmComponent->bEnableCameraLag = true;
 	SpringArmComponent->CameraLagSpeed = 10.0f;
-	SpringArmComponent->bDoCollisionTest = false;
+	SpringArmComponent->bDoCollisionTest = true;
+	SpringArmComponent->ProbeChannel = ECC_GameTraceChannel3;
 	
 	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
@@ -487,7 +488,7 @@ bool ANF_Player::IsReadyToFire()
 }
 
 
-void ANF_Player::TryChangeVisualMesh(int32 Index)
+	void ANF_Player::TryChangeVisualMesh(int32 Index)
 	{
 		if (IsValid(NF_PlayerVisualMeshCustomizedComponent) == false) return;
 		NF_PlayerVisualMeshCustomizedComponent->TryChangeVisualMesh(Index);

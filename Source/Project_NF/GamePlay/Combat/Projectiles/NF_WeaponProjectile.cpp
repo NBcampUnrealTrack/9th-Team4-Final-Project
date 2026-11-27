@@ -259,9 +259,9 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 
 	// 발사체 충돌 처리 함수 안에서, Destroy() 호출 전에 표시
 	// Hit는 해당 충돌 이벤트로 받은 FHitResult
-	DrawDebugSphere(
-		GetWorld(), Hit.ImpactPoint, 12.f, 12,
-		FColor::Magenta, false, 3.f);
+	// DrawDebugSphere(
+	// 	GetWorld(), Hit.ImpactPoint, 12.f, 12,
+	// 	FColor::Magenta, false, 3.f);
 
 	Destroy();
 }
