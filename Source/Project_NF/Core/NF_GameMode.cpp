@@ -21,11 +21,15 @@
 #include "Component/NF_EscapeComponent.h"
 #include "Component/NF_PlayerRespawnComponent.h"
 #include "Core/Spawn/NF_TeamPlayerStart.h"
+#include "Data/DataAsset/NF_GameModeDataAsset.h"
+#include "Engine/TargetPoint.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "Kismet/GameplayStatics.h"
 #include "Loading/NF_AssetManager.h"
+#include "Spawn/NF_EscapeSpawnPoint.h"
 #include "UObject/SoftObjectPath.h"
 namespace
 {
@@ -733,13 +737,48 @@ bool ANF_GameMode::TryStartEscapeTest(ANF_PlayerState* Requester, FString& OutMe
 
 void ANF_GameMode::EnterEscape()
 {
+	if (!HasAuthority() || bMatchFinalized || bMatchAborting || bMatchCleanupNotified) return;
+
 	ANF_GameState* NFGameState = GetNFGameState();
+	if (!IsValid(NFGameState) || NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape) return;
 
-	if (!NFGameState) return;
+	if (!IsValid(NF_GameModeDataAsset) || !NF_GameModeDataAsset->EscapeZoneClass)
+	{
+		NFAbortMatch(TEXT("탈출문 생성 DA 또는 탈출문 클래스가 지정되지 않았습니다."));
+		return;
+	}
 
-	NFGameState->AuthoritySetUntimedMatchPhase(ENF_MatchPhase::Escape);
+	TArray<AActor*> SpawnPoints;
+	UGameplayStatics::GetAllActorsOfClass(this,ANF_EscapeSpawnPoint::StaticClass(),SpawnPoints);
 
-	//부활 시스템에 부활 불가 상태 전달
+	const int32 RequiredCount = NF_GameModeDataAsset->RequiredSpawnPointCount;
+	if (RequiredCount < 1 || SpawnPoints.Num() != RequiredCount)
+	{
+		NFAbortMatch(FString::Printf(
+			TEXT("탈출문 후보 수가 설정과 일치하지 않습니다. 설정=%d, 맵=%d"),RequiredCount,SpawnPoints.Num()));
+		return;
+	}
+
+	const int32 SelectedIndex = FMath::RandRange(0, SpawnPoints.Num() - 1);
+	const AActor* SelectedPoint = SpawnPoints[SelectedIndex];
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	SpawnedEscapeZone = GetWorld()->SpawnActor<ANF_EscapeZone>(
+		NF_GameModeDataAsset->EscapeZoneClass,SelectedPoint->GetActorLocation(),SelectedPoint->GetActorRotation(),SpawnParams);
+
+	if (!IsValid(SpawnedEscapeZone))
+	{
+		NFAbortMatch(FString::Printf(TEXT("탈출문 생성 실패. Point=%s"), *GetNameSafe(SelectedPoint)));
+		return;
+	}
+
+	if (!NFGameState->AuthoritySetUntimedMatchPhase(ENF_MatchPhase::Escape))
+	{
+		NFAbortMatch(TEXT("탈출 페이즈 전환에 실패했습니다."));
+		return;
+	}
 }
 
 bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
@@ -1244,6 +1283,14 @@ bool ANF_GameMode::RequestEscape(ANF_EscapeZone* Zone, ANF_PlayerState* Requeste
 			HasAuthority(), bMatchFinalized, bMatchAborting, bMatchCleanupNotified, *GetNameSafe(EscapeComponent.Get()));
 		return false;
 	}
+	if (!IsValid(Zone) || Zone != SpawnedEscapeZone.Get())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[Escape] 이번 매치의 탈출문과 일치하지 않습니다. 요청=%s 활성=%s"),
+			*GetNameSafe(Zone),
+			*GetNameSafe(SpawnedEscapeZone.Get()));
+		return false;
+	}
 	return EscapeComponent->TryStartEscape(Zone, Requester);
 }
 
@@ -1423,6 +1470,13 @@ void ANF_GameMode::NotifyMatchCleanup()
 	PendingInitialSpawnPlayers.Empty();
 
 	OnMatchCleanup.Broadcast();
+	
+	if (IsValid(SpawnedEscapeZone))
+	{
+		SpawnedEscapeZone->Destroy();
+	}
+
+	SpawnedEscapeZone = nullptr;
 }
 
 void ANF_GameMode::HandleInitialKeyAssignmentFailed(const FString& Reason)
