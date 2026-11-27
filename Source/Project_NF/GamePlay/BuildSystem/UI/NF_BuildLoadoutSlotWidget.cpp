@@ -11,6 +11,7 @@
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 
 void UNF_BuildLoadoutSlotWidget::NativePreConstruct()
 {
@@ -37,7 +38,7 @@ void UNF_BuildLoadoutSlotWidget::NativeOnInitialized()
 		UScaleBox* Fit = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("ScaleBox_Content"));
 		Fit->SetStretch(EStretch::ScaleToFit);
 		Fit->SetStretchDirection(EStretchDirection::DownOnly);
-		if (Outer->ReplaceChild(Content, Fit))
+		if (NF_BuildWidgetUtils::ReplaceChild(Outer, Content, Fit))
 		{
 			Fit->SetContent(Content);
 		}

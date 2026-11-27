@@ -34,6 +34,7 @@
 #include "GamePlay/BuildSystem/UI/NF_BuildActiveSlotSelectWidget.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 
 UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -655,7 +656,7 @@ bool UNF_BuildShopScreenWidget::ReplaceTabButtonsInTree(UWidgetTree& Tree, TSubc
 		UNF_BuildShopTabWidget* Tab = ConstructNamed<UNF_BuildShopTabWidget>(Tree, OutNewWidgets, TabWidgetName(TabIndex), TabClass);
 		if (!Tab) continue;
 		Tab->SetLabel(CategoryTabs[TabIndex].Label);
-		if (Outer->ReplaceChild(Old, Tab))
+		if (NF_BuildWidgetUtils::ReplaceChild(Outer, Old, Tab))
 		{
 			bReplaced = true;
 		}
