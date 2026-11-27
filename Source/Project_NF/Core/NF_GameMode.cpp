@@ -23,6 +23,7 @@
 #include "Core/Spawn/NF_TeamPlayerStart.h"
 #include "Data/DataAsset/NF_GameModeDataAsset.h"
 #include "Engine/TargetPoint.h"
+#include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
@@ -611,7 +612,14 @@ void ANF_GameMode::EnterFarming()
 	if (bMatchAborting) return;
 	if (!IsValid(NFGameState))return;
 	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Build) return;
-
+	
+	FString FieldShopError;
+	if (!TrySpawnFieldShops(FieldShopError))
+	{
+		NFAbortMatch(FieldShopError);
+		return;
+	}
+	
 	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Farming, FarmingDuration))
 	{
 		NFAbortMatch(TEXT("파밍 페이즈 진입에 실패했습니다."));
@@ -632,6 +640,71 @@ void ANF_GameMode::EnterFarming()
 	
 	UNF_AssetManager::Get().LoadServerPhaseAssets(
 		ENF_MatchPhase::Boss,FNF_OnPhaseAssetsLoaded::CreateUObject(this,&ThisClass::HandleBossAssetsLoaded));
+}
+
+bool ANF_GameMode::TrySpawnFieldShops(FString& OutError)
+{
+    if (!IsValid(NF_GameModeDataAsset))
+    {
+        OutError = TEXT("필드상점 설정을 읽을 GameMode DA가 없습니다.");
+        return false;
+    }
+
+    const UNF_GameModeDataAsset* Settings = NF_GameModeDataAsset.Get();
+    const int32 MinCount = Settings->MinFieldShopCount;
+    const int32 MaxCount = Settings->MaxFieldShopCount;
+
+    if (MinCount < 0 || MaxCount < MinCount)
+    {
+        OutError = FString::Printf(TEXT("필드상점 생성 수량 설정 오류. 최소=%d 최대=%d"),MinCount, MaxCount);
+        return false;
+    }
+
+    if (MaxCount == 0){return true;}
+
+    if (!Settings->FieldShopClass || !Settings->FieldShopSpawnPointClass)
+    {
+        OutError = TEXT("GameMode DA에 필드상점 클래스와 후보 포인트 클래스를 지정하세요.");
+        return false;
+    }
+
+    TArray<AActor*> Candidates;
+    UGameplayStatics::GetAllActorsOfClass(this, Settings->FieldShopSpawnPointClass, Candidates);
+
+    if (Candidates.Num() < MaxCount)
+    {
+        OutError = FString::Printf(TEXT("필드상점 후보가 부족합니다. 맵의 후보=%d 설정된 최대 수량=%d"),Candidates.Num(), MaxCount);
+        return false;
+    }
+
+    const int32 SpawnCount = FMath::RandRange(MinCount, MaxCount);
+
+    FActorSpawnParameters SpawnParams;
+    SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+    for (int32 Index = 0; Index < SpawnCount; ++Index)
+    {
+        const int32 SelectedIndex = FMath::RandRange(0, Candidates.Num() - 1);
+        AActor* Point = Candidates[SelectedIndex];
+        Candidates.RemoveAtSwap(SelectedIndex);
+
+        ANF_BuildShopZone* Shop = GetWorld()->SpawnActor<ANF_BuildShopZone>(
+            Settings->FieldShopClass,Point->GetActorLocation(),Point->GetActorRotation(),SpawnParams);
+
+        if (!IsValid(Shop))
+        {
+            OutError = FString::Printf(
+                TEXT("필드상점 생성 실패. 후보 위치=%s"), *GetNameSafe(Point));
+            return false;
+        }
+
+        SpawnedFieldShops.Add(Shop);
+
+        UE_LOG(LogTemp, Display,
+            TEXT("[FieldShop] 생성 %d/%d Point=%s Shop=%s"),Index + 1, SpawnCount, *GetNameSafe(Point), *GetNameSafe(Shop));
+    }
+
+    return true;
 }
 
 void ANF_GameMode::EnterBoss()
@@ -1497,11 +1570,19 @@ void ANF_GameMode::NotifyMatchCleanup()
 
 	OnMatchCleanup.Broadcast();
 	
+	for (ANF_BuildShopZone* Shop : SpawnedFieldShops)
+	{
+		if (IsValid(Shop))
+		{
+			Shop->Destroy();
+		}
+	}
+	SpawnedFieldShops.Reset();
+	
 	if (IsValid(SpawnedEscapeZone))
 	{
 		SpawnedEscapeZone->Destroy();
 	}
-
 	SpawnedEscapeZone = nullptr;
 }
 

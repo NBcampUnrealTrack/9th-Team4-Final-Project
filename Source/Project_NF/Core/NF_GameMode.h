@@ -11,6 +11,7 @@
 #include "NF_GameMode.generated.h"
 
 
+class ANF_BuildShopZone;
 class UNF_GameModeDataAsset;
 class ANF_GameState;
 class APlayerController;
@@ -161,9 +162,12 @@ private:
 	void HandleFarmingPhaseExpired();
 	void HandleFarmingAssetsLoaded(const FString& Error);
 	void TryEnterFarming();
+	bool TrySpawnFieldShops(FString& OutError);
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match")
 	float FarmingDuration = 900.0f;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ANF_BuildShopZone>> SpawnedFieldShops;
 	
 	bool bBuildResolvedForFarming = false;
 	bool bFarmingAssetsReady = false;
