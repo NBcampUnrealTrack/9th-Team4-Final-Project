@@ -454,6 +454,13 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		UKismetSystemLibrary::PrintString(this,
 			FString::Printf(TEXT("%d 번 스킬을 사용 합니다."), InputID + 1));
 	
+		if (IsValid(NF_WeaponComponent) == true)
+		{
+			NF_WeaponComponent->StopZoom();
+			UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, false);
+			MotionMatchingComponent->SetForceWalk(false);
+		}
+	
 		GetAbilitySystemComponent()->AbilityLocalInputPressed(InputID);
 	}
 
