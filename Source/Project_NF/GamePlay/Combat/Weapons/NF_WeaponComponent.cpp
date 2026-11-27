@@ -154,6 +154,10 @@ bool UNF_WeaponComponent::EquipWeapon(ANF_WeaponBase* NewWeapon)
 	EquippedWeapon = NewWeapon;
 	EquippedWeapon->SetOwner(OwnerCharacter);
 	EquippedWeapon->SetInstigator(OwnerCharacter);
+	
+	//추가: 재장전 어빌리티를 입력 전에 미리 Give해서, 첫 R 입력 때 클라에 Spec이 없는 상황을 막음
+	EnsureReloadAbility();
+	
 	EquippedWeapon->ForceNetUpdate();
 	OwnerCharacter->ForceNetUpdate();
 	OnEquippedWeaponChanged.Broadcast(EquippedWeapon.Get());
