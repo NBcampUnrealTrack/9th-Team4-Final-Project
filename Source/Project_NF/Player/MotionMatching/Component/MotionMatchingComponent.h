@@ -229,10 +229,10 @@ protected:
 	FVector WalkSpeeds = FVector(200.0f, 200.0f, 200.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "MotionMatching|Movement|Speed")
-	FVector RunSpeeds = FVector(400.0f, 400.0f, 400.0f);
+	FVector RunSpeeds = FVector(450.0f, 450.0f, 450.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "MotionMatching|Movement|Speed")
-	FVector SprintSpeeds = FVector(660.0f, 660.0f, 660.0f);
+	FVector SprintSpeeds = FVector(850.0f, 850.0f, 850.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "MotionMatching|Movement|Speed")
 	FVector CrouchSpeeds = FVector(170.0f, 170.0f, 170.0f);
