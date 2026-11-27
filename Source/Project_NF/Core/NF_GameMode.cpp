@@ -53,6 +53,29 @@ namespace
 				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
 		}
 	}
+	
+	void LogFarmingAssetState(const TCHAR* Stage)
+	{
+		static const FSoftObjectPath Paths[] =
+		{
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/GAS/GEManager/Categories/DA_NF_MonsterGE.DA_NF_MonsterGE")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster.BP_NF_Monster_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Elite_Beast.BP_NF_Monster_Elite_Beast_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Elite_Lobster1.BP_NF_Monster_Elite_Lobster1_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Elite_Lobster2.BP_NF_Monster_Elite_Lobster2_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Guard.BP_NF_Monster_Guard_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Range.BP_NF_Monster_Range_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_WheelDrone.BP_NF_Monster_WheelDrone_C"))
+		};
+	
+		for (const FSoftObjectPath& Path : Paths)
+		{
+			const bool bLoaded = IsValid(Path.ResolveObject());
+	
+			UE_LOG(LogTemp, Display, TEXT("[FarmingLoadCheck] %s | %s | Loaded=%d"),
+				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
+		}
+	}
 }
 
 ANF_GameMode::ANF_GameMode()
@@ -79,7 +102,7 @@ void ANF_GameMode::BeginPlay()
 	Super::BeginPlay();
 
 	LogBossAssetState(TEXT("ServerStart")); //보스페이즈 비동기로딩 테스트용
-	
+	LogFarmingAssetState(TEXT("ServerStart")); //파밍페이즈 비동기로딩 테스트용
 	if (IsValid(PlayerRespawnComponent))
 	{
 		PlayerRespawnComponent->EvaluateRespawnPermission.BindUObject(
@@ -557,7 +580,9 @@ void ANF_GameMode::EnterBuild()
 	
 	bBuildResolvedForFarming = false;
 	bFarmingAssetsReady = false;
-
+	
+	LogFarmingAssetState(TEXT("BeforeRequest"));//파밍페이즈 비동기로딩 테스트용
+	
 	UNF_AssetManager::Get().LoadServerPhaseAssets(
 		ENF_MatchPhase::Farming,FNF_OnPhaseAssetsLoaded::CreateUObject(this, &ThisClass::HandleFarmingAssetsLoaded));
 }
@@ -1108,6 +1133,7 @@ void ANF_GameMode::HandleFarmingAssetsLoaded(const FString& Error)
 		NFAbortMatch(FString::Printf(TEXT("파밍 GE 검증 실패: %s"), *ValidationError));
 		return;
 	}
+	LogFarmingAssetState(TEXT("Ready"));//파밍페이즈 비동기로딩 테스트용
 	bFarmingAssetsReady = true;
 	TryEnterFarming();
 }
