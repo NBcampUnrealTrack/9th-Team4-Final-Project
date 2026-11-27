@@ -381,7 +381,7 @@ void UNF_TitleWidget::StartAmbientSound()
 		return;
 	}
 	UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
-	AmbientAudio = Audio ? Audio->PlaySFX(SoundAsset, 1.0f, 1.0f, 0.0f, false) : nullptr;
+	AmbientAudio = Audio ? Audio->PlayMusic(SoundAsset, 1.0f, false) : nullptr;
 	if (IsValid(AmbientAudio))
 	{
 		// 사운드 에셋에 루프가 꺼져 있어도 끝날 때마다 다시 재생한다.

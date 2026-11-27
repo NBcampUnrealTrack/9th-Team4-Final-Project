@@ -127,9 +127,9 @@ void ANF_LobbyCameraDirector::PlayPendingMusic()
 	}
 
 	// 사운드 에셋에 루프가 꺼져 있어도 끝날 때마다 다시 재생한다. 레벨을 떠나면 EndPlay에서 정리한다.
-	// 오디오 서브시스템(SFX·마스터 볼륨 적용)으로 재생하고, 컴포넌트는 이 액터가 직접 관리한다.
+	// 오디오 서브시스템(BGM·마스터 볼륨 적용)으로 재생하고, 컴포넌트는 이 액터가 직접 관리한다.
 	UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
-	MusicComponent = Audio ? Audio->PlaySFX(Sound, 1.0f, 1.0f, 0.0f, false) : nullptr;
+	MusicComponent = Audio ? Audio->PlayMusic(Sound, 1.0f, false) : nullptr;
 	if (IsValid(MusicComponent))
 	{
 		MusicComponent->OnAudioFinished.AddDynamic(this, &ThisClass::HandleMusicFinished);
