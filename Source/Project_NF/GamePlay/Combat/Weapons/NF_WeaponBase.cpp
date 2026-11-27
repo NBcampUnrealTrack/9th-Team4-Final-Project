@@ -288,7 +288,8 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 		UEngineTypes::ConvertToTraceType(ECC_Visibility),
 		false,                          // bTraceComplex
 		ActorsToIgnore,
-		(bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None),   // 끄려면 None
+		// (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None),
+		EDrawDebugTrace::None,
 		Hit,
 		true,                           // bIgnoreSelf
 		FLinearColor::Green,            // 충돌 전 구간
@@ -301,14 +302,15 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 		bHit = UKismetSystemLibrary::LineTraceSingle(
 			this, TraceStart, TraceEnd,
 			UEngineTypes::ConvertToTraceType(ECC_Visibility),
-			false, ActorsToIgnore, (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None), Hit, true,
+			// false, ActorsToIgnore, (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None), Hit, true,
+			false, ActorsToIgnore, EDrawDebugTrace::None, Hit, true,
 			FLinearColor::Green, FLinearColor::Red, DebugDuration);
 	}
 
 	AimPoint = bHit ? Hit.ImpactPoint : TraceEnd;
 	AimHit = Hit;
-	if (bDrawDebug)
-		DrawDebugSphere(GetWorld(), ViewLocation, 8.f, 12, FColor::Blue, false, DebugDuration);
+	// if (bDrawDebug)
+	// 	DrawDebugSphere(GetWorld(), ViewLocation, 8.f, 12, FColor::Blue, false, DebugDuration);
 	return true;
 }
 
@@ -319,10 +321,10 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 	if (!ResolveAimPoint(AimPoint, AimHit, true))
 		return MuzzleTransform.GetRotation().GetForwardVector();
 	const FVector MuzzleLocation = MuzzleTransform.GetLocation();
-	DrawDebugSphere(GetWorld(), MuzzleLocation, 8.f, 12, FColor::Yellow, false, 3.f);
-	DrawDebugSphere(GetWorld(), AimPoint, 10.f, 12,
-		AimHit.bBlockingHit ? FColor::Red : FColor::White, false, 3.f);
-	DrawDebugLine(GetWorld(), MuzzleLocation, AimPoint, FColor::Cyan, false, 3.f, 0, 2.f);
+	// DrawDebugSphere(GetWorld(), MuzzleLocation, 8.f, 12, FColor::Yellow, false, 3.f);
+	// DrawDebugSphere(GetWorld(), AimPoint, 10.f, 12,
+	// 	AimHit.bBlockingHit ? FColor::Red : FColor::White, false, 3.f);
+	// DrawDebugLine(GetWorld(), MuzzleLocation, AimPoint, FColor::Cyan, false, 3.f, 0, 2.f);
 	return (AimPoint - MuzzleLocation).GetSafeNormal();
 }
 
@@ -438,9 +440,9 @@ bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
 		ShotDirections.Emplace(SpawnTransform.GetRotation().GetForwardVector());
 		
 		// 발사체를 Spawn한 직후, 생성된 발사체의 실제 위치 표시
-		DrawDebugSphere(
-			GetWorld(), Projectile->GetActorLocation(), 10.f, 12,
-			FColor::Yellow, false, 3.f);
+		// DrawDebugSphere(
+		// 	GetWorld(), Projectile->GetActorLocation(), 10.f, 12,
+		// 	FColor::Yellow, false, 3.f);
 	}
 
 	if (SpawnedProjectiles.IsEmpty())
