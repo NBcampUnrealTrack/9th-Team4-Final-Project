@@ -248,6 +248,10 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	{
 		BloodScreenWidget->SetHitFeedbackViewModel(nullptr);
 	}
+	if (IsValid(WaitingLoadingWidget.Get()))
+    {
+        AssignViewModel(WaitingLoadingWidget.Get(), nullptr);
+    }
 	AssignViewModel(PlayerStatusWidget.Get(), nullptr);
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotOne.Get(), nullptr);
