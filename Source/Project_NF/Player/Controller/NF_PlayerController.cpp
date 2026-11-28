@@ -486,15 +486,13 @@ void ANF_PlayerController::ClientRPC_NotifyDamageReceived_Implementation()
 
 void ANF_PlayerController::CreateGameHUD()
 {
-	if (NF_PlayerControllerDataAsset->GameHUDClass == nullptr) return;
-	
-	if (IsLocalController() == true)
-	{
-		auto* UIManager = ULocalPlayer::GetSubsystem<UNF_UIManagerSubsystem>(GetLocalPlayer());
-		if (IsValid(UIManager) == false) return;
+	if (!IsLocalController() || !IsValid(NF_PlayerControllerDataAsset)) return;
 
-		UIManager->SetHUD(NF_PlayerControllerDataAsset->GameHUDClass);
-	}
+	UNF_UIManagerSubsystem* UIManager = ULocalPlayer::GetSubsystem<UNF_UIManagerSubsystem>(GetLocalPlayer());
+
+	if (!IsValid(UIManager)) return;
+
+	UIManager->StartMatchHUD(NF_PlayerControllerDataAsset->GameHUDClass, NF_PlayerControllerDataAsset->SpectatorHUDClass);
 }
 
 
