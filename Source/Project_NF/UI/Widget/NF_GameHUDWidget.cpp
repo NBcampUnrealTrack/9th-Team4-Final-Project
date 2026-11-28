@@ -5,6 +5,7 @@
 #include "MVVMViewModelBase.h"
 #include "NF_BloodScreenWidget.h"
 #include "NF_BossStatusWidget.h"
+#include "NF_ConsumableSlotWidget.h"
 #include "NF_EscapeNoticeWidget.h"
 #include "NF_HitMarkerWidget.h"
 #include "NF_MatchStatusWidget.h"
@@ -33,6 +34,7 @@
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 #include "UI/Data/NF_WeaponUIDataAsset.h"
+#include "UI/ViewModel/Slots/NF_ConsumableSlotViewModel.h"
 
 namespace
 {
@@ -121,6 +123,9 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	UNF_BuffDebuffViewModel* BuffVM =NewObject<UNF_BuffDebuffViewModel>(this,BuffDebuffVM);
 	RegisterOwnedViewModel(BuffVM);
 	
+	UNF_ConsumableSlotViewModel* ConsumableSlotVM =NewObject<UNF_ConsumableSlotViewModel>(this);
+	RegisterOwnedViewModel(ConsumableSlotVM);
+	
 	// 개별 TeamMemberViewModel은 TeamPanelVM이 생성하고 해제한다.
 	TeamPanelVM = NewObject<UNF_TeamPanelViewModel>(this);
 	RegisterOwnedViewModel(TeamPanelVM.Get());
@@ -138,6 +143,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	// 각 자식 WBP에 이름이 ViewModel인 Manual MVVM 슬롯 필요
 	bool bAllAssigned = true;
 
+	if (!AssignViewModel(ConsumableSlotWidget.Get(), ConsumableSlotVM)){bAllAssigned = false;}
 	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel())){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
@@ -252,6 +258,7 @@ void UNF_GameHUDWidget::ClearChildViewModels()
     {
         AssignViewModel(WaitingLoadingWidget.Get(), nullptr);
     }
+	AssignViewModel(ConsumableSlotWidget.Get(), nullptr);
 	AssignViewModel(PlayerStatusWidget.Get(), nullptr);
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotOne.Get(), nullptr);
