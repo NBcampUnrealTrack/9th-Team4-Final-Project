@@ -4,6 +4,7 @@
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "NF_ScoreboardEntryViewModel.generated.h"
 
+struct FGameplayTag;
 class ANF_PlayerState;
 class UAbilitySystemComponent;
 struct FOnAttributeChangeData;
@@ -22,6 +23,9 @@ public:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
     FString PlayerName;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
+    bool bIsDead = false;
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
     int32 Level = 0;
@@ -38,9 +42,12 @@ public:
 private:
     void RefreshCombatStats();
     void HandleLevelChanged(const FOnAttributeChangeData& Change);
+    void HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount);
+    
     TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
     TWeakObjectPtr<ANF_PlayerState> BoundPlayer;
     
     FDelegateHandle LevelHandle;
     FDelegateHandle CombatStatsHandle;
+    FDelegateHandle DeadTagHandle;
 };
