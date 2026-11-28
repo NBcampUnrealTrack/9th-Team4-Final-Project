@@ -39,6 +39,9 @@ public:
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
     int32 AssistCount = 0;
 
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Scoreboard")
+    bool bShowTeamDivider = false;
+    
 private:
     void RefreshCombatStats();
     void HandleLevelChanged(const FOnAttributeChangeData& Change);
