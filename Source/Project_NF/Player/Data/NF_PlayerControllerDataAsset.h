@@ -5,6 +5,7 @@
 #include "NF_PlayerControllerDataAsset.generated.h"
 
 class UNF_ScoreboardWidget;
+class UNF_SpectatorHUDWidget;
 class UNF_GameHUDWidget;
 class UInputAction;
 class UInputMappingContext;
