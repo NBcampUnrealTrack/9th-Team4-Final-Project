@@ -80,8 +80,6 @@ void UNF_PlayerLevelAttribute::LevelUpVFX()
 	UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
 	if (IsValid(ASC) == true)
 	{
-		//ASC->AddGameplayCue(NFTag_Player::GameplayCue_Player_LevelUp, LevelUpCueParameters);
-		
 		TWeakObjectPtr<UAbilitySystemComponent> WeakASC = ASC;
 		
 		GetOwningActor()->GetWorldTimerManager().SetTimerForNextTick(
