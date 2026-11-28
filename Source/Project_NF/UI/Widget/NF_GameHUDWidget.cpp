@@ -28,7 +28,6 @@
 #include "UI/ViewModel/GamePlay/NF_MinimapViewModel.h"
 #include "UI/ViewModel/Slots/NF_SkillSlotViewModel.h"
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
-#include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
@@ -111,9 +110,6 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
 	RegisterOwnedViewModel(GameFlowVM);
 
-	UNF_DeathStatusViewModel* DeathStatusVM = NewObject<UNF_DeathStatusViewModel>(this);
-	RegisterOwnedViewModel(DeathStatusVM);
-
 	UNF_KillFeedViewModel* KillFeedVM = NewObject<UNF_KillFeedViewModel>(this);
 	RegisterOwnedViewModel(KillFeedVM);
 
@@ -161,7 +157,6 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	}
 	
 	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
-	if (!AssignViewModel(DeathStatusWidget.Get(), DeathStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(KillFeedWidget.Get(), KillFeedVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}
@@ -267,7 +262,6 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(PassiveSkillSlot.Get(), nullptr);
 	AssignViewModel(PassiveSkillSlotTwo.Get(), nullptr);
 	AssignViewModel(MatchStatusWidget.Get(), nullptr);
-	AssignViewModel(DeathStatusWidget.Get(), nullptr);
 	AssignViewModel(KillFeedWidget.Get(), nullptr);
 	AssignViewModel(MinimapWidget.Get(), nullptr);
 	AssignViewModel(TeamPanelWidget.Get(), nullptr);

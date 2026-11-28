@@ -7,6 +7,8 @@
 #include "Data/Struct/NF_MatchResult.h"
 #include "NF_UIManagerSubsystem.generated.h"
 
+class UNF_SpectatorHUDWidget;
+class UNF_GameHUDWidget;
 class APlayerController;
 class UOverlay;
 class UWorld;
@@ -63,13 +65,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "NF|UI")
 	UUserWidget* PushScreen(
-		TSubclassOf<UUserWidget> WidgetClass, ENF_ScreenInputMode InputMode = ENF_ScreenInputMode::GameAndUI,
-		bool bAllowUserClose = true);
+		TSubclassOf<UUserWidget> WidgetClass, ENF_ScreenInputMode InputMode = ENF_ScreenInputMode::GameAndUI,bool bAllowUserClose = true);
 
 	// 기존 결과 화면은 갱신하고, 최초 표시 시 다른 임시 UI를 정리한다.
 	UFUNCTION(BlueprintCallable, Category = "NF|UI")
-	UNF_MatchResultWidget* ShowMatchResult(TSubclassOf<UNF_MatchResultWidget> WidgetClass,
-		const FNF_MatchResult& Result, int32 LocalTeamId);
+	UNF_MatchResultWidget* ShowMatchResult(TSubclassOf<UNF_MatchResultWidget> WidgetClass,const FNF_MatchResult& Result, int32 LocalTeamId);
 
 	// 종료된 매치 또는 표시 중인 결과 화면에서는 빌드샵/옵션 진입을 막는다.
 	UFUNCTION(BlueprintPure, Category = "NF|UI")
@@ -103,9 +103,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|UI")
 	bool IsGameplayInputBlocked() const;
-
-	FSimpleMulticastDelegate OnInteractiveScreensChanged;
+	
 	bool IsCrosshairBlockingScreenOpen() const;
+	
+	void StartMatchHUD(TSubclassOf<UNF_GameHUDWidget> InGameHUDClass,TSubclassOf<UNF_SpectatorHUDWidget> InSpectatorHUDClass);
+	
+	FSimpleMulticastDelegate OnInteractiveScreensChanged;
 private:
 	bool EnsureRoot();
 	UUserWidget* CreateManagedWidget(TSubclassOf<UUserWidget> WidgetClass);
@@ -119,6 +122,9 @@ private:
 	
 	void ApplyInputMode();
 	void ApplyInputMode(APlayerController* Controller);
+	
+	void RefreshMatchHUD();
+	void StopMatchHUD();
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_UIRootWidget> RootWidget;
@@ -136,7 +142,14 @@ private:
 	TArray<FNF_OverlayEntry> OverlayEntries;
 
 	TWeakObjectPtr<APlayerController> OwningController;
-	TWeakObjectPtr<UWorld> TimerWorld;
 
+	UPROPERTY(Transient)
+	TSubclassOf<UNF_GameHUDWidget> MatchGameHUDClass;
+
+	UPROPERTY(Transient)
+	TSubclassOf<UNF_SpectatorHUDWidget> MatchSpectatorHUDClass;
+	
+	TWeakObjectPtr<UWorld> TimerWorld;
 	bool bChangingUI = false;
+	FTimerHandle MatchHUDRefreshTimer;
 };
