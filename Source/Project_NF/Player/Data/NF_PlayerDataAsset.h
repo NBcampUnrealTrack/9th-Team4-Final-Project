@@ -28,10 +28,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionDotAngle (실제 상호작용 범위 각)")
 	float InteractionDotAngle = 200.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "AdditionalPercentSwordATK(양수)")
 	float AdditionalPercentSwordATK = 50.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "SwordATK(양수)")
 	float SwordATK = 30.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
