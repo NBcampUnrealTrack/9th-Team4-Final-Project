@@ -4,6 +4,7 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_ConsumableSlotWidget;
 class UNF_ShotBlockedIndicator;
 class UNF_WeaponUIDataAsset;
 
@@ -116,7 +117,8 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_BloodScreenWidget> BloodScreenWidget;
 
-	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_ConsumableSlotWidget> ConsumableSlotWidget;
 private:
 	void InitializeHUDViewModels();
 	void ReleaseHUDViewModels();
