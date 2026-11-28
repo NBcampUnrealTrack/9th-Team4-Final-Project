@@ -30,6 +30,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
 	TSubclassOf<UUserWidget> OptionsWidgetClass;
 	
+	UPROPERTY(EditDefaultsOnly, Category = "PlayerController|UI")
+	TSubclassOf<UNF_SpectatorHUDWidget> SpectatorHUDClass;
+	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PlayerController|Input")
 	TObjectPtr<UInputMappingContext> NF_PlayerIMC;
 	
