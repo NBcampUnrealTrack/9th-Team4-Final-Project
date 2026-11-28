@@ -10,7 +10,10 @@
 #include "UI/Widget/NF_MatchResultWidget.h"
 #include "UI/Widget/NF_OptionsWidget.h"
 #include "Core/NF_GameState.h"
+#include "GameFramework/PlayerState.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildShopScreenWidget.h"
+#include "UI/Widget/NF_GameHUDWidget.h"
+#include "UI/Widget/HUD/NF_SpectatorHUDWidget.h"
 
 void UNF_UIManagerSubsystem::Deinitialize()
 {
@@ -41,6 +44,37 @@ bool UNF_UIManagerSubsystem::IsCrosshairBlockingScreenOpen() const
 	}
 
 	return false;
+}
+
+void UNF_UIManagerSubsystem::StartMatchHUD(TSubclassOf<UNF_GameHUDWidget> InGameHUDClass,
+	TSubclassOf<UNF_SpectatorHUDWidget> InSpectatorHUDClass)
+{
+	if (!InGameHUDClass || !EnsureRoot()) return;
+
+	StopMatchHUD();
+
+	// 관전 WBP 지정 누락 시 기존 게임 HUD는 사용
+	if (!InSpectatorHUDClass)
+	{
+		UE_LOG(LogTemp, Error,TEXT("[NF HUD] PlayerController DataAsset에 SpectatorHUDClass를 지정하세요."));
+		SetHUD(InGameHUDClass);
+		return;
+	}
+
+	MatchGameHUDClass = InGameHUDClass;
+	MatchSpectatorHUDClass = InSpectatorHUDClass;
+
+	UWorld* World = TimerWorld.Get();
+	if (!IsValid(World)) return;
+
+	World->GetTimerManager().SetTimer(
+		MatchHUDRefreshTimer,
+		this,
+		&ThisClass::RefreshMatchHUD,
+		0.1f,
+		true);
+
+	RefreshMatchHUD();
 }
 
 bool UNF_UIManagerSubsystem::EnsureRoot()
@@ -350,6 +384,73 @@ void UNF_UIManagerSubsystem::ApplyInputMode(APlayerController* Controller)
 	}
 }
 
+void UNF_UIManagerSubsystem::RefreshMatchHUD()
+{
+	UWorld* World = TimerWorld.Get();
+	APlayerController* Controller = OwningController.Get();
+
+	if (!IsValid(World) || !IsValid(Controller) || !Controller->IsLocalController()) return;
+
+	ANF_GameState* GameState = World->GetGameState<ANF_GameState>();
+
+	if (IsValid(GameState) && GameState->GetMatchPhase() == ENF_MatchPhase::Finished)
+	{
+		if (UUserWidget* CurrentHUD = GetHUD())
+		{
+			if (!RemoveWidget(CurrentHUD)) return;
+		}
+
+		StopMatchHUD();
+		return;
+	}
+
+	APlayerState* ViewerState = Controller->GetPlayerState<APlayerState>();
+	FNF_PlayerRespawnState RespawnState;
+
+	if (!IsValid(GameState) || !IsValid(ViewerState)|| !GameState->GetPlayerRespawnState(ViewerState, RespawnState))
+	{
+		if (!IsValid(GetHUD()))
+		{
+			SetHUD(MatchGameHUDClass);
+		}
+		return;
+	}
+
+	switch (RespawnState.PawnState)
+	{
+	case ENF_PlayerPawnState::RespawnPending:
+	case ENF_PlayerPawnState::Eliminated:
+		{
+			UNF_SpectatorHUDWidget* SpectatorHUD =Cast<UNF_SpectatorHUDWidget>(SetHUD(MatchSpectatorHUDClass));
+
+			if (IsValid(SpectatorHUD)) {SpectatorHUD->RefreshSpectator();}
+			break;
+		}
+
+	case ENF_PlayerPawnState::Active:
+	case ENF_PlayerPawnState::InitialSpawnPending:
+		SetHUD(MatchGameHUDClass);
+		break;
+
+	case ENF_PlayerPawnState::Unknown:
+	default:
+		if (!IsValid(GetHUD())) {SetHUD(MatchGameHUDClass);}
+		break;
+	}
+}
+
+void UNF_UIManagerSubsystem::StopMatchHUD()
+{
+	if (UWorld* World = TimerWorld.Get())
+	{
+		World->GetTimerManager().ClearTimer(MatchHUDRefreshTimer);
+	}
+
+	MatchHUDRefreshTimer.Invalidate();
+	MatchGameHUDClass = nullptr;
+	MatchSpectatorHUDClass = nullptr;
+}
+
 void UNF_UIManagerSubsystem::ClearOverlayTimer(FNF_OverlayEntry& Entry)
 {
 	if (UWorld* World = TimerWorld.Get())
@@ -388,13 +489,11 @@ void UNF_UIManagerSubsystem::ClearTransientUI()
 
 void UNF_UIManagerSubsystem::ResetUI()
 {
+	StopMatchHUD();
 	const bool bHadInteractiveUI = IsGameplayInputBlocked();
 	ClearTransientUIInternal();
 	// 이전 Controller의 UI 입력만 복구한다. HUD/Overlay만 있었다면 입력을 건드리지 않는다.
-	if (bHadInteractiveUI)
-	{
-		ApplyInputMode();
-	}
+	if (bHadInteractiveUI) {ApplyInputMode();}
 	HUDWidget = nullptr;
 	if (IsValid(RootWidget))
 	{
