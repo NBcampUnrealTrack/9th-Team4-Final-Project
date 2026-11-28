@@ -53,9 +53,6 @@ protected:
 protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> BuffDebuffWidget;
-	
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> DeathStatusWidget;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> KillFeedWidget;
