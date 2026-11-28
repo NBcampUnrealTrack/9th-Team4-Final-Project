@@ -45,7 +45,7 @@ void UNF_InteractionComponent::FindAndPopUpInteractableActor()
 	UAbilitySystemComponent* ASC = OwnerPlayer->GetAbilitySystemComponent();
 	if (IsValid(ASC) == false) return;
 	
-	if (OwnerPlayer->IsLocallyControlled() == true)
+	if (OwnerPlayer->HasAuthority() == true || OwnerPlayer->IsLocallyControlled() == true)
 	{
 		AActor* LookAtTargetActor = GetActorFromDotProduct();
 		
@@ -206,27 +206,29 @@ bool UNF_InteractionComponent::IsTeamPlayerWithDowned(AActor* OtherActor)
 
 
 
-void UNF_InteractionComponent::ServerRPC_TryInteraction_Implementation(APlayerController* SendController,
-                                                                       AActor* TargetActor)
+void UNF_InteractionComponent::ServerRPC_TryInteraction_Implementation(APlayerController* SendController, AActor* TargetActor)
 {
 	UE_LOG(LogTemp, Warning, TEXT("ServerRPC_상호작용"));
 	
 	if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, Cast<APawn>(GetOwner())) == false) return;
 	if (IsValid(TargetActor) == false) return;
 	
-	auto* NF_InteractionInterface = Cast<INF_InteractionInterface>(TargetActor);
-	if (NF_InteractionInterface != nullptr)
+	if (TargetActor == TargetInteractableActor)
 	{
-		NF_InteractionInterface->NF_Interaction(SendController);
-	}
+		auto* NF_InteractionInterface = Cast<INF_InteractionInterface>(TargetActor);
+		if (NF_InteractionInterface != nullptr)
+		{
+			NF_InteractionInterface->NF_Interaction(SendController);
+		}
 	
-	TArray<UActorComponent*> TargetActorComponent = TargetActor->GetComponentsByInterface(UNF_InteractionInterface::StaticClass());
-	for (UActorComponent* InteractionComponent : TargetActorComponent)
-	{
-		auto* InteractionInterfaceComponent = Cast<INF_InteractionInterface>(InteractionComponent);
-		if (InteractionInterfaceComponent == nullptr) continue;
+		TArray<UActorComponent*> TargetActorComponent = TargetActor->GetComponentsByInterface(UNF_InteractionInterface::StaticClass());
+		for (UActorComponent* InteractionComponent : TargetActorComponent)
+		{
+			auto* InteractionInterfaceComponent = Cast<INF_InteractionInterface>(InteractionComponent);
+			if (InteractionInterfaceComponent == nullptr) continue;
 
-		InteractionInterfaceComponent->NF_Interaction(SendController);
+			InteractionInterfaceComponent->NF_Interaction(SendController);
+		}
 	}
 }
 
