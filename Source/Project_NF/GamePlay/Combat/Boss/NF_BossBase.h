@@ -148,6 +148,8 @@ public:
 	bool IsLastGaspActive() const;
 
 	void RecordDamage(ANF_PlayerState* PlayerState, float DamageAmount, bool bIsFatalDamage);
+	/** 서버 전용: 보스가 살아 있는 동안 누적된 플레이어별 피해량. 처치 후에는 Core의 GetConfirmedResult()를 사용. */
+	float GetRecordedDamageForPlayer(ANF_PlayerState* PlayerState) const;
 	void HandleHealthUpdated(float NewHealth);
 	void CompleteDeathSequence();
 
