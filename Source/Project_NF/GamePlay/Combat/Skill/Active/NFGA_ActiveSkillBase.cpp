@@ -23,6 +23,7 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillSoundActor.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillCameraActor.h"
 
 UNFGA_ActiveSkillBase::UNFGA_ActiveSkillBase()
 {
@@ -62,6 +63,7 @@ void UNFGA_ActiveSkillBase::CommitExecute(const FGameplayAbilitySpecHandle Handl
 {
 	StopChargeVisual();
 	Super::CommitExecute(Handle, ActorInfo, ActivationInfo);
+	if (IsActive() && GetSkillType() == ENF_SkillType::Active) { StartCastCamera(); }
 	if (IsActive() && GetSkillType() == ENF_SkillType::Active && ActorInfo && ActorInfo->IsNetAuthority()
 		&& !bActivationSoundRequested)
 	{
@@ -123,6 +125,10 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 	const auto& Settings = GetActiveSettings();
 	if (!IsActive() || !Info || !Info->IsNetAuthority()
 		|| !FMath::IsFinite(GetCastTime()) || GetCastTime() <= 0.f) { return; }
+	if (!IsValid(ActiveSkillCamera) && Settings.VisualSettings.ChargeFOVCurve)
+	{
+		ActiveSkillCamera = ANF_SkillCameraActor::SpawnForSkill(GetAvatarActorFromActorInfo(), Settings.VisualSettings, true, GetCastTime());
+	}
 	// 사운드는 몽타주/Niagara 지정 여부와 독립적으로 시작한다.
 	if (!IsValid(ActiveChargeSound))
 	{
@@ -151,12 +157,32 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 
 void UNFGA_ActiveSkillBase::StopChargeVisual()
 {
+	if (IsValid(ActiveSkillCamera)) { ActiveSkillCamera->StopCharge(); }
 	if (IsValid(ActiveChargeSound)) { ActiveChargeSound->Destroy(); }
 	ActiveChargeSound = nullptr;
 	if (IsValid(ActiveChargeVisual)) { ActiveChargeVisual->Destroy(); }
 	ActiveChargeVisual = nullptr;
 	if (IsValid(ActiveChargeMontageVisual)) { ActiveChargeMontageVisual->Destroy(); }
 	ActiveChargeMontageVisual = nullptr;
+}
+
+void UNFGA_ActiveSkillBase::StartCastCamera()
+{
+	const auto* Info = GetCurrentActorInfo();
+	if (bCastCameraRequested || !Info || !Info->IsNetAuthority() || !IsActive()) { return; }
+	bCastCameraRequested = true;
+	if (IsValid(ActiveSkillCamera)) { ActiveSkillCamera->StartCast(); }
+	else if (GetActiveSettings().VisualSettings.CastFOVCurve)
+	{
+		ActiveSkillCamera = ANF_SkillCameraActor::SpawnForSkill(GetAvatarActorFromActorInfo(), GetActiveSettings().VisualSettings, false, 0.f);
+	}
+}
+
+void UNFGA_ActiveSkillBase::StopSkillCamera(bool bAllowCastToFinish)
+{
+	if (IsValid(ActiveSkillCamera) && !(bAllowCastToFinish && bCastCameraRequested)) { ActiveSkillCamera->StopCamera(); }
+	ActiveSkillCamera = nullptr;
+	bCastCameraRequested = false;
 }
 
 void UNFGA_ActiveSkillBase::PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo)
@@ -205,6 +231,7 @@ bool UNFGA_ActiveSkillBase::DeferExecutionForCastMontage(FSimpleDelegate Executi
 		HandleCastMontageFinished(true);
 		return true;
 	}
+	StartCastCamera();
 	ActiveCastMontageVisual = ANF_SkillCastVisual::SpawnForCast(Avatar, Mesh->GetFName(), Settings.CastMontage,
 		Settings.CastMontagePlayRate, Settings.CastMontageStartSection, Info->AffectedAnimInstanceTag,
 		false, true, Settings.CastMontagePlayRateCurve);
@@ -317,6 +344,7 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 	if (IsValid(ActiveCastMontageVisual)) { ActiveCastMontageVisual->Destroy(); }
 	ActiveCastMontageVisual = nullptr;
 	StopChargeVisual();
+	StopSkillCamera(!bWasCancelled && GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant);
 	RuntimeExecutionDuration = -1.f;
 	CancelLocalInput();
 	ClearConfirmedTargetData();
@@ -713,6 +741,7 @@ void UNFGA_ActiveSkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* Act
 	ActiveCastMontageVisual = nullptr;
 	StopSkillVisual();
 	StopChargeVisual();
+	StopSkillCamera(false);
 	CancelLocalInput(); ClearConfirmedTargetData();
 	Super::OnRemoveAbility(ActorInfo, Spec);
 }

@@ -70,6 +70,8 @@ class PROJECT_NF_API ANF_Monster : public ACharacter , public IAbilitySystemInte
 
 public:
 	ANF_Monster();
+	
+	bool IsEliteMonster() const { return bIsEliteMonster; }
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual void GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
@@ -141,6 +143,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Monster|UI")
 	TObjectPtr<UWidgetComponent> MonsterStatusWidgetComponent;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster")
+	bool bIsEliteMonster = false;
+	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|UI", meta = (ClampMin = "0.0", Units = "cm"))
 	float StatusVisibleDistance = 1000.0f;
 
@@ -194,7 +199,7 @@ protected:
 	// 몬스터 종류별로 BP에서 설정할 경험치 보상
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Reward", meta = (ClampMin = "0.0"))
-	float ExperienceReward = 30.0f;
+	float ExperienceReward = 40.0f;
 
 	// 경험치 GE의 SetByCaller Data Tag와 동일하게 설정
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
