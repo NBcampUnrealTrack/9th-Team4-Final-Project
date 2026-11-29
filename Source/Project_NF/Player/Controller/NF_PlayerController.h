@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Core/Match/NF_MatchRules.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
@@ -48,11 +47,6 @@ protected:
 	virtual void AddPitchInput(float Val) override;
 	
 private:
-	/** 데디 서버 접속 직후, Steam 로비에서 확정된 팀 명단을 서버에 제출한다(Waiting 단계 동안 1초마다 재시도). */
-	void SubmitPendingMatchTeams();
-	UFUNCTION(Server, Reliable)
-	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
-	FTimerHandle MatchTeamSubmissionTimer;
 	void ConfigDataAsset();
 	void ConfigBindDelegate();
 	float GetMouseSensitive();
@@ -110,7 +104,6 @@ private:
 	void OnChangedToggleOption(APlayerController* PlayerController, const FNF_InputModeSettings& ToggleOption);
 #pragma endregion 
 
-	
 
 #pragma region BuildShop
 protected:
@@ -155,7 +148,6 @@ private:
 	
 	bool IsFromScoreboardButton(ENF_PlayerActionType PlayerActionType);
 #pragma endregion 
-	
 
 
 #pragma region NotDevelopedByMe
@@ -187,6 +179,19 @@ public:
 	
 private:
 	void BindTeamSpectatorFunction();
+#pragma endregion 
+	
 
+#pragma region MatchSystem
+private:
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMatchTeams(const FString& ClaimedPlayerId, const TArray<FNFMatchTeamAssignment>& Teams);
+	
+	void SubmitPendingMatchTeams();
+	
+	void MatchingTimer();
+	void ClearMatchingTimer();
+	
+	FTimerHandle MatchTeamSubmissionTimer;
 #pragma endregion 
 };

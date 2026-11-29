@@ -2,11 +2,14 @@
 
 #include "GameplayEffectExtension.h"
 #include "NF_PlayerStatusAttribute.h"
+#include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
 #include "Player/State/NF_PlayerState.h"
+#include "TimerManager.h"
 
 UNF_PlayerLevelAttribute::UNF_PlayerLevelAttribute()
 {
@@ -54,9 +57,48 @@ void UNF_PlayerLevelAttribute::IsLevelUpCondition()
 		SetCurrentLevel(GetCurrentLevel() + 1.0f);         //1레벨 업
 		SetCurrentCost(GetDatatableFromPlayerLevel().MaxCost);
 		SetTargetExp(GetDatatableFromPlayerLevel().TargetExp);
+		
 		OnSkillUnlockIfLimitReached();
 		
+		LevelUpVFX();
+		
 		OnLevelUp.Broadcast(FMath::FloorToInt32(GetCurrentLevel())); //레벨은 소수점 내림으로 정수 유지
+	}
+}
+
+
+void UNF_PlayerLevelAttribute::LevelUpVFX()
+{
+	//GC에서 LevelUpVFXSocket 이름을 읽도록 플레이어 데이터 에셋을 SourceObject로 전달
+	FGameplayCueParameters LevelUpCueParameters;
+	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+	if (IsValid(NF_PlayerState) == true)
+	{
+		LevelUpCueParameters.SourceObject = NF_PlayerState->NF_PlayerDataAsset;
+	}
+		
+	UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
+	if (IsValid(ASC) == true)
+	{
+		TWeakObjectPtr<UAbilitySystemComponent> WeakASC = ASC;
+		
+		GetOwningActor()->GetWorldTimerManager().SetTimerForNextTick(
+		[WeakASC, LevelUpCueParameters]()
+		{
+			if (WeakASC.IsValid() == true)
+			{
+				WeakASC->AddGameplayCue(NFTag_Player::GameplayCue_Player_LevelUp, LevelUpCueParameters);
+			}
+		});
+		
+		FTimerHandle LevelUpCueTimerHandle;
+		GetOwningActor()->GetWorldTimerManager().SetTimer(LevelUpCueTimerHandle, FTimerDelegate::CreateLambda([WeakASC]()
+		{
+			if (WeakASC.IsValid() == true)
+			{
+				WeakASC->RemoveGameplayCue(NFTag_Player::GameplayCue_Player_LevelUp);
+			}
+		}), 1.0f, false);
 	}
 }
 

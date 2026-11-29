@@ -4,6 +4,7 @@
 #include "Blueprint/UserWidget.h"
 #include "NF_GameHUDWidget.generated.h"
 
+class UNF_ConsumableSlotWidget;
 class UNF_ShotBlockedIndicator;
 class UNF_WeaponUIDataAsset;
 
@@ -52,12 +53,18 @@ protected:
 protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> BuffDebuffWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> KillFeedWidget;
+		
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UUserWidget> WaitingLoadingWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> PlayerTeamIdWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_PlayerStatusWidget> PlayerStatusWidget;
-
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> PlayerTeamIdWidget;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_SkillSlotWidget> ActiveSkillSlotOne;
@@ -73,12 +80,6 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_SkillSlotWidget> PassiveSkillSlotTwo;
-
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> DeathStatusWidget;
-
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UUserWidget> KillFeedWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_MinimapWidget> MinimapWidget;
@@ -112,7 +113,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_BloodScreenWidget> BloodScreenWidget;
-	
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_ConsumableSlotWidget> ConsumableSlotWidget;
 private:
 	void InitializeHUDViewModels();
 	void ReleaseHUDViewModels();
