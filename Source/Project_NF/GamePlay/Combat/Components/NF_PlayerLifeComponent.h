@@ -12,6 +12,7 @@ class UNF_PlayerLifeComponent;
 class APawn;
 class UNF_PlayerLifeDataAsset;
 struct FOnAttributeChangeData;
+class ANF_GameState;
 //민웅 추가
 class APlayerState;
 //민웅 추가 끝
@@ -156,6 +157,12 @@ private:
 	
 	// 팀원 정보를 몰라서 체력 0 판정을 기다리고 있는지 저장
 	bool bPendingHealthZeroCheck = false;
+	
+	void HandleTeamRosterChanged();
+	
+	TWeakObjectPtr<ANF_GameState> ObservedGameState;
+	
+	FDelegateHandle TeamRosterChangedHandle;
 	
 	// Health 변경 감지를 등록한 ASC 기억
 	TWeakObjectPtr<UAbilitySystemComponent> ObserverASC;

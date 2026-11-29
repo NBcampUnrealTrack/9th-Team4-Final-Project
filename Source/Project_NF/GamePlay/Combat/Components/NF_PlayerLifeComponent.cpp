@@ -36,11 +36,46 @@ UNF_PlayerLifeComponent::UNF_PlayerLifeComponent()
 void UNF_PlayerLifeComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	
+	if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	
+	UWorld* World = GetWorld();
+
+	if (!IsValid(World))
+	{
+		return;
+	}
+	
+	ANF_GameState* GameState = World->GetGameState<ANF_GameState>();
+
+	if (!IsValid(GameState))
+	{
+		return;
+	}
+	
+	ObservedGameState = GameState;
+
+	TeamRosterChangedHandle = GameState->OnTeamRosterChanged.AddUObject(this, 
+		&UNF_PlayerLifeComponent::HandleTeamRosterChanged);
 }
 
 // 컴포가 종료되면 실행 중인 타이머 및 생존 시스템 잠금 정리
 void UNF_PlayerLifeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (ANF_GameState* GameState = ObservedGameState.Get())
+	{
+		if (TeamRosterChangedHandle.IsValid())
+		{
+			GameState->OnTeamRosterChanged.Remove(TeamRosterChangedHandle);
+		}
+	}
+
+	TeamRosterChangedHandle.Reset();
+	ObservedGameState.Reset();
+	
 	if (IsValid(GetOwner()) && GetOwner()->HasAuthority())
 	{
 		if (bLifeBuildLockApplied)
@@ -977,10 +1012,15 @@ ENFTeammateCheckResult UNF_PlayerLifeComponent::CheckAliveTeammate() const
 	}
 	
 	// 현재 게임에 참가한 플레이어 목록을 가진 GameState 찾기
-	const AGameStateBase* GameState =
-		World->GetGameState<AGameStateBase>();
+	const ANF_GameState* GameState =
+		World->GetGameState<ANF_GameState>();
 	
 	if (!IsValid(GameState))
+	{
+		return ENFTeammateCheckResult::Unknown;
+	}
+	
+	if (!GameState->PlayerArray.Contains(MyPlayerState))
 	{
 		return ENFTeammateCheckResult::Unknown;
 	}
@@ -1013,6 +1053,25 @@ ENFTeammateCheckResult UNF_PlayerLifeComponent::CheckAliveTeammate() const
 		
 		++TeammateCount;
 		TeammateState = Candidate;
+	}
+	
+	// 현재 팀원이 없는 경우
+	if (TeammateCount == 0)
+	{
+		const ENF_MatchPhase CurrentPhase = GameState->GetMatchPhase();
+		
+		// 정상적인 매치 진행 중에만 팀원 부재를 확정
+		switch (CurrentPhase)
+		{
+		case ENF_MatchPhase::Build:
+		case ENF_MatchPhase::Farming:
+		case ENF_MatchPhase::Boss:
+		case ENF_MatchPhase::Escape:
+			return ENFTeammateCheckResult::NoAliveTeammate;
+			
+		default:
+			return ENFTeammateCheckResult::Unknown;
+		}
 	}
 	
 	// 팀원이 1명인지 확인
@@ -1111,6 +1170,84 @@ ENFTeammateCheckResult UNF_PlayerLifeComponent::CheckAliveTeammate() const
 	}
 	
 	return ENFTeammateCheckResult::NoAliveTeammate;
+}
+
+void UNF_PlayerLifeComponent::HandleTeamRosterChanged()
+{
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	
+	if (!IsValid(OwnerPawn) || !OwnerPawn->HasAuthority() || OwnerPawn->IsActorBeingDestroyed())
+	{
+		return;
+	}
+	
+	if (!bTeamAssignmentConfirmed)
+	{
+		return;
+	}
+	
+	const ANF_GameState* GameState = ObservedGameState.Get();
+
+	if (!IsValid(GameState))
+	{
+		return;
+	}
+	
+	const ENF_MatchPhase CurrentPhase = GameState->GetMatchPhase();
+	
+	switch (CurrentPhase)
+	{
+	case ENF_MatchPhase::Build:
+	case ENF_MatchPhase::Farming:
+	case ENF_MatchPhase::Boss:
+	case ENF_MatchPhase::Escape:
+		break;
+
+	default:
+		return;
+	}
+	
+	const ANF_PlayerState* MyPlayerState = OwnerPawn->GetPlayerState<ANF_PlayerState>();
+	
+	if (!IsValid(MyPlayerState))
+	{
+		return;
+	}
+	
+	if (!GameState->PlayerArray.Contains(MyPlayerState))
+	{
+		return;
+	}
+	
+	if (MyPlayerState->GetPawn() != OwnerPawn)
+	{
+		return;
+	}
+	
+	UAbilitySystemComponent* ASC = MyPlayerState->GetAbilitySystemComponent();
+
+	if (!IsValid(ASC) || ASC->GetAvatarActor() != OwnerPawn)
+	{
+		return;
+	}
+	
+	switch (LifeState)
+	{
+	case ENFPlayerLifeState::Alive:
+		RetryPendingHealthZeroCheck();
+		break;
+
+	case ENFPlayerLifeState::Downed:
+		if (CheckAliveTeammate() == ENFTeammateCheckResult::NoAliveTeammate)
+		{
+			EnterDead();
+		}
+		break;
+
+	case ENFPlayerLifeState::Dead:
+	default:
+		break;
+	}
 }
 
 // 팀원 정보가 부족하면 체력 0 판정 보류
