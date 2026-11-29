@@ -6,7 +6,6 @@
 #include "GAS/Tags/NFTag_Player.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/State/NF_PlayerState.h"
-#include "UpperBodyBlend/UpperBodyLayer.h"
 
 
 ANF_TeamBaseVolume::ANF_TeamBaseVolume()

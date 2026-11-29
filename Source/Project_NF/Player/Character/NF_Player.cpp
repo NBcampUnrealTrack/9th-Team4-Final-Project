@@ -773,10 +773,8 @@ void ANF_Player::OnPlayerInTeamBaseTagChanged(const FGameplayTag CallbackTag, in
 	if (NewCount >= 1)
 	{
 		TryStopFire();
-		
+		MotionMatchingComponent->SetForceWalk(false);
 		GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::CancelAbilities);
-		
-		
 	}
 }
 
