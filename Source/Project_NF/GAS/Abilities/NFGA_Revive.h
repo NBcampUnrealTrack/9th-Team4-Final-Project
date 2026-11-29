@@ -7,6 +7,8 @@
 
 class APawn;
 class UAbilitySystemComponent;
+class ANF_GameMode;
+class ANF_PlayerState;
 
 UCLASS()
 class PROJECT_NF_API UNFGA_Revive : public UGameplayAbility
@@ -40,6 +42,12 @@ private:
 	TWeakObjectPtr<UAbilitySystemComponent> ReviveTagASC;
 	TWeakObjectPtr<UAbilitySystemComponent> InteractionTagASC;
 	bool bInteractionTagApplied = false;
+	
+	TWeakObjectPtr<ANF_GameMode> ObservedGameMode;
+	TWeakObjectPtr<ANF_PlayerState> ActiveReviverPlayerState;
+	FDelegateHandle PlayerLeavingHandle;
+	
+	void HandleMatchPlayerLeaving(ANF_PlayerState* LeavingPlayerState, APawn* LeavingPawn);
 	
 	FTimerHandle ReviveTimerHandle;
 	FTimerHandle ReviveValidationTimerHandle;
