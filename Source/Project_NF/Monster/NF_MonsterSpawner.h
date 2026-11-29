@@ -73,7 +73,7 @@ public:
 		Category = "NF|Monster|Spawner",
 		meta = (ClampMin = "0.0", Units = "s",
 			ToolTip = "Seconds from each monster's death to its first respawn attempt. Zero schedules the attempt for the next tick."))
-	float RespawnDelay = 45.0f;
+	float RespawnDelay = 75.0f;
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Guard")
