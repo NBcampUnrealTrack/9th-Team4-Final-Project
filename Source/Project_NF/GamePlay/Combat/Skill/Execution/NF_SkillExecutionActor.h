@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/NetSerialization.h"
 #include "GameplayEffectTypes.h"
 #include "Abilities/GameplayAbilityTargetTypes.h"
 #include "GamePlay/Combat/Components/NF_DeployableComponent.h"
@@ -13,6 +14,7 @@ class UGameplayEffect;
 class UPrimitiveComponent;
 class UCharacterMovementComponent;
 class ACharacter;
+class AController;
 
 USTRUCT()
 struct FNF_SkillExecutionFrame
@@ -123,6 +125,10 @@ private:
 	void UpdateBeamSourceFacing();
 	void ClearBeamFacingPrerequisite();
 	void ReleaseBeamAimPose();
+	void UpdateLocalBeamAim();
+	bool AcceptBeamAim(FVector ViewLocation, FVector ViewDirection);
+	UFUNCTION(Server, Unreliable)
+	void ServerUpdateBeamAim(FVector_NetQuantize10 ViewLocation, FVector_NetQuantizeNormal ViewDirection);
 	void UpdateVisuals();
 	void NotifyCosmeticStarted();
 	UPROPERTY(Replicated)
@@ -134,6 +140,13 @@ private:
 	TWeakObjectPtr<UNFGA_SkillBase> SourceAbility;
 	TWeakObjectPtr<UCharacterMovementComponent> FacingMovement;
 	TWeakObjectPtr<ACharacter> BeamAimCharacter;
+	// 서버에만 보관하며 클라이언트에는 최종 Frame만 복제한다.
+	TWeakObjectPtr<AController> BeamAimController;
+	FVector BeamViewLocation = FVector::ZeroVector;
+	FVector BeamViewDirection = FVector::ForwardVector;
+	double NextBeamAimSendTime = 0.;
+	double LastBeamAimReceiveTime = -1.;
+	bool bHasBeamAim = false;
 	FNF_SkillPreviewData PreviewData;
 	FVector ConfirmedLaunchDirection = FVector::ForwardVector;
 	bool bHasLaunchDirection = false;
