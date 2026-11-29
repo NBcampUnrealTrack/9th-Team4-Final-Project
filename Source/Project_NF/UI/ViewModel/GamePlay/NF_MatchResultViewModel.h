@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/Struct/NF_MatchResult.h"
+#include "Match/NF_MatchResultEntryViewModel.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "NF_MatchResultViewModel.generated.h"
 
@@ -21,9 +22,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|UI|MatchResult")
 	bool GetCanReturn() const { return bCanReturn; }
 
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|MatchResult")
+	TArray<TObjectPtr<UNF_MatchResultEntryViewModel>> CombatEntries;
+
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|MatchResult")
+	TArray<TObjectPtr<UNF_MatchResultEntryViewModel>> BossEntries;
 private:
 	void RefreshCanReturn();
-
+	void RebuildBoards(const TArray<FNF_MatchPlayerResult>& Records);
+	
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|MatchResult", meta = (AllowPrivateAccess = "true"))
 	FText ResultText;
 
