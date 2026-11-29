@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_TeamSignWidgetComponent;
 class UNF_PlayerStatusAttribute;
 class UNF_WeaponTrinketComponent;
 class UNF_PingComponent;
@@ -107,6 +108,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_TeamSignWidgetComponent> NF_TeamSignWidgetComponent;
 	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)

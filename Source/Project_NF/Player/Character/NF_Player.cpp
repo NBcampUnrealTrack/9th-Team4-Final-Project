@@ -33,6 +33,7 @@
 #include "Player/Component/NF_PingComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
+#include "Player/Component/NF_TeamSignWidgetComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
@@ -129,6 +130,10 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//UI
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
+	
+	NF_TeamSignWidgetComponent = CreateDefaultSubobject<UNF_TeamSignWidgetComponent>(TEXT("NF_TeamSignWidgetComponent"));
+	NF_TeamSignWidgetComponent->SetupAttachment(GetRootComponent());
+	NF_TeamSignWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
 }
 
 
