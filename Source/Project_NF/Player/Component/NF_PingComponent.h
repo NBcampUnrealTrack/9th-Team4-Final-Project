@@ -8,12 +8,8 @@
 
 class APlayerController;
 class ANF_PlayerState;
-class UEnhancedInputComponent;
-class UEnhancedInputLocalPlayerSubsystem;
-class UInputAction;
-class UInputMappingContext;
 
-// Owns local ping input, server validation, and owner-only delivery to teammates.
+// Calculates ping locations, validates requests, and delivers them only to teammates.
 UCLASS(ClassGroup=(Player), meta=(BlueprintSpawnableComponent))
 class PROJECT_NF_API UNF_PingComponent : public UActorComponent
 {
@@ -56,10 +52,8 @@ public:
 	bool bLastPingHit = false;
 
 protected:
-	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnUnregister() override;
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
 	UFUNCTION(Server, Reliable)
@@ -72,18 +66,8 @@ private:
 	double NextTeamPingTime = 0.0;
 
 	APlayerController* GetLocalController() const;
-	void RefreshInputBinding();
-	void RemoveInputBinding();
-	void HandlePingInput();
+	void ClearLocalPing();
 
-	TWeakObjectPtr<APlayerController> InputController;
 	TWeakObjectPtr<APlayerController> LastPingController;
 	double PingExpiresAt = 0.0;
-	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> InputSubsystem;
-	UPROPERTY(Transient)
-	TObjectPtr<UInputMappingContext> TemporaryMapping;
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> PingAction;
-	UPROPERTY(Transient)
-	TObjectPtr<UEnhancedInputComponent> PingInput;
 };
