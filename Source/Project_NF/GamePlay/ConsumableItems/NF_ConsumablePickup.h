@@ -48,10 +48,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "NF|Consumable|Pickup", meta = (ExposeOnSpawn = "true", ClampMin = "1", ToolTip = "이번 픽업으로 획득할 전체 수량입니다. 전량 보관 성공 시 월드 액터를 제거합니다."))
 	int32 Quantity = 1;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Consumable|Pickup", meta = (ClampMin = "1.0", Units = "cm", ToolTip = "캐릭터 위치 기준으로 서버가 허용할 최대 획득 거리입니다."))
-	float MaxPickupDistance = 250.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Consumable|Pickup", meta = (ToolTip = "서버에서 캐릭터 눈 위치와 아이템 사이의 Visibility 가림을 확인합니다."))
-	bool bRequireLineOfSight = true;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Consumable|Pickup", meta = (ToolTip = "켜면 Sphere Collision을 물리 시뮬레이션하여 떨어뜨립니다. 메시 자체의 충돌은 사용하지 않습니다."))
 	bool bSimulateDropPhysics = false;
 
