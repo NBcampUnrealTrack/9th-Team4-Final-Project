@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Player/Data/NF_TeamSignDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 #include "UI/ViewModel/Status/NF_TeamDiamondViewModel.h"
 #include "UI/Widget/Status/NF_TeamSignWidget.h"
@@ -26,7 +27,8 @@ void UNF_TeamSignWidgetComponent::BeginPlay()
         SetComponentTickEnabled(false);
         return;
     }
-
+    
+    ApplyDataAssetSettings();
     Super::BeginPlay();
 
     if (!GetWidgetClass() ||!GetWidgetClass()->IsChildOf(UNF_TeamSignWidget::StaticClass())) return;
@@ -75,6 +77,19 @@ void UNF_TeamSignWidgetComponent::RefreshPresentation()
     }
 }
 
+void UNF_TeamSignWidgetComponent::ApplyDataAssetSettings()
+{
+    if (GetNetMode() == NM_DedicatedServer) return;
+    if (!IsValid(TeamSignDataAsset)) return;
+
+    SetWidgetClass(TeamSignDataAsset->WidgetClass);
+    SetDrawAtDesiredSize(TeamSignDataAsset->bDrawAtDesiredSize);
+
+    const FVector2D& Size = TeamSignDataAsset->DrawSize;
+    SetDrawSize(FVector2D(FMath::Max(1.0f, Size.X),FMath::Max(1.0f, Size.Y)));
+
+}
+
 void UNF_TeamSignWidgetComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     if (UWorld* World = GetWorld())
@@ -96,4 +111,10 @@ void UNF_TeamSignWidgetComponent::EndPlay(const EEndPlayReason::Type EndPlayReas
     ViewModel = nullptr;
 
     Super::EndPlay(EndPlayReason);
+}
+
+void UNF_TeamSignWidgetComponent::OnRegister()
+{
+    ApplyDataAssetSettings();
+    Super::OnRegister();
 }
