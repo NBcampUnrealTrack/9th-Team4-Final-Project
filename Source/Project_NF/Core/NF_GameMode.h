@@ -11,6 +11,7 @@
 #include "NF_GameMode.generated.h"
 
 
+class UNF_MatchResultComponent;
 class ANF_BuildShopZone;
 class UNF_GameModeDataAsset;
 class ANF_GameState;
@@ -81,6 +82,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Respawn")
 	TObjectPtr<UNF_PlayerRespawnComponent> PlayerRespawnComponent;
+	
+	UPROPERTY(VisibleAnywhere, Category = "NF|Core")
+	TObjectPtr<UNF_MatchResultComponent> MatchResultComponent;
 #pragma endregion
 	
 #pragma region MatchCommon
