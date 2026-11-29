@@ -110,4 +110,7 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-21
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_SlayerAttack);
+	
+	// @Owner: 명현 | 2026-11-29
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_TeamBase);
 };

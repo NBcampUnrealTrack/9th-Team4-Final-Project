@@ -74,14 +74,10 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
-	{
-		SetInComingDamage(0.0f);
-		return;
-	}
-	
+	if (IsPlayerDead() == true) return; 
+	if (IsPlayerInTeamBase() == true) return;
 	if (IsDamagedByTeam(Data) == true) return;
-
+	
 	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
 	{
 		SetInComingDamage(GetInComingDamage() * NFGetSkillDamageMultiplier(GetOwningAbilitySystemComponent()));
@@ -247,6 +243,31 @@ float UNF_PlayerStatusAttribute::GetTotalAdditionalDefence(const FGameplayEffect
 	
 	return TotalDefence;
 }
+
+
+bool UNF_PlayerStatusAttribute::IsPlayerDead()
+{
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
+	{
+		SetInComingDamage(0.0f);
+		return true;
+	}
+	
+	return false;
+}
+
+
+bool UNF_PlayerStatusAttribute::IsPlayerInTeamBase()
+{
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_Player::Player_State_TeamBase) == true)
+	{
+		SetInComingDamage(0.0f);
+		return true;
+	}
+	
+	return false;
+}
+
 
 bool UNF_PlayerStatusAttribute::IsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
 {

@@ -839,6 +839,15 @@ ANF_Player* ANF_BossBase::GetHighestDamageTarget(const float MaxRange) const
 	return BestPlayer;
 }
 
+float ANF_BossBase::GetRecordedDamageForPlayer(ANF_PlayerState* PlayerState) const
+{
+	if (!IsValid(PlayerState))
+	{
+		return 0.0f;
+	}
+	return DamageContribution.FindRef(TWeakObjectPtr<ANF_PlayerState>(PlayerState));
+}
+
 float ANF_BossBase::GetPatternDamage(const FGameplayTag DamageTag, const float FallbackDamage) const
 {
 	if (!bHasActiveCombatData || !DamageTag.IsValid())

@@ -491,7 +491,13 @@ void ANF_MonsterSpawner::HandleMonsterDied(
         return;
     }
 
-	ScheduleRespawn(RespawnDelay);
+	float Delay = RespawnDelay;
+	if (DeadMonster->IsEliteMonster())
+	{
+		Delay *= 2.0f;
+	}
+
+	ScheduleRespawn(Delay);
 }
 
 void ANF_MonsterSpawner::ScheduleRespawn(float Delay)
