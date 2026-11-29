@@ -1,6 +1,7 @@
 #include "UI/ViewModel/GamePlay/NF_ScoreboardEntryViewModel.h"
 
 #include "AbilitySystemComponent.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
 #include "Player/State/NF_PlayerState.h"
 
@@ -18,18 +19,27 @@ void UNF_ScoreboardEntryViewModel::BindPlayer(ANF_PlayerState* Player)
     
     UAbilitySystemComponent* ASC = Player->GetAbilitySystemComponent();
     if (!IsValid(ASC)) return;
+    
     BoundASC = ASC;
+    
+    DeadTagHandle = 
+        ASC->RegisterGameplayTagEvent(NFTag_LifeState::State_Life_Dead).AddUObject(this, &ThisClass::HandleDeadTagChanged);
+    UE_MVVM_SET_PROPERTY_VALUE(bIsDead, ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead));
     
     const FGameplayAttribute Attribute = UNF_PlayerLevelAttribute::GetCurrentLevelAttribute();
     
     LevelHandle = ASC->GetGameplayAttributeValueChangeDelegate(Attribute).AddUObject(this, &ThisClass::HandleLevelChanged);
-    
     UE_MVVM_SET_PROPERTY_VALUE(Level, FMath::FloorToInt(ASC->GetNumericAttribute(Attribute)));
 }
 
 void UNF_ScoreboardEntryViewModel::HandleLevelChanged(const FOnAttributeChangeData& Change)
 {
     UE_MVVM_SET_PROPERTY_VALUE(Level, FMath::FloorToInt(Change.NewValue));
+}
+
+void UNF_ScoreboardEntryViewModel::HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(bIsDead, NewCount > 0);
 }
 
 void UNF_ScoreboardEntryViewModel::RefreshCombatStats()
