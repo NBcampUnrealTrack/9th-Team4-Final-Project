@@ -694,6 +694,14 @@ Content/ProjectNF/Dev/Resource/*
 Content/ProjectNF/Dev/Resource/VFX/*
 !Content/ProjectNF/Dev/Resource/VFX/Test/
 
+!Content/ProjectNF/Dev/Resource/Material/
+Content/ProjectNF/Dev/Resource/Material/*
+!Content/ProjectNF/Dev/Resource/Material/Level/
+Content/ProjectNF/Dev/Resource/Material/Level/*
+!Content/ProjectNF/Dev/Resource/Material/Level/MI_NF_TeamBase.uasset
+!Content/ProjectNF/Dev/Resource/Material/Level/MI_NF_TeamBase_Inst.uasset
+!Content/ProjectNF/Dev/Resource/Material/Level/MI_NF_TeamBase02_Inst.uasset
+
 !Content/ProjectNF/Dev/Resource/Sound/
 Content/ProjectNF/Dev/Resource/Sound/*
 !Content/ProjectNF/Dev/Resource/Sound/Player/
