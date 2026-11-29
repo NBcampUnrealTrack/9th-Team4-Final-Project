@@ -1,6 +1,8 @@
 #include "Core/Lobby/NF_LobbyCameraDirector.h"
 
 #include "Camera/CameraComponent.h"
+#include "Core/Customization/NF_CharacterPresetSubsystem.h"
+#include "Core/Lobby/NF_LobbyCharacterPreview.h"
 #include "Components/AudioComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
@@ -28,6 +30,7 @@ void ANF_LobbyCameraDirector::BeginPlay()
 	Super::BeginPlay();
 	Camera->SetFieldOfView(FieldOfView);
 	ResolveFocusActor();
+	ApplyConfirmedCharacterPreset();
 	RestartIntro();
 
 	if (LobbyMusic.IsNull())
@@ -168,6 +171,24 @@ void ANF_LobbyCameraDirector::SetCameraSuspended(const bool bSuspended)
 	if (!bCameraSuspended)
 	{
 		TakeViewTarget(false);
+	}
+}
+
+FRotator ANF_LobbyCameraDirector::GetFocusFrontRotation() const
+{
+	const float BaseYaw = IsValid(FocusActor) ? FocusActor->GetActorRotation().Yaw : 0.0f;
+	return FRotator(0.0f, BaseYaw + FrontYawOffset, 0.0f);
+}
+
+void ANF_LobbyCameraDirector::ApplyConfirmedCharacterPreset()
+{
+	// 확정한 캐릭터 프리셋이 있으면 로비에 들어올 때부터 그 외형으로 보여 준다.
+	const APlayerController* Controller = GetLocalController();
+	const ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;
+	const UNF_CharacterPresetSubsystem* Presets = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_CharacterPresetSubsystem>() : nullptr;
+	if (Presets && Presets->HasConfirmed())
+	{
+		FNF_LobbyCharacterPreview::ApplyPreset(FocusActor, Presets->GetConfirmedIndex());
 	}
 }
 

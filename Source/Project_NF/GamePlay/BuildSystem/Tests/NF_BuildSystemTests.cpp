@@ -10,6 +10,8 @@
 #include "Abilities/GameplayAbility.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildEquipmentApplier.h"
+#include "GamePlay/BuildSystem/Player/NF_BuildAbilityGrantManager.h"
+#include "GAS/Manager/NF_BuildGEComponent.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildSystemSubsystem.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Data/NF_BuildItemSourceDataAsset.h"
@@ -115,6 +117,68 @@ namespace
 		return Rules;
 	}
 } // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildEffectRecoveryTest, "NF.Build.EffectRecovery",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FNF_BuildEffectRecoveryTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	ON_SCOPE_EXIT
+	{
+		World->EndPlay(EEndPlayReason::Quit);
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+	};
+	World->InitializeActorsForPlay(FURL());
+	World->BeginPlay();
+	AActor* Owner = World->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("Owner"), Owner)) return false;
+	UAbilitySystemComponent* ASC = NewObject<UAbilitySystemComponent>(Owner);
+	Owner->AddInstanceComponent(ASC);
+	ASC->RegisterComponent();
+	ASC->InitAbilityActorInfo(Owner, Owner);
+	UNF_BuildGEComponent* Effects = NewObject<UNF_BuildGEComponent>(Owner);
+	Owner->AddInstanceComponent(Effects);
+	Effects->RegisterComponent();
+
+	UNF_BuildRulesDataAsset* Rules = NewObject<UNF_BuildRulesDataAsset>();
+	UDataAsset* Source = MakeItem(Rules, TEXT("RecoveryArmor"), ENF_ItemType::Armor, 1);
+	FNF_BuildItemData& ItemData = SourceData(Rules, Source);
+	ItemData.EquippedEffects.Add(UNF_BuildTestEquippedEffect::StaticClass());
+	TMap<FName, FNF_BuildItemData> Data;
+	Data.Add(TEXT("RecoveryArmor"), ItemData);
+	const TArray<FNF_BuildSelection> Selection = {Select(TEXT("RecoveryArmor"))};
+	FNF_BuildAbilityGrantManager Grants;
+	ON_SCOPE_EXIT { Grants.Release(ASC); };
+	auto EffectCount = [ASC]() { return ASC->GetActiveEffects(FGameplayEffectQuery()).Num(); };
+	if (!TestTrue(TEXT("Initial grant"), Grants.Stage(Owner, ASC, Rules, Selection, Data))) return false;
+	Grants.Commit(ASC, Selection);
+	TestEqual(TEXT("One equipped effect"), EffectCount(), 1);
+
+	// ASC에 효과가 남아 있지만 담당 컴포넌트 참조를 잃은 실패 상황을 재현한다.
+	FNF_BuildGrantHandles& Handles = Grants.AppliedItems.FindChecked(TEXT("RecoveryArmor"));
+	const FGuid ApplyId = Handles.EffectApplyId;
+	Handles.EffectOwner.Reset();
+	AddExpectedError(TEXT("Build GE removal pending:"), EAutomationExpectedErrorFlags::Contains, 1);
+	Grants.Commit(ASC, {});
+	TestTrue(TEXT("Unconfirmed removal remains pending"), Grants.HasPendingRemovals());
+	TestFalse(TEXT("Missing component is not successful removal"), Grants.RetryPendingRemovals());
+	TestFalse(TEXT("Re-equip cannot grant another GE"), Grants.Stage(Owner, ASC, Rules, Selection, Data));
+	TestEqual(TEXT("Blocked re-equip leaves only the original GE"), EffectCount(), 1);
+
+	// 회수 담당자 복구 후 실제 제거 성공을 확인해야만 다시 부여할 수 있다.
+	Grants.PendingEffectRemovals.Add(ApplyId, Effects);
+	TestTrue(TEXT("Recovery removes the original GE"), Grants.RetryPendingRemovals());
+	TestEqual(TEXT("No residual GE"), EffectCount(), 0);
+	if (!TestTrue(TEXT("Re-equip after confirmed removal"), Grants.Stage(Owner, ASC, Rules, Selection, Data))) return false;
+	Grants.Commit(ASC, Selection);
+	TestEqual(TEXT("Re-equip applies exactly one GE"), EffectCount(), 1);
+	Grants.Release(ASC);
+	TestEqual(TEXT("Release removes equipped GE"), EffectCount(), 0);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildWeaponDefinitionTest, "NF.Build.WeaponDefinition",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -415,7 +479,20 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("같은 항목과 슬롯을 교체할 때 한 번만 차감"), PassiveRow->CostAfterSelection, 3);
 	}
 	PassiveData.AbilityLevel = 1;
+	// @Owner: 황준현 | 2026-11-30. 열린 패시브 칸(해금 전 1칸)이 차 있으면 다른 패시브로 바꾸지 않고 거절한다.
+	MakeItem(Rules, TEXT("ArmorUp"), ENF_ItemType::PassiveSkill, 1);
+	TestFalse(TEXT("패시브 칸이 가득 차면 새 패시브 선택 거절"), Build->SelectDraftItem(TEXT("ArmorUp")));
+	{
+		const TArray<FNF_BuildSelection> AfterReject = Build->GetDraftBuild();
+		TestTrue(TEXT("거절해도 기존 패시브는 유지"), AfterReject.ContainsByPredicate(
+			[](const FNF_BuildSelection& Selection) { return Selection.ItemId == TEXT("HealthUp"); }));
+		TestFalse(TEXT("거절한 패시브는 Draft에 들어가지 않음"), AfterReject.ContainsByPredicate(
+			[](const FNF_BuildSelection& Selection) { return Selection.ItemId == TEXT("ArmorUp"); }));
+		TestTrue(TEXT("거절 후 칸 선택 대기 없음"), Build->GetPendingSkill().IsNone());
+	}
 	Build->RevertDraftItem(TEXT("HealthUp"));
+	TestTrue(TEXT("기존 패시브를 해제하면 새 패시브 선택 가능"), Build->SelectDraftItem(TEXT("ArmorUp")));
+	Build->RevertDraftItem(TEXT("ArmorUp"));
 	Build->RevertDraftItem(TEXT("Rifle"));
 	Build->RequestApplyBuild({Select(TEXT("Rifle")), Select(TEXT("Grenade"))}, Shop);
 	TestEqual(TEXT("Initial build committed"), Build->GetCurrentBuild().Num(), 2);
@@ -471,7 +548,7 @@ bool FNF_BuildServerTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("두 번째 슬롯의 InputID는 1"), Spec->InputID, 1);
 	}
-	// 장착 중인 Rifle·Grenade는 코스트에서 빠지므로, 새로 고른 Dash+HealthUp(5)가 상한 4를 넘게 한다.
+	// 기존 Rifle·Grenade를 포함한 전체 비용이 상한을 넘으면 요청을 거절한다.
 	TestTrue(TEXT("예산 초과 확인용 상한 축소"), Build->UpdateBuildCostLimit(4));
 	Build->RequestApplyBuild(
 		{Select(TEXT("Rifle")), Select(TEXT("Grenade")), Select(TEXT("Dash"), 1), Select(TEXT("HealthUp"))}, Shop);
@@ -757,7 +834,7 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	const TArray<FNF_BuildEquippedItem> Equipped;
 	const FNF_BuildQueryContext First = {FirstRules, 8, true, Current, Draft, Picked, Equipped};
 	const FNF_BuildQueryContext Second = {SecondRules, 2, true, Current, Draft, Picked, Equipped};
-	TestEqual(TEXT("장착품은 무료, 이번에 고른 항목만 표시"), Service->GetShopPreview(First).DisplayCost, 1);
+	TestEqual(TEXT("기존 장착품을 포함한 전체 비용 표시"), Service->GetShopPreview(First).DisplayCost, 3);
 	TestEqual(TEXT("다른 플레이어의 코스트 상한 사용"), Service->GetShopPreview(Second).Validation.CostLimit, 2);
 	const FNF_BuildShopPreview FirstAgain = Service->GetShopPreview(First);
 	TestEqual(TEXT("다른 요청 이후에도 첫 플레이어 상한 유지"), FirstAgain.Validation.CostLimit, 8);
@@ -765,16 +842,25 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("다른 상점 원본과 섞이지 않음"), FirstAgain.Draft[0].Data.Cost, 2);
 	}
+	// 빈 목록 또는 일부 목록을 보내도 기존 장착품의 비용을 면제하지 않는다.
+	const FNF_BuildValidation EmptyPaid = Service->ValidateBuild(FirstRules, 2, Draft, Current, {});
+	TestEqual(TEXT("빈 비용 대상 목록으로 상한을 우회할 수 없다"), EmptyPaid.Result, ENF_BuildResult::CostLimitExceeded);
+	TestEqual(TEXT("서버와 UI의 총 비용 일치"), EmptyPaid.TotalCost, FirstAgain.DisplayCost);
+	TestEqual(TEXT("일부 비용 대상 목록도 전체 비용 검증"),
+	          Service->ValidateBuild(FirstRules, 2, Draft, Current, Picked.Array()).Result,
+	          ENF_BuildResult::CostLimitExceeded);
+	TestEqual(TEXT("전체 비용이 상한과 같으면 적용 가능"),
+	          Service->ValidateBuild(FirstRules, 3, Draft, Current, {}).Result, ENF_BuildResult::Success);
 	const TSet<FName> PickedAgain = {FName(TEXT("Rifle")), FName(TEXT("HealthUp"))};
 	const FNF_BuildQueryContext Reselected = {SecondRules, 2, true, Current, Draft, PickedAgain, Equipped};
 	TestEqual(TEXT("재선택한 장착품은 해당 상점 비용 반영"), Service->GetShopPreview(Reselected).DisplayCost, 8);
 	TestEqual(TEXT("재선택 비용의 상한 초과 검증"), Service->GetShopPreview(Reselected).Validation.Result,
 	          ENF_BuildResult::CostLimitExceeded);
 
-	// @Owner: 황준현 | 2026-11-16. 넣으면 상한을 넘는 항목 판단(표시 코스트 1, 상한 3).
-	const FNF_BuildQueryContext Tight = {FirstRules, 3, true, Current, Draft, Picked, Equipped};
-	TestEqual(TEXT("빈 칸에 넣으면 현재 코스트에 더한다"), Service->GetCostAfterPlacement(Tight, TEXT("Dash"), 0), 5);
-	TestEqual(TEXT("상한과 같으면 넣을 수 있다"), Service->GetCostAfterPlacement(Tight, TEXT("Grenade"), 0), 3);
+	// @Owner: 황준현 | 2026-11-16. 넣으면 상한을 넘는 항목 판단(표시 코스트 3, 상한 5).
+	const FNF_BuildQueryContext Tight = {FirstRules, 5, true, Current, Draft, Picked, Equipped};
+	TestEqual(TEXT("빈 칸에 넣으면 현재 코스트에 더한다"), Service->GetCostAfterPlacement(Tight, TEXT("Dash"), 0), 7);
+	TestEqual(TEXT("상한과 같으면 넣을 수 있다"), Service->GetCostAfterPlacement(Tight, TEXT("Grenade"), 0), 5);
 	const FNF_BuildShopPreview TightPreview = Service->GetShopPreview(Tight);
 	auto ExceedsInTight = [&TightPreview](const TCHAR* ItemId)
 	{
@@ -791,8 +877,8 @@ bool FNF_BuildServiceTest::RunTest(const FString& Parameters)
 	const TArray<FNF_BuildSelection> WithGrenade = {Select(TEXT("Rifle")), Select(TEXT("HealthUp")), Select(TEXT("Grenade"), 0)};
 	const TSet<FName> PickedWithGrenade = {FName(TEXT("HealthUp")), FName(TEXT("Grenade"))};
 	const FNF_BuildQueryContext Replace = {FirstRules, 8, true, Current, WithGrenade, PickedWithGrenade, Equipped};
-	TestEqual(TEXT("같은 칸의 기존 항목은 교체되어 빠진다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 0), 5);
-	TestEqual(TEXT("다른 칸에 넣으면 기존 항목이 남는다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 1), 7);
+	TestEqual(TEXT("같은 칸의 기존 항목은 교체되어 빠진다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 0), 7);
+	TestEqual(TEXT("다른 칸에 넣으면 기존 항목이 남는다"), Service->GetCostAfterPlacement(Replace, TEXT("Dash"), 1), 9);
 
 	FNF_BuildEquippedItem Snapshot;
 	Snapshot.ItemId = TEXT("Rifle");

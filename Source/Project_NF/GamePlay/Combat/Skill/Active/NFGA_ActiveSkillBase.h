@@ -7,6 +7,7 @@ class UAnimMontage;
 class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
 class ANF_SkillCastVisual;
+class ANF_SkillCameraActor;
 class ANF_SkillVisualActor;
 class UEnhancedInputComponent;
 class UInputMappingContext;
@@ -113,12 +114,16 @@ private:
 	UPROPERTY(Transient)
 	FGameplayEventData DeferredActivationEvent;
 	void PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo);
+	void StartCastCamera();
+	void StopSkillCamera(bool bAllowCastToFinish);
 	void CheckLocalInputValidity();
 	bool UsesProjectileExecution() const;
 	void StartAutomaticExecution();
 	void FinishAutomaticExecution();
 	float RuntimeExecutionDuration = -1.f;
 	bool bCastMontageRequested = false;
+	bool bCastCameraRequested = false;
+	bool bActivationSoundRequested = false;
 	bool bSkillVisualRequested = false;
 	bool bSkillVisualInstant = false;
 	bool bLocalInputHolding = false;
@@ -129,6 +134,12 @@ private:
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCameraActor> ActiveSkillCamera;
+	UPROPERTY(Transient)
+	TObjectPtr<class ANF_SkillSoundActor> ActiveChargeSound;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillSoundActor> ActiveActivationSound;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeMontageVisual;
 	UPROPERTY(Transient)

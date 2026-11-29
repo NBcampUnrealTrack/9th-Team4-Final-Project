@@ -97,7 +97,7 @@ float UNFGA_MeleeHitCheck::GetDamageMagnitude()
 	
 	DamageMagnitude = FMath::Clamp(DamageMagnitude, 1.0f, FMath::Floor(DamageMagnitude));
 	
-	UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("DamageMagnitude = %f"), DamageMagnitude));
+	//UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("DamageMagnitude = %f"), DamageMagnitude));
 	
 	return DamageMagnitude;
 }

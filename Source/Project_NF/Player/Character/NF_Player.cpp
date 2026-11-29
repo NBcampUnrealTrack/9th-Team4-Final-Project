@@ -24,6 +24,7 @@
 #include "Player/State/NF_PlayerState.h"
 #include "Engine/LocalPlayer.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_WeaponTrinketComponent.h"
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
@@ -32,6 +33,7 @@
 #include "Player/Component/NF_PingComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
+#include "Player/Component/NF_TeamSignWidgetComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
@@ -75,7 +77,8 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SpringArmComponent->bUsePawnControlRotation = true;
 	SpringArmComponent->bEnableCameraLag = true;
 	SpringArmComponent->CameraLagSpeed = 10.0f;
-	SpringArmComponent->bDoCollisionTest = false;
+	SpringArmComponent->bDoCollisionTest = true;
+	SpringArmComponent->ProbeChannel = ECC_GameTraceChannel3;
 	
 	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent, USpringArmComponent::SocketName);
@@ -118,6 +121,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	
 	//Consumable
 	NF_ConsumableComponent = CreateDefaultSubobject<UNF_ConsumableComponent>(TEXT("NF_ConsumableComponent"));
+	NF_WeaponTrinketComponent = CreateDefaultSubobject<UNF_WeaponTrinketComponent>(TEXT("NF_WeaponTrinketComponent"));
 	
 	//Cosmetic
 	NF_PlayerVisualMeshCustomizedComponent = CreateDefaultSubobject<UNF_PlayerVisualMeshCustomizedComponent>(TEXT("NF_PlayerVisualMeshCustomizedComponent"));
@@ -126,6 +130,10 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//UI
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
+	
+	NF_TeamSignWidgetComponent = CreateDefaultSubobject<UNF_TeamSignWidgetComponent>(TEXT("NF_TeamSignWidgetComponent"));
+	NF_TeamSignWidgetComponent->SetupAttachment(GetRootComponent());
+	NF_TeamSignWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
 }
 
 
@@ -248,12 +256,34 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 {
 	if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
 	
-	auto* ASC = GetAbilitySystemComponent();
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (IsValid(ASC) == false) return;
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return;
 	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
 	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
+	if (ActionType == ENF_PlayerActionType::Interaction)
+	{
+		TryInteraction(SendController);
+		return;
+	}	
+	
+	if (ActionType == ENF_PlayerActionType::Ping)
+	{
+		TryPing();
+		return;
+	}
+	
+		
+	if (ActionType == ENF_PlayerActionType::Reload)
+	{
+		TryReload();
+		return;
+	}
+	
+	
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_TeamBase) == true) return;
+	
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
 		TryMeleeAttack();
@@ -285,13 +315,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TryZoom(ActionType);
 		return;
 	}
-		
-	if (ActionType == ENF_PlayerActionType::Reload)
-	{
-		TryReload();
-		return;
-	}
-		
+	
 	if (ActionType == ENF_PlayerActionType::SkillA)
 	{
 		TrySkillActionWithInputID(SkillButtonA_InputID);
@@ -313,11 +337,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		return;
 	}
 			
-	if (ActionType == ENF_PlayerActionType::Interaction)
-	{
-		TryInteraction(SendController);
-		return;
-	}	
+
 	
 	if (ActionType == ENF_PlayerActionType::UseItem)
 	{
@@ -325,13 +345,9 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		return;
 	}
 	
-	if (ActionType == ENF_PlayerActionType::Ping)
-	{
-		TryPing();
-		return;
-	}
 	
-	if (ActionType == ENF_PlayerActionType::TestMeshSwap_Pre)
+	
+	/*if (ActionType == ENF_PlayerActionType::TestMeshSwap_Pre)
 	{
 		++TestCustomizedIndex;
 		TestCustomizedIndex = FMath::Clamp(TestCustomizedIndex, 0, 7);
@@ -345,7 +361,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TestCustomizedIndex = FMath::Clamp(TestCustomizedIndex, 0, 7);
 		TryChangeVisualMesh(TestCustomizedIndex);
 		return;
-	}
+	}*/
 }	
 
 	#pragma region TryAction Function
@@ -388,31 +404,23 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryStartFire()
 	{
+		if (IsReadyToFire() == false) return;
 		if (IsEquippedToMainWeapon() == false) return;
 	
-		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-		if (IsValid(ASC) == false) return;
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
+		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 	
 		if (IsValid(NF_WeaponComponent) == false) return;
-	
-		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, true);
 		NF_WeaponComponent->StartFire();
 	}
 
 	void ANF_Player::TryStopFire()
 	{
-		UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-		if (IsValid(ASC) == false) return;
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return;
-	
+		if (IsReadyToFire() == false) return;
 		if (IsEquippedToMainWeapon() == false) return;
 	
-		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return;
-	
 		if (IsValid(NF_WeaponComponent) == false) return;
-	
 		NF_WeaponComponent->StopFire();
+	
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
 	}
 
@@ -459,6 +467,13 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		UKismetSystemLibrary::PrintString(this,
 			FString::Printf(TEXT("%d 번 스킬을 사용 합니다."), InputID + 1));
 	
+		if (IsValid(NF_WeaponComponent) == true)
+		{
+			NF_WeaponComponent->StopZoom();
+			UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByZoom(this, false);
+			MotionMatchingComponent->SetForceWalk(false);
+		}
+	
 		GetAbilitySystemComponent()->AbilityLocalInputPressed(InputID);
 	}
 
@@ -480,6 +495,17 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		if (IsValid(NF_PingComponent) == false) return;
 		NF_PingComponent->TryPing();
 	}
+
+bool ANF_Player::IsReadyToFire()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsValid(ASC) == false) return false;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return false;
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_MeleeAttack) == true) return false;
+	if (ASC->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return false;
+	
+	return true;
+}
 
 
 	void ANF_Player::TryChangeVisualMesh(int32 Index)
@@ -566,6 +592,13 @@ void ANF_Player::InitAbilitySystem()
 	}
 }
 
+void ANF_Player::CancelAbilities()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (ASC == nullptr) return;
+	ASC->CancelAllAbilities();
+}
+
 
 void ANF_Player::OnBindTagEvent()
 {
@@ -596,6 +629,11 @@ void ANF_Player::OnBindTagEvent()
 		NFTag_Player::Player_State_SlayerAttack, EGameplayTagEventType::NewOrRemoved);
 	SlayerAttackTagEvent.RemoveAll(this);
 	SlayerAttackTagEvent.AddUObject(this, &ThisClass::OnSlayerAttackTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& PlayerInTeamBaseEvent = ASC->RegisterGameplayTagEvent(
+	NFTag_Player::Player_State_TeamBase, EGameplayTagEventType::NewOrRemoved);
+	PlayerInTeamBaseEvent.RemoveAll(this);
+	PlayerInTeamBaseEvent.AddUObject(this, &ThisClass::OnPlayerInTeamBaseTagChanged);
 }
 
 
@@ -730,6 +768,16 @@ void ANF_Player::OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 Ne
 	}
 }
 
+void ANF_Player::OnPlayerInTeamBaseTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (NewCount >= 1)
+	{
+		TryStopFire();
+		MotionMatchingComponent->SetForceWalk(false);
+		GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::CancelAbilities);
+	}
+}
+
 
 void ANF_Player::ConfigStatusAttribute()
 {
@@ -747,12 +795,12 @@ void ANF_Player::OnOutOfHealthCpp()
 	if (HasAuthority() == true)
 	{
 		NF_PlayerLifeComponent->HandleHealthReachedZero();
-		GainExpToKiller();
+		GainExp();
 	}
 }
 
 
-void ANF_Player::GainExpToKiller()
+void ANF_Player::GainExp()
 {
 	auto* VictimPlayerStatusAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerStatusAttribute>();
 	if (IsValid(VictimPlayerStatusAttribute) == false) return;
@@ -760,24 +808,18 @@ void ANF_Player::GainExpToKiller()
 	auto* VictimPlayerLevelAttribute = GetAbilitySystemComponent()->GetSet<UNF_PlayerLevelAttribute>();
 	if (IsValid(VictimPlayerLevelAttribute) == false) return;
 	
-	auto* VictimPlayerState = GetPlayerState<APlayerState>();
+	auto* VictimPlayerState = GetPlayerState<ANF_PlayerState>();
 	if (IsValid(VictimPlayerState) == false) return;
-		
+	
 	auto* NF_KillerPlayerState = Cast<ANF_PlayerState>(VictimPlayerStatusAttribute->GetLethalDamageInstigatorPlayerState());
-	if (IsValid(NF_KillerPlayerState) == false) return;
-	if (IsValid(NF_KillerPlayerState->NF_PlayerDataAsset) == false) return;
 	
-	if (NF_KillerPlayerState == VictimPlayerState) return;
-	
-	auto* NF_KillerPlayerASC = NF_KillerPlayerState->GetAbilitySystemComponent();
 	const auto& NF_IncomingExp_GEClass = 
 		UNF_GEManagerSubsystem::FindEffect(this, &UNF_PlayerGEDataAsset::NF_IncomingExp_GEClass);
 	
 	float VictimPlayerDropExpOnDeath = VictimPlayerLevelAttribute->GetDatatableFromPlayerLevel().DropExpOnDeath;
 	
-	UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
-		NF_KillerPlayerASC, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath,NFTag_Player::Data_InComingEXP);
-	
+	GainExpToKiller(NF_KillerPlayerState, VictimPlayerState, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath);
+	GainExpToAssist(NF_KillerPlayerState, VictimPlayerState, NF_IncomingExp_GEClass, VictimPlayerDropExpOnDeath);
 	
 	#pragma region 명우님 요청으로 주석
 	//TODO 명우님 요청 사항으로 주석 된 내용
@@ -790,7 +832,41 @@ void ANF_Player::GainExpToKiller()
 		}
 	}*/
 	#pragma endregion 
+}
+
+
+void ANF_Player::GainExpToKiller(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, 
+TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude)
+{
+	if (IsValid(KillerPlayerState) == true)
+	{
+		if (IsValid(KillerPlayerState->NF_PlayerDataAsset) == false) return;
 	
+		if (KillerPlayerState == VictimPlayerState) return;
+	
+		auto* NF_KillerPlayerASC = KillerPlayerState->GetAbilitySystemComponent();
+		
+		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
+			NF_KillerPlayerASC, GE_Class, GE_Magnitude,NFTag_Player::Data_InComingEXP);
+	}
+}
+
+
+void ANF_Player::GainExpToAssist(ANF_PlayerState* KillerPlayerState, ANF_PlayerState* VictimPlayerState, TSubclassOf<UGameplayEffect> GE_Class, float GE_Magnitude)
+{
+	VictimPlayerState->SelectAssistPlayerState();
+	
+	auto* NF_AssistPlayerState = Cast<ANF_PlayerState>(VictimPlayerState->GetAssistPlayerState());
+	if (IsValid(NF_AssistPlayerState) == true)
+	{
+		if (IsValid(NF_AssistPlayerState->NF_PlayerDataAsset) == false) return;
+		if (NF_AssistPlayerState == KillerPlayerState) return;
+		
+		float AssistExp = GE_Magnitude * NF_AssistPlayerState->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
+	
+		UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToSelfWithSetByCaller(
+			NF_AssistPlayerState->GetAbilitySystemComponent(), GE_Class, AssistExp, NFTag_Player::Data_InComingEXP);
+	}
 }
 
 

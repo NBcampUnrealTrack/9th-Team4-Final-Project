@@ -12,6 +12,7 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Materials/MaterialInterface.h"
@@ -161,6 +162,7 @@ void UNFGA_BossBurstCombo::HitStep()
 
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(Step.DamageTag, Step.Damage));
+	if (Spec.IsValid()) Spec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 	int32 HitCount = 0;
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{

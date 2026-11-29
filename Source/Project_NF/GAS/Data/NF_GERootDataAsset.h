@@ -27,16 +27,16 @@ public:
 	TObjectPtr<UNF_RewardGEDataAsset> RewardGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
-	TObjectPtr<UNF_SurvivalGEDataAsset> SurvivalGEDataAsset;
+	TSoftObjectPtr<UNF_SurvivalGEDataAsset> SurvivalGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
 	TObjectPtr<UNF_PlayerGEDataAsset> PlayerGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
-	TObjectPtr<UNF_MonsterGEDataAsset> MonsterGEDataAsset;
+	TSoftObjectPtr<UNF_MonsterGEDataAsset> MonsterGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
-	TObjectPtr<UNF_BossGEDataAsset> BossGEDataAsset;
+	TSoftObjectPtr<UNF_BossGEDataAsset> BossGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
 	TObjectPtr<UNF_SkillGEDataAsset> SkillGEDataAsset;
@@ -45,5 +45,5 @@ public:
 	TObjectPtr<UNF_EquipmentGEDataAsset> EquipmentGEDataAsset;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GameplayEffects")
-	TObjectPtr<UNF_ConsumableGEDataAsset> ConsumableGEDataAsset;
+	TSoftObjectPtr<UNF_ConsumableGEDataAsset> ConsumableGEDataAsset;
 };

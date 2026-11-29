@@ -78,6 +78,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitReactSound, "GameplayCue.Player.HitReactSound", "피격 시 히트 리액션과 함께 재생되는 큐 (사운드, 피, 카메라 흔들림)");
 	
+	// @Owner: 명현 | 2026-11-26
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_HitReact, "GameplayCue.Player.HitReact", "피격 시 애디티브 히트 리액트 몽타주 재생 (연출 전용, ASC 몽타주를 쓰지 않음)");
+	
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Slayer_Equip, "GameplayCue.Slayer.Equip", "슬레이어모드의 검 소환 관련 효과");
 	
@@ -86,6 +89,9 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LowHealth, "GameplayCue.Player.LowHealth", "HP 30% 이하인 동안 붙어 있는 큐. 로컬 플레이어 카메라 비네트 켜기/끄기");
+	
+	// @Owner: 명현 | 2026-11-28
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LevelUp, "GameplayCue.Player.LevelUp", "플레이어 레벨업 시 캐릭터에 VFX 재생");
 	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Invincible, "Player.State.Invincible", "플레이어가 잠시 무적 상태에 접어들때 쓰는 태그")
@@ -104,5 +110,8 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_SlayerAttack, "Player.State.SlayerAttack", "슬레이어 콤보 공격 재생 중");
+	
+	// @Owner: 명현 | 2026-11-21
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_TeamBase, "Player.State.TeamBase", "플레이어가 기지에 있는 상태");
 	
 }

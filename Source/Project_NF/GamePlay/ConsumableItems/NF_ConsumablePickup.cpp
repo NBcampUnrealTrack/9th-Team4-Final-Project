@@ -71,23 +71,14 @@ bool ANF_ConsumablePickup::TryPickup(const APlayerController* InteractedControll
 	};
 	if (!HasAuthority() || bPickingUp || IsActorBeingDestroyed() || !GetWorld()
 		|| !IsValid(InteractedController) || !InteractedController->HasAuthority()
-		|| InteractedController->GetWorld() != GetWorld() || !IsValid(ItemData) || Quantity <= 0
-		|| !FMath::IsFinite(MaxPickupDistance) || MaxPickupDistance <= 0.f)
+		|| InteractedController->GetWorld() != GetWorld() || !IsValid(ItemData) || Quantity <= 0)
 	{
-		return Reject(TEXT("서버/컨트롤러/DA/수량/거리설정 확인 필요 또는 이미 획득 중"));
+		return Reject(TEXT("서버/컨트롤러/DA/수량 확인 필요 또는 이미 획득 중"));
 	}
 	APawn* Pawn = InteractedController->GetPawn();
 	if (!IsValid(Pawn) || Pawn->IsActorBeingDestroyed() || Pawn->GetController() != InteractedController
 		|| Pawn->GetWorld() != GetWorld()) { return Reject(TEXT("컨트롤러가 조종하는 유효한 캐릭터 없음")); }
-	const FVector PawnLocation = Pawn->GetActorLocation();
-	const FVector PickupLocation = GetActorLocation();
-	if (PawnLocation.ContainsNaN() || PickupLocation.ContainsNaN()
-		|| FVector::DistSquared(PawnLocation, PickupLocation) > FMath::Square(static_cast<double>(MaxPickupDistance)))
-	{
-		UE_LOG(LogProject_NF, Warning, TEXT("[ConsumablePickup][거리 초과] 현재=%.1fcm | 허용=%.1fcm"),
-			FVector::Dist(PawnLocation, PickupLocation), MaxPickupDistance);
-		return Reject(TEXT("획득 거리 초과 또는 위치 오류"));
-	}
+	// 거리와 상호작용 대상 판정은 플레이어의 NF_InteractionComponent가 담당한다.
 	auto* Inventory = Pawn->FindComponentByClass<UNF_ConsumableComponent>();
 	if (!IsValid(Inventory)) { return Reject(TEXT("캐릭터에 NF_ConsumableComponent가 없음")); }
 	if (auto* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn, true))
@@ -97,22 +88,6 @@ bool ANF_ConsumablePickup::TryPickup(const APlayerController* InteractedControll
 			|| ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead)) { return Reject(TEXT("사망 또는 기절 상태")); }
 		if (ASC->GetSet<UNF_PlayerStatusAttribute>()
 			&& ASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute()) <= 0.f) { return Reject(TEXT("현재 체력이 0 이하")); }
-	}
-	if (bRequireLineOfSight)
-	{
-		FVector EyeLocation;
-		FRotator EyeRotation;
-		Pawn->GetActorEyesViewPoint(EyeLocation, EyeRotation);
-		if (EyeLocation.ContainsNaN()) { return Reject(TEXT("눈 위치 오류")); }
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(ConsumablePickup), false, Pawn);
-		FHitResult Hit;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, EyeLocation, PickupLocation, ECC_Visibility, Params)
-			&& Hit.GetActor() != this)
-		{
-			UE_LOG(LogProject_NF, Warning, TEXT("[ConsumablePickup][가림] 장애물=%s | 컴포넌트=%s"),
-				*GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()));
-			return Reject(TEXT("서버 시야 검사에서 다른 물체에 막힘"));
-		}
 	}
 
 	TGuardValue<bool> PickupGuard(bPickingUp, true);

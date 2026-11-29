@@ -15,6 +15,7 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
+#include "GAS/Tags/NFTag_AttackType.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "Sound/SoundBase.h"
 #include "GAS/Tags/NFTag_LifeState.h"
@@ -154,6 +155,7 @@ void UNFGA_BossRadialSlam::StrikeCircle()
 	if (!IsActive()) return;
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(DamageDataTag, CircleDamage));
+	if (Spec.IsValid()) Spec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 	int32 HitCount = 0;
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
@@ -226,6 +228,7 @@ void UNFGA_BossRadialSlam::StrikeLines()
 	}
 	const FGameplayEffectSpecHandle Spec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
 		GetConfiguredDamage(LineDamageDataTag, LineDamage));
+	if (Spec.IsValid()) Spec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
 	for (ANF_Player* Player : Victims)
 	{
 		ApplyEffectToActor(Player, Spec);

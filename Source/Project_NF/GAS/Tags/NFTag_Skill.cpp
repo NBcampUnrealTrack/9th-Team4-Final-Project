@@ -2,6 +2,13 @@
 
 namespace NFTag_Skill
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_ShieldBreaker_BonusDamage, "Data.ShieldBreaker.BonusDamage", "실드브레이커 추가 실드 감소량. GE에는 음수로 전달한다.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_ShieldBreakerBonus, "Damage.ShieldBreakerBonus", "실드브레이커 추가 피해. 원래 공격과 별개의 명중으로 처리하지 않는다.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_GroundZone, "Damage.GroundZone", "장판의 주기 피해. 명중 장판 패시브를 다시 발동시키지 않는다.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_LifeSteal_Heal, "Data.LifeSteal.Heal", "실제 HP+실드 피해를 기준으로 계산한 HP 회복량.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_LifeSteal_Activate, "GameplayCue.Skill.LifeSteal.Activate", "흡혈로 실제 HP가 회복됐을 때 소유자 위치에서 재생.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_ShieldBurst_Activate, "GameplayCue.Skill.ShieldBurst.Activate", "실드 파괴 시 소유자 위치에서 폭발 연출.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_ShieldBurst, "Damage.ShieldBurst", "실드 폭발 피해. 폭발 간 재귀 발동을 방지한다.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_OutOfCombatHeal, "Data.Heal.OutOfCombat", "비전투 회복 패시브의 1회 고정 회복량.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_OutOfCombatRegen, "UI.Status.OutOfCombatRegen", "비전투 체력 회복이 진행 중인 버프창 식별자.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_Status_Bleed, "UI.Status.Bleed", "버프창의 출혈 항목 식별자.");
@@ -18,6 +25,7 @@ namespace NFTag_Skill
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Thorns_Activate, "GameplayCue.Skill.Thorns.Activate", "가시갑옷 반사 성공 순간 연출. RawMagnitude는 반사 GE에 전달한 피해량.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Berserker_Activate, "GameplayCue.Skill.Berserker.Activate", "버서커 새 중첩 연출. RawMagnitude는 현재 중첩 수.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_Indomitable_Activate, "GameplayCue.Skill.Indomitable.Activate", "불굴 발동 순간 몽타주·이펙트 연출. RawMagnitude는 차단한 예상 HP 피해량.");
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Skill_DoubleJump_Activate, "GameplayCue.Skill.DoubleJump.Activate", "실제 추가 점프 성공 시 호출할 연출. 장착 시점에는 호출하지 않는다.");
 	// @Owner: 이정준 (구현: Codex) | 2026-10-22
 	PROJECT_NF_API UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_Reflected, "Data.Damage.Reflected",

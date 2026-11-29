@@ -103,6 +103,7 @@ bool ANF_WeaponBase::ApplyBuildWeaponData(UNF_WeaponDataAsset* NewData)
 		}
 	}
 	CancelReload();
+	CancelPendingShots();
 	WeaponData = NewData;
 	LastFireTime = -1.e30;
 	FiringSpread = FNF_WeaponSpreadState();
@@ -287,7 +288,8 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 		UEngineTypes::ConvertToTraceType(ECC_Visibility),
 		false,                          // bTraceComplex
 		ActorsToIgnore,
-		(bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None),   // 끄려면 None
+		// (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None),
+		EDrawDebugTrace::None,
 		Hit,
 		true,                           // bIgnoreSelf
 		FLinearColor::Green,            // 충돌 전 구간
@@ -300,14 +302,15 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 		bHit = UKismetSystemLibrary::LineTraceSingle(
 			this, TraceStart, TraceEnd,
 			UEngineTypes::ConvertToTraceType(ECC_Visibility),
-			false, ActorsToIgnore, (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None), Hit, true,
+			// false, ActorsToIgnore, (bDrawDebug ? EDrawDebugTrace::ForDuration : EDrawDebugTrace::None), Hit, true,
+			false, ActorsToIgnore, EDrawDebugTrace::None, Hit, true,
 			FLinearColor::Green, FLinearColor::Red, DebugDuration);
 	}
 
 	AimPoint = bHit ? Hit.ImpactPoint : TraceEnd;
 	AimHit = Hit;
-	if (bDrawDebug)
-		DrawDebugSphere(GetWorld(), ViewLocation, 8.f, 12, FColor::Blue, false, DebugDuration);
+	// if (bDrawDebug)
+	// 	DrawDebugSphere(GetWorld(), ViewLocation, 8.f, 12, FColor::Blue, false, DebugDuration);
 	return true;
 }
 
@@ -318,10 +321,10 @@ FVector ANF_WeaponBase::GetFireDirection(const FTransform& MuzzleTransform) cons
 	if (!ResolveAimPoint(AimPoint, AimHit, true))
 		return MuzzleTransform.GetRotation().GetForwardVector();
 	const FVector MuzzleLocation = MuzzleTransform.GetLocation();
-	DrawDebugSphere(GetWorld(), MuzzleLocation, 8.f, 12, FColor::Yellow, false, 3.f);
-	DrawDebugSphere(GetWorld(), AimPoint, 10.f, 12,
-		AimHit.bBlockingHit ? FColor::Red : FColor::White, false, 3.f);
-	DrawDebugLine(GetWorld(), MuzzleLocation, AimPoint, FColor::Cyan, false, 3.f, 0, 2.f);
+	// DrawDebugSphere(GetWorld(), MuzzleLocation, 8.f, 12, FColor::Yellow, false, 3.f);
+	// DrawDebugSphere(GetWorld(), AimPoint, 10.f, 12,
+	// 	AimHit.bBlockingHit ? FColor::Red : FColor::White, false, 3.f);
+	// DrawDebugLine(GetWorld(), MuzzleLocation, AimPoint, FColor::Cyan, false, 3.f, 0, 2.f);
 	return (AimPoint - MuzzleLocation).GetSafeNormal();
 }
 
@@ -376,13 +379,23 @@ bool ANF_WeaponBase::FireProjectile()
 	if (GetRemainingFireDelay() > 0.f)
 		return false;
 
+	return SpawnShotProjectiles(CurrentAmmo == 1, 1);
+}
+
+bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
+{
+	if (!HasAuthority() || !GetWorld() || !IsValid(WeaponMeshComponent) ||
+		!IsValid(WeaponData) || !WeaponData->ProjectileClass || bIsReloading)
+	{
+		return false;
+	}
+
 	const FTransform MuzzleTransform = WeaponMeshComponent->GetSocketTransform(GetMuzzleSocketName(),
 			RTS_World);
 	const FVector Forward = GetFireDirection(MuzzleTransform);
 
 	const int32 PelletCount = WeaponData->ProjectilesPerShot;
 	AActor* Shooter = IsValid(GetInstigator()) ? GetInstigator() : GetOwner();
-	const bool bLastRound = CurrentAmmo == 1;
 	
 	const float ShotDamage = UNF_WeaponDamageLibrary::CalculateShotDamage(
 		Shooter, WeaponData->Damage, bLastRound);
@@ -427,9 +440,9 @@ bool ANF_WeaponBase::FireProjectile()
 		ShotDirections.Emplace(SpawnTransform.GetRotation().GetForwardVector());
 		
 		// 발사체를 Spawn한 직후, 생성된 발사체의 실제 위치 표시
-		DrawDebugSphere(
-			GetWorld(), Projectile->GetActorLocation(), 10.f, 12,
-			FColor::Yellow, false, 3.f);
+		// DrawDebugSphere(
+		// 	GetWorld(), Projectile->GetActorLocation(), 10.f, 12,
+		// 	FColor::Yellow, false, 3.f);
 	}
 
 	if (SpawnedProjectiles.IsEmpty())
@@ -442,7 +455,10 @@ bool ANF_WeaponBase::FireProjectile()
 	FiringSpread.Fraction = PostShotSpreadFraction;
 	FiringSpread.ServerTime = ShotServerTime;
 	ForceNetUpdate();
-	SetCurrentAmmo(CurrentAmmo - 1);
+	if (AmmoCost > 0)
+	{
+		SetCurrentAmmo(FMath::Max(0, CurrentAmmo - AmmoCost));
+	}
 	if (IsValid(Shooter))
 	{
 		// 산탄의 펠릿 수와 무관하게 성공한 발사당 한 번만 전송한다.
@@ -509,6 +525,7 @@ bool ANF_WeaponBase::CanReload() const
 
 void ANF_WeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CancelPendingShots();
 	CancelReload();
 	Super::EndPlay(EndPlayReason);
 }
@@ -538,6 +555,19 @@ void ANF_WeaponBase::FinishReload()
 	{
 		SetCurrentAmmo(FMath::Max(0, WeaponData->MagazineSize));
 	}
+	ForceNetUpdate();
+}
+
+void ANF_WeaponBase::SetRecoilMultiplier(float NewMultiplier)
+{
+	if (!HasAuthority() || !FMath::IsFinite(NewMultiplier))
+		return;
+
+	const float ClampedMultiplier = FMath::Max(0.f, NewMultiplier);
+	if (RecoilMultiplier == ClampedMultiplier)
+		return;
+
+	RecoilMultiplier = ClampedMultiplier;
 	ForceNetUpdate();
 }
 
@@ -571,5 +601,6 @@ void ANF_WeaponBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ANF_WeaponBase, CurrentAmmo);
 	DOREPLIFETIME(ANF_WeaponBase, WeaponData);
 	DOREPLIFETIME(ANF_WeaponBase, bIsReloading);
+	DOREPLIFETIME(ANF_WeaponBase, RecoilMultiplier);
 	DOREPLIFETIME_CONDITION(ANF_WeaponBase, FiringSpread, COND_OwnerOnly);
 }

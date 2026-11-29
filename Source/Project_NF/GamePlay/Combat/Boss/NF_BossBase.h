@@ -21,7 +21,6 @@ class UMaterialInterface;
 class UNF_BossStateTreeAssetLibrary;
 class UNF_BossRegistrySubsystem;
 class UDataTable;
-class UWidgetComponent;
 class ANF_PlayerState;
 class UNF_ActiveSkillDataAsset;
 class UAnimMontage;
@@ -99,6 +98,14 @@ public:
 	USkeletalMeshComponent* GetBossSkeletalMesh() const;
 
 	/**
+	 * Local, called by UANS_NF_BossRootReturn when a "walk back" montage starts on BossSkeletalMesh.
+	 * Captures the current root bone position (e.g. where Attack1's lunge ended) and, while the montage plays,
+	 * offsets the mesh so the walk starts there and ends at the origin. The offset follows the montage's blend
+	 * weight, so blend-in, blend-out and interruptions stay continuous.
+	 */
+	void BeginMontageRootReturn(UAnimMontage* Montage);
+
+	/**
 	 * Server only. true = BossSkeletalMesh stops blocking player capsules (e.g. while a slam animation sweeps
 	 * through players, so they are not shoved onto the boss or flung). Replicated so predicting clients match.
 	 * Hits/traces/projectiles are unaffected. Always set it back to false when the move ends.
@@ -141,6 +148,8 @@ public:
 	bool IsLastGaspActive() const;
 
 	void RecordDamage(ANF_PlayerState* PlayerState, float DamageAmount, bool bIsFatalDamage);
+	/** 서버 전용: 보스가 살아 있는 동안 누적된 플레이어별 피해량. 처치 후에는 Core의 GetConfirmedResult()를 사용. */
+	float GetRecordedDamageForPlayer(ANF_PlayerState* PlayerState) const;
 	void HandleHealthUpdated(float NewHealth);
 	void CompleteDeathSequence();
 
@@ -179,6 +188,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	/** Ticks only while a root-return montage is active (see BeginMontageRootReturn). */
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|UI")
@@ -194,10 +205,6 @@ protected:
 	/** Assign the dragon skeletal mesh and its Animation Blueprint on this component in the child Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Boss|Components")
 	TObjectPtr<USkeletalMeshComponent> BossSkeletalMesh;
-
-	/** World-space health display. Assign the shared boss health widget class in the boss Blueprint. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Boss|Components|UI")
-	TObjectPtr<UWidgetComponent> BossHealthWidgetComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Boss|GAS")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
@@ -320,7 +327,6 @@ private:
 	void ApplyMeshPlayerCollision();
 	void BeginDeathSequence();
 	void NotifyCoreBossDefeated();
-	void InitializeBossHealthWidgetForLocalPlayer();
 
 	TMap<TWeakObjectPtr<ANF_PlayerState>, float> DamageContribution;
 	TWeakObjectPtr<ANF_PlayerState> LastHitPlayerState;
@@ -328,7 +334,6 @@ private:
 	bool bHasActiveCombatData = false;
 	int32 NextCombatPatternIndex = 0;
 	bool bDeathSequenceStarted = false;
-	FTimerHandle BossHealthWidgetInitTimer;
 
 	/** Returns the montage's game-time length (0 without a montage). */
 	float PlayPresentation(const FNF_BossPresentation& Presentation, FTimerHandle& NiagaraTimer);
@@ -339,4 +344,15 @@ private:
 	FTimerHandle DeathNiagaraTimer;
 	FTimerHandle DeferredWakeTimer;
 	FTimerHandle DeathDestroyTimer;
+
+	void UpdateRootReturnOffset();
+	void ResetRootReturnOffset();
+	TWeakObjectPtr<UAnimMontage> RootReturnMontage;
+	int32 RootReturnInstanceID = INDEX_NONE;
+	/** Component-space root bone position when the return montage started (where the walk begins). */
+	FVector RootReturnStartRoot = FVector::ZeroVector;
+	/** The return montage's own root bone position at its end (how far its root motion walks). */
+	FVector RootReturnEndRoot = FVector::ZeroVector;
+	FVector RootReturnBaseMeshLocation = FVector::ZeroVector;
+	bool bRootReturnActive = false;
 };

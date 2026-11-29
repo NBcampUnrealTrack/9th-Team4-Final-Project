@@ -11,6 +11,7 @@
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 
 void UNF_BuildLoadoutSlotWidget::NativePreConstruct()
 {
@@ -37,10 +38,23 @@ void UNF_BuildLoadoutSlotWidget::NativeOnInitialized()
 		UScaleBox* Fit = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("ScaleBox_Content"));
 		Fit->SetStretch(EStretch::ScaleToFit);
 		Fit->SetStretchDirection(EStretchDirection::DownOnly);
-		if (Outer->ReplaceChild(Content, Fit))
+		if (NF_BuildWidgetUtils::ReplaceChild(Outer, Content, Fit))
 		{
 			Fit->SetContent(Content);
 		}
+	}
+
+	// @Owner: 황준현 | 2026-11-27. ScaleBox 안에서 자동 줄바꿈을 쓰면 크기가 매 프레임 흔들린다.
+	// (줄인 폭 → 줄바꿈 증가 → 높이 증가 → 더 줄임 → 줄바꿈 감소 → … 반복) 줄바꿈 대신 한 줄로 두고 ScaleBox가 줄이게 한다.
+	if (Content && Content->GetParent() && Content->GetParent()->IsA<UScaleBox>())
+	{
+		UWidgetTree::ForWidgetAndChildren(Content, [](UWidget* Widget)
+		{
+			if (UTextBlock* Text = Cast<UTextBlock>(Widget))
+			{
+				Text->SetAutoWrapText(false);
+			}
+		});
 	}
 }
 

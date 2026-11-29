@@ -201,12 +201,12 @@ void UNFGA_MonsterLeapAttack::HandlePreparationFinished()
 	// 이번 단계에서는 평지를 기준으로 수평 방향만 조준한다.
 	ToTarget.Z = 0.0f;
 
-	// 내려오는 도중 대상의 캡슐에 막히지 않도록 대상 앞쪽에 착지한다.
+	// 플레이어가 도약 방향으로 물러날 것을 예상해 현재 위치 너머를 조준한다.
 	constexpr float LandingClearance = 30.0f;
 	const float LandingSeparation = Monster->GetSimpleCollisionRadius()
 		+ TargetActor->GetSimpleCollisionRadius() + LandingClearance;
 	const double TravelDistance = FMath::Clamp<double>(
-		ToTarget.Size() - LandingSeparation, 0.0, FMath::Max(MaxLeapDistance, 0.0f));
+		ToTarget.Size() + LandingSeparation, 0.0, FMath::Max(MaxLeapDistance, 0.0f));
 	const FVector LandingOffset = ToTarget.GetSafeNormal() * TravelDistance;
 
 	// 같은 중력에서 도약 높이는 체공 시간의 제곱에 비례한다.

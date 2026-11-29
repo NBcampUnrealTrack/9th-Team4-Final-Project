@@ -11,6 +11,7 @@
 UNFGA_WeaponReload::UNFGA_WeaponReload()
 {
 	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
+	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Attack);
 	FGameplayTagContainer AssetTagContainer;
 	AssetTagContainer.AddTag(NFTag_Player::Player_Ability_Reload);
 	SetAssetTags(AssetTagContainer);

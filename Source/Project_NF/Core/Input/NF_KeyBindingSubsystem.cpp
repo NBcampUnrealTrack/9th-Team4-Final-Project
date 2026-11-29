@@ -559,16 +559,13 @@ void UNF_KeyBindingSubsystem::BroadcastInputModeToPlayer() const
 	auto* PADS = World ? World->GetSubsystem<UNF_PlayerActionDelegateSubsystem>() : nullptr;
 	if (IsValid(PADS) == false) return;
 
-	// TODO(플레이어 담당과 합의 후): NF_PlayerActionDelegateSubsystem.h에
-	// FNF_InputModeSettings 구조체와 FNF_OnInputModeChanged OnInputModeChanged 델리게이트가 추가되면 주석 해제
-	/*
+	// 구조체 기본값에 의존하지 않도록 모든 항목을 현재 설정값으로 채운다.
 	FNF_InputModeSettings Settings;
 	Settings.bIsZoomToggle   = bIsZoomToggleEnabled;
 	Settings.bIsSprintToggle = bIsSprintToggleEnabled;
 	Settings.bIsWalkToggle   = bIsWalkToggleEnabled;
 	Settings.bIsCrouchToggle = bIsCrouchToggleEnabled;
 	PADS->OnInputModeChanged.Broadcast(PC, Settings);
-	*/
 }
 
 void UNF_KeyBindingSubsystem::SetZoomToggleEnabled(bool bEnabled)

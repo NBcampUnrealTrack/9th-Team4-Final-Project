@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
 #include "AttributeSet.h"
+#include "Engine/TimerHandle.h"
 #include "NF_PlayerLevelAttribute.generated.h"
 
 struct FNF_PlayerLevelDataTable;
@@ -93,4 +94,6 @@ public:
 private:
 	void IsLevelUpCondition();
 	void OnSkillUnlockIfLimitReached();
+	
+	void LevelUpVFX();
 };

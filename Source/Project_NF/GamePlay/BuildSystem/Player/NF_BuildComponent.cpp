@@ -8,6 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
+#include "Misc/ScopeExit.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/State/NF_PlayerState.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
@@ -88,11 +89,14 @@ void UNF_BuildComponent::CloseBuildSession()
 		ServerCloseBuildSession();
 		return;
 	}
-	SetComponentTickEnabled(false);
 	if (!CurrentShop && !Session.IsActive())
+	{
+		RefreshBuildTick();
 		return;
+	}
 	Session.End();
 	CurrentShop = nullptr;
+	RefreshBuildTick();
 	GetOwner()->ForceNetUpdate();
 	OnRep_CurrentShop();
 }
@@ -105,6 +109,13 @@ void UNF_BuildComponent::ServerCloseBuildSession_Implementation()
 void UNF_BuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, TickFunction);
+	if (bApplyingBuild) return;
+	if (GetOwner()->HasAuthority() && Grants.HasPendingRemovals())
+	{
+		// GE 제거 콜백에서 빌드를 재진입해 변경하지 못하도록 보호한다.
+		TGuardValue<bool> ApplyGuard(bApplyingBuild, true);
+		Grants.RetryPendingRemovals();
+	}
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (IsValid(CurrentShop) && Pawn && Pawn->IsLocallyControlled())
 	{
@@ -119,6 +130,14 @@ void UNF_BuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	{
 		CloseBuildSession();
 	}
+	RefreshBuildTick();
+}
+
+void UNF_BuildComponent::RefreshBuildTick()
+{
+	// @Owner: 황준현 | 2026-11-30. 상점을 닫아도 서버의 미회수 GE는 0.2초 간격으로 재시도한다.
+	SetComponentTickEnabled(IsValid(CurrentShop) ||
+		(GetOwner()->HasAuthority() && (Session.IsActive() || Grants.HasPendingRemovals())));
 }
 
 UNF_BuildSystemSubsystem* UNF_BuildComponent::GetBuildService() const
@@ -208,6 +227,29 @@ bool UNF_BuildComponent::RejectOverCostPlacement(FName ItemId, TConstArrayView<i
 	return true;
 }
 
+bool UNF_BuildComponent::RejectFullPassiveSlots(FName ItemId)
+{
+	// @Owner: 황준현 | 2026-11-30. 열린 패시브 칸(해금 전 1칸, 해금 후 2칸)이 모두 차 있으면
+	// 다른 패시브로 바꾸지 않고, 기존 패시브를 먼저 해제하도록 안내한다.
+	// 이미 장착된 같은 패시브를 다시 고른 경우 그 칸은 빈 칸으로 본다.
+	const UNF_BuildRulesDataAsset* Rules = GetRules();
+	const int32 SlotCount = IsValid(Rules) ? Rules->GetSlotCount(ENF_ItemType::PassiveSkill) : 0;
+	const int32 OpenSlots = GetSkillSlotAccess().bPassiveB ? SlotCount : FMath::Min(SlotCount, 1);
+	if (OpenSlots < 1 ||
+	    Draft.FindEmptySlot(ENF_ItemType::PassiveSkill, OpenSlots,
+	                        [this](FName Id, FNF_BuildItemData& Out) { return ResolveItemData(Id, Out); }, ItemId) != INDEX_NONE)
+	{
+		return false;
+	}
+
+	FNF_BuildValidation Reason;
+	Reason.Result = ENF_BuildResult::SlotFull;
+	Reason.CostLimit = CostLimit;
+	Reason.Message = FText::FromString(TEXT("패시브 슬롯이 가득 찼습니다"));
+	OnDraftSelectionRejected.Broadcast(Reason);
+	return true;
+}
+
 bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 {
 	if (!CanEditDraft())
@@ -219,6 +261,10 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	if (IsValid(Rules) && ResolveItemData(ItemId, Data))
 	{
+		if (Data.ItemType == ENF_ItemType::PassiveSkill && RejectFullPassiveSlots(ItemId))
+		{
+			return false;
+		}
 		const auto Access = GetSkillSlotAccess();
 		TArray<int32, TInlineAllocator<3>> CandidateSlots;
 		const int32 EmptyPassiveSlot = Data.ItemType == ENF_ItemType::PassiveSkill && Access.bPassiveB
@@ -332,7 +378,7 @@ void UNF_BuildComponent::OnRep_CurrentShop()
 			Draft.Reset();
 		}
 
-		SetComponentTickEnabled(IsValid(CurrentShop));
+		RefreshBuildTick();
 		OnDraftChanged.Broadcast();
 	}
 
@@ -419,7 +465,7 @@ void UNF_BuildComponent::SendApplyBuild(const TArray<FNF_BuildSelection>& Select
 void UNF_BuildComponent::ServerApplyBuild_Implementation(const TArray<FNF_BuildSelection>& Selections,
                                                          ANF_BuildShopZone* ShopZone, const TArray<FName>& PaidItemIds)
 {
-	// 클라이언트가 보낸 목록은 장착 항목의 무료 처리를 없애기만 하므로 코스트를 줄일 수 없다.
+	// PaidItemIds와 무관하게 서버가 기존 장착품을 포함한 전체 선택 비용을 검증한다.
 	ClientBuildRequestCompleted(ApplyBuildOnServer(Selections, ShopZone, PaidItemIds));
 }
 
@@ -504,11 +550,8 @@ bool UNF_BuildComponent::ApplyFallbackBuildForMatchStart(ANF_BuildShopZone* Shop
 	const FNF_BuildValidation Validation = CommitBuildOnServer(Selections, Rules, PaidItemIds);
 	const bool bSucceeded = Validation.Result == ENF_BuildResult::Success && IsValid(AbilitySystem) &&
 	                        AbilitySystem->HasMatchingGameplayTag(NFTag_Build::State_Build_Ready);
-	if (bSucceeded)
-	{
-		CloseBuildSession();
-	}
-	else
+	// 페이즈 만료는 기본 장착만 확정한다. 열려 있는 상점에서는 편집을 이어간다.
+	if (!bSucceeded)
 	{
 		// 잠금 상태 등 정상적인 거절도 이 경로를 지나므로 경고로 남긴다.
 		UE_LOG(LogTemp, Warning, TEXT("기본 빌드 적용 실패: %s, Rules=%s, 결과=%d, 코스트 %d / %d, 사유: %s"),
@@ -580,10 +623,11 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 		return Fail(ENF_BuildResult::BuildBlocked, TEXT("빌드 적용이 진행 중입니다."));
 	}
 	TGuardValue<bool> ApplyGuard(bApplyingBuild, true);
+	ON_SCOPE_EXIT { RefreshBuildTick(); };
 
 	if (!Grants.RetryPendingRemovals())
 	{
-		return Fail(ENF_BuildResult::BuildBlocked, TEXT("Previous build effects could not be removed."));
+		return Fail(ENF_BuildResult::BuildBlocked, TEXT("이전 장착 효과를 정리 중입니다. 정리가 완료된 후 다시 적용하세요."));
 	}
 
 	if (!IsValid(AbilitySystem) || AbilitySystem->GetAvatarActor() != GetOwner())
@@ -663,7 +707,9 @@ FNF_BuildValidation UNF_BuildComponent::CommitBuildOnServer(const TArray<FNF_Bui
 	GetOwner()->ForceNetUpdate();
 	MarkBuildReady();
 	OnRep_CurrentBuild();
-	Validation.Message = FText::FromString(TEXT("빌드를 적용했습니다."));
+	Validation.Message = FText::FromString(Grants.HasPendingRemovals()
+		? TEXT("빌드는 적용했지만 이전 장착 효과 정리가 지연되고 있습니다. 정리 완료 전에는 다시 적용할 수 없습니다.")
+		: TEXT("빌드를 적용했습니다."));
 	return Validation;
 }
 

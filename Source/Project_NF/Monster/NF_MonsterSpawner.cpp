@@ -7,6 +7,8 @@
 #include "Monster/NF_Monster.h"
 #include "NavigationSystem.h"
 #include "TimerManager.h"
+#include "Core/NF_GameState.h"
+#include "Data/Struct/NF_MatchState.h"
 
 ANF_MonsterSpawner::ANF_MonsterSpawner()
 {
@@ -21,23 +23,77 @@ ANF_MonsterSpawner::ANF_MonsterSpawner()
 
 void ANF_MonsterSpawner::BeginPlay()
 {
-    Super::BeginPlay();
+	Super::BeginPlay();
 
-    if (!HasAuthority()) { return; }
+	if (!HasAuthority()) return;
 
-    PendingInitialSpawnCount = FMath::Clamp(InitialSpawnCount, 0, FMath::Max(MaxAliveCount, 0));
-    SpawnInitialMonsters();
-    if (PendingInitialSpawnCount > 0)
-    {
-        UE_LOG(LogTemp, Display, TEXT("MonsterSpawner %s waiting for navigation / ground collision (%d remaining)."),
-            *GetName(), PendingInitialSpawnCount);
-    }
+	ANF_GameState* NFGameState = GetWorld()->GetGameState<ANF_GameState>();
+	if (!ensureMsgf(IsValid(NFGameState),TEXT("스포너 %s에서 NF_GameState를 찾지 못했습니다."), *GetName()))
+	{
+		return;
+	}
+
+	NFGameState->OnMatchStateChanged.AddUObject(this, &ThisClass::HandleMatchStateChanged);
+
+	// Farming 도중 레벨이 로드되어 이 스포너가 늦게 생성된 경우
+	if (NFGameState->GetMatchPhase() == ENF_MatchPhase::Farming)
+	{
+		StartInitialSpawnOnce();
+	}
 }
 
 void ANF_MonsterSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    GetWorldTimerManager().ClearAllTimersForObject(this);
-    Super::EndPlay(EndPlayReason);
+	if (UWorld* World = GetWorld())
+	{
+		if (ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>())
+		{
+			NFGameState->OnMatchStateChanged.RemoveAll(this);
+		}
+
+		World->GetTimerManager().ClearAllTimersForObject(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ANF_MonsterSpawner::HandleMatchStateChanged(FNF_MatchState& NewState)
+{
+	if (NewState.Phase == ENF_MatchPhase::Farming)
+	{
+		StartInitialSpawnOnce();
+	}
+}
+
+void ANF_MonsterSpawner::StartInitialSpawnOnce()
+{
+	if (bInitialSpawnStarted) return;
+	bInitialSpawnStarted = true;
+
+	PendingInitialSpawnCount =FMath::Clamp(InitialSpawnCount, 0, FMath::Max(MaxAliveCount, 0));
+
+	if (PendingInitialSpawnCount == 0) return;
+
+	if (FarmingMonsterClasses.IsEmpty())
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[MonsterSpawner] %s의 FarmingMonsterClasses가 비어 있습니다."),*GetPathName());
+		return;
+	}
+
+	for (const TSoftClassPtr<ANF_Monster>& Entry : FarmingMonsterClasses)
+	{
+		if (!Entry.IsValid())
+		{
+			UE_LOG(LogTemp, Error,
+				TEXT("[MonsterSpawner] %s의 몬스터 클래스가 준비되지 않았습니다. ")
+				TEXT("스포너 설정과 파밍 DA를 확인하세요. Class=%s"),
+				*GetPathName(), *Entry.ToSoftObjectPath().ToString());
+			return;
+		}
+	}
+
+	SpawnInitialMonsters();
 }
 
 void ANF_MonsterSpawner::SpawnInitialMonsters()
@@ -65,11 +121,10 @@ void ANF_MonsterSpawner::SpawnInitialMonsters()
 
 bool ANF_MonsterSpawner::SpawnMonster()
 {
-    if (!HasAuthority() || MonsterClasses.IsEmpty()
-        || AliveMonsters.Num() >= MaxAliveCount)
-    {
-        return false;
-    }
+	if (!HasAuthority() || FarmingMonsterClasses.IsEmpty()|| AliveMonsters.Num() >= MaxAliveCount)
+	{
+		return false;
+	}
 
     const TSubclassOf<ANF_Monster> MonsterClass = GetRandomMonsterClass();
 
@@ -342,21 +397,10 @@ bool ANF_MonsterSpawner::FindGuardFormationSpawnLocation(
 
 TSubclassOf<ANF_Monster> ANF_MonsterSpawner::GetRandomMonsterClass() const
 {
-    TArray<TSubclassOf<ANF_Monster>> ValidMonsterClasses;
-    for (const TSubclassOf<ANF_Monster>& MonsterClass : MonsterClasses)
-    {
-        if (MonsterClass)
-        {
-            ValidMonsterClasses.Add(MonsterClass);
-        }
-    }
+	if (FarmingMonsterClasses.IsEmpty()) {return nullptr;}
 
-    if (ValidMonsterClasses.IsEmpty())
-    {
-        return nullptr;
-    }
-
-    return ValidMonsterClasses[FMath::RandRange(0, ValidMonsterClasses.Num() - 1)];
+	const int32 Index = FMath::RandRange(0, FarmingMonsterClasses.Num() - 1);
+	return FarmingMonsterClasses[Index].Get();
 }
 
 bool ANF_MonsterSpawner::TryAlertGuardGroup(AActor* DamageSource)
@@ -447,7 +491,13 @@ void ANF_MonsterSpawner::HandleMonsterDied(
         return;
     }
 
-	ScheduleRespawn(RespawnDelay);
+	float Delay = RespawnDelay;
+	if (DeadMonster->IsEliteMonster())
+	{
+		Delay *= 2.0f;
+	}
+
+	ScheduleRespawn(Delay);
 }
 
 void ANF_MonsterSpawner::ScheduleRespawn(float Delay)

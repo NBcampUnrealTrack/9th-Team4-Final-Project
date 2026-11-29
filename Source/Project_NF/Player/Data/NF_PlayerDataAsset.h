@@ -28,10 +28,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionDotAngle (실제 상호작용 범위 각)")
 	float InteractionDotAngle = 200.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "AdditionalPercentSwordATK(양수)")
 	float AdditionalPercentSwordATK = 50.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "SwordATK(양수)")
 	float SwordATK = 30.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
@@ -91,6 +91,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName HitStopSocket_GC = "HitStopSocket_GC";
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Socket", DisplayName = "LevelUpVFXSocket (레벨업 VFX·사운드 위치 소켓)")
+	FName LevelUpVFXSocket = "LevelUpVFXSocket";
+	
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "SlayerAttackComboMontage (슬레이어 콤보 몽타주, 0번부터 순서대로)")
 	TArray<TObjectPtr<UAnimMontage>> SlayerAttackComboMontageArray;
@@ -110,10 +113,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> ReviveMontage;
 	
-	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_01;
 	
-	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "GAS|GA_Montage")
 	TObjectPtr<UAnimMontage> HitReact_02;
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage")
@@ -128,4 +131,7 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistExpPercent (어시스트 경험치 %)")
+	float AssistExpPercent = 40.0f;
 };

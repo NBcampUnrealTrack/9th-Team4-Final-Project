@@ -11,6 +11,8 @@
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
+#include "Core/NF_GameMode.h"
+#include "Player/State/NF_PlayerState.h"
 
 UNFGA_Revive::UNFGA_Revive()
 {
@@ -152,6 +154,17 @@ void UNFGA_Revive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 	
+	ANF_GameMode* GameMode = World->GetAuthGameMode<ANF_GameMode>();
+	ANF_PlayerState* ReviverPlayerState = ReviverPawn->GetPlayerState<ANF_PlayerState>();
+	
+	if (IsValid(GameMode) && IsValid(ReviverPlayerState))
+	{
+		ObservedGameMode = GameMode;
+		ActiveReviverPlayerState = ReviverPlayerState;
+
+		PlayerLeavingHandle = GameMode->OnMatchPlayerLeaving.AddUObject(this, &UNFGA_Revive::HandleMatchPlayerLeaving);
+	}
+	
 	const FGameplayTag ReviveStateTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.Life.Revive")));
 	
 	ReviveTagASC = TargetASC;
@@ -282,6 +295,18 @@ void UNFGA_Revive::CheckReviveProgress()
 
 void UNFGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
+	if (ANF_GameMode* GameMode = ObservedGameMode.Get())
+	{
+		if (PlayerLeavingHandle.IsValid())
+		{
+			GameMode->OnMatchPlayerLeaving.Remove(PlayerLeavingHandle);
+		}
+	}
+	
+	PlayerLeavingHandle.Reset();
+	ObservedGameMode.Reset();
+	ActiveReviverPlayerState.Reset();
+	
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ReviveTimerHandle);
@@ -335,4 +360,25 @@ void UNFGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	ActiveReviveTarget.Reset();
 	
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UNFGA_Revive::HandleMatchPlayerLeaving(ANF_PlayerState* LeavingPlayerState, APawn* LeavingPawn)
+{
+	if (!IsActive())
+	{
+		return;
+	}
+	
+	const FGameplayAbilityActorInfo* ActorInfo = GetCurrentActorInfo();
+	
+	if (!ActorInfo || !ActorInfo->IsNetAuthority())
+	{
+		return;
+	}
+	
+	if (!IsValid(LeavingPlayerState) || ActiveReviverPlayerState.Get() != LeavingPlayerState)
+	{
+		return;
+	}
+	CancelAbility(GetCurrentAbilitySpecHandle(), ActorInfo, GetCurrentActivationInfo(), true);
 }

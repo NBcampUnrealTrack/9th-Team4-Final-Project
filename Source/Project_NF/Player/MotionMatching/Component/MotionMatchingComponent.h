@@ -133,6 +133,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MotionMatching|Movement")
 	void ToggleCrouch();
 
+	// [추가] 토글 방식 설정 (true = 토글 / false = 홀드). 조종하는 컨트롤러가 자기 옵션 값을 넣어 주며 호출 즉시 반영
+	UFUNCTION(BlueprintCallable, Category = "MotionMatching|Movement")
+	void SetSprintToggle(bool bIsToggle);
+
+	UFUNCTION(BlueprintCallable, Category = "MotionMatching|Movement")
+	void SetWalkToggle(bool bIsToggle);
+
+	UFUNCTION(BlueprintCallable, Category = "MotionMatching|Movement")
+	void SetCrouchToggle(bool bIsToggle);
+
+	// [추가] 입력 라이브러리가 호출. bIsPressed = 누름(true) / 뗌(false), 토글 방식에 따라 처리
+	void SprintInput(bool bIsPressed);
+	void WalkInput(bool bIsPressed);
+	void CrouchInput(bool bIsPressed);
+
 	// [추가] 점프 키를 누른 순간: 트래버설을 먼저 시도하고 실패하면 점프
 	UFUNCTION(BlueprintCallable, Category = "MotionMatching|Movement")
 	void StartJumpInput();
@@ -214,10 +229,10 @@ protected:
 	FVector WalkSpeeds = FVector(200.0f, 200.0f, 200.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "MotionMatching|Movement|Speed")
-	FVector RunSpeeds = FVector(400.0f, 400.0f, 400.0f);
+	FVector RunSpeeds = FVector(450.0f, 450.0f, 450.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "MotionMatching|Movement|Speed")
-	FVector SprintSpeeds = FVector(660.0f, 660.0f, 660.0f);
+	FVector SprintSpeeds = FVector(700.0f, 700.0f, 700.0f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "MotionMatching|Movement|Speed")
 	FVector CrouchSpeeds = FVector(170.0f, 170.0f, 170.0f);
@@ -279,6 +294,11 @@ protected:
 	// [추가] 걷기 강제 중 여부 / 강제 전 걷기 상태 (조종하는 클라이언트 전용)
 	bool bIsForceWalking = false;
 	bool bIsWalkingBeforeForce = false;
+
+	// [추가] 토글 방식 여부 (조종하는 클라이언트에서만 사용, 복제 안 함. 값은 컨트롤러가 빙의·옵션 변경 때마다 넣어 줌)
+	bool bIsSprintToggle = false;
+	bool bIsWalkToggle = true;
+	bool bIsCrouchToggle = true;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "MotionMatching|Movement|State")
 	FVector LandVelocity = FVector::ZeroVector;

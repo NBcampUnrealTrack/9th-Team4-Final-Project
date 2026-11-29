@@ -171,6 +171,8 @@ private:
 	
 	float GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data);
 	
+	bool IsPlayerDead();
+	bool IsPlayerInTeamBase();
 	bool IsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
 	
 	void BlockShieldRecovery(const FGameplayEffectModCallbackData& Data);

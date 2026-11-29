@@ -3,10 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 
-#include "Data/HelperFunction/NF_GASFunctionLibrary.h"
-#include "DSP/BufferDiagnostics.h"
 #include "GAS/Tags/NFTag_Player.h"
-#include "Player/Data/NF_PlayerDataAsset.h"
 
 UNFGA_HitReact::UNFGA_HitReact()
 {
@@ -32,7 +29,7 @@ void UNFGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	
 	UE_LOG(LogTemp, Warning,TEXT("Action HitReact!!"));
 	
-	//서버에서만 큐 실행 → 모든 클라로 멀티캐스트. 몽타주 실패와 무관하게 실행되도록 DataAsset 검사보다 위에 둠
+	//서버에서만 큐 실행 → 모든 클라로 멀티캐스트
 	if (HasAuthority(&ActivationInfo) == true)
 	{
 		if (TriggerEventData != nullptr)
@@ -44,24 +41,18 @@ void UNFGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 			CueParameters.AggregatedSourceTags = TriggerEventData->InstigatorTags;
 			
 			GetAbilitySystemComponentFromActorInfo()->ExecuteGameplayCue(NFTag_Player::GameplayCue_Player_HitReactSound, CueParameters);
+			
+			//몽타주 큐용 파라미터 (사운드 큐 파라미터는 그대로 두고 복사)
+			FGameplayCueParameters HitReactCueParameters = CueParameters;
+			//GA의 SourceObject(PlayerDataAsset)를 담아 GC가 HitReact_01/02를 꺼내 쓰게 함
+			HitReactCueParameters.SourceObject = GetCurrentSourceObject();
+			
+			//피격 몽타주 GC 실행 (몽타주 선택·재생은 BP_NFGC_HitReact가 담당, ASC 몽타주 자리를 쓰지 않음)
+			GetAbilitySystemComponentFromActorInfo()->ExecuteGameplayCue(NFTag_Player::GameplayCue_Player_HitReact, HitReactCueParameters);
 		}
 	}
 	
-	auto* NF_PlayerDataAsset = Cast<UNF_PlayerDataAsset>(GetCurrentSourceObject());
-	if (IsValid(NF_PlayerDataAsset) == false) return EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
-	
-	if (bIsBeenAlreadyAction == false)
-	{
-		bIsBeenAlreadyAction = true;
-		HitReactMontage = NF_PlayerDataAsset->HitReact_01;
-	}
-
-	else
-	{
-		bIsBeenAlreadyAction = false;
-		HitReactMontage = NF_PlayerDataAsset->HitReact_02;
-	}
-	
-	UNF_GASFunctionLibrary::NF_PlayMontageAndWaitWithEndAbility(this, HitReactMontage);
+	//몽타주 재생 없이 큐만 보내고 바로 종료
+	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }
 

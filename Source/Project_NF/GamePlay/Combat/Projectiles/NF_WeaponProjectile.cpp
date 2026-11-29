@@ -25,6 +25,8 @@
 #include "Player/Character/NF_Player.h"
 #include "GameplayEffect.h"
 #include "Monster/NF_Monster.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
 
 ANF_WeaponProjectile::ANF_WeaponProjectile()
 {
@@ -93,6 +95,13 @@ void ANF_WeaponProjectile::BeginPlay()
 	if (IsValid(GetInstigator()))
 	{
 		CapsuleComponent->IgnoreActorWhenMoving(GetInstigator(), true);
+		
+		//추가: 쏜 사람의 캡슐도 이 총알을 무시 → 걸을 때 자기 총알에 막히지 않음 (ShooterCharacter: 발사한 캐릭터)
+		auto* ShooterCharacter = Cast<ACharacter>(GetInstigator());
+		if (IsValid(ShooterCharacter) == true)
+		{
+			ShooterCharacter->GetCapsuleComponent()->IgnoreActorWhenMoving(this, true);
+		}
 	}
 }
 
@@ -259,9 +268,9 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 
 	// 발사체 충돌 처리 함수 안에서, Destroy() 호출 전에 표시
 	// Hit는 해당 충돌 이벤트로 받은 FHitResult
-	DrawDebugSphere(
-		GetWorld(), Hit.ImpactPoint, 12.f, 12,
-		FColor::Magenta, false, 3.f);
+	// DrawDebugSphere(
+	// 	GetWorld(), Hit.ImpactPoint, 12.f, 12,
+	// 	FColor::Magenta, false, 3.f);
 
 	Destroy();
 }

@@ -16,6 +16,10 @@ public:
 	UNFGA_WeaponFire();
 
 protected:
+	// 남은 발사 간격과 조준 준비를 포함한 첫 탄의 최대 대기 시간.
+	UPROPERTY(EditDefaultsOnly, Category = "Fire", meta = (ClampMin = "0.01", Units = "s"))
+	float FirstShotWaitTimeout = 0.5f;
+
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 		const FGameplayEventData* TriggerEventData) override;
@@ -34,7 +38,10 @@ private:
 	UFUNCTION()
 	void TryFire();
 	void WaitForNextShot(float Delay);
+	UFUNCTION()
 	void FinishFire();
+	void SetFirstShotPending(bool bPending);
+	double FirstShotDeadline = 0.0;
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;
 	TWeakObjectPtr<ANF_WeaponBase> Weapon;
 	bool bAutomatic = false;

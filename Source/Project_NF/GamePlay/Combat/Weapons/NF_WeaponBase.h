@@ -48,12 +48,21 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	bool IsReloading() const { return bIsReloading; }
 	
-	bool FireProjectile();
+	virtual bool FireProjectile();
+	virtual bool HasPendingShots() const { return false; }
+	virtual void CancelPendingShots() {}
 	// 서버에서 호출하며, 사운드용 GameplayCue를 통해 클라이언트에서 재생한다.
 	void PlayEmptyFireSound();
-	bool CanFire() const;
-	float GetFireInterval() const;
+	virtual bool CanFire() const;
+	virtual float GetFireInterval() const;
 	float GetRemainingFireDelay() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Recoil")
+	float GetRecoilMultiplier() const { return RecoilMultiplier; }
+
+	// 서버의 패시브 로직에서 최종 배율을 설정한다. 기본 반동으로 복원할 때는 1을 전달한다.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Weapon|Recoil")
+	void SetRecoilMultiplier(float NewMultiplier);
 
 	UFUNCTION(BlueprintPure, Category="Weapon|Spread")
 	float GetCurrentSpreadFraction() const;
@@ -74,16 +83,20 @@ public:
 	class UNF_InteractionPopUpComponent* GetReloadPopUpComponent() const { return ReloadPopUpComponent.Get(); }
 	
 protected:
+	// 투사체 생성 성공 시 AmmoCost만큼 탄약을 차감하고 발사 연출/이벤트를 처리한다.
+	bool SpawnShotProjectiles(bool bLastRound, int32 AmmoCost);
+	void SetCurrentAmmo(int32 NewAmmo);
+
 	void FinishReload();
 	FVector GetFireDirection(const FTransform& MuzzleTransform) const;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Weapon")
 	TObjectPtr<class UStaticMeshComponent> WeaponMeshComponent;
 
-	UPROPERTY(EditDefaultsOnly, ReplicatedUsing=OnRep_WeaponData, BlueprintReadOnly, Category="Weapon")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon", ReplicatedUsing=OnRep_WeaponData)
 	TObjectPtr<class UNF_WeaponDataAsset> WeaponData;
 	
-	UPROPERTY(ReplicatedUsing=OnRep_CurrentAmmo, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon", ReplicatedUsing=OnRep_CurrentAmmo)
 	int32 CurrentAmmo = 0;
 
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
@@ -92,6 +105,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload")
 	TObjectPtr<UNF_InteractionPopUpComponent> ReloadPopUpComponent;
 	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Recoil", Replicated)
+	float RecoilMultiplier = 1.f;
+	
 private:
 	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.
 	UFUNCTION(NetMulticast, Unreliable)
@@ -99,9 +115,9 @@ private:
 		const TArray<FVector_NetQuantizeNormal>& Directions, float ShotSpeed);
 
 	friend class FNF_WeaponPassivesTest;
+	friend class FNF_WeaponSMGBurstTest;
 	friend class UNFGA_WeaponReload;
 	void ApplyWeaponAppearance();
-	void SetCurrentAmmo(int32 NewAmmo);
 	void RefreshEquippedPresentation();
 	double GetSpreadServerTime() const;
 

@@ -7,6 +7,7 @@
 class ANF_Monster;
 class AActor;
 class USceneComponent;
+struct FNF_MatchState;
 
 UCLASS()
 class PROJECT_NF_API ANF_MonsterSpawner : public AActor
@@ -32,10 +33,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner")
 	TObjectPtr<USceneComponent> SpawnRootComponent;
-
-	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
-		Category = "NF|Monster|Spawner")
-	TArray<TSubclassOf<ANF_Monster>> MonsterClasses;
+		
+	// 비동기로딩
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "NF|Monster|Spawner")
+	TArray<TSoftClassPtr<ANF_Monster>> FarmingMonsterClasses;
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner",
@@ -72,7 +73,7 @@ public:
 		Category = "NF|Monster|Spawner",
 		meta = (ClampMin = "0.0", Units = "s",
 			ToolTip = "Seconds from each monster's death to its first respawn attempt. Zero schedules the attempt for the next tick."))
-	float RespawnDelay = 45.0f;
+	float RespawnDelay = 75.0f;
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Guard")
@@ -122,4 +123,10 @@ private:
 	TWeakObjectPtr<AActor> GroupAggroTarget;
 
 	TMap<TObjectPtr<ANF_Monster>, int32> GuardFormationSlots;
+	
+	// 비동기로딩
+	void HandleMatchStateChanged(FNF_MatchState& NewState);
+	void StartInitialSpawnOnce();
+
+	bool bInitialSpawnStarted = false;
 };

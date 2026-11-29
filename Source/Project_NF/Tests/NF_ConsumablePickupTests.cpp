@@ -10,7 +10,7 @@
 #include "GamePlay/ConsumableItems/Data/NF_ConsumableItemDataAsset.h"
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-27
-// Existing interaction entry, all-or-nothing pickup, stacking and server distance/occlusion checks.
+// Interaction entry, all-or-nothing storage, and no pickup-owned distance/occlusion checks.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_ConsumablePickupTest, "NF.Consumables.Pickup.InteractionAndStorage",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FNF_ConsumablePickupTest::RunTest(const FString& Parameters)
@@ -61,7 +61,10 @@ bool FNF_ConsumablePickupTest::RunTest(const FString& Parameters)
 	Inventory->ClearSlot(4);
 	auto* Far = World->SpawnActor<ANF_ConsumablePickup>(FVector(10000, 0, 0), FRotator::ZeroRotator);
 	Far->InitializePickup(OtherData, 1);
-	TestFalse(TEXT("Far interaction rejected by server"), Far->TryPickup(Controller));
+	TestTrue(TEXT("Pickup trusts caller distance validation"), Far->TryPickup(Controller));
+	Inventory->GetSlot(4, Slot);
+	TestTrue(TEXT("Distant direct pickup stores the item"), Slot.ItemData.Get() == OtherData && Slot.Quantity == 1);
+	Inventory->ClearSlot(4);
 	FVector Eyes;
 	FRotator EyeRotation;
 	Pawn->GetActorEyesViewPoint(Eyes, EyeRotation);
@@ -75,10 +78,8 @@ bool FNF_ConsumablePickupTest::RunTest(const FString& Parameters)
 	Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	Box->RegisterComponent();
 	Wall->SetActorLocation((Eyes + Full->GetActorLocation()) * 0.5);
-	TestFalse(TEXT("Occluded interaction rejected by server"), Full->TryPickup(Controller));
-	TestEqual(TEXT("Occlusion does not consume world item"), Full->GetQuantity(), 2);
-	Wall->SetActorEnableCollision(false);
-	TestTrue(TEXT("Free slot accepts pickup after occlusion removed"), Full->TryPickup(Controller));
+	TestTrue(TEXT("Visibility blocker does not reject pickup"), Full->TryPickup(Controller));
+	TestEqual(TEXT("Occluded pickup is exhausted after storage"), Full->GetQuantity(), 0);
 	Inventory->GetSlot(4, Slot);
 	TestTrue(TEXT("First available slot used"), Slot.ItemData.Get() == OtherData && Slot.Quantity == 2);
 	Inventory->SetSlot(0, Data, MAX_int32);
