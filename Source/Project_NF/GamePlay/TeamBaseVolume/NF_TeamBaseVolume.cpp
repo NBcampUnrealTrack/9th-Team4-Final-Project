@@ -18,7 +18,10 @@ ANF_TeamBaseVolume::ANF_TeamBaseVolume()
 	BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	
 	SelectBillboardComponent = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("SelectBillboardComponent"));
-	SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
+	if (IsValid(SelectBillboardComponent) == true)
+	{
+		SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
+	}
 }
 
 
