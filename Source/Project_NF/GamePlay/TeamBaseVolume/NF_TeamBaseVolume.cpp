@@ -6,7 +6,6 @@
 #include "GAS/Tags/NFTag_Player.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/State/NF_PlayerState.h"
-#include "UpperBodyBlend/UpperBodyLayer.h"
 
 
 ANF_TeamBaseVolume::ANF_TeamBaseVolume()
@@ -19,7 +18,10 @@ ANF_TeamBaseVolume::ANF_TeamBaseVolume()
 	BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	
 	SelectBillboardComponent = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("SelectBillboardComponent"));
-	SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
+	if (IsValid(SelectBillboardComponent) == true)
+	{
+		SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
+	}
 }
 
 
