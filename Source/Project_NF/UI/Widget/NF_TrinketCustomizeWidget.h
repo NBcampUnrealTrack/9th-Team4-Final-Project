@@ -102,7 +102,7 @@ protected:
 	float CharacterCameraFieldOfView = 30.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Customize|Character", meta = (ClampMin = "1.0"))
-	float CharacterFramingMargin = 1.7f;
+	float CharacterFramingMargin = 2.2f;
 
 private:
 	enum class EMode : uint8 { Menu, Character, Weapon };
