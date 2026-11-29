@@ -1,7 +1,9 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "NF_MatchPlayerResult.h"
 #include "NF_MatchResult.generated.h"
+
 
 // @owner : 조민웅 | 2026-10-21
 UENUM(BlueprintType)
@@ -44,4 +46,7 @@ struct FNF_MatchResult
 	// 오류 안내와 결과 표시용 설명.
 	UPROPERTY(BlueprintReadOnly)
 	FString Message;
+	
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FNF_MatchPlayerResult> PlayerResults;
 };
