@@ -111,4 +111,7 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_SlayerAttack, "Player.State.SlayerAttack", "슬레이어 콤보 공격 재생 중");
 	
+	// @Owner: 명현 | 2026-11-21
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_TeamBase, "Player.State.TeamBase", "플레이어가 기지에 있는 상태");
+	
 }
