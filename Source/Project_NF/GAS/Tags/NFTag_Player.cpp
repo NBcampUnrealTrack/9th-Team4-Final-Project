@@ -90,6 +90,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-17
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LowHealth, "GameplayCue.Player.LowHealth", "HP 30% 이하인 동안 붙어 있는 큐. 로컬 플레이어 카메라 비네트 켜기/끄기");
 	
+	// @Owner: 명현 | 2026-11-28
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Player_LevelUp, "GameplayCue.Player.LevelUp", "플레이어 레벨업 시 캐릭터에 VFX 재생");
+	
 	// @Owner: 명현 | 2026-11-11
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_Invincible, "Player.State.Invincible", "플레이어가 잠시 무적 상태에 접어들때 쓰는 태그")
 	
@@ -107,5 +110,8 @@ namespace  NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_SlayerAttack, "Player.State.SlayerAttack", "슬레이어 콤보 공격 재생 중");
+	
+	// @Owner: 명현 | 2026-11-21
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_TeamBase, "Player.State.TeamBase", "플레이어가 기지에 있는 상태");
 	
 }

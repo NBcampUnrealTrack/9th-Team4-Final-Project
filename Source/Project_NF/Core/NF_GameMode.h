@@ -11,8 +11,9 @@
 #include "NF_GameMode.generated.h"
 
 
-
-
+class UNF_MatchResultComponent;
+class ANF_BuildShopZone;
+class UNF_GameModeDataAsset;
 class ANF_GameState;
 class APlayerController;
 class ANF_PlayerState;
@@ -46,6 +47,10 @@ public:
 	virtual void Logout(AController* Exiting) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
 
+private:
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Escape")
+	TObjectPtr<UNF_GameModeDataAsset> NF_GameModeDataAsset;
+	
 #pragma region component
 public:
 	UNF_BuildReadyComponent* GetBuildReadyComponent() const;
@@ -77,6 +82,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Respawn")
 	TObjectPtr<UNF_PlayerRespawnComponent> PlayerRespawnComponent;
+	
+	UPROPERTY(VisibleAnywhere, Category = "NF|Core")
+	TObjectPtr<UNF_MatchResultComponent> MatchResultComponent;
 #pragma endregion
 	
 #pragma region MatchCommon
@@ -158,9 +166,12 @@ private:
 	void HandleFarmingPhaseExpired();
 	void HandleFarmingAssetsLoaded(const FString& Error);
 	void TryEnterFarming();
+	bool TrySpawnFieldShops(FString& OutError);
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match")
 	float FarmingDuration = 900.0f;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ANF_BuildShopZone>> SpawnedFieldShops;
 	
 	bool bBuildResolvedForFarming = false;
 	bool bFarmingAssetsReady = false;
@@ -207,6 +218,10 @@ private:
 	void HandleKeyStateChanged(const FNF_KeyPublicState& NewState);
 	void SyncKeyMinimapForPlayer(ANF_PlayerController* PlayerController);
 
+	// 이번 매치에서 서버가 생성한 탈출문.
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_EscapeZone> SpawnedEscapeZone;
+	
 	FGuid KeyRevealSourceId;
 #pragma endregion
 

@@ -19,13 +19,19 @@
 #include "Component/NF_EscapeKeyComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Component/NF_EscapeComponent.h"
+#include "Component/NF_MatchResultComponent.h"
 #include "Component/NF_PlayerRespawnComponent.h"
 #include "Core/Spawn/NF_TeamPlayerStart.h"
+#include "Data/DataAsset/NF_GameModeDataAsset.h"
+#include "Engine/TargetPoint.h"
+#include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "Kismet/GameplayStatics.h"
 #include "Loading/NF_AssetManager.h"
+#include "Spawn/NF_EscapeSpawnPoint.h"
 #include "UObject/SoftObjectPath.h"
 namespace
 {
@@ -49,6 +55,29 @@ namespace
 				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
 		}
 	}
+	
+	void LogFarmingAssetState(const TCHAR* Stage)
+	{
+		static const FSoftObjectPath Paths[] =
+		{
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/GAS/GEManager/Categories/DA_NF_MonsterGE.DA_NF_MonsterGE")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster.BP_NF_Monster_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Elite_Beast.BP_NF_Monster_Elite_Beast_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Elite_Lobster1.BP_NF_Monster_Elite_Lobster1_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Elite_Lobster2.BP_NF_Monster_Elite_Lobster2_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Guard.BP_NF_Monster_Guard_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_Range.BP_NF_Monster_Range_C")),
+			FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Monster/Blueprint/Monster/BP_NF_Monster_WheelDrone.BP_NF_Monster_WheelDrone_C"))
+		};
+	
+		for (const FSoftObjectPath& Path : Paths)
+		{
+			const bool bLoaded = IsValid(Path.ResolveObject());
+	
+			UE_LOG(LogTemp, Display, TEXT("[FarmingLoadCheck] %s | %s | Loaded=%d"),
+				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
+		}
+	}
 }
 
 ANF_GameMode::ANF_GameMode()
@@ -63,6 +92,7 @@ ANF_GameMode::ANF_GameMode()
 	EscapeKeyComponent =CreateDefaultSubobject<UNF_EscapeKeyComponent>(TEXT("EscapeKeyComponent"));
 	EscapeComponent = CreateDefaultSubobject<UNF_EscapeComponent>(TEXT("EscapeComponent"));
 	PlayerRespawnComponent = CreateDefaultSubobject<UNF_PlayerRespawnComponent>(TEXT("PlayerRespawnComponent"));
+	MatchResultComponent = CreateDefaultSubobject<UNF_MatchResultComponent>(TEXT("MatchResultComponent"));
 }
 
 bool ANF_GameMode::ShouldUseDedicatedMatchSubsystem() const
@@ -75,7 +105,7 @@ void ANF_GameMode::BeginPlay()
 	Super::BeginPlay();
 
 	LogBossAssetState(TEXT("ServerStart")); //보스페이즈 비동기로딩 테스트용
-	
+	LogFarmingAssetState(TEXT("ServerStart")); //파밍페이즈 비동기로딩 테스트용
 	if (IsValid(PlayerRespawnComponent))
 	{
 		PlayerRespawnComponent->EvaluateRespawnPermission.BindUObject(
@@ -188,6 +218,10 @@ void ANF_GameMode::Logout(AController* Exiting)
 	{
 		if (HasAuthority())
 		{
+			if (!bMatchFinalized)
+			{
+				MatchResultComponent->CaptureLeavingPlayer(LeavingPlayerState);
+			}
 			if (IsValid(PlayerRespawnComponent))
 			{
 				PlayerRespawnComponent->HandlePlayerLeaving(LeavingPlayerState);
@@ -553,7 +587,9 @@ void ANF_GameMode::EnterBuild()
 	
 	bBuildResolvedForFarming = false;
 	bFarmingAssetsReady = false;
-
+	
+	LogFarmingAssetState(TEXT("BeforeRequest"));//파밍페이즈 비동기로딩 테스트용
+	
 	UNF_AssetManager::Get().LoadServerPhaseAssets(
 		ENF_MatchPhase::Farming,FNF_OnPhaseAssetsLoaded::CreateUObject(this, &ThisClass::HandleFarmingAssetsLoaded));
 }
@@ -582,7 +618,14 @@ void ANF_GameMode::EnterFarming()
 	if (bMatchAborting) return;
 	if (!IsValid(NFGameState))return;
 	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Build) return;
-
+	
+	FString FieldShopError;
+	if (!TrySpawnFieldShops(FieldShopError))
+	{
+		NFAbortMatch(FieldShopError);
+		return;
+	}
+	
 	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Farming, FarmingDuration))
 	{
 		NFAbortMatch(TEXT("파밍 페이즈 진입에 실패했습니다."));
@@ -603,6 +646,71 @@ void ANF_GameMode::EnterFarming()
 	
 	UNF_AssetManager::Get().LoadServerPhaseAssets(
 		ENF_MatchPhase::Boss,FNF_OnPhaseAssetsLoaded::CreateUObject(this,&ThisClass::HandleBossAssetsLoaded));
+}
+
+bool ANF_GameMode::TrySpawnFieldShops(FString& OutError)
+{
+    if (!IsValid(NF_GameModeDataAsset))
+    {
+        OutError = TEXT("필드상점 설정을 읽을 GameMode DA가 없습니다.");
+        return false;
+    }
+
+    const UNF_GameModeDataAsset* Settings = NF_GameModeDataAsset.Get();
+    const int32 MinCount = Settings->MinFieldShopCount;
+    const int32 MaxCount = Settings->MaxFieldShopCount;
+
+    if (MinCount < 0 || MaxCount < MinCount)
+    {
+        OutError = FString::Printf(TEXT("필드상점 생성 수량 설정 오류. 최소=%d 최대=%d"),MinCount, MaxCount);
+        return false;
+    }
+
+    if (MaxCount == 0){return true;}
+
+    if (!Settings->FieldShopClass || !Settings->FieldShopSpawnPointClass)
+    {
+        OutError = TEXT("GameMode DA에 필드상점 클래스와 후보 포인트 클래스를 지정하세요.");
+        return false;
+    }
+
+    TArray<AActor*> Candidates;
+    UGameplayStatics::GetAllActorsOfClass(this, Settings->FieldShopSpawnPointClass, Candidates);
+
+    if (Candidates.Num() < MaxCount)
+    {
+        OutError = FString::Printf(TEXT("필드상점 후보가 부족합니다. 맵의 후보=%d 설정된 최대 수량=%d"),Candidates.Num(), MaxCount);
+        return false;
+    }
+
+    const int32 SpawnCount = FMath::RandRange(MinCount, MaxCount);
+
+    FActorSpawnParameters SpawnParams;
+    SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+    for (int32 Index = 0; Index < SpawnCount; ++Index)
+    {
+        const int32 SelectedIndex = FMath::RandRange(0, Candidates.Num() - 1);
+        AActor* Point = Candidates[SelectedIndex];
+        Candidates.RemoveAtSwap(SelectedIndex);
+
+        ANF_BuildShopZone* Shop = GetWorld()->SpawnActor<ANF_BuildShopZone>(
+            Settings->FieldShopClass,Point->GetActorLocation(),Point->GetActorRotation(),SpawnParams);
+
+        if (!IsValid(Shop))
+        {
+            OutError = FString::Printf(
+                TEXT("필드상점 생성 실패. 후보 위치=%s"), *GetNameSafe(Point));
+            return false;
+        }
+
+        SpawnedFieldShops.Add(Shop);
+
+        UE_LOG(LogTemp, Display,
+            TEXT("[FieldShop] 생성 %d/%d Point=%s Shop=%s"),Index + 1, SpawnCount, *GetNameSafe(Point), *GetNameSafe(Shop));
+    }
+
+    return true;
 }
 
 void ANF_GameMode::EnterBoss()
@@ -733,13 +841,48 @@ bool ANF_GameMode::TryStartEscapeTest(ANF_PlayerState* Requester, FString& OutMe
 
 void ANF_GameMode::EnterEscape()
 {
+	if (!HasAuthority() || bMatchFinalized || bMatchAborting || bMatchCleanupNotified) return;
+
 	ANF_GameState* NFGameState = GetNFGameState();
+	if (!IsValid(NFGameState) || NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape) return;
 
-	if (!NFGameState) return;
+	if (!IsValid(NF_GameModeDataAsset) || !NF_GameModeDataAsset->EscapeZoneClass)
+	{
+		NFAbortMatch(TEXT("탈출문 생성 DA 또는 탈출문 클래스가 지정되지 않았습니다."));
+		return;
+	}
 
-	NFGameState->AuthoritySetUntimedMatchPhase(ENF_MatchPhase::Escape);
+	TArray<AActor*> SpawnPoints;
+	UGameplayStatics::GetAllActorsOfClass(this,ANF_EscapeSpawnPoint::StaticClass(),SpawnPoints);
 
-	//부활 시스템에 부활 불가 상태 전달
+	const int32 RequiredCount = NF_GameModeDataAsset->RequiredSpawnPointCount;
+	if (RequiredCount < 1 || SpawnPoints.Num() != RequiredCount)
+	{
+		NFAbortMatch(FString::Printf(
+			TEXT("탈출문 후보 수가 설정과 일치하지 않습니다. 설정=%d, 맵=%d"),RequiredCount,SpawnPoints.Num()));
+		return;
+	}
+
+	const int32 SelectedIndex = FMath::RandRange(0, SpawnPoints.Num() - 1);
+	const AActor* SelectedPoint = SpawnPoints[SelectedIndex];
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	SpawnedEscapeZone = GetWorld()->SpawnActor<ANF_EscapeZone>(
+		NF_GameModeDataAsset->EscapeZoneClass,SelectedPoint->GetActorLocation(),SelectedPoint->GetActorRotation(),SpawnParams);
+
+	if (!IsValid(SpawnedEscapeZone))
+	{
+		NFAbortMatch(FString::Printf(TEXT("탈출문 생성 실패. Point=%s"), *GetNameSafe(SelectedPoint)));
+		return;
+	}
+
+	if (!NFGameState->AuthoritySetUntimedMatchPhase(ENF_MatchPhase::Escape))
+	{
+		NFAbortMatch(TEXT("탈출 페이즈 전환에 실패했습니다."));
+		return;
+	}
 }
 
 bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
@@ -752,8 +895,10 @@ bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
 
 	// 결과 변경 이벤트 내부의 재진입을 먼저 차단.
 	bMatchFinalized = true;
-
-	if (!NFGameState->AuthorityFinishMatch(Result, FMath::Max(0.1f, ResultDisplayDuration)))
+	FNF_MatchResult FinalResult = Result;
+	MatchResultComponent->BuildPlayerResults(*NFGameState, FinalResult);
+	
+	if (!NFGameState->AuthorityFinishMatch(FinalResult, FMath::Max(0.1f, ResultDisplayDuration)))
 	{
 		bMatchFinalized = false;
 		return false;
@@ -1069,6 +1214,7 @@ void ANF_GameMode::HandleFarmingAssetsLoaded(const FString& Error)
 		NFAbortMatch(FString::Printf(TEXT("파밍 GE 검증 실패: %s"), *ValidationError));
 		return;
 	}
+	LogFarmingAssetState(TEXT("Ready"));//파밍페이즈 비동기로딩 테스트용
 	bFarmingAssetsReady = true;
 	TryEnterFarming();
 }
@@ -1242,6 +1388,14 @@ bool ANF_GameMode::RequestEscape(ANF_EscapeZone* Zone, ANF_PlayerState* Requeste
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] RequestRejected Authority=%d Finalized=%d Aborting=%d Cleanup=%d Component=%s"),
 			HasAuthority(), bMatchFinalized, bMatchAborting, bMatchCleanupNotified, *GetNameSafe(EscapeComponent.Get()));
+		return false;
+	}
+	if (!IsValid(Zone) || Zone != SpawnedEscapeZone.Get())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[Escape] 이번 매치의 탈출문과 일치하지 않습니다. 요청=%s 활성=%s"),
+			*GetNameSafe(Zone),
+			*GetNameSafe(SpawnedEscapeZone.Get()));
 		return false;
 	}
 	return EscapeComponent->TryStartEscape(Zone, Requester);
@@ -1423,6 +1577,21 @@ void ANF_GameMode::NotifyMatchCleanup()
 	PendingInitialSpawnPlayers.Empty();
 
 	OnMatchCleanup.Broadcast();
+	
+	for (ANF_BuildShopZone* Shop : SpawnedFieldShops)
+	{
+		if (IsValid(Shop))
+		{
+			Shop->Destroy();
+		}
+	}
+	SpawnedFieldShops.Reset();
+	
+	if (IsValid(SpawnedEscapeZone))
+	{
+		SpawnedEscapeZone->Destroy();
+	}
+	SpawnedEscapeZone = nullptr;
 }
 
 void ANF_GameMode::HandleInitialKeyAssignmentFailed(const FString& Reason)

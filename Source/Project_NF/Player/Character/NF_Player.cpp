@@ -33,6 +33,7 @@
 #include "Player/Component/NF_PingComponent.h"
 #include "Player/Component/NF_PlayerCameraCosmeticComponent.h"
 #include "Player/Component/NF_PlayerVisualMeshCustomizedComponent.h"
+#include "Player/Component/NF_TeamSignWidgetComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
@@ -129,6 +130,10 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	//UI
 	NF_InteractionPopUpComponent = CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(InteractionPopUpUISceneComponent);
+	
+	NF_TeamSignWidgetComponent = CreateDefaultSubobject<UNF_TeamSignWidgetComponent>(TEXT("NF_TeamSignWidgetComponent"));
+	NF_TeamSignWidgetComponent->SetupAttachment(GetRootComponent());
+	NF_TeamSignWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
 }
 
 
@@ -251,12 +256,34 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 {
 	if (UNF_PlayerActionDelegateSubsystem::IsControllerMatchedToThisPawn(SendController, this) == false) return;
 	
-	auto* ASC = GetAbilitySystemComponent();
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (IsValid(ASC) == false) return;
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_Death) == true) return;
 	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return;
 	if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return;
 		
+	if (ActionType == ENF_PlayerActionType::Interaction)
+	{
+		TryInteraction(SendController);
+		return;
+	}	
+	
+	if (ActionType == ENF_PlayerActionType::Ping)
+	{
+		TryPing();
+		return;
+	}
+	
+		
+	if (ActionType == ENF_PlayerActionType::Reload)
+	{
+		TryReload();
+		return;
+	}
+	
+	
+	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_TeamBase) == true) return;
+	
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
 		TryMeleeAttack();
@@ -288,13 +315,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TryZoom(ActionType);
 		return;
 	}
-		
-	if (ActionType == ENF_PlayerActionType::Reload)
-	{
-		TryReload();
-		return;
-	}
-		
+	
 	if (ActionType == ENF_PlayerActionType::SkillA)
 	{
 		TrySkillActionWithInputID(SkillButtonA_InputID);
@@ -316,11 +337,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		return;
 	}
 			
-	if (ActionType == ENF_PlayerActionType::Interaction)
-	{
-		TryInteraction(SendController);
-		return;
-	}	
+
 	
 	if (ActionType == ENF_PlayerActionType::UseItem)
 	{
@@ -328,13 +345,9 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		return;
 	}
 	
-	if (ActionType == ENF_PlayerActionType::Ping)
-	{
-		TryPing();
-		return;
-	}
 	
-	if (ActionType == ENF_PlayerActionType::TestMeshSwap_Pre)
+	
+	/*if (ActionType == ENF_PlayerActionType::TestMeshSwap_Pre)
 	{
 		++TestCustomizedIndex;
 		TestCustomizedIndex = FMath::Clamp(TestCustomizedIndex, 0, 7);
@@ -348,7 +361,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TestCustomizedIndex = FMath::Clamp(TestCustomizedIndex, 0, 7);
 		TryChangeVisualMesh(TestCustomizedIndex);
 		return;
-	}
+	}*/
 }	
 
 	#pragma region TryAction Function
@@ -579,6 +592,13 @@ void ANF_Player::InitAbilitySystem()
 	}
 }
 
+void ANF_Player::CancelAbilities()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (ASC == nullptr) return;
+	ASC->CancelAllAbilities();
+}
+
 
 void ANF_Player::OnBindTagEvent()
 {
@@ -609,6 +629,11 @@ void ANF_Player::OnBindTagEvent()
 		NFTag_Player::Player_State_SlayerAttack, EGameplayTagEventType::NewOrRemoved);
 	SlayerAttackTagEvent.RemoveAll(this);
 	SlayerAttackTagEvent.AddUObject(this, &ThisClass::OnSlayerAttackTagChanged);
+	
+	FOnGameplayEffectTagCountChanged& PlayerInTeamBaseEvent = ASC->RegisterGameplayTagEvent(
+	NFTag_Player::Player_State_TeamBase, EGameplayTagEventType::NewOrRemoved);
+	PlayerInTeamBaseEvent.RemoveAll(this);
+	PlayerInTeamBaseEvent.AddUObject(this, &ThisClass::OnPlayerInTeamBaseTagChanged);
 }
 
 
@@ -740,6 +765,16 @@ void ANF_Player::OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 Ne
 			SetNF_WeaponType(PreviousWeaponType);
 		}
 		return;
+	}
+}
+
+void ANF_Player::OnPlayerInTeamBaseTagChanged(const FGameplayTag CallbackTag, int32 NewCount)
+{
+	if (NewCount >= 1)
+	{
+		TryStopFire();
+		MotionMatchingComponent->SetForceWalk(false);
+		GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::CancelAbilities);
 	}
 }
 

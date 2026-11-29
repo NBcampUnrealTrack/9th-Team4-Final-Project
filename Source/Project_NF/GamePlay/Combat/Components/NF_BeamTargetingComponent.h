@@ -11,6 +11,7 @@ class UNiagaraComponent;
 class UDecalComponent;
 struct FHitResult;
 class UPrimitiveComponent;
+struct FGameplayEffectSpec;
 
 // @Owner: 스킬 담당 (구현: Codex) | 2026-10-14
 // 목적: 서버 조준으로 빔의 시작/끝을 계산하고 복제된 결과를 클라이언트에서 표시한다.
@@ -21,19 +22,36 @@ class PROJECT_NF_API UNF_BeamTargetingComponent : public UActorComponent
 public:
 	UNF_BeamTargetingComponent();
 	bool CalculateBeam(AActor* Avatar, FVector& Start, FVector& End, FHitResult* OutHit = nullptr) const;
+	// 클라이언트는 조준선만 전달한다. 충돌 대상/끝점은 서버가 직접 계산한다.
+	bool ValidateAimView(AActor* Avatar, FVector ViewLocation, FVector ViewDirection) const;
+	bool CalculateBeamFromView(AActor* Avatar, FVector ViewLocation, FVector ViewDirection,
+		FVector& Start, FVector& End, FHitResult* OutHit = nullptr) const;
 	void ShowBeam(FVector Start, FVector End);
+	// 복제된 적중 정보로 데칼과 적중 파티클을 표시한다.
 	void UpdateImpactDecal(bool bSurfaceHit, FVector Location, FVector Normal, UPrimitiveComponent* HitComponent, FName BoneName, FVector BeamDirection);
 	void HideBeam();
 	float GetHalfWidth() const { return HalfWidth; }
 	bool HasValidSettings() const { return FMath::IsFinite(Range) && Range > 0.0f && FMath::IsFinite(HalfWidth) && HalfWidth > 0.0f && !ViewOffset.ContainsNaN(); }
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	// 실제 적 플레이어 피해에 기존 총기 히트마커/명중 사운드를 재사용한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Hit Feedback")
+	bool bEnableHitFeedback = true;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Hit Feedback", meta = (ClampMin = "0.05", Units = "s"))
+	float HitFeedbackInterval = 0.15f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam", meta = (ClampMin = "1.0"))
 	float Range = 2000.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam", meta = (ClampMin = "0.1"))
 	float HalfWidth = 20.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam")
 	FVector ViewOffset = FVector::ZeroVector;
+	// 서버 눈 위치와 클라이언트 카메라 사이에 허용할 최대 거리.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Aim", meta = (ClampMin = "1.0", Units = "cm"))
+	float MaxAimViewOffset = 1000.f;
+	// 서버 ControlRotation의 갱신 지연과 카메라 연출에 허용할 각도 오차.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Aim", meta = (ClampMin = "1.0", ClampMax = "89.0", Units = "deg"))
+	float MaxAimAngleDifference = 60.f;
 	// 관통 빔은 벽만 Block하는 채널을 지정한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam")
 	TEnumAsByte<ECollisionChannel> TraceChannel = ECC_Visibility;
@@ -66,6 +84,19 @@ protected:
 	TObjectPtr<UStaticMesh> VisualMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Visual")
 	TObjectPtr<UMaterialInterface> VisualMaterial;
+	// 표면 적중 시 로컬 +Z가 표면 바깥쪽을 향하도록 일회 생성한다. None이면 생략한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Niagara")
+	TObjectPtr<UNiagaraSystem> ImpactNiagara;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Niagara", meta = (ClampMin = "0.01"))
+	FVector ImpactNiagaraScale = FVector::OneVector;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Niagara", meta = (Units = "deg"))
+	FRotator ImpactNiagaraRotationOffset = FRotator::ZeroRotator;
+	// 데칼의 경로 보간/생성 간격과 독립적으로 파티클 생성 빈도를 제한한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Niagara", meta = (ClampMin = "0.01", Units = "s"))
+	float ImpactNiagaraInterval = 0.1f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Niagara", meta = (ClampMin = "0.0", Units = "cm"))
+	float ImpactNiagaraSurfaceOffset = 1.f;
+
 	// 공용 Deferred Decal 머티리얼. 대상의 기존 머티리얼/CPU Access 설정을 변경하지 않는다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal")
 	TObjectPtr<UMaterialInterface> ImpactDecalMaterial;
@@ -124,6 +155,12 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "1"))
 	int32 MaxImpactDecals = 128;
 private:
+	void SpawnImpactNiagara(FVector Location, FVector Normal);
+	double LastImpactNiagaraTime = -1.;
+	void HandleDamageResolved(AActor* Source, AActor* Target, float HealthDamage, float ShieldDamage, const FGameplayEffectSpec& Spec);
+	FDelegateHandle DamageResolvedHandle;
+	double NextHitFeedbackTime = 0.;
+
 	TWeakObjectPtr<UPrimitiveComponent> LastDecalComponent;
 	FName LastDecalBone;
 	TArray<TWeakObjectPtr<UDecalComponent>> ImpactDecals;

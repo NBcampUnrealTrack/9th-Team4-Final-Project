@@ -5,6 +5,7 @@
 #include "MVVMViewModelBase.h"
 #include "NF_BloodScreenWidget.h"
 #include "NF_BossStatusWidget.h"
+#include "NF_ConsumableSlotWidget.h"
 #include "NF_EscapeNoticeWidget.h"
 #include "NF_HitMarkerWidget.h"
 #include "NF_MatchStatusWidget.h"
@@ -27,12 +28,12 @@
 #include "UI/ViewModel/GamePlay/NF_MinimapViewModel.h"
 #include "UI/ViewModel/Slots/NF_SkillSlotViewModel.h"
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
-#include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 #include "UI/Data/NF_WeaponUIDataAsset.h"
+#include "UI/ViewModel/Slots/NF_ConsumableSlotViewModel.h"
 
 namespace
 {
@@ -109,9 +110,6 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
 	RegisterOwnedViewModel(GameFlowVM);
 
-	UNF_DeathStatusViewModel* DeathStatusVM = NewObject<UNF_DeathStatusViewModel>(this);
-	RegisterOwnedViewModel(DeathStatusVM);
-
 	UNF_KillFeedViewModel* KillFeedVM = NewObject<UNF_KillFeedViewModel>(this);
 	RegisterOwnedViewModel(KillFeedVM);
 
@@ -120,6 +118,9 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	
 	UNF_BuffDebuffViewModel* BuffVM =NewObject<UNF_BuffDebuffViewModel>(this,BuffDebuffVM);
 	RegisterOwnedViewModel(BuffVM);
+	
+	UNF_ConsumableSlotViewModel* ConsumableSlotVM =NewObject<UNF_ConsumableSlotViewModel>(this);
+	RegisterOwnedViewModel(ConsumableSlotVM);
 	
 	// 개별 TeamMemberViewModel은 TeamPanelVM이 생성하고 해제한다.
 	TeamPanelVM = NewObject<UNF_TeamPanelViewModel>(this);
@@ -138,6 +139,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	// 각 자식 WBP에 이름이 ViewModel인 Manual MVVM 슬롯 필요
 	bool bAllAssigned = true;
 
+	if (!AssignViewModel(ConsumableSlotWidget.Get(), ConsumableSlotVM)){bAllAssigned = false;}
 	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel())){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
@@ -148,8 +150,13 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(PassiveSkillSlotTwo.Get(), PassiveSkillTwoVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PhaseNotifyWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MatchStatusWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	
+	if (IsValid(WaitingLoadingWidget.Get()))
+	{
+		if (!AssignViewModel(WaitingLoadingWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	}
+	
 	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
-	if (!AssignViewModel(DeathStatusWidget.Get(), DeathStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(KillFeedWidget.Get(), KillFeedVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}
@@ -242,6 +249,11 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	{
 		BloodScreenWidget->SetHitFeedbackViewModel(nullptr);
 	}
+	if (IsValid(WaitingLoadingWidget.Get()))
+    {
+        AssignViewModel(WaitingLoadingWidget.Get(), nullptr);
+    }
+	AssignViewModel(ConsumableSlotWidget.Get(), nullptr);
 	AssignViewModel(PlayerStatusWidget.Get(), nullptr);
 	AssignViewModel(PlayerTeamIdWidget.Get(), nullptr);
 	AssignViewModel(ActiveSkillSlotOne.Get(), nullptr);
@@ -250,7 +262,6 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(PassiveSkillSlot.Get(), nullptr);
 	AssignViewModel(PassiveSkillSlotTwo.Get(), nullptr);
 	AssignViewModel(MatchStatusWidget.Get(), nullptr);
-	AssignViewModel(DeathStatusWidget.Get(), nullptr);
 	AssignViewModel(KillFeedWidget.Get(), nullptr);
 	AssignViewModel(MinimapWidget.Get(), nullptr);
 	AssignViewModel(TeamPanelWidget.Get(), nullptr);
