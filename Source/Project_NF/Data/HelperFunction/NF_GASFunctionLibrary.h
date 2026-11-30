@@ -3,7 +3,6 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Abilities/GameplayAbilityTypes.h"
-#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "NF_GASFunctionLibrary.generated.h"
 
@@ -65,6 +64,10 @@ public:
 		AActor* TargetActor, TSubclassOf<UGameplayEffect> GameplayEffectClass, float Level = 1.0f,
 		const FGameplayTagContainer& DynamicAssetTags = FGameplayTagContainer());
 
+	//민웅 추가
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Team Sign")
+	static void NF_RefreshCombatReveal(UAbilitySystemComponent* TargetASC);
+	//민웅 추가 끝
 private:
 	static AActor* CastFromContext(UObject* ContextObject);
 	

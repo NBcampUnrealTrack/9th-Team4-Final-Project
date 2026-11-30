@@ -27,4 +27,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "GameplayEffects|Player")
 	TSubclassOf<UGameplayEffect> NF_DownedHPDecrease_GEClass;
 
+	// 민웅 추가 
+	UPROPERTY(EditDefaultsOnly, Category = "GameplayEffects|Team Sign")
+	TSubclassOf<UGameplayEffect> NF_CombatReveal_GEClass;
+	//민웅 추가 끝
 };
