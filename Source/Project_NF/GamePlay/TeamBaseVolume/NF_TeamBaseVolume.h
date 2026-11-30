@@ -6,9 +6,10 @@
 #include "GameFramework/Actor.h"
 #include "NF_TeamBaseVolume.generated.h"
 
+class UNF_PlayerDataAsset;
+class ANF_Player;
 class UNavModifierComponent;
 class ABlockingVolume;
-class ANF_Player;
 class UBoxComponent;
 class UBillboardComponent;
 
@@ -36,9 +37,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "NF|TeamID")
 	int32 TeamBaseID = 0;
 	
+
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Billboard")
 	TObjectPtr<UBillboardComponent> SelectBillboardComponent;
+	
+	UPROPERTY(EditAnywhere, Category = "NF|DevTest")
+	TObjectPtr<UNF_PlayerDataAsset> NF_PlayerDataAsset;
 	
 private:
 	UFUNCTION()
@@ -50,4 +55,6 @@ private:
 		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 	
 	bool IsMyTeamBase(ANF_Player* Player);
+	
+	bool IsDevTest();
 };
