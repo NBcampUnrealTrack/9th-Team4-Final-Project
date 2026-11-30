@@ -69,6 +69,30 @@ UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& O
 	AddGroup(Armor, TEXT("상의"), {}, {ENF_ArmorSlot::BodyArmor});
 	AddGroup(Armor, TEXT("하의"), {}, {ENF_ArmorSlot::LegArmor});
 
+	// @Owner: 황준현 | 2026-11-30. 액티브 스킬 열을 피해기/유틸기로 나눈다. 분류는 원본 스킬 DA의 SkillCategory를 따른다.
+	// 목록 이름을 정해 두어 WBP 디자이너에 구운 묶음을 그대로 쓴다.
+	auto AddSkillGroup = [](FNF_BuildCatalogGroupLayout& Layout, const TCHAR* Label,
+		std::initializer_list<ENF_SkillCategory> Categories, const TCHAR* ListName)
+	{
+		FNF_BuildCatalogGroup& Group = Layout.Groups.AddDefaulted_GetRef();
+		Group.Label = FText::FromString(Label);
+		Group.SkillCategories = Categories;
+		Group.GroupListName = ListName;
+	};
+	{
+		FNF_BuildCatalogGroupLayout& Active = AddLayout(TEXT("ScrollBox_Active"), 2);
+		AddSkillGroup(Active, TEXT("피해기"), {ENF_SkillCategory::Attack}, TEXT("ScrollBox_ActiveDamage"));
+		AddSkillGroup(Active, TEXT("유틸기"), {ENF_SkillCategory::Utility, ENF_SkillCategory::Movement, ENF_SkillCategory::Search},
+			TEXT("ScrollBox_ActiveUtility"));
+	}
+	// 패시브 스킬 열도 같은 기준으로 공격형/유틸형으로 나눈다.
+	{
+		FNF_BuildCatalogGroupLayout& Passive = AddLayout(TEXT("ScrollBox_Passive"), 2);
+		AddSkillGroup(Passive, TEXT("공격형"), {ENF_SkillCategory::Attack}, TEXT("ScrollBox_PassiveAttack"));
+		AddSkillGroup(Passive, TEXT("유틸형"), {ENF_SkillCategory::Utility, ENF_SkillCategory::Movement, ENF_SkillCategory::Search},
+			TEXT("ScrollBox_PassiveUtility"));
+	}
+
 	// 스킬 탭은 원래 있던 액티브/패시브 두 열을 나란히 보여 준다.
 	auto AddTab = [this](const TCHAR* Label, std::initializer_list<FName> ListNames)
 	{
@@ -447,8 +471,96 @@ void UNF_BuildShopScreenWidget::ApplyEntryTooltips()
 	EntryTooltips = MoveTemp(Kept);
 }
 
+FName UNF_BuildShopScreenWidget::GetGroupListName(const FNF_BuildCatalogGroupLayout& Layout, int32 GroupIndex)
+{
+	if (Layout.Groups.IsValidIndex(GroupIndex) && !Layout.Groups[GroupIndex].GroupListName.IsNone())
+	{
+		return Layout.Groups[GroupIndex].GroupListName;
+	}
+	return FName(*FString::Printf(TEXT("%s_Group%d"), *Layout.ListName.ToString(), GroupIndex));
+}
+
 // @Owner: 황준현 | 2026-11-18. 카탈로그 열 안에 묶음(제목 + 스크롤 목록) 격자를 만든다.
+// 2026-11-30: 런타임과 WBP 디자이너 굽기(에디터 도구)에서 같이 쓰도록 위젯 트리를 받게 바꿨다.
+bool UNF_BuildShopScreenWidget::BuildCatalogGroupsInTree(UWidgetTree& Tree, const FNF_BuildCatalogGroupLayout& Layout,
+	TArray<UWidget*>& OutNewWidgets) const
+{
+	if (Layout.Groups.IsEmpty() || Tree.FindWidget(GetGroupListName(Layout, 0))) return false;
+
+	UScrollBox* SourceList = Cast<UScrollBox>(Tree.FindWidget(Layout.ListName));
+	UVerticalBox* Column = SourceList ? Cast<UVerticalBox>(SourceList->GetParent()) : nullptr;
+	if (!Column) return false;
+
+	auto Construct = [&Tree, &OutNewWidgets](UClass* Class, const FString& Name) -> UWidget*
+	{
+		UWidget* Widget = Tree.ConstructWidget<UWidget>(Class, FName(*Name));
+		OutNewWidgets.Add(Widget);
+		return Widget;
+	};
+
+	// 묶음 제목은 그 열 제목과 같은 글꼴(한글 지원)을 쓴다.
+	FSlateFontInfo LabelFont;
+	for (UWidget* Child : Column->GetAllChildren())
+	{
+		if (const UTextBlock* Header = Cast<UTextBlock>(Child))
+		{
+			LabelFont = Header->GetFont();
+			break;
+		}
+	}
+	LabelFont.Size = GroupLabelSize;
+
+	const FString Base = Layout.ListName.ToString();
+	UUniformGridPanel* Grid = Cast<UUniformGridPanel>(Construct(UUniformGridPanel::StaticClass(), TEXT("UniformGrid_") + Base));
+	Grid->SetSlotPadding(GroupPadding);
+	if (UVerticalBoxSlot* GridSlot = Column->AddChildToVerticalBox(Grid))
+	{
+		GridSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		GridSlot->SetHorizontalAlignment(HAlign_Fill);
+		GridSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+
+	const int32 Columns = FMath::Max(1, Layout.Columns);
+	for (int32 Index = 0; Index < Layout.Groups.Num(); ++Index)
+	{
+		const FString ListName = GetGroupListName(Layout, Index).ToString();
+		UVerticalBox* Group = Cast<UVerticalBox>(Construct(UVerticalBox::StaticClass(), TEXT("VerticalBox_") + ListName));
+
+		UBorder* Header = Cast<UBorder>(Construct(UBorder::StaticClass(), TEXT("Border_") + ListName));
+		Header->SetBrushColor(GroupHeaderColor);
+		Header->SetPadding(FMargin(6.f, 2.f));
+		Header->SetHorizontalAlignment(HAlign_Center);
+		UTextBlock* Label = Cast<UTextBlock>(Construct(UTextBlock::StaticClass(), TEXT("Text_") + ListName));
+		Label->SetText(Layout.Groups[Index].Label);
+		Label->SetFont(LabelFont);
+		Header->SetContent(Label);
+		Group->AddChildToVerticalBox(Header)->SetHorizontalAlignment(HAlign_Fill);
+
+		UScrollBox* List = Cast<UScrollBox>(Construct(UScrollBox::StaticClass(), ListName));
+		List->SetOrientation(Orient_Vertical);
+		List->SetScrollBarVisibility(ESlateVisibility::Visible);
+		List->SetAlwaysShowScrollbar(false);
+		List->SetClipping(EWidgetClipping::ClipToBounds);
+		if (UVerticalBoxSlot* ListSlot = Group->AddChildToVerticalBox(List))
+		{
+			ListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			ListSlot->SetPadding(FMargin(0.f, 2.f, 0.f, 0.f));
+		}
+
+		if (UUniformGridSlot* Cell = Grid->AddChildToUniformGrid(Group, Index / Columns, Index % Columns))
+		{
+			Cell->SetHorizontalAlignment(HAlign_Fill);
+			Cell->SetVerticalAlignment(VAlign_Fill);
+		}
+	}
+
+	// 원래 목록은 BP가 엔트리를 만드는 곳으로만 쓰고 화면에는 보이지 않게 한다.
+	SourceList->SetVisibility(ESlateVisibility::Collapsed);
+	return true;
+}
+
 // BP(SetCatalogItems)는 지금처럼 원래 목록(ScrollBox_Weapons 등)에 엔트리를 넣고, DistributeGroupedEntries가 묶음으로 옮긴다.
+// WBP 디자이너에 묶음을 구워 두었으면 그 목록을 그대로 쓰고, 없으면 런타임에 만든다.
 void UNF_BuildShopScreenWidget::BuildCatalogGroups()
 {
 	BuiltGroupLayouts.Reset();
@@ -460,70 +572,20 @@ void UNF_BuildShopScreenWidget::BuildCatalogGroups()
 		if (Layout.Groups.IsEmpty()) continue;
 
 		UScrollBox* SourceList = Cast<UScrollBox>(GetWidgetFromName(Layout.ListName));
-		UVerticalBox* Column = SourceList ? Cast<UVerticalBox>(SourceList->GetParent()) : nullptr;
-		if (!Column)
+		if (!SourceList || !Cast<UVerticalBox>(SourceList->GetParent()))
 		{
 			UE_LOG(LogTemp, Warning, TEXT("BuildShop %s: VerticalBox 안의 '%s'를 찾지 못해 이 열을 나누지 않았습니다."),
 				*GetName(), *Layout.ListName.ToString());
 			continue;
 		}
 
-		// 묶음 제목은 그 열 제목과 같은 글꼴(한글 지원)을 쓴다.
-		FSlateFontInfo LabelFont;
-		for (UWidget* Child : Column->GetAllChildren())
-		{
-			if (const UTextBlock* Header = Cast<UTextBlock>(Child))
-			{
-				LabelFont = Header->GetFont();
-				break;
-			}
-		}
-		LabelFont.Size = GroupLabelSize;
+		TArray<UWidget*> NewWidgets;
+		BuildCatalogGroupsInTree(*WidgetTree, Layout, NewWidgets);
 
-		UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>(UUniformGridPanel::StaticClass());
-		Grid->SetSlotPadding(GroupPadding);
-		if (UVerticalBoxSlot* GridSlot = Column->AddChildToVerticalBox(Grid))
-		{
-			GridSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			GridSlot->SetHorizontalAlignment(HAlign_Fill);
-			GridSlot->SetVerticalAlignment(VAlign_Fill);
-		}
-
-		const int32 Columns = FMath::Max(1, Layout.Columns);
 		for (int32 Index = 0; Index < Layout.Groups.Num(); ++Index)
 		{
-			UVerticalBox* Group = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-
-			UBorder* Header = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-			Header->SetBrushColor(GroupHeaderColor);
-			Header->SetPadding(FMargin(6.f, 2.f));
-			Header->SetHorizontalAlignment(HAlign_Center);
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			Label->SetText(Layout.Groups[Index].Label);
-			Label->SetFont(LabelFont);
-			Header->SetContent(Label);
-			Group->AddChildToVerticalBox(Header)->SetHorizontalAlignment(HAlign_Fill);
-
-			UScrollBox* List = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-			List->SetOrientation(Orient_Vertical);
-			List->SetScrollBarVisibility(ESlateVisibility::Visible);
-			List->SetAlwaysShowScrollbar(false);
-			List->SetClipping(EWidgetClipping::ClipToBounds);
-			if (UVerticalBoxSlot* ListSlot = Group->AddChildToVerticalBox(List))
-			{
-				ListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-				ListSlot->SetPadding(FMargin(0.f, 2.f, 0.f, 0.f));
-			}
-			Built.GroupLists.Add(List);
-
-			if (UUniformGridSlot* Cell = Grid->AddChildToUniformGrid(Group, Index / Columns, Index % Columns))
-			{
-				Cell->SetHorizontalAlignment(HAlign_Fill);
-				Cell->SetVerticalAlignment(VAlign_Fill);
-			}
+			Built.GroupLists.Add(Cast<UScrollBox>(GetWidgetFromName(GetGroupListName(Layout, Index))));
 		}
-
-		// 원래 목록은 BP가 엔트리를 만드는 곳으로만 쓰고 화면에는 보이지 않게 한다.
 		SourceList->SetVisibility(ESlateVisibility::Collapsed);
 		Built.SourceList = SourceList;
 	}
@@ -531,8 +593,10 @@ void UNF_BuildShopScreenWidget::BuildCatalogGroups()
 
 bool UNF_BuildShopScreenWidget::MatchesGroup(const FNF_BuildCatalogGroup& Group, const FNF_BuildShopItemViewData& Item)
 {
+	const bool bIsSkill = Item.ItemType == ENF_ItemType::ActiveSkill || Item.ItemType == ENF_ItemType::PassiveSkill;
 	return (Item.WeaponType != ENF_WeaponType::None && Group.WeaponTypes.Contains(Item.WeaponType)) ||
-		(Item.ArmorSlot != ENF_ArmorSlot::None && Group.ArmorSlots.Contains(Item.ArmorSlot));
+		(Item.ArmorSlot != ENF_ArmorSlot::None && Group.ArmorSlots.Contains(Item.ArmorSlot)) ||
+		(bIsSkill && Group.SkillCategories.Contains(Item.SkillCategory));
 }
 
 void UNF_BuildShopScreenWidget::DistributeGroupedEntries()
@@ -1023,7 +1087,12 @@ FReply UNF_BuildShopScreenWidget::NativeOnPreviewKeyDown(const FGeometry& Geomet
 	}
 	if (Event.GetKey() == EKeys::Escape && IsValid(ShopViewModel.Get()))
 	{
-		ShopViewModel->RequestClose();
+		// @Owner: 황준현 | 2026-11-30. 칸 선택 팝업이 떠 있으면 팝업만 닫고 상점 화면으로 돌아간다.
+		// 대기 중인 스킬이 없을 때만 상점을 닫는다.
+		if (!ShopViewModel->CancelPendingSkillSlot())
+		{
+			ShopViewModel->RequestClose();
+		}
 		return FReply::Handled();
 	}
 	return Super::NativeOnPreviewKeyDown(Geometry, Event);
