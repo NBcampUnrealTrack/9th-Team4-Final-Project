@@ -631,7 +631,16 @@ void ANF_Monster::OnRep_IsDead()
 		MovementComponent->DisableMovement();
 	}
 
-	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	const UNF_MonsterWaterPrisonComponent* WaterPrison =
+		FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+	TInlineComponentArray<UPrimitiveComponent*> CollisionComponents(this);
+	for (UPrimitiveComponent* Component : CollisionComponents)
+	{
+		if (!WaterPrison || !WaterPrison->IsWaterPrisonCollision(Component))
+		{
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
 
 	// 사망 상태를 수신한 각 클라이언트에서 연출을 재생
 	if (GetNetMode() != NM_DedicatedServer && DeathMontage)
@@ -645,11 +654,7 @@ void ANF_Monster::OnRep_IsDead()
 		
 	}
 
-	if (const UNF_MonsterWaterPrisonComponent* WaterPrison =
-		FindComponentByClass<UNF_MonsterWaterPrisonComponent>())
-	{
-		if (WaterPrison->ShouldDeferCorpseRemoval()) { return; }
-	}
+	if (WaterPrison && WaterPrison->ShouldDeferCorpseRemoval()) { return; }
 	BeginCorpseRemoval();
 }
 
