@@ -177,6 +177,9 @@ void UNF_BuildShopViewModel::HandleSelectionRejected(const FNF_BuildValidation& 
 	UE_MVVM_SET_PROPERTY_VALUE(RejectedCost, Reason.TotalCost);
 	UE_MVVM_SET_PROPERTY_VALUE(RejectedMessage, Reason.Message);
 	UE_MVVM_SET_PROPERTY_VALUE(CostWarningSerial, CostWarningSerial + 1);
+	UE_MVVM_SET_PROPERTY_VALUE(RejectedDetail, Reason.Result == ENF_BuildResult::SlotFull
+		? FText::FromString(TEXT("장착 현황에서 기존 패시브 스킬을 눌러 해제한 뒤 다시 선택하세요"))
+		: FText::GetEmpty());
 }
 
 void UNF_BuildShopViewModel::RequestClose()
@@ -216,6 +219,18 @@ void UNF_BuildShopViewModel::AssignSelectedActiveSkill(int32 SlotIndex)
 		ClearApplyResult();
 		Source->AssignSelectedActiveSkill(SlotIndex);
 	}
+}
+
+bool UNF_BuildShopViewModel::CancelPendingSkillSlot()
+{
+	UNF_BuildComponent* Source = Build.Get();
+	if (!Source) return false;
+	
+	const FName Pending = Source->GetPendingSkill();
+	if (Pending.IsNone()) return false;
+	
+	return Source->RevertDraftItem(Pending);
+
 }
 
 void UNF_BuildShopViewModel::RemoveItem(FName ItemId)
