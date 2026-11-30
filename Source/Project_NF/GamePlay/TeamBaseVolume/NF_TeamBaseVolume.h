@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "NF_TeamBaseVolume.generated.h"
 
+class UNavModifierComponent;
 class ABlockingVolume;
 class ANF_Player;
 class UBoxComponent;
@@ -28,6 +29,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "NF|OverlapComp")
 	TObjectPtr<UBoxComponent> BlockingBoxComponent; 
+	
+	UPROPERTY(VisibleAnywhere, Category = "NF|Navigation")
+	TObjectPtr<UNavModifierComponent> NavModifierComponent;
 	
 	UPROPERTY(EditAnywhere, Category = "NF|TeamID")
 	int32 TeamBaseID = 0;

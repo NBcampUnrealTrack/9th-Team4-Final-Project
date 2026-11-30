@@ -1,10 +1,14 @@
 ﻿#include "NF_TeamBaseVolume.h"
 
 #include "AbilitySystemComponent.h"
+#include "NavModifierComponent.h"
 #include "Components/BillboardComponent.h"
 #include "Components/BoxComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "NavAreas/NavArea_Null.h"
 #include "Player/Character/NF_Player.h"
+#include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/Data/NF_PlayerDataType.h"
 #include "Player/State/NF_PlayerState.h"
 
 
@@ -22,6 +26,9 @@ ANF_TeamBaseVolume::ANF_TeamBaseVolume()
 	{
 		SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
 	}
+	
+	NavModifierComponent = CreateDefaultSubobject<UNavModifierComponent>(TEXT("NavModifierComponent"));
+	NavModifierComponent->SetAreaClass(UNavArea_Null::StaticClass());
 }
 
 
@@ -40,15 +47,22 @@ bool ANF_TeamBaseVolume::IsMyTeamBase(ANF_Player* Player)
 	auto* NF_PlayerState = Cast<ANF_PlayerState>(Player->GetPlayerState());
 	if (IsValid(NF_PlayerState) == false) return false;
 	
-	if (NF_PlayerState->GetNFTeamID() < 1 || NF_PlayerState->GetNFTeamID() > 4) return false;
+	const auto& NF_PlayerDataAsset = NF_PlayerState->NF_PlayerDataAsset;
+	if (IsValid(NF_PlayerDataAsset) == false) return false;
 	
-	if (TeamBaseID == NF_PlayerState->GetNFTeamID())
+	if (NF_PlayerDataAsset->bIsDevTest == false)
 	{
-		BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);  
-		return true;
+		if (NF_PlayerState->GetNFTeamID() < 1 || NF_PlayerState->GetNFTeamID() > 4) return false;
+	
+		if (TeamBaseID == NF_PlayerState->GetNFTeamID())
+		{
+			BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);  
+			return true;
+		}
+		BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); 
+		return false;
 	}
 	
-	BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); 
 	return false;
 }
 
