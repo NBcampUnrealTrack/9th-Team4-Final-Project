@@ -8,6 +8,57 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
+#include "HAL/IConsoleManager.h"
+#include "DrawDebugHelpers.h"
+#include "Project_NF.h"
+#include "TimerManager.h"
+#include "GamePlay/Combat/Components/NF_DetonationComponent.h"
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarProjectileTransformDebug(TEXT("nf.Skill.ProjectileDebug"), 0,
+		TEXT("Log projectile collision/mesh transforms at configuration, launch and stop. 0: off, 1: on."));
+}
+
+void UNF_ProjectileLaunchComponent::LogProjectileTransforms(const TCHAR* Stage) const
+{
+	if (CVarProjectileTransformDebug.GetValueOnGameThread() == 0 || !GetOwner()) { return; }
+	const auto* Owner = GetOwner();
+	const auto* Shape = Collision.Get();
+	const auto* Move = Movement.Get();
+	UE_LOG(LogProject_NF, Warning, TEXT("[ProjectileDiag] Stage=%s Actor=%s NetMode=%d Authority=%d Root=%s Collision=%s CollisionPos=%s Updated=%s Active=%d Gravity=%.2f Velocity=%s"),
+		Stage, *Owner->GetName(), static_cast<int32>(GetNetMode()), Owner->HasAuthority(), *GetNameSafe(Owner->GetRootComponent()),
+		*GetNameSafe(Shape), Shape ? *Shape->GetComponentLocation().ToString() : TEXT("None"),
+		Move ? *GetNameSafe(Move->UpdatedComponent) : TEXT("None"), Move && Move->IsActive(),
+		Move ? Move->ProjectileGravityScale : 0.f, Move ? *Move->Velocity.ToString() : TEXT("None"));
+	TArray<UStaticMeshComponent*> Meshes;
+	Owner->GetComponents(Meshes);
+	for (const auto* Mesh : Meshes)
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[ProjectileDiag] Actor=%s Mesh=%s Parent=%s Pos=%s Relative=%s BoundsCenter=%s AbsoluteLocation=%d Physics=%d AttachedToCollision=%d"),
+			*Owner->GetName(), *Mesh->GetName(), *GetNameSafe(Mesh->GetAttachParent()), *Mesh->GetComponentLocation().ToString(),
+			*Mesh->GetRelativeLocation().ToString(), *Mesh->Bounds.Origin.ToString(), Mesh->IsUsingAbsoluteLocation(),
+			Mesh->IsSimulatingPhysics(), Shape && Mesh->IsAttachedTo(Shape));
+		if (Shape && GetNetMode() != NM_DedicatedServer)
+		{
+			DrawDebugLine(GetWorld(), Shape->GetComponentLocation(), Mesh->Bounds.Origin, FColor::Yellow, false, 3.f, 0, 1.f);
+			DrawDebugSphere(GetWorld(), Shape->GetComponentLocation(), 3.f, 12, FColor::Red, false, 3.f);
+		}
+	}
+}
+
+void UNF_ProjectileLaunchComponent::HandleProjectileStopped(const FHitResult& Hit)
+{
+	// 바운스가 꺼져 있어도 정지 후 물리로 전환해 낙하와 회전을 계속한다.
+	QueueImpactPhysics(Hit, FVector::ZeroVector);
+	LogProjectileTransforms(TEXT("Stopped"));
+	if (CVarProjectileTransformDebug.GetValueOnGameThread() != 0)
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[ProjectileDiag] StopHit Actor=%s Component=%s Location=%s Impact=%s Normal=%s"),
+			*GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()), *Hit.Location.ToString(),
+			*Hit.ImpactPoint.ToString(), *Hit.ImpactNormal.ToString());
+	}
+}
 
 UNF_ProjectileLaunchComponent::UNF_ProjectileLaunchComponent()
 {
@@ -21,6 +72,7 @@ void UNF_ProjectileLaunchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeP
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UNF_ProjectileLaunchComponent, FlightRotationState);
+	DOREPLIFETIME(UNF_ProjectileLaunchComponent, bImpactPhysicsActive);
 }
 
 double UNF_ProjectileLaunchComponent::GetFlightRotationTime() const
@@ -58,10 +110,88 @@ void UNF_ProjectileLaunchComponent::BeginPlay()
 	OnRep_FlightRotation();
 }
 
+void UNF_ProjectileLaunchComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(ImpactPhysicsTimer); }
+	Super::EndPlay(Reason);
+}
+
+void UNF_ProjectileLaunchComponent::HandleProjectileBounce(const FHitResult& Hit, const FVector& ImpactVelocity)
+{
+	// 바운스 이벤트는 반사 속도 계산 후 호출된다. 반사와 마찰이 반영된 속도를 보존한다.
+	QueueImpactPhysics(Hit, Movement.IsValid() ? Movement->Velocity : FVector::ZeroVector);
+}
+
+void UNF_ProjectileLaunchComponent::QueueImpactPhysics(const FHitResult& Hit, FVector Velocity)
+{
+	AActor* Owner = GetOwner();
+	if (!bSimulatePhysicsAfterImpact || !bPrepared || bImpactPhysicsActive || bImpactPhysicsPending
+		|| !IsValid(Owner) || !Owner->HasAuthority() || Owner->IsActorBeingDestroyed() || !GetWorld()
+		|| !Hit.bBlockingHit || Hit.GetActor() == Owner || Hit.GetActor() == Owner->GetInstigator()
+		|| Velocity.ContainsNaN()) { return; }
+	const auto* Detonation = Owner->FindComponentByClass<UNF_DetonationComponent>();
+	if (Detonation && !Detonation->AllowsPhysicsAfterImpact()) { return; }
+	bImpactPhysicsPending = true;
+	ImpactLinearVelocity = Velocity;
+	// 충돌 처리 중 물리를 켜면 ProjectileMovement의 후속 속도/정지 처리와 충돌한다.
+	ImpactPhysicsTimer = GetWorld()->GetTimerManager().SetTimerForNextTick(this, &ThisClass::StartImpactPhysics);
+}
+
+void UNF_ProjectileLaunchComponent::StartImpactPhysics()
+{
+	bImpactPhysicsPending = false;
+	AActor* Owner = GetOwner();
+	if (!bPrepared || bImpactPhysicsActive || !IsValid(Owner) || !Owner->HasAuthority()
+		|| Owner->IsActorBeingDestroyed() || !Collision.IsValid() || !Movement.IsValid()) { return; }
+	const auto* Detonation = Owner->FindComponentByClass<UNF_DetonationComponent>();
+	if (Detonation && !Detonation->AllowsPhysicsAfterImpact()) { return; }
+	Movement->StopMovementImmediately();
+	Movement->SetUpdatedComponent(nullptr);
+	Movement->Deactivate();
+	StopFlightRotation();
+	Collision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Collision->SetEnableGravity(true);
+	Collision->SetSimulatePhysics(true);
+	if (!Collision->IsSimulatingPhysics())
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[ProjectilePhysics] Physics handoff failed Actor=%s Collision=%s"), *Owner->GetName(), *Collision->GetName());
+		Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Movement->SetUpdatedComponent(Collision.Get());
+		Movement->Velocity = ImpactLinearVelocity;
+		Movement->Activate(true);
+		return;
+	}
+	bImpactPhysicsActive = true;
+	Collision->SetPhysicsLinearVelocity(ImpactLinearVelocity);
+	Collision->SetPhysicsAngularVelocityInDegrees(Collision->GetComponentQuat().RotateVector(ImpactAngularVelocity));
+	Collision->WakeAllRigidBodies();
+	Owner->FlushNetDormancy();
+	Owner->ForceNetUpdate();
+	LogProjectileTransforms(TEXT("ImpactPhysics"));
+}
+
+void UNF_ProjectileLaunchComponent::OnRep_ImpactPhysics()
+{
+	if (!Collision.IsValid()) { return; }
+	if (bImpactPhysicsActive)
+	{
+		if (Movement.IsValid()) { Movement->SetUpdatedComponent(nullptr); Movement->Deactivate(); }
+		Collision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		Collision->SetEnableGravity(true);
+		// 위치·속도와 물리 활성 상태는 액터의 ReplicatedMovement가 동기화한다.
+	}
+	else
+	{
+		Collision->SetSimulatePhysics(false);
+		Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	OnRep_FlightRotation();
+}
+
 void UNF_ProjectileLaunchComponent::OnRep_FlightRotation()
 {
 	if (GetNetMode() == NM_DedicatedServer) { return; }
-	const bool bSpin = bRotateDuringFlight && FlightRotationState.bActive && ResolveFlightRotationMesh();
+	const bool bSpin = bRotateDuringFlight && FlightRotationState.bActive && !bImpactPhysicsActive && ResolveFlightRotationMesh();
 	SetComponentTickEnabled(bSpin);
 	if (!bSpin && FlightRotationMesh.IsValid()) { FlightRotationMesh->SetRelativeRotation(InitialMeshRotation); }
 }
@@ -96,10 +226,13 @@ void UNF_ProjectileLaunchComponent::TickComponent(float DeltaTime, ELevelTick Ti
 
 bool UNF_ProjectileLaunchComponent::HasValidSettings() const
 {
+	const auto* Detonation = GetOwner() ? GetOwner()->FindComponentByClass<UNF_DetonationComponent>() : nullptr;
+	if (bSimulatePhysicsAfterImpact && Detonation && !Detonation->AllowsPhysicsAfterImpact()) { return false; }
 	return FMath::IsFinite(ThrowSpeed) && ThrowSpeed > 0.0f && FMath::IsFinite(ThrowAngleOffset)
 		&& FMath::Abs(ThrowAngleOffset) <= 80.0f && FMath::IsFinite(AimDistance) && AimDistance > 0.0f && !SpawnOffset.ContainsNaN()
 		&& (!bUseLaunchRotationOffset || !LaunchRotationOffset.ContainsNaN())
-		&& (!bRotateDuringFlight || !FlightRotationRate.ContainsNaN());
+		&& (!bRotateDuringFlight || !FlightRotationRate.ContainsNaN())
+		&& (!bSimulatePhysicsAfterImpact || !ImpactAngularVelocity.ContainsNaN());
 }
 
 float UNF_ProjectileLaunchComponent::GetCollisionRadius(const UShapeComponent* Shape, bool bTemplate)
@@ -114,7 +247,14 @@ float UNF_ProjectileLaunchComponent::GetCollisionRadius(const UShapeComponent* S
 		const FVector Extent = bTemplate ? Box->GetUnscaledBoxExtent() * Box->GetRelativeScale3D().GetAbs() : Box->GetScaledBoxExtent();
 		return !Extent.ContainsNaN() && Extent.GetMin() > 0.f ? static_cast<float>(Extent.Size()) : 0.f;
 	}
-	return 0.f;
+	// Capsule 등 다른 UShapeComponent도 허용한다. 발사 위치/프리뷰는 외접 구로
+	// 보수적으로 검사하고, 실제 이동은 원래 충돌체를 그대로 사용한다.
+	FTransform BoundsTransform = bTemplate ? FTransform::Identity : Shape->GetComponentTransform();
+	if (bTemplate) { BoundsTransform.SetScale3D(Shape->GetRelativeScale3D()); }
+	const FBoxSphereBounds Bounds = Shape->CalcBounds(BoundsTransform);
+	return !Bounds.BoxExtent.ContainsNaN() && Bounds.BoxExtent.GetMin() > 0.f
+		&& FMath::IsFinite(Bounds.SphereRadius) && Bounds.SphereRadius > 0.f
+		? static_cast<float>(Bounds.SphereRadius) : 0.f;
 }
 
 bool UNF_ProjectileLaunchComponent::ConfigureComponents()
@@ -129,9 +269,18 @@ bool UNF_ProjectileLaunchComponent::ConfigureComponents()
 	Collision = Shapes[0];
 	Movement = Owner->FindComponentByClass<UProjectileMovementComponent>();
 	if (!Collision.IsValid() || !Movement.IsValid()) { return false; }
+	const auto* Detonation = Owner->FindComponentByClass<UNF_DetonationComponent>();
+	if (bSimulatePhysicsAfterImpact && Detonation && !Detonation->AllowsPhysicsAfterImpact())
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[ProjectilePhysics] Simulate Physics After Impact requires Fuse mode with Stick on Impact disabled. Actor=%s"), *Owner->GetName());
+		return false;
+	}
 	Movement->Deactivate();
 	Movement->StopMovementImmediately();
-	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Collision->SetMobility(EComponentMobility::Movable);
+	// 클라이언트는 액터의 물리 복제가 도착하기 전에 물리 대응 충돌 모드를 준비한다.
+	Collision->SetCollisionEnabled(!Owner->HasAuthority() && bSimulatePhysicsAfterImpact
+		? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	Collision->SetSimulatePhysics(false);
 	if (bConfigureCollision)
 	{
@@ -144,7 +293,7 @@ bool UNF_ProjectileLaunchComponent::ConfigureComponents()
 	TArray<UStaticMeshComponent*> Meshes;
 	Owner->GetComponents(Meshes);
 	for (auto* Mesh : Meshes) { Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
-	// 부모의 SceneRoot를 유지하면서 Sphere/Box를 실제 이동 루트로 승격한다.
+	// 부모의 SceneRoot를 유지하면서 선택한 충돌체를 실제 이동 루트로 승격한다.
 	USceneComponent* OldRoot = Owner->GetRootComponent();
 	if (OldRoot != Collision.Get())
 	{
@@ -158,6 +307,9 @@ bool UNF_ProjectileLaunchComponent::ConfigureComponents()
 	Movement->SetUpdatedComponent(Collision.Get());
 	Movement->bInitialVelocityInLocalSpace = false;
 	Movement->InitialSpeed = 0.0f;
+	Movement->OnProjectileStop.AddUniqueDynamic(this, &ThisClass::HandleProjectileStopped);
+	Movement->OnProjectileBounce.AddUniqueDynamic(this, &ThisClass::HandleProjectileBounce);
+	LogProjectileTransforms(TEXT("Configured"));
 	return true;
 }
 
@@ -207,11 +359,16 @@ bool UNF_ProjectileLaunchComponent::Launch(AActor* Avatar)
 	Movement->UpdateComponentVelocity();
 	Movement->Activate(true);
 	StartFlightRotation();
+	LogProjectileTransforms(TEXT("Launched"));
 	return true;
 }
 
 void UNF_ProjectileLaunchComponent::StopProjectile()
 {
+	bPrepared = false;
+	bImpactPhysicsPending = false;
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(ImpactPhysicsTimer); }
+	bImpactPhysicsActive = false;
 	StopFlightRotation();
 	if (Movement.IsValid())
 	{
@@ -219,5 +376,14 @@ void UNF_ProjectileLaunchComponent::StopProjectile()
 		Movement->SetUpdatedComponent(nullptr);
 		Movement->Deactivate();
 	}
-	if (Collision.IsValid()) { Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+	if (Collision.IsValid())
+	{
+		if (Collision->IsSimulatingPhysics())
+		{
+			Collision->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			Collision->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			Collision->SetSimulatePhysics(false);
+		}
+		Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 }
