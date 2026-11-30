@@ -199,15 +199,24 @@ void UNF_PlayerStatusAttribute::EffectToNormalState(const FGameplayEffectModCall
 
 void UNF_PlayerStatusAttribute::ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data)
 {
+	auto* PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+	if (IsValid(PlayerState) == false) return;
+	const auto& NF_PlayerDataAsset = PlayerState->NF_PlayerDataAsset;
+	if (IsValid(NF_PlayerDataAsset) == false) return;
+	
 	float DamageToHP = (GetInComingDamage() * GetDamageReductionIfHasKey()) - GetShield();
 	SetShield(GetShield() - (GetInComingDamage() * GetDamageReductionIfHasKey()));
 	
 	if (DamageToHP > 0.0f)
 	{
-		float DamageToHPAfterDefence = DamageToHP - GetTotalAdditionalDefence(Data);
+		/*기존 코드
+		float DamageToHPAfterDefence = DamageToHP - GetTotalAdditionalDefence(Data);*/
+		
+		//수정 된 개선 코드
+		float TotalDefence = GetTotalAdditionalDefence(Data);
+		float DamageToHPAfterDefence = DamageToHP * (1.0f - (TotalDefence / (TotalDefence + NF_PlayerDataAsset->Efficiency)));
 		
 		DamageToHPAfterDefence = FMath::Max(DamageToHPAfterDefence, 1.0f);
-		
 		
 		if (DamageToHPAfterDefence > 0.0f)
 		{
