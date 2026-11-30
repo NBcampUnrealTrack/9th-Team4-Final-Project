@@ -26,6 +26,7 @@
 #include "Net/UnrealNetwork.h"
 #include "UI/Widget/NF_MonsterStatusWidget.h"
 #include "Player/State/NF_PlayerState.h"
+#include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GamePlay/ConsumableItems/NF_ConsumablePickup.h"
@@ -555,7 +556,7 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 
 	bIsDead = true;
 	GetWorldTimerManager().ClearTimer(HitReactTimerHandle);
-	GrantExperienceToKiller();
+	GrantExperienceRewards();
 	SpawnMonsterDrops();
 	
 	OnMonsterDied.Broadcast(this);
@@ -1001,7 +1002,7 @@ void ANF_Monster::ApplyLandingDamage(
 	}
 }
 
-void ANF_Monster::GrantExperienceToKiller()
+void ANF_Monster::GrantExperienceRewards()
 {
 	if (!HasAuthority() || !IsValid(MonsterAttributeSet)) { return; }
 
@@ -1009,25 +1010,35 @@ void ANF_Monster::GrantExperienceToKiller()
 		|| !FMath::IsFinite(ExperienceReward)
 		|| ExperienceReward <= 0.0f) { return; }
 
-	ANF_PlayerState* KillerPlayerState = Cast<ANF_PlayerState>(
-		MonsterAttributeSet->GetLethalDamageInstigatorPlayerState());
-
-	if (!IsValid(KillerPlayerState)) { return; }
-
-	UAbilitySystemComponent* KillerASC =
-		KillerPlayerState->GetAbilitySystemComponent();
-
-	if (!IsValid(KillerASC)
-		|| !KillerASC->GetSet<UNF_PlayerLevelAttribute>()) { return; }
-
 	const TSubclassOf<UGameplayEffect> RewardGEClass = UNF_GEManagerSubsystem::FindEffect(
 		this, &UNF_RewardGEDataAsset::MonsterExperienceRewardEffectClass);
 	if (!RewardGEClass) { return; }
 
-	FGameplayEffectContextHandle Context = KillerASC->MakeEffectContext();
+	APlayerState* Killer = MonsterAttributeSet->GetLethalDamageInstigatorPlayerState();
+	GrantExperienceToPlayer(Killer, RewardGEClass, ExperienceReward);
+
+	if (!IsEliteMonster()) { return; }
+
+	const ANF_PlayerState* Assist = Cast<ANF_PlayerState>(MonsterAttributeSet->GetTopAssistPlayerState(Killer));
+	if (!IsValid(Assist) || !IsValid(Assist->NF_PlayerDataAsset)) { return; }
+
+	const float AssistExperience = ExperienceReward * Assist->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
+	GrantExperienceToPlayer(Assist, RewardGEClass, AssistExperience);
+}
+
+void ANF_Monster::GrantExperienceToPlayer(const APlayerState* Recipient,
+	TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const
+{
+	const ANF_PlayerState* RecipientPlayerState = Cast<ANF_PlayerState>(Recipient);
+	if (!IsValid(RecipientPlayerState) || !FMath::IsFinite(Amount) || Amount <= 0.0f) { return; }
+
+	UAbilitySystemComponent* RecipientASC = RecipientPlayerState->GetAbilitySystemComponent();
+	if (!IsValid(RecipientASC) || !RecipientASC->GetSet<UNF_PlayerLevelAttribute>()) { return; }
+
+	FGameplayEffectContextHandle Context = RecipientASC->MakeEffectContext();
 	Context.AddSourceObject(this);
 
-	FGameplayEffectSpecHandle Spec = KillerASC->MakeOutgoingSpec(
+	FGameplayEffectSpecHandle Spec = RecipientASC->MakeOutgoingSpec(
 		RewardGEClass,
 		1.0f,
 		Context);
@@ -1036,9 +1047,9 @@ void ANF_Monster::GrantExperienceToKiller()
 
 	Spec.Data->SetSetByCallerMagnitude(
 		ExperienceRewardMagnitudeTag,
-		ExperienceReward);
+		Amount);
 
-	KillerASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+	RecipientASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 }
 
 TSubclassOf<UGameplayEffect> ANF_Monster::FindDamageToPlayerEffect() const

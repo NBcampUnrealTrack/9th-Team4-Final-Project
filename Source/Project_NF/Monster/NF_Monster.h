@@ -254,7 +254,9 @@ private:
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;
 	
-	void GrantExperienceToKiller();
+	void GrantExperienceRewards();
+	void GrantExperienceToPlayer(const APlayerState* Recipient,
+		TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const;
 	void SpawnMonsterDrops();
 	bool FindMonsterDropLocation(FVector& OutDropLocation) const;
 	
