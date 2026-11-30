@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/HitResult.h"
 #include "NF_ProjectileLaunchComponent.generated.h"
 
 class UShapeComponent;
@@ -27,7 +28,7 @@ public:
 	UNF_ProjectileLaunchComponent();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	bool HasValidSettings() const;
-	// Box는 외접 구 반지름으로 발사 위치/궤적을 보수적으로 검사한다. 실제 이동 충돌은 Box다.
+	// UShapeComponent 공통 지원. 비구형은 외접 구로 발사/프리뷰를 검사하고 실제 이동은 원래 형상을 사용한다.
 	static float GetCollisionRadius(const UShapeComponent* Shape, bool bTemplate = false);
 	bool ConfigureComponents();
 	bool CalculateLaunch(AActor* Avatar, FVector AimDirection, float CollisionRadius, float MaxSpeed,
@@ -39,6 +40,7 @@ public:
 	void StopFlightRotation();
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Projectile Launch", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float ThrowSpeed = 1200.0f;
@@ -65,7 +67,28 @@ protected:
 	// 기본적으로 월드/캐릭터를 Block하고 시전자만 이동 충돌에서 제외한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Projectile Launch")
 	bool bConfigureCollision = true;
+	// 첫 바운스 후 ProjectileMovement를 끄고 충돌 루트에 물리를 켠다. 시한 폭발(Fuse), 비점착용.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Projectile Launch|Impact Physics", meta = (DisplayName = "Simulate Physics After Impact"))
+	bool bSimulatePhysicsAfterImpact = false;
+	// 전환 순간 충돌체의 로컬 XYZ 축으로 줄 회전 속도. 0이면 추가 회전 없음.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Projectile Launch|Impact Physics", meta = (EditCondition = "bSimulatePhysicsAfterImpact", Units = "deg/s"))
+	FVector ImpactAngularVelocity = FVector(0.f, 180.f, 0.f);
 private:
+	friend class FNF_ProjectileImpactPhysicsTest;
+	UFUNCTION()
+	void HandleProjectileBounce(const FHitResult& Hit, const FVector& ImpactVelocity);
+	void QueueImpactPhysics(const FHitResult& Hit, FVector Velocity);
+	void StartImpactPhysics();
+	UFUNCTION()
+	void OnRep_ImpactPhysics();
+	UPROPERTY(ReplicatedUsing = OnRep_ImpactPhysics)
+	bool bImpactPhysicsActive = false;
+	bool bImpactPhysicsPending = false;
+	FVector ImpactLinearVelocity = FVector::ZeroVector;
+	FTimerHandle ImpactPhysicsTimer;
+	void LogProjectileTransforms(const TCHAR* Stage) const;
+	UFUNCTION()
+	void HandleProjectileStopped(const FHitResult& Hit);
 	friend class FNF_DetonationStickyTest;
 	UFUNCTION()
 	void OnRep_FlightRotation();
