@@ -19,6 +19,8 @@ class PROJECT_NF_API UNF_TeamSignWidgetComponent : public UWidgetComponent
 public:
 	UNF_TeamSignWidgetComponent();
 
+	const UNF_TeamSignDataAsset* GetTeamSignDataAsset() const{return TeamSignDataAsset.Get();}
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
