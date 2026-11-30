@@ -51,6 +51,9 @@ public:
 
 	// 로컬 플레이어의 현재 장착 무기에 대한 발사 Cue에서 발생한다.
 	FNF_OnLocalShotFired OnLocalShotFired;
+
+	// 로컬 발사 Cue에서 호출한다. 반환값은 감도 적용 전 Yaw 입력 변화량이다.
+	float CalculateYawRecoilDelta(float Step, float Limit, float RecoilMultiplier);
 	
 	FNF_OnShotFired OnShotFired;
 	
@@ -135,6 +138,9 @@ protected:
 	TObjectPtr<ANF_WeaponBase> EquippedWeapon;
 
 private:
+	// 발사 중단 시에도 유지한다. 실제 회전 복구 없이 초기화하면 반동이 계속 누적될 수 있다.
+	float CurrentRecoilYaw = 0.f;
+
 	void RefreshHitConfirmSubscription();
 	void RemoveHitConfirmSubscription();
 	void HandleWeaponHitConfirmed();
