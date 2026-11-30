@@ -69,7 +69,8 @@ UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& O
 	AddGroup(Armor, TEXT("상의"), {}, {ENF_ArmorSlot::BodyArmor});
 	AddGroup(Armor, TEXT("하의"), {}, {ENF_ArmorSlot::LegArmor});
 
-	// @Owner: 황준현 | 2026-11-30. 액티브 스킬 열을 피해기/유틸기로 나눈다. 분류는 원본 스킬 DA의 SkillCategory를 따른다.
+	// @Owner: 황준현 | 2026-11-30. 스킬 열을 기획서 분류대로 나눈다. 분류는 원본 스킬 DA의 SkillCategory를 따른다.
+	// 액티브: 공격기 / 유틸기 / 탐색기 / 이동기, 패시브: 공격형 / 유틸형.
 	// 목록 이름을 정해 두어 WBP 디자이너에 구운 묶음을 그대로 쓴다.
 	auto AddSkillGroup = [](FNF_BuildCatalogGroupLayout& Layout, const TCHAR* Label,
 		std::initializer_list<ENF_SkillCategory> Categories, const TCHAR* ListName)
@@ -80,12 +81,12 @@ UNF_BuildShopScreenWidget::UNF_BuildShopScreenWidget(const FObjectInitializer& O
 		Group.GroupListName = ListName;
 	};
 	{
-		FNF_BuildCatalogGroupLayout& Active = AddLayout(TEXT("ScrollBox_Active"), 2);
-		AddSkillGroup(Active, TEXT("피해기"), {ENF_SkillCategory::Attack}, TEXT("ScrollBox_ActiveDamage"));
-		AddSkillGroup(Active, TEXT("유틸기"), {ENF_SkillCategory::Utility, ENF_SkillCategory::Movement, ENF_SkillCategory::Search},
-			TEXT("ScrollBox_ActiveUtility"));
+		FNF_BuildCatalogGroupLayout& Active = AddLayout(TEXT("ScrollBox_Active"), 4);
+		AddSkillGroup(Active, TEXT("공격기"), {ENF_SkillCategory::Attack}, TEXT("ScrollBox_ActiveAttack"));
+		AddSkillGroup(Active, TEXT("유틸기"), {ENF_SkillCategory::Utility}, TEXT("ScrollBox_ActiveUtility"));
+		AddSkillGroup(Active, TEXT("탐색기"), {ENF_SkillCategory::Search}, TEXT("ScrollBox_ActiveSearch"));
+		AddSkillGroup(Active, TEXT("이동기"), {ENF_SkillCategory::Movement}, TEXT("ScrollBox_ActiveMovement"));
 	}
-	// 패시브 스킬 열도 같은 기준으로 공격형/유틸형으로 나눈다.
 	{
 		FNF_BuildCatalogGroupLayout& Passive = AddLayout(TEXT("ScrollBox_Passive"), 2);
 		AddSkillGroup(Passive, TEXT("공격형"), {ENF_SkillCategory::Attack}, TEXT("ScrollBox_PassiveAttack"));
