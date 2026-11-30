@@ -194,6 +194,7 @@ private:
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
 
+	bool bIsDevTest = false;
 	
 #pragma region TryAction
 private:

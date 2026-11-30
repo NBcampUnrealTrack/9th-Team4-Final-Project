@@ -20,7 +20,13 @@ public:
 	UNF_PlayerDataAsset();
 	
 	UPROPERTY(EditAnywhere, Category = "Test")
+	bool bIsDevTest = false;
+	
+	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsDebugTest = false;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "Efficiency (레벨 당 피해량 효율성, 높을 수록 저효율)")
+	float Efficiency  = 100.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
 	float InteractionRange = 300.0f;

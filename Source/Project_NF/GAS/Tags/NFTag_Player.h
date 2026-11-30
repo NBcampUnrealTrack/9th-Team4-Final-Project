@@ -113,4 +113,10 @@ namespace NFTag_Player
 	
 	// @Owner: 명현 | 2026-11-29
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_State_TeamBase);
+	
+	// @owner : 민웅 | 2026-11-30
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_CombatRevealed);
+
+	// @owner : 민웅 | 2026-11-30
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_CombatRevealDuration);
 };

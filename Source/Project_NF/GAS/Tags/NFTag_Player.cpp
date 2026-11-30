@@ -114,4 +114,9 @@ namespace  NFTag_Player
 	// @Owner: 명현 | 2026-11-21
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Player_State_TeamBase, "Player.State.TeamBase", "플레이어가 기지에 있는 상태");
 	
+	// @Owner: 민웅 | 2026-11-30
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_CombatRevealed,"State.CombatRevealed","최근 공격 또는 피격으로 머리 위 표식의 거리 제한을 해제");
+	
+	// @Owner: 민웅 | 2026-11-30
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_CombatRevealDuration,"Data.CombatRevealDuration","전투로 인한 머리 위 표식 노출 시간을 초 단위로 전달");
 }

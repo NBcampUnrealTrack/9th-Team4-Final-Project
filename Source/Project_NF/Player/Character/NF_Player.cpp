@@ -227,6 +227,8 @@ void ANF_Player::ConfigData()
 	float InteractionDotAngle = (NF_PlayerDataAsset->InteractionDotAngle/2);
 	bool bIsDebugTest = NF_PlayerDataAsset->bIsDebugTest;
 	
+	bIsDevTest = NF_PlayerDataAsset->bIsDevTest;
+	
 	NF_InteractionComponent->SetReviveInteractionRange(ReviveInteractionRange);
 	NF_InteractionComponent->SetInteractionRange(InteractionRange);
 	NF_InteractionComponent->SetInteractionDotAngle(InteractionDotAngle);
@@ -281,8 +283,10 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		return;
 	}
 	
-	
-	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_TeamBase) == true) return;
+	if (bIsDevTest == false)
+	{
+		if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_TeamBase) == true) return;
+	}
 	
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
@@ -336,16 +340,12 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		TrySkillActionWithInputID(SkillButtonC_InputID);
 		return;
 	}
-			
-
 	
 	if (ActionType == ENF_PlayerActionType::UseItem)
 	{
 		TryUseItem();
 		return;
 	}
-	
-	
 	
 	/*if (ActionType == ENF_PlayerActionType::TestMeshSwap_Pre)
 	{

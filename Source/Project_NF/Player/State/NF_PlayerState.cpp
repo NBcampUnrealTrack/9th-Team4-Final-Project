@@ -52,7 +52,10 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
 		
-		PlayerASC->SetLooseGameplayTagCount(NFTag_Player::Player_State_TeamBase, 1, EGameplayTagReplicationState::TagOnly);
+		if (IsValid(NF_PlayerDataAsset) == true && NF_PlayerDataAsset->bIsDevTest == false)
+		{
+			PlayerASC->SetLooseGameplayTagCount(NFTag_Player::Player_State_TeamBase, 1, EGameplayTagReplicationState::TagOnly);
+		}
 		
 		if(IsValid(PlayerStatusAttribute) == true)
 		{
