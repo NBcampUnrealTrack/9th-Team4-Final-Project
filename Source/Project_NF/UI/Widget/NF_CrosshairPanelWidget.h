@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "FieldNotificationId.h"
 #include "NF_CrosshairPanelWidget.generated.h"
 
 class USizeBox;
@@ -18,7 +19,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|UI|Crosshair")
 	void SetCrosshairClass(TSubclassOf<UUserWidget> InClass);
 
-	// 상태 FieldNotify는 구독하지 않고 일회성 발사 이벤트만 연결한다.
 	void SetCrosshairViewModel(UNF_CrosshairViewModel* NewViewModel);
 
 protected:
@@ -31,13 +31,15 @@ protected:
 	TSubclassOf<UUserWidget> DefaultCrosshairClass;
 	
 private:
-	void HandleShotFeedback();
-
+	void ApplyCurrentSpread();
+	void HandleSpreadChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
+	
+	
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_CrosshairViewModel> CrosshairViewModel;
-
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ActiveCrosshairWidget;
-
-	FDelegateHandle ShotFeedbackHandle;
+	
+	UE::FieldNotification::FFieldId SpreadFieldId;
+	FDelegateHandle SpreadChangedHandle;
 };

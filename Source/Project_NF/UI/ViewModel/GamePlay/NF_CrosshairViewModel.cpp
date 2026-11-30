@@ -3,24 +3,91 @@
 #include "AbilitySystemComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "Component/MotionMatchingComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
+#include "GameFramework/PlayerController.h"
+
+void UNF_CrosshairViewModel::UpdatePresentation(float DeltaTime)
+{
+	const FNF_ViewModelContext& Context = GetViewModelContext();
+    const APlayerController* PC = Context.PlayerController.Get();
+    const APawn* Pawn = Context.Pawn.Get();
+    const UNF_WeaponComponent* Weapons = Context.WeaponComponent.Get();
+
+    if (!Context.HasValidLocalPlayer() || !IsValid(PC) || !PC->IsLocalController()
+        || !IsValid(Pawn) || PC->GetPawn() != Pawn
+        || !IsValid(Weapons) || Weapons->GetOwner() != Pawn)
+    {
+        ResetPresentation();
+        return;
+    }
+
+    const ANF_WeaponBase* Weapon = Weapons->GetEquippedWeapon();
+    if (!IsValid(Weapon))
+    {
+        ResetPresentation();
+        return;
+    }
+
+    // 발사 알림에서는 현재 이동 벌어짐을 유지하고, HUD Tick에서만 보간한다.
+    if (DeltaTime > 0.f)
+    {
+        const float SpeedRatio = FMath::Clamp(
+            static_cast<float>(Pawn->GetVelocity().Size2D())/ FMath::Max(1.f, MovementReferenceSpeed),0.f, 1.f);
+
+        float StateSpread = 0.f;
+        if (const ACharacter* Character = Cast<ACharacter>(Pawn))
+        {
+            const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+            if (IsValid(Movement) && Movement->IsFalling())
+            {
+                StateSpread = AirborneSpread;
+            }
+        }
+
+        const UMotionMatchingComponent* Motion =Pawn->FindComponentByClass<UMotionMatchingComponent>();
+        if (IsValid(Motion) && Motion->IsDoingTraversalAction())
+        {
+            StateSpread = FMath::Max(StateSpread, TraversalSpread);
+        }
+
+        const float Target = FMath::Clamp(SpeedRatio * MaxMovementSpread + StateSpread, 0.f, 1.f);
+
+        float InterpSpeed = MovementSpreadRecoverySpeed;
+        if (Target > CurrentMovementSpread)
+        {
+            InterpSpeed = MovementSpreadExpandSpeed;
+        }
+
+        CurrentMovementSpread = FMath::FInterpTo(CurrentMovementSpread, Target, DeltaTime, InterpSpeed);
+    }
+
+    const float NewSpread = FMath::Clamp(Weapon->GetCurrentSpreadFraction() + CurrentMovementSpread, 0.f, 1.f);
+
+    UE_MVVM_SET_PROPERTY_VALUE(SpreadFraction, NewSpread);
+}
 
 void UNF_CrosshairViewModel::OnInitializeViewModel()
 {
 	Super::OnInitializeViewModel();
 	BindWeaponComponent();
 	BindVisibilityUIManager();
+	UpdatePresentation(0.f);
 }
 
 void UNF_CrosshairViewModel::OnViewModelContextChanged()
 {
 	Super::OnViewModelContextChanged();
+	CurrentMovementSpread = 0.f;
 	BindWeaponComponent();
 	BindVisibilityUIManager();
+	UpdatePresentation(0.f);
 }
 
 void UNF_CrosshairViewModel::OnDeinitializeViewModel()
@@ -32,6 +99,8 @@ void UNF_CrosshairViewModel::OnDeinitializeViewModel()
 	VisibilityUIManager.Reset();
 	
 	UnbindWeaponComponent();
+	ResetPresentation();
+	
 	UE_MVVM_SET_PROPERTY_VALUE(ActiveCrosshairClass, TSubclassOf<UUserWidget>());
 	Super::OnDeinitializeViewModel();
 }
@@ -126,6 +195,8 @@ void UNF_CrosshairViewModel::RefreshCrosshair()
 
 void UNF_CrosshairViewModel::HandleEquippedWeaponChanged(ANF_WeaponBase* /*NewWeapon*/)
 {
+	CurrentMovementSpread = 0.f;
+	UpdatePresentation(0.f);
 	RefreshCrosshair();
 }
 
@@ -138,11 +209,9 @@ void UNF_CrosshairViewModel::HandleLocalShotFired(ANF_WeaponBase* FiredWeapon)
 {
 	UNF_WeaponComponent* Component = BoundWeaponComponent.Get();
 	if (!IsValid(Component) || !IsValid(FiredWeapon))return;
-
-	// 현재 연결 대상의 장착 무기인지 다시 확인한다.
 	if (Component->GetEquippedWeapon() != FiredWeapon)return;
 	
-	OnShotFeedbackRequested.Broadcast();
+	UpdatePresentation(0.f);
 }
 
 void UNF_CrosshairViewModel::BindVisibilityUIManager()
@@ -169,6 +238,12 @@ void UNF_CrosshairViewModel::BindVisibilityUIManager()
 void UNF_CrosshairViewModel::HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount)
 {
 	RefreshFromAbilitySystem();
+}
+
+void UNF_CrosshairViewModel::ResetPresentation()
+{
+	CurrentMovementSpread = 0.f;
+	UE_MVVM_SET_PROPERTY_VALUE(SpreadFraction, 0.f);
 }
 
 void UNF_CrosshairViewModel::RefreshShotBlockedIndicator(APlayerController* OwningPlayer)
