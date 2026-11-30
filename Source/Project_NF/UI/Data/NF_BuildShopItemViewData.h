@@ -31,9 +31,7 @@ struct FNF_BuildShopItemViewData
 	// 방어구 부위(머리, 상의, 하의). 장비 칸을 부위별로 나눠 보여줄 때 쓴다. 방어구가 아니면 None.
 	UPROPERTY(BlueprintReadOnly)
 	ENF_ArmorSlot ArmorSlot = ENF_ArmorSlot::None;
-
-	// @Owner: 황준현 | 2026-11-30. 스킬 분류(원본 스킬 DA의 SkillCategory). 스킬 칸을 피해기/유틸기로 나눌 때 쓴다.
-	// 스킬이 아니면 의미 없다(ItemType으로 구분).
+  
 	UPROPERTY(BlueprintReadOnly)
 	ENF_SkillCategory SkillCategory = ENF_SkillCategory::Utility;
 

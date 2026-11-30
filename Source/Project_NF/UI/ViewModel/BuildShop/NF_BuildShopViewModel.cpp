@@ -4,9 +4,9 @@
 
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
 #include "Engine/Texture2D.h"
+#include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "UI/Data/NF_BuildShopViewData.h"
 
@@ -282,12 +282,14 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 {
 	UNF_BuildComponent* Source = Build.Get();
 	FNF_BuildShopViewData Data;
+	
 	if (!Source)
 	{
 		ClearApplyResult();
 		UpdateShop(Data);
 		return;
 	}
+	
 	Data.bIsShopOpen = IsValid(Source->GetCurrentShop());
 	Data.bIsAwaitingBuildResult = Source->IsAwaitingBuildResult();
 	Data.bIsChoosingActiveSkillSlot = !Source->GetPendingActiveSkill().IsNone();
@@ -432,6 +434,11 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			ItemData.WeaponType = Row.Data.WeaponData ? Row.Data.WeaponData->WeaponType : ENF_WeaponType::None;
 			ItemData.ArmorSlot = Row.Data.ItemType == ENF_ItemType::Armor ? Row.Data.ArmorSlot : ENF_ArmorSlot::None;
 			
+			if (const UNF_SkillDataAsset* Skill = Cast<UNF_SkillDataAsset>(Row.Source))
+			{
+				ItemData.SkillCategory = Skill->SkillCategory;
+			}
+
 			// 스킬은 원본 NF_SkillDataAsset의 아이콘을 사용한다. 그 외 원본은 아이콘 없음.
 			ReadSourceDisplay(Row.Source, ItemData.Icon, ItemData.Description, ItemData.StatLines);
 
