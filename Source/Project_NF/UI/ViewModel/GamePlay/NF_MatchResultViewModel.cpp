@@ -1,4 +1,5 @@
 #include "UI/ViewModel/GamePlay/NF_MatchResultViewModel.h"
+#include "Algo/Sort.h"
 
 namespace
 {
@@ -98,7 +99,7 @@ void UNF_MatchResultViewModel::RebuildBoards(const TArray<FNF_MatchPlayerResult>
 		BossEntries.Add(Entry);
 	}
 
-	CombatEntries.Sort([](
+	Algo::Sort(CombatEntries, [](
 		const TObjectPtr<UNF_MatchResultEntryViewModel>& Left,const TObjectPtr<UNF_MatchResultEntryViewModel>& Right)
 		{
 			if (Left->Record.CombatScore == Right->Record.CombatScore)
@@ -109,7 +110,7 @@ void UNF_MatchResultViewModel::RebuildBoards(const TArray<FNF_MatchPlayerResult>
 			return Left->Record.CombatScore > Right->Record.CombatScore;
 		});
 
-	BossEntries.Sort([](
+	Algo::Sort(BossEntries, [](
 		const TObjectPtr<UNF_MatchResultEntryViewModel>& Left,const TObjectPtr<UNF_MatchResultEntryViewModel>& Right)
 		{
 			if (Left->Record.BossDamageHundredths == Right->Record.BossDamageHundredths)

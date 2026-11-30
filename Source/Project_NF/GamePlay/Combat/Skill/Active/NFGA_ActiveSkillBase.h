@@ -107,10 +107,13 @@ private:
 	friend class FNF_SkillMontageCompletionTest;
 	friend class FNF_JumpPreparationTest;
 	void HandleCastMontageFinished(bool bInterrupted);
+	void HandleCastExecutionNotify();
 	void CancelCastMontageWait();
 	FSimpleDelegate PendingMontageExecution;
 	bool bCastMontageCompleted = false;
 	bool bWaitingForCastMontage = false;
+	bool bWaitingForCastRecovery = false;
+	bool bEndAfterCastRecovery = false;
 	UPROPERTY(Transient)
 	FGameplayEventData DeferredActivationEvent;
 	void PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo);
