@@ -29,6 +29,8 @@ public:
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void AssignSelectedActiveSkill(int32 SlotIndex);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
+    bool CancelPendingSkillSlot();
+    UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void RemoveItem(FName ItemId);
     UFUNCTION(BlueprintCallable, Category = "NF|Build|UI")
     void ApplyBuild();
@@ -45,6 +47,7 @@ public:
     const FText& GetCostExceededMessage() const { return CostExceededMessage; }
     int32 GetRejectedCost() const { return RejectedCost; }
     const FText& GetRejectedMessage() const { return RejectedMessage;}
+    const FText& GetRejectedDetail() const { return RejectedDetail; }
     FNF_OnShopBuildSourceChanged OnBuildSourceChanged;
     FNF_OnShopBuildApplied OnBuildApplied;
     
@@ -128,4 +131,6 @@ private:
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
     int32 CostWarningSerial = 0;
 
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "BuildShop",meta = (AllowPrivateAccess = "true"))
+    FText RejectedDetail;
 };
