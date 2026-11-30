@@ -1,0 +1,4 @@
+﻿# 데디 서버(-Platform WindowsServer) 점검에서만 제외할 경로
+# 데디 서버는 화면이 없어 폰트 등 클라이언트 전용 에셋을 쿠킹하지 않는다(엔진 동작). 클라이언트 점검에는 그대로 포함된다.
+
+/Game/ProjectNF/Dev/Resource/Font/NeonSans_Font   # 타이틀 위젯 폰트 (클라이언트 전용)

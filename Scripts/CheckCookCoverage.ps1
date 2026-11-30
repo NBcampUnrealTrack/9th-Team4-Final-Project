@@ -38,9 +38,12 @@ if (-not (Test-Path $CookedDir)) {
 }
 
 # 무시 목록: 한 줄에 패키지 경로 하나(/Game/...), '#' 뒤는 주석
+# 공통 목록(CookCoverageIgnore.txt) + 플랫폼 전용 목록(CookCoverageIgnore.<Platform>.txt)을 함께 읽는다.
 $Ignore = @{}
-if (Test-Path $IgnoreFile) {
-    foreach ($line in Get-Content $IgnoreFile -Encoding UTF8) {
+$IgnoreFiles = @($IgnoreFile, (Join-Path $PSScriptRoot "CookCoverageIgnore.$Platform.txt"))
+foreach ($file in $IgnoreFiles) {
+    if (-not (Test-Path $file)) { continue }
+    foreach ($line in Get-Content $file -Encoding UTF8) {
         $p = ($line -split '#')[0].Trim()
         if ($p) { $Ignore[$p.ToLowerInvariant()] = $true }
     }
