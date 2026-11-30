@@ -125,6 +125,12 @@ public:
 	// Keep the ability active, but defer its gameplay execution until the cast montage finishes.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (DisplayName = "Execute After Cast Montage Completes", ToolTip = "After Cast Time, play Cast Montage and wait before applying gameplay effects. Requires a non-looping montage with automatic blend-out. Interruption cancels execution."))
 	bool bExecuteAfterCastMontage = false;
+	// 이름 있는 몽타주 Notify에서 실행하고, 남은 모션이 끝날 때 GA를 종료한다. Instant 스킬용.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (DisplayName = "Execute On Cast Montage Notify"))
+	bool bExecuteOnCastMontageNotify = false;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (EditCondition = "bExecuteOnCastMontageNotify"))
+	FName CastMontageExecutionNotify = TEXT("SkillExecute");
+	bool GetCastExecutionNotifyTime(float& OutTime) const;
 	bool HasValidMontageCompletionSettings() const;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Active|Montage", meta = (ClampMin = "0.01"))
 	float CastMontagePlayRate = 1.f;
