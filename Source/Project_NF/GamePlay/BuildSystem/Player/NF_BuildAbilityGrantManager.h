@@ -43,6 +43,7 @@ struct PROJECT_NF_API FNF_BuildAbilityGrantManager
 	void Rollback(UAbilitySystemComponent* AbilitySystem);
 	void Release(UAbilitySystemComponent* AbilitySystem);
 	bool RetryPendingRemovals();
+	bool HasPendingRemovals() const { return !PendingEffectRemovals.IsEmpty(); }
 	bool HasAppliedItems() const { return !AppliedItems.IsEmpty(); }
 	const FNF_BuildItemData& GetItemDataChecked(FName ItemId) const
 	{
@@ -50,6 +51,8 @@ struct PROJECT_NF_API FNF_BuildAbilityGrantManager
 	}
 
 private:
+	friend class FNF_BuildEffectRecoveryTest;
+
 	bool GrantItem(AActor* Owner, UAbilitySystemComponent* AbilitySystem, FName ItemId,
 	               UDataAsset* ItemSource, const FNF_BuildItemData& Data, int32 SlotIndex,
 	               FNF_BuildGrantHandles& OutHandles);

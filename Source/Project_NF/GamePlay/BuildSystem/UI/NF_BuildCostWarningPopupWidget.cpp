@@ -77,8 +77,21 @@ void UNF_BuildCostWarningPopupWidget::Refresh(bool bAnimate)
 	const bool bExceeded = IsValid(ViewModel) && ViewModel->IsCostExceeded();
 	const bool bRejected = IsValid(ViewModel) && RejectedRemaining > 0.f;
 	const bool bShouldShow = bExceeded || bRejected;
+	// @Owner: 황준현 | 2026-11-30. 슬롯 가득 참처럼 코스트와 무관한 거절은 코스트 초과 표시보다 우선해서 안내한다.
+	const bool bRejectedOther = bRejected && !ViewModel->GetRejectedDetail().IsEmpty();
 
-	if (bRejected && !bExceeded)
+	if (bRejectedOther)
+	{
+		if (Text_Message && !ViewModel->GetRejectedMessage().IsEmpty())
+		{
+			Text_Message->SetText(ViewModel->GetRejectedMessage());
+		}
+		if (Text_Detail)
+		{
+			Text_Detail->SetText(ViewModel->GetRejectedDetail());
+		}
+	}
+	else if (bRejected && !bExceeded)
 	{
 		// Draft는 상한 안이지만 방금 고른 항목이 거절된 경우: 그 항목을 넣었을 때의 코스트를 보여준다.
 		if (Text_Message && !ViewModel->GetRejectedMessage().IsEmpty())
