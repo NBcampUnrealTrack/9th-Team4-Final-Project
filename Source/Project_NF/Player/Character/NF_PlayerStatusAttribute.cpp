@@ -130,6 +130,17 @@ void UNF_PlayerStatusAttribute::EffectToDownedState(const FGameplayEffectModCall
 		}
 		
 		SetDownedHealth(GetDownedHealth() - GetInComingDamage());
+		
+		//민웅님 요청 추가 블록
+		const float PreviousDownedHealth = GetDownedHealth();
+		SetDownedHealth(PreviousDownedHealth - GetInComingDamage());
+
+		if (GetDownedHealth() < PreviousDownedHealth)
+		{
+			UNF_GASFunctionLibrary::NF_RefreshCombatReveal(&Data.Target);
+		}
+		//
+		
 		NotifyWeaponHitConfirmed(Data);
 		
 		//DownedHealth에 피해를 줬으면 킬러 갱신
@@ -183,6 +194,9 @@ void UNF_PlayerStatusAttribute::EffectToNormalState(const FGameplayEffectModCall
 		
 		if (OldHealth > GetHealth() || OldShield > GetShield())
 		{
+			//민웅님 요청 추가
+			UNF_GASFunctionLibrary::NF_RefreshCombatReveal(&Data.Target);
+			
 			NotifyAttackerTeam(Data);
 			NotifyVictimDamageReceived(Data);
 			

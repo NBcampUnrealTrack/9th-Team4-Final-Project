@@ -69,6 +69,12 @@ void UNFGA_MeleeAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(NF_Player, true);
 	}
 	
+	//민웅님 요청 추가
+	if (IsValid(NF_PlayerDataAsset->MeleeAttackMontage))
+	{
+		UNF_GASFunctionLibrary::NF_RefreshCombatReveal(GetAbilitySystemComponentFromActorInfo());
+	}
+	
 	//AttackMontage에서 노티파이로 히트체크GA 호출함
 	UNF_GASFunctionLibrary::NF_PlayMontageAndWaitWithEndAbility(this, NF_PlayerDataAsset->MeleeAttackMontage);
 }
