@@ -1,9 +1,11 @@
 ﻿#include "NF_TeamBaseVolume.h"
 
 #include "AbilitySystemComponent.h"
+#include "NavModifierComponent.h"
 #include "Components/BillboardComponent.h"
 #include "Components/BoxComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "NavAreas/NavArea_Null.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/State/NF_PlayerState.h"
 
@@ -22,6 +24,9 @@ ANF_TeamBaseVolume::ANF_TeamBaseVolume()
 	{
 		SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
 	}
+	
+	NavModifierComponent = CreateDefaultSubobject<UNavModifierComponent>(TEXT("NavModifierComponent"));
+	NavModifierComponent->SetAreaClass(UNavArea_Null::StaticClass());
 }
 
 
