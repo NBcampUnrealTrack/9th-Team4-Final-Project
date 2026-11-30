@@ -303,6 +303,7 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarg
 	return SourceAbilitySystemComponent->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetAbilitySystemComponent);
 }
 
+//민웅 추가
 void UNF_GASFunctionLibrary::NF_RefreshCombatReveal(UAbilitySystemComponent* TargetASC)
 {
 	if (!IsValid(TargetASC)) return;
@@ -310,18 +311,16 @@ void UNF_GASFunctionLibrary::NF_RefreshCombatReveal(UAbilitySystemComponent* Tar
 	const AActor* Avatar = TargetASC->GetAvatarActor();
 	if (!IsValid(Avatar) || !Avatar->HasAuthority()) return;
 
-	const UNF_PlayerGEDataAsset* PlayerGEData =UNF_GEManagerSubsystem::FindData<UNF_PlayerGEDataAsset>(Avatar);
-
-	if (!IsValid(PlayerGEData)) return;
-	if (!PlayerGEData->NF_CombatReveal_GEClass) return;
-
+	const auto CombatRevealGEClass = 
+		UNF_GEManagerSubsystem::FindEffect(	Avatar, &UNF_PlayerGEDataAsset::NF_CombatReveal_GEClass);
+	
 	const UNF_TeamSignWidgetComponent* TeamSignComponent = Avatar->FindComponentByClass<UNF_TeamSignWidgetComponent>();
-
 	if (!IsValid(TeamSignComponent)) return;
 
 	const UNF_TeamSignDataAsset* Settings = TeamSignComponent->GetTeamSignDataAsset();
 	if (!IsValid(Settings) || Settings->CombatRevealDurationSeconds <= 0.0f) return;
 
 	NF_ApplyGameplayEffectToSelfWithSetByCaller(
-		TargetASC,PlayerGEData->NF_CombatReveal_GEClass,Settings->CombatRevealDurationSeconds,NFTag_Player::Data_CombatRevealDuration);
+		TargetASC,CombatRevealGEClass,Settings->CombatRevealDurationSeconds,NFTag_Player::Data_CombatRevealDuration);
 }
+//민웅 추가 끝
