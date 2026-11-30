@@ -19,6 +19,7 @@
 #include "Component/NF_EscapeKeyComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Component/NF_EscapeComponent.h"
+#include "Component/NF_MatchResultComponent.h"
 #include "Component/NF_PlayerRespawnComponent.h"
 #include "Core/Spawn/NF_TeamPlayerStart.h"
 #include "Data/DataAsset/NF_GameModeDataAsset.h"
@@ -91,6 +92,7 @@ ANF_GameMode::ANF_GameMode()
 	EscapeKeyComponent =CreateDefaultSubobject<UNF_EscapeKeyComponent>(TEXT("EscapeKeyComponent"));
 	EscapeComponent = CreateDefaultSubobject<UNF_EscapeComponent>(TEXT("EscapeComponent"));
 	PlayerRespawnComponent = CreateDefaultSubobject<UNF_PlayerRespawnComponent>(TEXT("PlayerRespawnComponent"));
+	MatchResultComponent = CreateDefaultSubobject<UNF_MatchResultComponent>(TEXT("MatchResultComponent"));
 }
 
 bool ANF_GameMode::ShouldUseDedicatedMatchSubsystem() const
@@ -216,6 +218,10 @@ void ANF_GameMode::Logout(AController* Exiting)
 	{
 		if (HasAuthority())
 		{
+			if (!bMatchFinalized)
+			{
+				MatchResultComponent->CaptureLeavingPlayer(LeavingPlayerState);
+			}
 			if (IsValid(PlayerRespawnComponent))
 			{
 				PlayerRespawnComponent->HandlePlayerLeaving(LeavingPlayerState);
@@ -889,8 +895,10 @@ bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
 
 	// 결과 변경 이벤트 내부의 재진입을 먼저 차단.
 	bMatchFinalized = true;
-
-	if (!NFGameState->AuthorityFinishMatch(Result, FMath::Max(0.1f, ResultDisplayDuration)))
+	FNF_MatchResult FinalResult = Result;
+	MatchResultComponent->BuildPlayerResults(*NFGameState, FinalResult);
+	
+	if (!NFGameState->AuthorityFinishMatch(FinalResult, FMath::Max(0.1f, ResultDisplayDuration)))
 	{
 		bMatchFinalized = false;
 		return false;
