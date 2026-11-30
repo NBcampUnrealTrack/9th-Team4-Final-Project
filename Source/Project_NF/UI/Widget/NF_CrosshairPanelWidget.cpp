@@ -33,36 +33,59 @@ void UNF_CrosshairPanelWidget::SetCrosshairClass(TSubclassOf<UUserWidget> InClas
 	CrosshairSlot->SetContent(NewWidget);
 	NewWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 	ActiveCrosshairWidget = NewWidget;
+	
+	ApplyCurrentSpread();
 }
 
 void UNF_CrosshairPanelWidget::SetCrosshairViewModel(UNF_CrosshairViewModel* NewViewModel)
 {
-	if (CrosshairViewModel.Get() == NewViewModel)return;
-
-	if (IsValid(CrosshairViewModel.Get()))
+	if (CrosshairViewModel.Get() == NewViewModel)
 	{
-		CrosshairViewModel->OnShotFeedbackRequested.Remove(ShotFeedbackHandle);
+		ApplyCurrentSpread();
+		return;
 	}
-	ShotFeedbackHandle.Reset();
+
+	if (IsValid(CrosshairViewModel.Get()) && SpreadChangedHandle.IsValid())
+	{
+		CrosshairViewModel->RemoveFieldValueChangedDelegate(SpreadFieldId, SpreadChangedHandle);
+	}
+
+	SpreadChangedHandle.Reset();
+	SpreadFieldId = UE::FieldNotification::FFieldId();
 	CrosshairViewModel = NewViewModel;
 
-	if (IsValid(NewViewModel))
-	{
-		ShotFeedbackHandle = NewViewModel->OnShotFeedbackRequested.AddUObject(this, &ThisClass::HandleShotFeedback);
-		SetCrosshairClass(NewViewModel->GetActiveCrosshairClass());
-	}
-	else
+	if (!IsValid(NewViewModel))
 	{
 		SetCrosshairClass(TSubclassOf<UUserWidget>());
+		return;
 	}
+
+	const auto& Descriptor = NewViewModel->GetFieldNotificationDescriptor();
+	SpreadFieldId = Descriptor.GetField(NewViewModel->GetClass(), TEXT("SpreadFraction"));
+	
+	if (SpreadFieldId.IsValid())
+	{
+		SpreadChangedHandle = NewViewModel->AddFieldValueChangedDelegate(
+			SpreadFieldId,INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleSpreadChanged));
+	}
+
+	SetCrosshairClass(NewViewModel->GetActiveCrosshairClass());
+	ApplyCurrentSpread();
 }
 
-void UNF_CrosshairPanelWidget::HandleShotFeedback()
+void UNF_CrosshairPanelWidget::ApplyCurrentSpread()
 {
-	UNF_CrosshairWidget* Crosshair = Cast<UNF_CrosshairWidget>(ActiveCrosshairWidget.Get());
-	if (IsValid(Crosshair))
+	auto* Crosshair = Cast<UNF_CrosshairWidget>(ActiveCrosshairWidget.Get());
+	if (!IsValid(Crosshair) || !IsValid(CrosshairViewModel.Get())) return;
+
+	Crosshair->UpdateRadius(CrosshairViewModel->GetSpreadFraction());
+}
+
+void UNF_CrosshairPanelWidget::HandleSpreadChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+{
+	if (Object == CrosshairViewModel.Get())
 	{
-		Crosshair->NotifyShotFired();
+		ApplyCurrentSpread();
 	}
 }
 

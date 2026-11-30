@@ -58,6 +58,7 @@ void UNF_GameHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	
 	if (!IsValid(CrosshairVM.Get())) return;
 	
+	CrosshairVM->UpdatePresentation(InDeltaTime);
 	CrosshairVM->RefreshShotBlockedIndicator(GetOwningPlayer());
 	
 }
