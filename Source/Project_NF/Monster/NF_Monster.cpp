@@ -681,12 +681,40 @@ void ANF_Monster::SetMonsterMoveSpeed(float NewMoveSpeed)
 	if (!MonsterMovementComponent)
 	{ return; }
 
-	MonsterMovementComponent->MaxWalkSpeed = NewMoveSpeed;
+	MonsterMovementComponent->MaxWalkSpeed = NewMoveSpeed * ReturnMovementSpeedMultiplier;
 }
 
 FVector ANF_Monster::GetHomeLocation() const
 {
 	return HomeLocation;
+}
+
+void ANF_Monster::SetSpawnPatrolArea(const FVector& Center, float Radius)
+{
+	SpawnPatrolCenter = Center;
+	SpawnPatrolRadius = FMath::Max(0.0f, Radius);
+}
+
+bool ANF_Monster::IsOutsideSpawnPatrolArea() const
+{
+	FVector Center = HomeLocation;
+	float Radius = PatrolRadius;
+	if (SpawnPatrolCenter.IsSet())
+	{
+		Center = SpawnPatrolCenter.GetValue();
+		Radius = SpawnPatrolRadius;
+	}
+
+	return FVector::DistSquared2D(GetActorLocation(), Center) > FMath::Square(Radius);
+}
+
+void ANF_Monster::SetReturnMovementSpeedMultiplier(float Multiplier)
+{
+	ReturnMovementSpeedMultiplier = Multiplier;
+	if (MonsterAttributeSet)
+	{
+		SetMonsterMoveSpeed(MonsterAttributeSet->GetMoveSpeed());
+	}
 }
 
 void ANF_Monster::ApplyGroupDamageAggro(AActor* TargetActor)

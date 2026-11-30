@@ -96,6 +96,9 @@ public:
 	FNFOnMonsterDied OnMonsterDied;
 	
 	FVector GetHomeLocation() const;
+	void SetSpawnPatrolArea(const FVector& Center, float Radius);
+	bool IsOutsideSpawnPatrolArea() const;
+	void SetReturnMovementSpeedMultiplier(float Multiplier);
 
 	void ApplyGroupDamageAggro(AActor* TargetActor);
 
@@ -245,6 +248,9 @@ protected:
 private:
 	bool bCorpseRemovalStarted = false;
 	FVector HomeLocation;
+	TOptional<FVector> SpawnPatrolCenter;
+	float SpawnPatrolRadius = 0.0f;
+	float ReturnMovementSpeedMultiplier = 1.0f;
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;
 	

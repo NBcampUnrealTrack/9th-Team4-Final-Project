@@ -89,7 +89,7 @@ void ANF_MonsterAIController::OnPossess(APawn* InPawn)
 	if (ANF_Monster* Monster = Cast<ANF_Monster>(InPawn))
 	{
 		SetGuardFocusActor(Monster->GetGuardFocusActor());
-		if (HasAuthority() && bBehaviorTreeStarted && bRecoverFromStuckChase)
+		if (HasAuthority() && bBehaviorTreeStarted)
 		{
 			GetWorldTimerManager().SetTimer(ChaseRecoveryTimer, this,
 				&ThisClass::UpdateChaseRecovery, ChaseSampleInterval, true);
@@ -168,6 +168,16 @@ FPathFollowingRequestResult ANF_MonsterAIController::MoveTo(
 
 void ANF_MonsterAIController::OnUnPossess()
 {
+	if (bReturningHome)
+	{
+		if (ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn()))
+		{
+			Monster->SetReturnMovementSpeedMultiplier(1.0f);
+		}
+	}
+	DamageAggroLastHitTimes.Reset();
+	PersistentAggroTarget.Reset();
+	SuppressedSightTargets.Reset();
 	GetWorldTimerManager().ClearTimer(ChaseRecoveryTimer);
 	ChaseMoveId = FAIRequestID::InvalidRequest;
 	ReturnMoveId = FAIRequestID::InvalidRequest;
@@ -200,10 +210,20 @@ void ANF_MonsterAIController::UpdateChaseRecovery()
 
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FVector Location = Monster->GetActorLocation();
+	if (!bReturningHome)
+	{
+		UpdateDamageAggro();
+	}
+
 	if (bReturningHome)
 	{
 		if (ReturnMoveId == FAIRequestID::InvalidRequest)
 		{
+			if (Monster->GetCharacterMovement()->IsFalling() && Now < ReturnDeadline)
+			{
+				return;
+			}
+
 			FAIMoveRequest ReturnRequest(Monster->GetHomeLocation());
 			ReturnRequest.SetAcceptanceRadius(ReturnAcceptanceRadius);
 			ReturnRequest.SetAllowPartialPath(false);
@@ -236,6 +256,8 @@ void ANF_MonsterAIController::UpdateChaseRecovery()
 		ReturnSampleLocation = Location;
 		return;
 	}
+
+	if (!bRecoverFromStuckChase) { return; }
 
 	AActor* Target = GetCurrentTargetActor();
 	if (!IsValid(Target) || RecoveryTarget.Get() != Target)
@@ -300,7 +322,7 @@ void ANF_MonsterAIController::UpdateChaseRecovery()
 	StopMovement();
 }
 
-void ANF_MonsterAIController::BeginReturnHome()
+void ANF_MonsterAIController::BeginReturnHome(bool bDamageAggroExpired)
 {
 	bReturningHome = true;
 	ReturnDeadline = GetWorld()->GetTimeSeconds() + ReturnTimeout;
@@ -308,11 +330,20 @@ void ANF_MonsterAIController::BeginReturnHome()
 	ChaseMoveId = FAIRequestID::InvalidRequest;
 	if (UBrainComponent* Brain = GetBrainComponent())
 	{
-		Brain->StopLogic(TEXT("Stuck chase: return home"));
+		Brain->StopLogic(TEXT("Monster returning home"));
 	}
 	StopMovement();
 	ClearCurrentTargetActor(true);
 	ClearFocus(EAIFocusPriority::Gameplay);
+
+	if (bDamageAggroExpired)
+	{
+		if (ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn()))
+		{
+			Monster->SetReturnMovementSpeedMultiplier(ReturnMoveSpeedMultiplier);
+			ApplyReturnHeal(*Monster);
+		}
+	}
 }
 
 void ANF_MonsterAIController::FinishReturnHome(bool bTryTeleport)
@@ -334,6 +365,7 @@ void ANF_MonsterAIController::FinishReturnHome(bool bTryTeleport)
 		}
 	}
 
+	Monster->SetReturnMovementSpeedMultiplier(1.0f);
 	bReturningHome = false;
 	bRetriedChase = false;
 	ReturnMoveId = FAIRequestID::InvalidRequest;
@@ -343,12 +375,13 @@ void ANF_MonsterAIController::FinishReturnHome(bool bTryTeleport)
 	{
 		Brain->RestartLogic();
 	}
+	UpdateDamageAggro(false);
 }
 
 void ANF_MonsterAIController::ApplyReturnHeal(ANF_Monster& Monster) const
 {
 	UAbilitySystemComponent* ASC = Monster.GetAbilitySystemComponent();
-	if (!ReturnHealEffect || !ASC) { return; }
+	if (!ASC) { return; }
 
 	const UNF_MonsterAttributeSet* Attributes = ASC->GetSet<UNF_MonsterAttributeSet>();
 	if (!Attributes || Attributes->GetHealth() <= 0.0f) { return; }
@@ -356,6 +389,12 @@ void ANF_MonsterAIController::ApplyReturnHeal(ANF_Monster& Monster) const
 	const float Heal = FMath::Min(Attributes->GetMaxHealth() * ReturnHealFraction,
 		Attributes->GetMaxHealth() - Attributes->GetHealth());
 	if (Heal <= 0.0f) { return; }
+
+	if (!ReturnHealEffect)
+	{
+		ASC->ApplyModToAttribute(UNF_MonsterAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, Heal);
+		return;
+	}
 
 	FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(ReturnHealEffect, 1.0f, ASC->MakeEffectContext());
 	if (!Spec.IsValid()) { return; }
@@ -417,7 +456,7 @@ void ANF_MonsterAIController::UpdatePatrolSight()
 	if (AActor* Target = PatrolSightTarget.Get())
 	{
 		// 순찰 이동이 중단된 뒤에도 기본 Sight가 인계받을 때까지 확인
-		if (GetCurrentTargetActor() == Target && !bPersistentDamageAggro)
+		if (GetCurrentTargetActor() == Target && !HasPersistentDamageAggro())
 		{
 			if (CanSeePatrolTarget(*Monster, *Target, EyesLocation, SightDirection, SightConfig->LoseSightRadius))
 			{
@@ -456,7 +495,7 @@ void ANF_MonsterAIController::UpdatePatrolSight()
 		const APlayerController* PlayerController = It->Get();
 		if (!IsValid(PlayerController)) { continue; }
 		APawn* PlayerPawn = PlayerController->GetPawn();
-		if (!IsValid(PlayerPawn)) { continue; }
+		if (!IsValid(PlayerPawn) || SuppressedSightTargets.Contains(PlayerPawn)) { continue; }
 
 		const double DistanceSquared = FVector::DistSquared(EyesLocation, PlayerPawn->GetActorLocation());
 		if (DistanceSquared < BestDistanceSquared
@@ -500,6 +539,10 @@ void ANF_MonsterAIController::HandleTargetPerceptionUpdated(
 		return;
 	}
 
+	if (SightConfig && Stimulus.Type == SightConfig->GetSenseID())
+	{
+		SuppressedSightTargets.Remove(UpdatedActor);
+	}
 	HandleSightLost(UpdatedActor);
 }
 
@@ -509,7 +552,7 @@ void ANF_MonsterAIController::HandleSightGained(AActor* TargetActor)
 	const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn());
 	UBlackboardComponent* BlackboardComponent = GetBlackboardComponent();
 	if (!IsValid(Monster) || Monster->IsDead() || !IsValidPlayerTarget(TargetActor)
-		|| !BlackboardComponent || (Monster->RequiresDamageToAggro() && !bPersistentDamageAggro))
+		|| !BlackboardComponent || (Monster->RequiresDamageToAggro() && !HasPersistentDamageAggro()))
 	{
 		return;
 	}
@@ -535,7 +578,7 @@ void ANF_MonsterAIController::HandleSightLost(AActor* UpdatedActor)
 		return;
 	}
 
-	if (bPersistentDamageAggro)
+	if (HasPersistentDamageAggro())
 	{
 		BlackboardComponent->SetValueAsVector(
 			LastKnownLocationKeyName,
@@ -598,7 +641,7 @@ bool ANF_MonsterAIController::IsValidPlayerTarget(
 bool ANF_MonsterAIController::ShouldSwitchTarget(
 	AActor* CandidateActor) const
 {
-	if (!IsValidPlayerTarget(CandidateActor))
+	if (!IsValidPlayerTarget(CandidateActor) || SuppressedSightTargets.Contains(CandidateActor))
 	{
 		return false;
 	}
@@ -611,7 +654,7 @@ bool ANF_MonsterAIController::ShouldSwitchTarget(
 		return true;
 	}
 
-	if (bPersistentDamageAggro)
+	if (HasPersistentDamageAggro())
 	{
 		return false;
 	}
@@ -678,78 +721,53 @@ void ANF_MonsterAIController::ConsiderTargetActor(
 
 void ANF_MonsterAIController::ApplyDamageAggro(AActor* DamageSource)
 {
-	if (bReturningHome) { return; }
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("Monster damage aggro requested: Monster=%s / Source=%s"),
-		*GetNameSafe(GetPawn()),
-		*GetNameSafe(DamageSource));
-
-	if (!IsValidPlayerTarget(DamageSource))
+	if (!HasAuthority() || !GetBlackboardComponent() || !IsValidPlayerTarget(DamageSource))
 	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Monster damage aggro skipped: source is not a player-controlled pawn."));
-
 		return;
 	}
 
+	DamageAggroLastHitTimes.Add(DamageSource, GetWorld()->GetTimeSeconds());
+	SuppressedSightTargets.Remove(DamageSource);
+	if (!bReturningHome)
+	{
+		UpdateDamageAggro();
+	}
+}
+
+bool ANF_MonsterAIController::TryInheritDamageAggro(const ANF_MonsterAIController& Source)
+{
+	if (!HasAuthority() || bReturningHome || Source.bReturningHome
+		|| !GetBlackboardComponent() || HasPersistentDamageAggro())
+	{
+		return false;
+	}
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float SharedDuration = FMath::Min(DamageAggroReleaseDelay, Source.DamageAggroReleaseDelay);
+	for (const auto& Entry : Source.DamageAggroLastHitTimes)
+	{
+		if (IsValidPlayerTarget(Entry.Key.Get()) && Now - Entry.Value < SharedDuration)
+		{
+			DamageAggroLastHitTimes.Add(Entry.Key, Entry.Value);
+		}
+	}
+	if (DamageAggroLastHitTimes.IsEmpty()) { return false; }
+
+	PersistentAggroTarget = Source.PersistentAggroTarget;
+	UpdateDamageAggro();
+	return HasPersistentDamageAggro();
+}
+
+void ANF_MonsterAIController::SetDamageAggroTarget(AActor* TargetActor)
+{
 	UBlackboardComponent* BlackboardComponent = GetBlackboardComponent();
-	if (!BlackboardComponent)
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Monster damage aggro skipped: BlackboardComponent is null."));
+	if (!BlackboardComponent) { return; }
 
-		return;
-	}
-
-	if (PersistentAggroTarget.IsValid()
-		&& PersistentAggroTarget.Get() != DamageSource)
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Monster damage aggro ignored: Monster=%s / LockedTarget=%s / NewSource=%s"),
-			*GetNameSafe(GetPawn()),
-			*GetNameSafe(PersistentAggroTarget.Get()),
-			*GetNameSafe(DamageSource));
-
-		return;
-	}
-
-	PersistentAggroTarget = DamageSource;
-	bPersistentDamageAggro = true;
-	LastDamageAggroTime = GetWorld()->GetTimeSeconds();
-
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("Monster persistent damage aggro enabled: Monster=%s / Target=%s"),
-		*GetNameSafe(GetPawn()),
-		*GetNameSafe(DamageSource));
-
-	SetCurrentTargetActor(PersistentAggroTarget.Get());
-
-	BlackboardComponent->SetValueAsVector(
-		LastKnownLocationKeyName,
-		PersistentAggroTarget->GetActorLocation());
-
-	BlackboardComponent->SetValueAsBool(
-		HasLineOfSightKeyName,
-		true);
-
-	SetFocus(PersistentAggroTarget.Get(), EAIFocusPriority::Gameplay);
-
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("Monster damage aggro: Monster=%s / Target=%s"),
-		*GetNameSafe(GetPawn()),
-		*GetNameSafe(PersistentAggroTarget.Get()));
+	PersistentAggroTarget = TargetActor;
+	SetCurrentTargetActor(TargetActor);
+	BlackboardComponent->SetValueAsVector(LastKnownLocationKeyName, TargetActor->GetActorLocation());
+	BlackboardComponent->SetValueAsBool(HasLineOfSightKeyName, true);
+	SetFocus(TargetActor, EAIFocusPriority::Gameplay);
 }
 
 void ANF_MonsterAIController::SetGuardFocusActor(AActor* InGuardFocusActor)
@@ -804,7 +822,8 @@ AActor* ANF_MonsterAIController::FindClosestPerceivedPlayer(
 	for (AActor* PerceivedActor : PerceivedActors)
 	{
 		if (PerceivedActor == ExcludedActor
-			|| !IsValidPlayerTarget(PerceivedActor))
+			|| !IsValidPlayerTarget(PerceivedActor)
+			|| SuppressedSightTargets.Contains(PerceivedActor))
 		{
 			continue;
 		}
@@ -896,28 +915,69 @@ void ANF_MonsterAIController::SetCurrentTargetActor(
 	}
 }
 
-void ANF_MonsterAIController::UpdateDamageAggro()
+void ANF_MonsterAIController::UpdateDamageAggro(bool bAllowReturnHome)
 {
-	if (!HasAuthority() || !bPersistentDamageAggro || DamageAggroReleaseDistance <= 0.0f) { return; }
+	if (DamageAggroLastHitTimes.IsEmpty()) { return; }
 
-	const APawn* MonsterPawn = GetPawn();
-	const AActor* Target = PersistentAggroTarget.Get();
-	if (!IsValid(MonsterPawn)) { return; }
-
-	const bool bShouldRelease = !IsValidPlayerTarget(Target)
-		|| (GetWorld()->GetTimeSeconds() - LastDamageAggroTime >= DamageAggroReleaseDelay
-			&& FVector::DistSquared(MonsterPawn->GetActorLocation(), Target->GetActorLocation())
-				> FMath::Square(DamageAggroReleaseDistance));
-	if (bShouldRelease)
+	const double Now = GetWorld()->GetTimeSeconds();
+	AActor* LatestAttacker = nullptr;
+	double LatestHitTime = -1.0;
+	for (auto It = DamageAggroLastHitTimes.CreateIterator(); It; ++It)
 	{
-		ClearCurrentTargetActor(true);
+		AActor* Attacker = It.Key().Get();
+		if (!IsValidPlayerTarget(Attacker))
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		if (Now - It.Value() >= DamageAggroReleaseDelay)
+		{
+			if (MonsterPerceptionComponent && SightConfig
+				&& MonsterPerceptionComponent->HasActiveStimulus(*Attacker, SightConfig->GetSenseID()))
+			{
+				SuppressedSightTargets.Add(Attacker);
+			}
+			It.RemoveCurrent();
+			continue;
+		}
+
+		if (It.Value() > LatestHitTime)
+		{
+			LatestHitTime = It.Value();
+			LatestAttacker = Attacker;
+		}
 	}
+
+	if (LatestAttacker)
+	{
+		AActor* Target = LatestAttacker;
+		if (DamageAggroLastHitTimes.Contains(PersistentAggroTarget))
+		{
+			Target = PersistentAggroTarget.Get();
+		}
+		if (Target != PersistentAggroTarget.Get() || Target != GetCurrentTargetActor())
+		{
+			SetDamageAggroTarget(Target);
+		}
+		return;
+	}
+
+	const ANF_Monster* Monster = Cast<ANF_Monster>(GetPawn());
+	if (bAllowReturnHome && Monster && Monster->IsOutsideSpawnPatrolArea())
+	{
+		BeginReturnHome(true);
+		return;
+	}
+	ClearCurrentTargetActor(true);
 }
 
 void ANF_MonsterAIController::ClearCurrentTargetActor(bool bForceClear)
 {
-	if (bPersistentDamageAggro && !bForceClear)
+	if (HasPersistentDamageAggro() && !bForceClear)
 	{ return; }
+
+	DamageAggroLastHitTimes.Reset();
+	PersistentAggroTarget.Reset();
 
 	UBlackboardComponent* BlackboardComponent =
 		GetBlackboardComponent();
@@ -928,8 +988,6 @@ void ANF_MonsterAIController::ClearCurrentTargetActor(bool bForceClear)
 	UBTTask_NF_MonsterReserveCombatSlot::ReleaseReservation(GetPawn());
 		
 	TargetLockEndTime = 0.0f;
-	bPersistentDamageAggro = false;
-	PersistentAggroTarget.Reset();
 
 	BlackboardComponent->SetValueAsBool(
 		HasLineOfSightKeyName,
@@ -964,7 +1022,7 @@ void ANF_MonsterAIController::UpdateLastKnownLocation()
 		BlackboardComponent->GetValueAsBool(
 			HasLineOfSightKeyName);
 
-	if (!bHasLineOfSight && !bPersistentDamageAggro) { return; }
+	if (!bHasLineOfSight && !HasPersistentDamageAggro()) { return; }
 
 	AActor* TargetActor = GetCurrentTargetActor();
 

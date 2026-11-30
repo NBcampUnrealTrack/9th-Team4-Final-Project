@@ -31,8 +31,8 @@ public:
 	/** Applies immediate combat awareness when a player damages this monster. */
 	void ApplyDamageAggro(AActor* DamageSource);
 
-	bool HasPersistentDamageAggro() const { return bPersistentDamageAggro; }
-	void UpdateDamageAggro();
+	bool HasPersistentDamageAggro() const { return !DamageAggroLastHitTimes.IsEmpty(); }
+	bool TryInheritDamageAggro(const ANF_MonsterAIController& Source);
 
 	void SetGuardFocusActor(AActor* InGuardFocusActor);
 
@@ -55,6 +55,11 @@ protected:
 	// Instant GE: Health Add / Set By Caller / Data.Consumable.HealthRestore
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Recovery")
 	TSubclassOf<UGameplayEffect> ReturnHealEffect;
+
+	// 피격 어그로 만료로 귀환할 때 GAS MoveSpeed에 적용하는 배수
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Recovery",
+		meta = (ClampMin = "1.0"))
+	float ReturnMoveSpeedMultiplier = 2.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Monster|AI")
 	TObjectPtr<UAIPerceptionComponent> MonsterPerceptionComponent;
@@ -99,14 +104,10 @@ protected:
 		meta = (ClampMin = "0.0", Units = "cm"))
 	float TargetSwitchDistanceMargin = 250.0f;
 
-	// 0이면 피격 어그로의 거리 기반 해제를 사용하지 않는다.
+	// 같은 플레이어에게 마지막으로 피격된 시점부터 어그로를 유지하는 시간
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Targeting",
-		meta = (ClampMin = "0.0", Units = "cm"))
-	float DamageAggroReleaseDistance = 0.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|AI|Targeting",
-		meta = (ClampMin = "0.0", Units = "s"))
-	float DamageAggroReleaseDelay = 4.0f;
+		meta = (ClampMin = "0.1", Units = "s"))
+	float DamageAggroReleaseDelay = 6.0f;
 
 	UFUNCTION()
 	void HandleTargetPerceptionUpdated(
@@ -115,9 +116,11 @@ protected:
 	
 private:
 	void UpdateChaseRecovery();
-	void BeginReturnHome();
+	void BeginReturnHome(bool bDamageAggroExpired = false);
 	void FinishReturnHome(bool bTryTeleport);
 	void ApplyReturnHeal(ANF_Monster& Monster) const;
+	void UpdateDamageAggro(bool bAllowReturnHome = true);
+	void SetDamageAggroTarget(AActor* TargetActor);
 
 	FTimerHandle ChaseRecoveryTimer;
 	FAIRequestID ChaseMoveId = FAIRequestID::InvalidRequest;
@@ -153,9 +156,8 @@ private:
 	// 서버 월드 시간 기준으로 타깃 변경이 다시 허용되는 시각
 	float TargetLockEndTime = 0.0f;
 
-	// A player that damages the monster remains its target until force-cleared.
-	bool bPersistentDamageAggro = false;
-	float LastDamageAggroTime = 0.0f;
-
+	TMap<TWeakObjectPtr<AActor>, double> DamageAggroLastHitTimes;
 	TWeakObjectPtr<AActor> PersistentAggroTarget;
+	// 만료 순간 시야에 있던 공격자는 시야를 벗어나거나 다시 공격할 때까지 제외한다.
+	TSet<TWeakObjectPtr<AActor>> SuppressedSightTargets;
 };
