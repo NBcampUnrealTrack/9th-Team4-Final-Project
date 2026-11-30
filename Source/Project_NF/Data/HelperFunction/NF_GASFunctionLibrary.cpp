@@ -5,7 +5,12 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
+#include "GAS/Data/NF_PlayerGEDataAsset.h"
+#include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Player/Component/NF_TeamSignWidgetComponent.h"
+#include "Player/Data/NF_TeamSignDataAsset.h"
 
 
 void UNF_GASFunctionLibrary::NF_TryAbility(AActor* TargetActor, const FGameplayTag& AbilityTagToUse)
@@ -297,3 +302,25 @@ FActiveGameplayEffectHandle UNF_GASFunctionLibrary::NF_ApplyGameplayEffectToTarg
 
 	return SourceAbilitySystemComponent->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetAbilitySystemComponent);
 }
+
+//민웅 추가
+void UNF_GASFunctionLibrary::NF_RefreshCombatReveal(UAbilitySystemComponent* TargetASC)
+{
+	if (!IsValid(TargetASC)) return;
+
+	const AActor* Avatar = TargetASC->GetAvatarActor();
+	if (!IsValid(Avatar) || !Avatar->HasAuthority()) return;
+
+	const auto CombatRevealGEClass = 
+		UNF_GEManagerSubsystem::FindEffect(	Avatar, &UNF_PlayerGEDataAsset::NF_CombatReveal_GEClass);
+	
+	const UNF_TeamSignWidgetComponent* TeamSignComponent = Avatar->FindComponentByClass<UNF_TeamSignWidgetComponent>();
+	if (!IsValid(TeamSignComponent)) return;
+
+	const UNF_TeamSignDataAsset* Settings = TeamSignComponent->GetTeamSignDataAsset();
+	if (!IsValid(Settings) || Settings->CombatRevealDurationSeconds <= 0.0f) return;
+
+	NF_ApplyGameplayEffectToSelfWithSetByCaller(
+		TargetASC,CombatRevealGEClass,Settings->CombatRevealDurationSeconds,NFTag_Player::Data_CombatRevealDuration);
+}
+//민웅 추가 끝

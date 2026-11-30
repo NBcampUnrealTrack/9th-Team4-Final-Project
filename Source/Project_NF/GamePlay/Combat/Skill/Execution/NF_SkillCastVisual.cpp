@@ -292,6 +292,15 @@ void ANF_SkillCastVisual::PollCompletion()
 	if (!IsValid(GetOwner()) || GetOwner()->IsActorBeingDestroyed() || !IsValid(Montage)) { ReportCompletion(true); return; }
 	if (GetNetMode() != NM_DedicatedServer)
 	{
+		// 실제 재생 위치를 사용해 정지/속도 변경 중에도 투척 시점이 앞서지 않게 한다.
+		if (const auto* Instance = PlayingAnimInstance.Get())
+		{
+			const auto* Playback = Instance->GetActiveInstanceForMontage(Montage);
+			if (Playback && Playback->GetInstanceID() == PlayingMontageInstanceID)
+			{
+				DispatchExecutionNotify(Playback->GetPosition());
+			}
+		}
 		// Rendering servers use the real completion/interruption delegate, including blend-out.
 		if ((!bPlayed && RetryCount > 10) || (bPlayed && PlayingMontageInstanceID == INDEX_NONE)) { ReportCompletion(true); }
 		return;
@@ -310,13 +319,33 @@ bool ANF_SkillCastVisual::AdvanceCompletionClock(double Elapsed)
 		CompletionTravel += EvaluatePlayRate(static_cast<float>(CompletionElapsed + (Index + .5) * Step)) * Montage->RateScale * Step;
 	}
 	CompletionElapsed = Elapsed;
+	DispatchExecutionNotify(StartPosition + CompletionTravel);
 	return CompletionTravel >= Montage->GetPlayLength() - StartPosition;
+}
+
+void ANF_SkillCastVisual::TrackExecutionNotify(float Position, FSimpleDelegate Callback)
+{
+	if (!HasAuthority()) { return; }
+	ExecutionNotifyPosition = Position;
+	ExecutionNotifyCallback = MoveTemp(Callback);
+}
+
+void ANF_SkillCastVisual::DispatchExecutionNotify(double Position)
+{
+	if (!ExecutionNotifyCallback.IsBound() || Position < ExecutionNotifyPosition) { return; }
+	FSimpleDelegate Callback = MoveTemp(ExecutionNotifyCallback);
+	ExecutionNotifyCallback.Unbind(); // 중복 Notify 및 재진입으로 두 번 생성하지 않는다.
+	Callback.ExecuteIfBound();
 }
 
 void ANF_SkillCastVisual::HandleMontageEnded(UAnimMontage* EndedMontage, bool bInterrupted)
 {
 	if (EndedMontage != Montage) { return; }
-	if (HasAuthority()) { ReportCompletion(bInterrupted); }
+	if (HasAuthority())
+	{
+		if (!bInterrupted && Montage) { DispatchExecutionNotify(Montage->GetPlayLength()); }
+		ReportCompletion(bInterrupted);
+	}
 	else if (bTrackCompletion && bInterrupted)
 	{
 		const auto* Pawn = Cast<APawn>(GetOwner());
@@ -339,6 +368,8 @@ void ANF_SkillCastVisual::ReportCompletion(bool bInterrupted)
 
 void ANF_SkillCastVisual::CancelCompletionTracking()
 {
+	ExecutionNotifyCallback.Unbind();
+	ExecutionNotifyPosition = -1.f;
 	CompletionCallback.Unbind();
 	bTrackCompletion = false;
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(CompletionTimer); }

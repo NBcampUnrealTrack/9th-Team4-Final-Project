@@ -6,6 +6,7 @@
 #include "Styling/SlateTypes.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
+#include "GamePlay/Combat/Skill/NF_SkillTypes.h"
 #include "NF_BuildShopScreenWidget.generated.h"
 
 class UNF_BuildShopViewModel;
@@ -39,6 +40,15 @@ struct FNF_BuildCatalogGroup
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
 	TArray<ENF_ArmorSlot> ArmorSlots;
+
+	// @Owner: 황준현 | 2026-11-30. 스킬 분류(원본 스킬 DA의 SkillCategory). 예: 피해기 = Attack, 유틸기 = Utility·Movement·Search.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	TArray<ENF_SkillCategory> SkillCategories;
+
+	// 이 묶음의 목록(ScrollBox) 위젯 이름. WBP 디자이너에 같은 이름의 ScrollBox가 있으면 새로 만들지 않고 그걸 쓴다.
+	// 비우면 "<열 목록 이름>_Group<번호>"를 쓴다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
+	FName GroupListName;
 };
 
 // 카탈로그 열 하나(무기, 장비 등)를 묶음 격자로 나누는 설정.
@@ -294,6 +304,12 @@ public:
 
 	// 탭 줄의 기본 버튼(SizeBox_Tab_n/BTN_Tab_n)을 TabClass 인스턴스(Tab_n)로 바꾼다. 바꾼 탭이 하나라도 있으면 true.
 	bool ReplaceTabButtonsInTree(UWidgetTree& Tree, TSubclassOf<UNF_BuildShopTabWidget> TabClass, TArray<UWidget*>& OutNewWidgets) const;
+
+	// @Owner: 황준현 | 2026-11-30. 카탈로그 열 하나를 묶음 격자(제목 + 목록)로 나눈다. 런타임과 WBP 디자이너 굽기에 같이 쓴다.
+	// 이미 나눠져 있거나(묶음 목록이 트리에 있음) 원래 목록·열을 찾지 못하면 false.
+	bool BuildCatalogGroupsInTree(UWidgetTree& Tree, const FNF_BuildCatalogGroupLayout& Layout, TArray<UWidget*>& OutNewWidgets) const;
+	static FName GetGroupListName(const FNF_BuildCatalogGroupLayout& Layout, int32 GroupIndex);
+	const TArray<FNF_BuildCatalogGroupLayout>& GetCatalogGroupLayouts() const { return CatalogGroupLayouts; }
 
 	inline static const FName CategorySwitcherName = TEXT("WidgetSwitcher_Categories");
 	inline static const FName LoadoutPanelWidgetName = TEXT("LoadoutPanel");

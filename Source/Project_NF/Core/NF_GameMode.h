@@ -233,9 +233,6 @@ public:
 	bool FinishMatch(const FNF_MatchResult& Result);
 	void DispatchMatchConclusion();
 	
-	UPROPERTY(EditDefaultsOnly,Category = "NF|Match|Result",meta = (ClampMin = "0.1"))
-	float ResultDisplayDuration = 15.0f;
-	
 	bool bMatchFinalized = false;
 	bool bConclusionDispatched = false;
 	FTimerHandle ResultDisplayTimerHandle;
