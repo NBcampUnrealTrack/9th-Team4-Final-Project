@@ -7,6 +7,7 @@
 #include "NF_BossStatusWidget.h"
 #include "NF_ConsumableSlotWidget.h"
 #include "NF_EscapeNoticeWidget.h"
+#include "NF_NotificationWidget.h"
 #include "NF_HitMarkerWidget.h"
 #include "NF_MatchStatusWidget.h"
 #include "NF_PhaseNotifyWidget.h"
@@ -163,6 +164,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	}
 	
 	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	if (!AssignViewModel(NotificationWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(KillFeedWidget.Get(), KillFeedVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}

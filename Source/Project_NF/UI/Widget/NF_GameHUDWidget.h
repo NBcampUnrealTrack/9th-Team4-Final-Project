@@ -30,6 +30,7 @@ class UNF_BossStatusWidget;
 class UNF_PhaseNotifyWidget;
 class UNF_MatchStatusWidget;
 class UNF_EscapeNoticeWidget;
+class UNF_NotificationWidget;
 class UNF_BloodScreenWidget;
 
 
@@ -108,6 +109,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_EscapeNoticeWidget> EscapeNoticeWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_NotificationWidget> NotificationWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_HitMarkerWidget> HitMarkerWidget;
