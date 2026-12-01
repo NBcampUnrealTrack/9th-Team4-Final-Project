@@ -30,6 +30,7 @@ private:
 	void TryBindGameState();
 	void UnbindGameState();
 	void HandleKillFeedReceived(const FNF_KillFeedEntry& Entry);
+	int32 GetLocalPlayerId() const;
 	void ClearEntries();
 	void NotifyEntriesChanged();
 
