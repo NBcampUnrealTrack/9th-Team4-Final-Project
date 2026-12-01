@@ -210,13 +210,13 @@ void UNFGA_ActiveSkillBase::PlayCastMontage(const FGameplayAbilityActorInfo* Act
 bool UNFGA_ActiveSkillBase::DeferExecutionForCastMontage(FSimpleDelegate Execution)
 {
 	const auto& Settings = GetActiveSettings();
-	if (!Settings.bExecuteAfterCastMontage || bCastMontageCompleted) { return false; }
+	if ((!Settings.bExecuteAfterCastMontage && !Settings.bExecuteOnCastMontageNotify) || bCastMontageCompleted) { return false; }
 	if (bWaitingForCastMontage) { return true; }
 	const auto* Info = GetCurrentActorInfo();
 	if (!IsActive() || !Info || !Info->IsNetAuthority() || !Execution.IsBound()
 		|| !CanContinueSkillExecution() || !Settings.HasValidMontageCompletionSettings())
 	{
-		UE_LOG(LogProject_NF, Warning, TEXT("[SkillAnimation] Montage wait rejected GA=%s: check authority/state, montage, loop, section links and play rate"), *GetName());
+		UE_LOG(LogProject_NF, Warning, TEXT("[SkillAnimation] Montage wait rejected GA=%s: check authority/state, montage, loop, section links and play rate. Notify mode requires Instant, completion option off and exactly one named montage notify."), *GetName());
 		if (IsActive()) { EndAbility(CurrentSpecHandle, Info, CurrentActivationInfo, true, true); }
 		return true;
 	}
@@ -241,13 +241,19 @@ bool UNFGA_ActiveSkillBase::DeferExecutionForCastMontage(FSimpleDelegate Executi
 		return true;
 	}
 	UE_LOG(LogProject_NF, Log, TEXT("[SkillAnimation] Waiting for cast montage GA=%s Montage=%s"), *GetName(), *GetNameSafe(Settings.CastMontage));
+	if (Settings.bExecuteOnCastMontageNotify)
+	{
+		float NotifyTime = 0.f;
+		if (!Settings.GetCastExecutionNotifyTime(NotifyTime)) { HandleCastMontageFinished(true); return true; }
+		ActiveCastMontageVisual->TrackExecutionNotify(NotifyTime, FSimpleDelegate::CreateUObject(this, &ThisClass::HandleCastExecutionNotify));
+	}
 	ActiveCastMontageVisual->BeginCompletionTracking(FNF_SkillMontageFinished::CreateUObject(this, &ThisClass::HandleCastMontageFinished));
 	return true;
 }
 
 bool UNFGA_ActiveSkillBase::DeferActivationForCastMontage(const FGameplayEventData* TriggerEventData)
 {
-	if (!GetActiveSettings().bExecuteAfterCastMontage || bCastMontageCompleted) { return false; }
+	if ((!GetActiveSettings().bExecuteAfterCastMontage && !GetActiveSettings().bExecuteOnCastMontageNotify) || bCastMontageCompleted) { return false; }
 	const bool bHasEvent = TriggerEventData != nullptr;
 	if (!bWaitingForCastMontage) { DeferredActivationEvent = bHasEvent ? *TriggerEventData : FGameplayEventData(); }
 	return DeferExecutionForCastMontage(FSimpleDelegate::CreateWeakLambda(this, [this, bHasEvent]()
@@ -257,9 +263,38 @@ bool UNFGA_ActiveSkillBase::DeferActivationForCastMontage(const FGameplayEventDa
 	}));
 }
 
+void UNFGA_ActiveSkillBase::HandleCastExecutionNotify()
+{
+	if (!bWaitingForCastMontage || !IsActive() || !GetActiveSettings().bExecuteOnCastMontageNotify) { return; }
+	if (!CanContinueSkillExecution())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+	bWaitingForCastMontage = false;
+	bCastMontageCompleted = true; // 실행 콜백의 Defer 호출은 통과시키고 몽타주는 재시작하지 않는다.
+	bWaitingForCastRecovery = true;
+	FSimpleDelegate Execution = MoveTemp(PendingMontageExecution);
+	PendingMontageExecution.Unbind();
+	UE_LOG(LogProject_NF, Log, TEXT("[SkillAnimation] Execution notify reached GA=%s Notify=%s"),
+		*GetName(), *GetActiveSettings().CastMontageExecutionNotify.ToString());
+	Execution.ExecuteIfBound();
+}
+
 void UNFGA_ActiveSkillBase::HandleCastMontageFinished(bool bInterrupted)
 {
+	if (bWaitingForCastRecovery)
+	{
+		bWaitingForCastRecovery = false;
+		if (IsActive() && (bInterrupted || bEndAfterCastRecovery))
+		{
+			EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, bInterrupted);
+		}
+		return;
+	}
 	if (!bWaitingForCastMontage) { return; }
+	// Notify 없이 끝난 경우 완료 시점에 대신 투척하지 않는다.
+	if (GetActiveSettings().bExecuteOnCastMontageNotify) { bInterrupted = true; }
 	bWaitingForCastMontage = false;
 	FSimpleDelegate Execution = MoveTemp(PendingMontageExecution);
 	PendingMontageExecution.Unbind();
@@ -277,6 +312,8 @@ void UNFGA_ActiveSkillBase::HandleCastMontageFinished(bool bInterrupted)
 
 void UNFGA_ActiveSkillBase::CancelCastMontageWait()
 {
+	bWaitingForCastRecovery = false;
+	bEndAfterCastRecovery = false;
 	bWaitingForCastMontage = false;
 	bCastMontageCompleted = false;
 	PendingMontageExecution.Unbind();
@@ -330,6 +367,12 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 	if (ScopeLockCount > 0)
 	{
 		Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+		return;
+	}
+	// 투척 결과는 이미 분리되어 유지된다. 정상 종료만 후속 모션 완료까지 미룬다.
+	if (!bWasCancelled && bWaitingForCastRecovery)
+	{
+		bEndAfterCastRecovery = true;
 		return;
 	}
 	if (bWasCancelled || !bSkillVisualInstant) { StopSkillVisual(); }
@@ -728,7 +771,7 @@ bool UNFGA_ActiveSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle
 	const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
 	const auto* Data = Cast<UNF_ActiveSkillDataAsset>(ResolveSkillData(Handle, ActorInfo));
-	if (!Data || !Data->HasValidSettings() || ((Data->ExecutionActorClass || Data->bExecuteAfterCastMontage)
+	if (!Data || !Data->HasValidSettings() || ((Data->ExecutionActorClass || Data->bExecuteAfterCastMontage || Data->bExecuteOnCastMontageNotify)
 		&& NetExecutionPolicy != EGameplayAbilityNetExecutionPolicy::ServerOnly)) { return false; }
 	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
 }

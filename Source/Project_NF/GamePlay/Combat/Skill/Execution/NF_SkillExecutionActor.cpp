@@ -160,7 +160,7 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	}
 	if (Beams.IsEmpty()) { for (auto* Area : Areas) { bValid &= Area->HasValidSettings(); } }
 	if (HasActorBegunPlay()) { for (auto* Component : Health) { bValid &= Component->GetHealth() > 0.0f; } }
-	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
+	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Shape collision (Sphere/Box/Capsule) + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
 	return bValid;
 }
 
@@ -603,7 +603,7 @@ EDataValidationResult ANF_SkillExecutionActor::IsDataValid(FDataValidationContex
 	const EDataValidationResult ParentResult = Super::IsDataValid(Context);
 	if (!ValidateComposition())
 	{
-		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check duplicates, ApplyEffect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
+		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check duplicates, ApplyEffect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Shape collision (Sphere/Box/Capsule) + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
 		return EDataValidationResult::Invalid;
 	}
 	return ParentResult == EDataValidationResult::Invalid ? ParentResult : EDataValidationResult::Valid;

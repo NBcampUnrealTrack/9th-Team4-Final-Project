@@ -27,6 +27,8 @@ public:
 	// Called only on the server. Dedicated servers advance the same montage clock without rendering.
 	void BeginCompletionTracking(FNF_SkillMontageFinished Callback);
 	void CancelCompletionTracking();
+	// 서버 몽타주 시계가 Notify 위치에 도달하면 한 번만 호출한다.
+	void TrackExecutionNotify(float Position, FSimpleDelegate Callback);
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
 	virtual void BeginPlay() override;
@@ -46,6 +48,9 @@ private:
 	void ServerNotifyMontageInterrupted();
 	void ReportCompletion(bool bInterrupted);
 	FNF_SkillMontageFinished CompletionCallback;
+	void DispatchExecutionNotify(double Position);
+	FSimpleDelegate ExecutionNotifyCallback;
+	float ExecutionNotifyPosition = -1.f;
 	FTimerHandle CompletionTimer;
 	double CompletionStartedAt = 0.0;
 	double CompletionElapsed = 0.0;
