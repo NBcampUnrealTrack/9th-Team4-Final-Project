@@ -81,6 +81,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects", meta=(ClampMin="0.0"))
 	FVector2D RecoilPitchRandomRange = FVector2D(0.8f, 1.2f);
 
+	// 한 발당 좌우 반동 입력의 최대 변화량. 실제 회전에는 컨트롤러 감도가 적용된다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects", meta=(ClampMin="0.0"))
+	float RecoilYawStep = 0.2f;
+
+	// 좌우 누적 반동 입력 범위: -Limit ~ +Limit. 각도 단위가 아니다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects", meta=(ClampMin="0.0"))
+	float RecoilYawLimit = 1.f;
+
 	// 환경 명중 및 대상별 파티클이 None일 때 사용할 일회성 Cascade 파티클.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
 	TObjectPtr<class UParticleSystem> DefaultImpactParticle = nullptr;

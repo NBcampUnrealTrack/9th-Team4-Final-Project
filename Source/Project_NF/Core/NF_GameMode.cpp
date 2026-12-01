@@ -898,7 +898,7 @@ bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
 	FNF_MatchResult FinalResult = Result;
 	MatchResultComponent->BuildPlayerResults(*NFGameState, FinalResult);
 	
-	if (!NFGameState->AuthorityFinishMatch(FinalResult, FMath::Max(0.1f, ResultDisplayDuration)))
+	if (!NFGameState->AuthorityFinishMatch(FinalResult, FMath::Max(0.1f, NF_GameModeDataAsset->ResultDisplayDuration)))
 	{
 		bMatchFinalized = false;
 		return false;
@@ -930,7 +930,7 @@ bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
 		ResultDisplayTimerHandle,
 		this,
 		&ThisClass::DispatchMatchConclusion,
-		FMath::Max(0.1f, ResultDisplayDuration),
+		FMath::Max(0.1f, NF_GameModeDataAsset->ResultDisplayDuration),
 		false);
 
 	return true;

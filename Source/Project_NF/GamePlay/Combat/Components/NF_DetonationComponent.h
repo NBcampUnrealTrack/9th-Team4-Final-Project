@@ -21,6 +21,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	bool HasValidSettings() const;
 	float GetPreviewTime() const;
+	// 첫 충돌 뒤 굴러가는 물리 투사체는 시한 폭발이며 점착하지 않아야 한다.
+	bool AllowsPhysicsAfterImpact() const { return Mode == ENF_DetonationMode::Fuse && !bStickOnImpact; }
 	// Ground travel reports obstacles explicitly; ordinary floor contacts must not detonate it.
 	bool Arm(UPrimitiveComponent* Collision, bool bListenForCollision = true);
 	void Disarm();

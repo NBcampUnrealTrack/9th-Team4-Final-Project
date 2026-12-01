@@ -12,7 +12,7 @@ bool FNF_BuildAbilityGrantManager::Stage(AActor* Owner, UAbilitySystemComponent*
                                          const TMap<FName, FNF_BuildItemData>& SelectedData)
 {
 	if (!IsValid(Owner) || !Owner->HasAuthority() || !IsValid(AbilitySystem) || !IsValid(Rules) ||
-	    !StagedItems.IsEmpty())
+	    !StagedItems.IsEmpty() || !RetryPendingRemovals())
 		return false;
 	for (const FNF_BuildSelection& Selection : Selections)
 	{
@@ -172,8 +172,10 @@ void FNF_BuildAbilityGrantManager::RevokeItem(UAbilitySystemComponent* AbilitySy
 		AbilitySystem->CancelAbilityHandle(Handles.AbilityHandle);
 		AbilitySystem->ClearAbility(Handles.AbilityHandle);
 	}
-	if (Handles.EffectApplyId.IsValid() && Handles.EffectOwner.IsValid() &&
-	    !Handles.EffectOwner->RemoveEquippedEffects(Handles.EffectApplyId))
+	// @Owner: 황준현 | 2026-11-30. 컴포넌트 소멸은 ASC의 GE 회수를 보장하지 않는다.
+	// 회수 성공을 확인하지 못한 기록은 남겨 재장착 시 새 효과 부여를 차단한다.
+	if (Handles.EffectApplyId.IsValid() &&
+	    (!Handles.EffectOwner.IsValid() || !Handles.EffectOwner->RemoveEquippedEffects(Handles.EffectApplyId)))
 	{
 		PendingEffectRemovals.Add(Handles.EffectApplyId, Handles.EffectOwner);
 		UE_LOG(LogTemp, Error, TEXT("Build GE removal pending: %s"), *Handles.EffectApplyId.ToString());
@@ -184,8 +186,8 @@ void FNF_BuildAbilityGrantManager::RetryEffectRemovals()
 {
 	for (auto It = PendingEffectRemovals.CreateIterator(); It; ++It)
 	{
-		// A destroyed GE component performs its final cleanup in EndPlay.
-		if (!It.Value().IsValid() || It.Value()->RemoveEquippedEffects(It.Key()))
+		// 담당 컴포넌트가 없으면 회수 결과를 확인할 수 없으므로 성공으로 간주하지 않는다.
+		if (It.Value().IsValid() && It.Value()->RemoveEquippedEffects(It.Key()))
 		{
 			It.RemoveCurrent();
 		}
