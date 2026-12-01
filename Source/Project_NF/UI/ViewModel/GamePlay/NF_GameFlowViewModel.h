@@ -167,7 +167,6 @@ private:
 	double NotificationEndWorldTime = 0.0;
 
 	// PhaseFadeOut 애니메이션 길이와 맞춘다.
-	static constexpr float PhaseNotificationDuration = 3.0f;
 
 	double PhaseNotificationEndWorldTime = 0.0;
 };

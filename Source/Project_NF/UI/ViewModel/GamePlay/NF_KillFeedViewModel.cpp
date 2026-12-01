@@ -128,6 +128,10 @@ void UNF_KillFeedViewModel::HandleKillFeedReceived(const FNF_KillFeedEntry& Entr
 	UWorld* World = TimerWorld.Get();
 	if (!IsValid(World)) return;
 
+	const ANF_GameState* GameState = BoundGameState.Get();
+	if (!IsValid(GameState)) return;
+
+	const float DisplayDuration = GameState->GetUINotificationDurations().KillFeed;
 	UNF_KillFeedEntryViewModel* NewEntry = NewObject<UNF_KillFeedEntryViewModel>(this);
 	NewEntry->InitializeEntry(Entry, World->GetTimeSeconds() + DisplayDuration, GetLocalPlayerId());
 

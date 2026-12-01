@@ -43,5 +43,4 @@ private:
 	FTimerHandle RefreshTimerHandle;
 
 	static constexpr int32 MaxEntries = 5;
-	static constexpr float DisplayDuration = 5.0f;
 };

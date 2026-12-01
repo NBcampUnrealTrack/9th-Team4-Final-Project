@@ -9,10 +9,19 @@ ANF_GameState::ANF_GameState()
 	bReplicates = true;
 }
 
+void ANF_GameState::AuthoritySetUINotificationDurations(const FNF_UINotificationDurations& Durations)
+{
+	if (!HasAuthority()) return;
+	UINotificationDurations.KillFeed = FMath::Max(0.1f, Durations.KillFeed);
+	UINotificationDurations.PhaseNotification = FMath::Max(0.1f, Durations.PhaseNotification);
+	UINotificationDurations.EscapeAnnouncement = FMath::Max(0.1f, Durations.EscapeAnnouncement);
+}
+
 void ANF_GameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+	DOREPLIFETIME_CONDITION(ANF_GameState, UINotificationDurations, COND_InitialOnly);
 	DOREPLIFETIME(ANF_GameState, NF_MatchState);
 	DOREPLIFETIME(ANF_GameState, KeyPublicState);
 	DOREPLIFETIME(ANF_GameState, EscapeProgress);
@@ -302,7 +311,7 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 	}
 	if (!AnnouncementMessage.IsEmpty())
 	{
-		MulticastShowAnnouncement(AnnouncementMessage, 3.0f);
+		MulticastShowAnnouncement(AnnouncementMessage, UINotificationDurations.EscapeAnnouncement);
 	}
 
 	OnKeyPublicStateChanged.Broadcast(PublishedState);

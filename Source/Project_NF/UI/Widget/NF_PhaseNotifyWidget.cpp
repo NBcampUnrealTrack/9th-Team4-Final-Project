@@ -1,6 +1,8 @@
 ﻿#include "NF_PhaseNotifyWidget.h"
 
 #include "Animation/WidgetAnimation.h"
+#include "Core/NF_GameState.h"
+#include "Engine/World.h"
 
 void UNF_PhaseNotifyWidget::PlayPhaseNotification(const int32 RequestId)
 {
@@ -15,5 +17,13 @@ void UNF_PhaseNotifyWidget::PlayPhaseNotification(const int32 RequestId)
 		return;
 	}
 
-	PlayAnimation(PhaseFadeOut, 0.0f, 1, EUMGSequencePlayMode::Forward, 1.0f, true);
+	const UWorld* World = GetWorld();
+	if (!IsValid(World)) return;
+	const ANF_GameState* GameState = World->GetGameState<ANF_GameState>();
+	if (!IsValid(GameState)) return;
+
+	const float AnimationLength = PhaseFadeOut->GetEndTime() - PhaseFadeOut->GetStartTime();
+	if (AnimationLength <= 0.0f) return;
+	const float PlaybackSpeed = AnimationLength / GameState->GetUINotificationDurations().PhaseNotification;
+	PlayAnimation(PhaseFadeOut, 0.0f, 1, EUMGSequencePlayMode::Forward, PlaybackSpeed, true);
 }
