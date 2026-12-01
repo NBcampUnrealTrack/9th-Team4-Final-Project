@@ -13,6 +13,8 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
+#include "Components/Image.h"
 #include "Components/ScrollBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -427,6 +429,11 @@ void UNF_BuildShopScreenWidget::ApplyEntryHeight()
 	{
 		const UUserWidget* Entry = Cast<UUserWidget>(Widget);
 		if (!Entry || Entry == LoadoutPanel) return;
+		// 가로 줄(bRowLayout)에 놓인 카드는 DistributeGroupedEntries가 크기를 정했으므로 건드리지 않는다.
+		if (const UScrollBox* Parent = Cast<UScrollBox>(Entry->GetParent()))
+		{
+			if (Parent->GetOrientation() == Orient_Horizontal) return;
+		}
 		if (USizeBox* SizeBox = Cast<USizeBox>(Entry->GetWidgetFromName(CatalogEntrySizeBoxName)))
 		{
 			SizeBox->SetHeightOverride(CatalogEntryHeight);
@@ -529,6 +536,12 @@ bool UNF_BuildShopScreenWidget::BuildCatalogGroupsInTree(UWidgetTree& Tree, cons
 			break;
 		}
 	}
+	if (Layout.bRowLayout)
+	{
+		BuildCatalogRowsInTree(Tree, Layout, Column, LabelFont, OutNewWidgets);
+		SourceList->SetVisibility(ESlateVisibility::Collapsed);
+		return true;
+	}
 	LabelFont.Size = GroupLabelSize;
 
 	const FString Base = Layout.ListName.ToString();
@@ -578,6 +591,120 @@ bool UNF_BuildShopScreenWidget::BuildCatalogGroupsInTree(UWidgetTree& Tree, cons
 	// 원래 목록은 BP가 엔트리를 만드는 곳으로만 쓰고 화면에는 보이지 않게 한다.
 	SourceList->SetVisibility(ESlateVisibility::Collapsed);
 	return true;
+}
+
+// @Owner: 황준현 | 2026-12-02. 묶음마다 한 줄: Border(줄 배경) > HorizontalBox[머리글(그림 + 이름) | 구분선 | 가로 ScrollBox].
+// 가로 ScrollBox 이름은 격자 배치와 같은 GetGroupListName이라 DistributeGroupedEntries가 그대로 엔트리를 옮긴다.
+void UNF_BuildShopScreenWidget::BuildCatalogRowsInTree(UWidgetTree& Tree, const FNF_BuildCatalogGroupLayout& Layout,
+	UVerticalBox* Column, const FSlateFontInfo& BaseFont, TArray<UWidget*>& OutNewWidgets) const
+{
+	auto Construct = [&Tree, &OutNewWidgets](UClass* Class, const FString& Name) -> UWidget*
+	{
+		UWidget* Widget = Tree.ConstructWidget<UWidget>(Class, FName(*Name));
+		OutNewWidgets.Add(Widget);
+		return Widget;
+	};
+
+	FSlateFontInfo LabelFont = BaseFont;
+	LabelFont.Size = Layout.RowLabelSize;
+
+	// 줄이 많아도 열 안에서 위아래로 스크롤되게 한다.
+	const FString Base = Layout.ListName.ToString();
+	UScrollBox* Rows = Cast<UScrollBox>(Construct(UScrollBox::StaticClass(), TEXT("ScrollBox_Rows_") + Base));
+	Rows->SetOrientation(Orient_Vertical);
+	Rows->SetScrollBarVisibility(ESlateVisibility::Visible);
+	Rows->SetAlwaysShowScrollbar(false);
+	if (UVerticalBoxSlot* RowsSlot = Column->AddChildToVerticalBox(Rows))
+	{
+		RowsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		RowsSlot->SetHorizontalAlignment(HAlign_Fill);
+		RowsSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+
+	for (int32 Index = 0; Index < Layout.Groups.Num(); ++Index)
+	{
+		const FNF_BuildCatalogGroup& Group = Layout.Groups[Index];
+		const FString ListName = GetGroupListName(Layout, Index).ToString();
+
+		UBorder* Row = Cast<UBorder>(Construct(UBorder::StaticClass(), TEXT("Border_") + ListName));
+		Row->SetBrush(Layout.RowBackground);
+		Row->SetPadding(Layout.RowPadding);
+		if (UScrollBoxSlot* RowSlot = Cast<UScrollBoxSlot>(Rows->AddChild(Row)))
+		{
+			RowSlot->SetHorizontalAlignment(HAlign_Fill);
+			RowSlot->SetPadding(FMargin(0.f, 0.f, 0.f, Index + 1 < Layout.Groups.Num() ? Layout.RowGap : 0.f));
+		}
+
+		UHorizontalBox* Line = Cast<UHorizontalBox>(Construct(UHorizontalBox::StaticClass(), TEXT("HorizontalBox_") + ListName));
+		Row->SetContent(Line);
+
+		// 머리글: 고정 폭 안에 [그림 칸 | 이름].
+		USizeBox* HeaderBox = Cast<USizeBox>(Construct(USizeBox::StaticClass(), TEXT("SizeBox_Header_") + ListName));
+		if (Layout.RowHeaderWidth > 0.f)
+		{
+			HeaderBox->SetWidthOverride(Layout.RowHeaderWidth);
+		}
+		if (UHorizontalBoxSlot* HeaderSlot = Line->AddChildToHorizontalBox(HeaderBox))
+		{
+			HeaderSlot->SetVerticalAlignment(VAlign_Center);
+		}
+		UHorizontalBox* Header = Cast<UHorizontalBox>(Construct(UHorizontalBox::StaticClass(), TEXT("HorizontalBox_Header_") + ListName));
+		HeaderBox->SetContent(Header);
+
+		if (Group.Icon.GetResourceObject())
+		{
+			USizeBox* IconBox = Cast<USizeBox>(Construct(USizeBox::StaticClass(), TEXT("SizeBox_Icon_") + ListName));
+			if (Layout.RowIconWidth > 0.f)
+			{
+				IconBox->SetWidthOverride(Layout.RowIconWidth);
+			}
+			UImage* Icon = Cast<UImage>(Construct(UImage::StaticClass(), TEXT("Image_Icon_") + ListName));
+			Icon->SetBrush(Group.Icon);
+			Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
+			IconBox->SetContent(Icon);
+			if (USizeBoxSlot* IconSlot = Cast<USizeBoxSlot>(Icon->Slot))
+			{
+				IconSlot->SetHorizontalAlignment(HAlign_Center);
+				IconSlot->SetVerticalAlignment(VAlign_Center);
+			}
+			if (UHorizontalBoxSlot* IconBoxSlot = Header->AddChildToHorizontalBox(IconBox))
+			{
+				IconBoxSlot->SetVerticalAlignment(VAlign_Center);
+				IconBoxSlot->SetPadding(FMargin(0.f, 0.f, 12.f, 0.f));
+			}
+		}
+
+		UTextBlock* Label = Cast<UTextBlock>(Construct(UTextBlock::StaticClass(), TEXT("Text_") + ListName));
+		Label->SetText(Group.Label);
+		Label->SetFont(LabelFont);
+		if (UHorizontalBoxSlot* LabelSlot = Header->AddChildToHorizontalBox(Label))
+		{
+			LabelSlot->SetVerticalAlignment(VAlign_Center);
+		}
+
+		if (Layout.RowDivider.GetResourceObject())
+		{
+			UImage* Divider = Cast<UImage>(Construct(UImage::StaticClass(), TEXT("Image_Divider_") + ListName));
+			Divider->SetBrush(Layout.RowDivider);
+			Divider->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (UHorizontalBoxSlot* DividerSlot = Line->AddChildToHorizontalBox(Divider))
+			{
+				DividerSlot->SetVerticalAlignment(VAlign_Center);
+				DividerSlot->SetPadding(FMargin(8.f, 0.f, 20.f, 0.f));
+			}
+		}
+
+		// 엔트리가 가로로 놓이는 목록. 넘치면 가로로 스크롤된다.
+		UScrollBox* List = Cast<UScrollBox>(Construct(UScrollBox::StaticClass(), ListName));
+		List->SetOrientation(Orient_Horizontal);
+		List->SetScrollBarVisibility(ESlateVisibility::Collapsed);
+		List->SetClipping(EWidgetClipping::ClipToBounds);
+		if (UHorizontalBoxSlot* ListSlot = Line->AddChildToHorizontalBox(List))
+		{
+			ListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			ListSlot->SetVerticalAlignment(VAlign_Center);
+		}
+	}
 }
 
 // BP(SetCatalogItems)는 지금처럼 원래 목록(ScrollBox_Weapons 등)에 엔트리를 넣고, DistributeGroupedEntries가 묶음으로 옮긴다.
@@ -670,10 +797,31 @@ void UNF_BuildShopScreenWidget::DistributeGroupedEntries()
 				HAlign = OldSlot->GetHorizontalAlignment();
 			}
 			Entry->RemoveFromParent();
+			const FNF_BuildCatalogGroupLayout& Layout = CatalogGroupLayouts[LayoutIndex];
 			if (UScrollBoxSlot* NewSlot = Cast<UScrollBoxSlot>(Target->AddChild(Entry)))
 			{
-				NewSlot->SetPadding(EntryPadding);
-				NewSlot->SetHorizontalAlignment(HAlign);
+				if (Layout.bRowLayout)
+				{
+					// @Owner: 황준현 | 2026-12-02. 줄 배치: 카드를 가로로 간격을 두고 놓고, 카드 크기를 맞춘다.
+					NewSlot->SetPadding(FMargin(0.f, 0.f, Layout.RowEntryGap, 0.f));
+					NewSlot->SetVerticalAlignment(VAlign_Center);
+				}
+				else
+				{
+					NewSlot->SetPadding(EntryPadding);
+					NewSlot->SetHorizontalAlignment(HAlign);
+				}
+			}
+			if (Layout.bRowLayout)
+			{
+				if (const UUserWidget* EntryWidget = Cast<UUserWidget>(Entry))
+				{
+					if (USizeBox* SizeBox = Cast<USizeBox>(EntryWidget->GetWidgetFromName(CatalogEntrySizeBoxName)))
+					{
+						if (Layout.RowEntrySize.X > 0.f) SizeBox->SetWidthOverride(Layout.RowEntrySize.X);
+						if (Layout.RowEntrySize.Y > 0.f) SizeBox->SetHeightOverride(Layout.RowEntrySize.Y);
+					}
+				}
 			}
 		}
 	}
