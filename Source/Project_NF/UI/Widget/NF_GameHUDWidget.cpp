@@ -33,6 +33,7 @@
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 #include "UI/Data/NF_WeaponUIDataAsset.h"
+#include "UI/Data/NF_BossUIDataAsset.h"
 #include "UI/ViewModel/Slots/NF_ConsumableSlotViewModel.h"
 
 namespace
@@ -141,6 +142,10 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	bool bAllAssigned = true;
 
 	if (!AssignViewModel(ConsumableSlotWidget.Get(), ConsumableSlotVM)){bAllAssigned = false;}
+	if (UNF_MonsterStatusViewModel* BossVM = Subsystem->GetMonsterStatusViewModel())
+	{
+		BossVM->SetBossUIData(BossUIData.Get());
+	}
 	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel())){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
