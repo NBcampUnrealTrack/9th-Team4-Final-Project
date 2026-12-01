@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/Struct/NF_UINotificationDurations.h"
 #include "Data/Struct/NF_MatchState.h"
 #include "GameFramework/GameState.h"
 #include "Data/Enum/NF_BuildShopType.h"
@@ -29,6 +30,9 @@ class PROJECT_NF_API ANF_GameState : public AGameState
 
 public:
 	ANF_GameState();
+
+	const FNF_UINotificationDurations& GetUINotificationDurations() const { return UINotificationDurations; }
+	void AuthoritySetUINotificationDurations(const FNF_UINotificationDurations& Durations);
 
 	virtual void AddPlayerState(APlayerState* PlayerState) override;
 	virtual void RemovePlayerState(APlayerState* PlayerState) override;
@@ -108,6 +112,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UPROPERTY(Replicated)
+	FNF_UINotificationDurations UINotificationDurations;
+
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastReceiveKillFeed(const FNF_KillFeedEntry& Entry);
 
