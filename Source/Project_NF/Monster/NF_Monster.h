@@ -180,13 +180,10 @@ protected:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPlayHitReact();
 
-	UFUNCTION()
-	void ClearHitReactState();
-
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat")
 	TObjectPtr<UAnimMontage> HitReactMontage;
 
-	FTimerHandle HitReactTimerHandle;
+	double NextHitReactTime = 0.0;
 	
 	//death
 	UFUNCTION()

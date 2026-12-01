@@ -2,6 +2,7 @@
 #include "GameplayEffect.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
 #include "Abilities/GameplayAbility.h"
+#include "Animation/AnimInstance.h"
 #include "GameplayAbilitySpec.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
 #include "AI/NF_MonsterAIController.h"
@@ -514,46 +515,33 @@ void ANF_Monster::HandleMonsterDamaged(float Damage, AActor* DamageSource)
 		}
 	}
 	
-	if (!MonsterASC) { return; }
-
-	MonsterASC->AddLooseGameplayTag(
-		NFTag_Monster::State_Monster_HitReact);
-
-	const float MontageDuration = PlayAnimMontage(HitReactMontage);
-
-	if (HasAuthority() && HitReactMontage && GetNetMode() != NM_Standalone)
+	if (!HasAuthority() || !IsValid(MonsterASC) || !IsValid(HitReactMontage)
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Attacking)
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned))
 	{
-		MulticastPlayHitReact();
-	}
-
-	if (MontageDuration <= 0.0f)
-	{
-		ClearHitReactState();
-
 		return;
 	}
 
-	GetWorldTimerManager().SetTimer(
-		HitReactTimerHandle,
-		this,
-		&ThisClass::ClearHitReactState,
-		MontageDuration,
-		false);
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextHitReactTime) { return; }
+
+	double HitReactInterval = 0.6;
+	if (IsEliteMonster())
+	{
+		HitReactInterval = 1.0;
+	}
+	NextHitReactTime = Now + HitReactInterval;
+	MulticastPlayHitReact();
 }
 
 void ANF_Monster::MulticastPlayHitReact_Implementation()
 {
-	if (HasAuthority() || bIsDead) { return; }
+	if (bIsDead || GetNetMode() == NM_DedicatedServer || !IsValid(HitReactMontage)) { return; }
+
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!AnimInstance || AnimInstance->Montage_IsPlaying(HitReactMontage)) { return; }
 
 	PlayAnimMontage(HitReactMontage);
-}
-
-void ANF_Monster::ClearHitReactState()
-{
-	if (!MonsterASC) { return; }
-
-	MonsterASC->RemoveLooseGameplayTag(
-		NFTag_Monster::State_Monster_HitReact);
 }
 
 void ANF_Monster::HandleMonsterOutOfHealth()
@@ -567,7 +555,6 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 	if (!HasAuthority() || bIsDead || !MonsterASC) { return; }
 
 	bIsDead = true;
-	GetWorldTimerManager().ClearTimer(HitReactTimerHandle);
 	GrantExperienceRewards();
 	SpawnMonsterDrops();
 	
