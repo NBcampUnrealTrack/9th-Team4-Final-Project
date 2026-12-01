@@ -391,8 +391,10 @@ void ANF_GameState::AuthorityPublishKillFeed(
 	FNF_KillFeedEntry Entry;
 	Entry.KillerTeamId = Killer->GetNFTeamID();
 	Entry.KillerName = Killer->GetPlayerName();
+	Entry.KillerPlayerId = Killer->GetPlayerId();
 	Entry.VictimTeamId = Victim->GetNFTeamID();
 	Entry.VictimName = Victim->GetPlayerName();
+	Entry.VictimPlayerId = Victim->GetPlayerId();
 	
 	if (IsValid(Assist))
 	{
