@@ -401,7 +401,7 @@ void UNF_BuildShopScreenWidget::MakeCatalogScrollable(UWidget* CatalogRoot)
 void UNF_BuildShopScreenWidget::RequestApplyEntryHeight()
 {
 	if (CatalogEntryHeight <= 0.f && !ItemTooltipClass && OverCostEntryColor == FLinearColor::White &&
-		BuiltGroupLayouts.IsEmpty()) return;
+		BuiltGroupLayouts.IsEmpty() && !bApplyEntryStyles) return;
 	if (UWorld* World = GetWorld())
 	{
 		EntryHeightTimer = World->GetTimerManager().SetTimerForNextTick(
@@ -456,6 +456,26 @@ void UNF_BuildShopScreenWidget::ApplyEntryTooltips()
 
 		// 코스트 상한을 넘는 항목은 고를 수 없는 색으로 표시한다(누를 수는 있고, 누르면 경고가 뜬다).
 		Entry->SetColorAndOpacity(Item->bExceedsCostLimit ? OverCostEntryColor : FLinearColor::White);
+
+		// @Owner: 황준현 | 2026-12-01. 종류·선택 여부에 맞는 버튼 스타일(카드/줄 텍스처)을 넣는다.
+		if (bApplyEntryStyles && Entry->WidgetTree)
+		{
+			if (const FNF_BuildEntryStyle* Style = EntryStyles.Find(Item->ItemType))
+			{
+				UButton* EntryButton = nullptr;
+				Entry->WidgetTree->ForEachWidget([&EntryButton](UWidget* Child)
+				{
+					if (!EntryButton)
+					{
+						EntryButton = Cast<UButton>(Child);
+					}
+				});
+				if (EntryButton)
+				{
+					EntryButton->SetStyle(Item->bIsSelected ? Style->Selected : Style->Default);
+				}
+			}
+		}
 
 		if (!ItemTooltipClass) return;
 		TObjectPtr<UNF_BuildItemTooltipWidget> Tooltip = EntryTooltips.FindRef(Entry);
