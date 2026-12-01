@@ -15,6 +15,7 @@
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
+#include "GAS/Tags/NFTag_Skill.h"
 
 namespace
 {
@@ -42,6 +43,18 @@ namespace
 		const UNF_PassiveSkillDataAsset* Defaults = IsValid(PassiveAbility) ? PassiveAbility->GetPassiveData() : nullptr;
 
 		return IsValid(Defaults) ? Defaults->ActiveCueTag : FGameplayTag();
+	}
+
+	// 서버 전용 스킬이 실행되는 동안 NFGA_SkillBase가 소유 클라이언트에 복제하는 슬롯 태그.
+	FGameplayTag GetActiveSlotStateTag(int32 SlotIndex)
+	{
+		switch (SlotIndex)
+		{
+		case 0: return NFTag_Skill::State_Skill_ActiveSlot_0;
+		case 1: return NFTag_Skill::State_Skill_ActiveSlot_1;
+		case 2: return NFTag_Skill::State_Skill_ActiveSlot_2;
+		default: return FGameplayTag();
+		}
 	}
 }
 
@@ -370,6 +383,15 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 			}
 
 			break;
+		}
+	}
+
+	if (bActiveSlot && !NewSkillId.IsNone() && IsValid(ASC))
+	{
+		const FGameplayTag SlotStateTag = GetActiveSlotStateTag(SlotIndex);
+		if (SlotStateTag.IsValid() && ASC->HasMatchingGameplayTag(SlotStateTag))
+		{
+			bNewSkillActive = true;
 		}
 	}
 
