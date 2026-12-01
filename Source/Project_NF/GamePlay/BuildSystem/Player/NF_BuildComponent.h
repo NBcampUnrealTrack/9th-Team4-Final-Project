@@ -191,6 +191,7 @@ private:
 	FNF_BuildSkillSlotAccess ObservedSlotAccess;
 	FNF_BuildQueryContext MakeQueryContext() const;
 	void InitializeDefaultBuildEntitlements();
+	void RefreshBuildTick();
 
 	UFUNCTION(Server, Reliable)
 	void ServerCloseBuildSession();
@@ -209,6 +210,8 @@ private:
 	bool CanEditDraft() const;
 	// CandidateSlots 중 가장 싼 칸에 놓아도 코스트 상한을 넘으면 거절 알림을 보내고 true.
 	bool RejectOverCostPlacement(FName ItemId, TConstArrayView<int32> CandidateSlots);
+	// 열린 패시브 칸이 모두 차 있으면 거절 알림(SlotFull)을 보내고 true.
+	bool RejectFullPassiveSlots(FName ItemId);
 	void CompleteLocalBuildRequest(const FNF_BuildValidation& Validation);
 
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentShop)

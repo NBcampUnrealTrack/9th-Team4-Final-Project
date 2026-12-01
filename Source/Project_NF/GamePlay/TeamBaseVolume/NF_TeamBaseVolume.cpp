@@ -1,10 +1,14 @@
 ﻿#include "NF_TeamBaseVolume.h"
 
 #include "AbilitySystemComponent.h"
+#include "NavModifierComponent.h"
 #include "Components/BillboardComponent.h"
 #include "Components/BoxComponent.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "NavAreas/NavArea_Null.h"
 #include "Player/Character/NF_Player.h"
+#include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/Data/NF_PlayerDataType.h"
 #include "Player/State/NF_PlayerState.h"
 
 
@@ -22,6 +26,9 @@ ANF_TeamBaseVolume::ANF_TeamBaseVolume()
 	{
 		SelectBillboardComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
 	}
+	
+	NavModifierComponent = CreateDefaultSubobject<UNavModifierComponent>(TEXT("NavModifierComponent"));
+	NavModifierComponent->SetAreaClass(UNavArea_Null::StaticClass());
 }
 
 
@@ -29,19 +36,38 @@ void ANF_TeamBaseVolume::BeginPlay()
 {
 	Super::BeginPlay();
 	
+	if (IsDevTest() == true) return;
+	
 	TeamBaseVolumeBoxComponent->OnComponentBeginOverlap.RemoveAll(this);
 	TeamBaseVolumeBoxComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_TeamBaseVolume::OnPlayerOverlap);
 	TeamBaseVolumeBoxComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_TeamBaseVolume::OnPlayerEndOverlap);
 }
 
 
+bool ANF_TeamBaseVolume::IsDevTest()
+{
+	if (IsValid(NF_PlayerDataAsset) == false) return false;
+	
+	if (NF_PlayerDataAsset->bIsDevTest == true)
+	{
+		TeamBaseVolumeBoxComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		BlockingBoxComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		return true;
+	}
+	
+	return false;
+}
+
+
 bool ANF_TeamBaseVolume::IsMyTeamBase(ANF_Player* Player)
 {
+	if (IsValid(Player) == false) return false;
+	
 	auto* NF_PlayerState = Cast<ANF_PlayerState>(Player->GetPlayerState());
 	if (IsValid(NF_PlayerState) == false) return false;
 	
 	if (NF_PlayerState->GetNFTeamID() < 1 || NF_PlayerState->GetNFTeamID() > 4) return false;
-	
+
 	if (TeamBaseID == NF_PlayerState->GetNFTeamID())
 	{
 		BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);  
@@ -52,6 +78,7 @@ bool ANF_TeamBaseVolume::IsMyTeamBase(ANF_Player* Player)
 	return false;
 }
 
+
 void ANF_TeamBaseVolume::OnPlayerOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
                                          UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
@@ -59,10 +86,10 @@ void ANF_TeamBaseVolume::OnPlayerOverlap(UPrimitiveComponent* OverlappedComponen
 	if (IsValid(NF_Player) == false) return;
 	
 	if (IsMyTeamBase(NF_Player) == false) return;
-	
+
 	UAbilitySystemComponent* ASC = NF_Player->GetAbilitySystemComponent();
 	if(ASC == nullptr) return;
-	
+
 	if (HasAuthority() == true)
 	{
 		ASC->SetLooseGameplayTagCount(NFTag_Player::Player_State_TeamBase, 1, EGameplayTagReplicationState::TagOnly);
@@ -80,7 +107,7 @@ void ANF_TeamBaseVolume::OnPlayerEndOverlap(UPrimitiveComponent* OverlappedCompo
 	
 	UAbilitySystemComponent* ASC = NF_Player->GetAbilitySystemComponent();
 	if(ASC == nullptr) return;
-	
+
 	if (HasAuthority() == true)
 	{
 		ASC->SetLooseGameplayTagCount(NFTag_Player::Player_State_TeamBase, 0, EGameplayTagReplicationState::TagOnly);
