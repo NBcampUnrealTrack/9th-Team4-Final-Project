@@ -177,6 +177,9 @@ protected:
 	UFUNCTION()
 	void HandleMonsterDamaged(float Damage,	AActor* DamageSource);
 
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayHitReact();
+
 	UFUNCTION()
 	void ClearHitReactState();
 

@@ -521,6 +521,11 @@ void ANF_Monster::HandleMonsterDamaged(float Damage, AActor* DamageSource)
 
 	const float MontageDuration = PlayAnimMontage(HitReactMontage);
 
+	if (HasAuthority() && HitReactMontage && GetNetMode() != NM_Standalone)
+	{
+		MulticastPlayHitReact();
+	}
+
 	if (MontageDuration <= 0.0f)
 	{
 		ClearHitReactState();
@@ -534,6 +539,13 @@ void ANF_Monster::HandleMonsterDamaged(float Damage, AActor* DamageSource)
 		&ThisClass::ClearHitReactState,
 		MontageDuration,
 		false);
+}
+
+void ANF_Monster::MulticastPlayHitReact_Implementation()
+{
+	if (HasAuthority() || bIsDead) { return; }
+
+	PlayAnimMontage(HitReactMontage);
 }
 
 void ANF_Monster::ClearHitReactState()
