@@ -56,7 +56,7 @@ public:
 	float ShieldRecoveryAmount = 0.05f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryBlockedDuration(양수)")
-	float ShieldRecoveryBlockedDuration = 5.0f;
+	float ShieldRecoveryBlockedDuration = 8.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "DownedHealthDecreaseAmount(양수)")
 	float DownedHPDecreaseAmount = 0.03f;
@@ -138,6 +138,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;
 	
-	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistExpPercent (어시스트 경험치 %)")
+	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistExpPercent (어시스트가 얻을 경험치 %)")
 	float AssistExpPercent = 40.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistDamagePercent (어시스트가 될 기준 가해량 %)")
+	float AssistDamagePercent = 25.0f;
 };

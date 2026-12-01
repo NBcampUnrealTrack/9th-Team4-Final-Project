@@ -109,6 +109,8 @@ private:
 	TMap<TWeakObjectPtr<APlayerState>, float> DamageInstigatorPlayerState_Map;
 	
 	void RecordKillerPlayerState(AActor* InstigatorActor, float Damage);
+	
+	float AssistHpThreshold = 0.0f;
 
 #pragma region UI
 public:
