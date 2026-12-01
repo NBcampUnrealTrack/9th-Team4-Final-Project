@@ -718,6 +718,12 @@ Content/ProjectNF/Dev/Resource/Anim/*
 Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/*
 !Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/Combat/
 
+Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/*
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/A_VisualMesh_Gril_Idle.uasset
+
+
+
 _개인 백업/*
 
 
