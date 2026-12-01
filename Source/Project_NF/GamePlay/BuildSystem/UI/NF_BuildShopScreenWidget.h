@@ -7,6 +7,7 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "GamePlay/Combat/Skill/NF_SkillTypes.h"
+#include "Data/Enum/NF_ItemTypes.h"
 #include "NF_BuildShopScreenWidget.generated.h"
 
 class UNF_BuildShopViewModel;
@@ -84,6 +85,19 @@ struct FNF_BuildShopCategoryTab
 	TArray<FName> ListNames;
 };
 
+// @Owner: 황준현 | 2026-12-01. 카탈로그 엔트리 한 종류의 버튼 스타일. 선택된 항목은 Selected를 쓴다.
+USTRUCT(BlueprintType)
+struct FNF_BuildEntryStyle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
+	FButtonStyle Default;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
+	FButtonStyle Selected;
+};
+
 // @Owner: 황준현 | 2026-10-29. Model을 탐색하지 않는 빌드 상점 View.
 UCLASS()
 class PROJECT_NF_API UNF_BuildShopScreenWidget : public UUserWidget
@@ -152,6 +166,14 @@ protected:
 	// @Owner: 황준현 | 2026-11-16. 고르면 코스트 상한을 넘는 엔트리에 곱할 색. 누르면 경고 팝업이 뜬다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
 	FLinearColor OverCostEntryColor = FLinearColor(1.f, 0.45f, 0.45f, 0.55f);
+
+	// @Owner: 황준현 | 2026-12-01. 켜면 엔트리 버튼 스타일을 아이템 종류·선택 여부에 맞게 바꾼다(무기/장비 카드, 액티브/패시브 줄).
+	// 엔트리 WBP 안의 첫 번째 UButton에 적용한다. 등록되지 않은 종류는 건드리지 않는다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI|Style")
+	bool bApplyEntryStyles = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI|Style", meta = (EditCondition = "bApplyEntryStyles"))
+	TMap<ENF_ItemType, FNF_BuildEntryStyle> EntryStyles;
 
 	// @Owner: 황준현 | 2026-11-12. 적용 버튼. ViewModel의 bCanApplyBuild에 맞춰 활성/비활성된다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
