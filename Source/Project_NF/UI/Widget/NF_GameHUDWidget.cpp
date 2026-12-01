@@ -7,6 +7,7 @@
 #include "NF_BossStatusWidget.h"
 #include "NF_ConsumableSlotWidget.h"
 #include "NF_EscapeNoticeWidget.h"
+#include "NF_NotificationWidget.h"
 #include "NF_HitMarkerWidget.h"
 #include "NF_MatchStatusWidget.h"
 #include "NF_PhaseNotifyWidget.h"
@@ -33,6 +34,7 @@
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 #include "UI/Data/NF_WeaponUIDataAsset.h"
+#include "UI/Data/NF_BossUIDataAsset.h"
 #include "UI/ViewModel/Slots/NF_ConsumableSlotViewModel.h"
 
 namespace
@@ -141,6 +143,10 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	bool bAllAssigned = true;
 
 	if (!AssignViewModel(ConsumableSlotWidget.Get(), ConsumableSlotVM)){bAllAssigned = false;}
+	if (UNF_MonsterStatusViewModel* BossVM = Subsystem->GetMonsterStatusViewModel())
+	{
+		BossVM->SetBossUIData(BossUIData.Get());
+	}
 	if (!AssignViewModel(BossStatusWidget.Get(), Subsystem->GetMonsterStatusViewModel())){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerStatusWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
 	if (!AssignViewModel(PlayerTeamIdWidget.Get(), PlayerStatusVM)){bAllAssigned = false;}
@@ -158,6 +164,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	}
 	
 	if (!AssignViewModel(EscapeNoticeWidget.Get(), GameFlowVM)){bAllAssigned = false;}
+	if (!AssignViewModel(NotificationWidget.Get(), GameFlowVM)){bAllAssigned = false;}
 	if (!AssignViewModel(KillFeedWidget.Get(), KillFeedVM)){bAllAssigned = false;}
 	if (!AssignViewModel(MinimapWidget.Get(), MinimapVM)){bAllAssigned = false;}
 	if (!AssignViewModel(TeamPanelWidget.Get(), TeamPanelVM.Get())){bAllAssigned = false;}

@@ -5,6 +5,8 @@
 
 #include "GamePlay/Combat/Boss/NF_BossAttributeSet.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "Engine/Texture2D.h"
+#include "UI/Data/NF_BossUIDataAsset.h"
 
 void UNF_MonsterStatusViewModel::SetObservedUnit(
 	UAbilitySystemComponent* InAbilitySystemComponent,const FText& InUnitName)
@@ -47,6 +49,40 @@ void UNF_MonsterStatusViewModel::ClearObservedUnit()
 
 	SetUnitName(FText::GetEmpty());
 	UpdateHealth(0.0f, 0.0f);
+
+	ObservedUnitClass.Reset();
+	RefreshUnitIcon();
+}
+
+void UNF_MonsterStatusViewModel::SetUnitClass(const UClass* NewUnitClass)
+{
+	ObservedUnitClass = NewUnitClass;
+	RefreshUnitIcon();
+}
+
+void UNF_MonsterStatusViewModel::SetBossUIData(UNF_BossUIDataAsset* NewData)
+{
+	BossUIData = NewData;
+	RefreshUnitIcon();
+}
+
+void UNF_MonsterStatusViewModel::RefreshUnitIcon()
+{
+	UTexture2D* NewIcon = nullptr;
+	if (IsValid(BossUIData))
+	{
+		NewIcon = BossUIData->FindBossIcon(ObservedUnitClass.Get());
+	}
+
+	if (UE_MVVM_SET_PROPERTY_VALUE(UnitIcon, NewIcon))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetUnitIconVisibility);
+	}
+}
+
+ESlateVisibility UNF_MonsterStatusViewModel::GetUnitIconVisibility() const
+{
+	return IsValid(UnitIcon) ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden;
 }
 
 void UNF_MonsterStatusViewModel::BeginDestroy()
