@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Styling/SlateColor.h"
+#include "Components/SlateWrapperTypes.h"
 #include "UI/ViewModel/Base/NF_GASViewModelBase.h"
 #include "NF_WeaponStatusViewModel.generated.h"
 
@@ -10,6 +11,7 @@ class UNF_WeaponComponent;
 class APlayerController;
 class UNF_InteractionPopUpComponent;
 class UNF_WeaponUIDataAsset;
+class UTexture2D;
 
 // 클라이언트 무기 변경 알림을 구독하여 HUD 바인딩에 제공한다.
 UCLASS(BlueprintType)
@@ -28,6 +30,10 @@ public:
 	UFUNCTION(BlueprintPure, FieldNotify, Category = "NF|UI|Weapon")
 	FText GetMagazineSizeText() const;
 
+	// 실루엣이 없으면 Image가 흰 사각형으로 보이지 않도록 숨긴다.
+	UFUNCTION(BlueprintPure, FieldNotify, Category = "NF|UI|Weapon")
+	ESlateVisibility GetWeaponSilhouetteVisibility() const;
+
 
 protected:
 
@@ -43,6 +49,7 @@ private:
 	void HandleCurrentAmmoChanged(int32 NewAmmo);
 	void RefreshWeapon();
 	void ClearWeapon();
+	void SetWeaponSilhouette(UTexture2D* NewSilhouette);
 	
 	TWeakObjectPtr<UNF_WeaponComponent> BoundWeaponComponent;
 	TWeakObjectPtr<ANF_WeaponBase> BoundWeapon;
@@ -58,6 +65,10 @@ private:
 
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
 	bool bHasWeapon = false;
+
+	// 장착 무기 종류에 맞는 실루엣. WeaponUIData의 WeaponSilhouettes에서 조회한다.
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UTexture2D> WeaponSilhouette;
 
 	
 #pragma region Reload

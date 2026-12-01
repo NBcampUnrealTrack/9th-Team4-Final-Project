@@ -110,7 +110,7 @@ void UNF_GameFlowViewModel::HandleKeyAcquiredAnnouncementReceived(int32 Acquired
 			"다른 팀이 탈출 열쇠를 획득했습니다. 탈출을 저지하세요.");
 	}
 
-	EnqueueNotification(Message, 3.0f);
+	EnqueueNotification(Message, GameState->GetUINotificationDurations().EscapeAnnouncement);
 }
 
 void UNF_GameFlowViewModel::StartRefreshTimer()
@@ -356,7 +356,7 @@ void UNF_GameFlowViewModel::ShowPhaseNotification(const ENF_MatchPhase NewPhase)
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMatchStatusVisibility);
 	}
 
-	PhaseNotificationEndWorldTime = World->GetTimeSeconds() + PhaseNotificationDuration;
+	PhaseNotificationEndWorldTime = World->GetTimeSeconds() + GameState->GetUINotificationDurations().PhaseNotification;
 }
 
 void UNF_GameFlowViewModel::UpdatePhaseNotification()

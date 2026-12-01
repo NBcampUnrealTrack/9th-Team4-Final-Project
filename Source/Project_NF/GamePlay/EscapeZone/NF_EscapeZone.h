@@ -9,7 +9,9 @@
 
 class APawn;
 class USphereComponent;
+class UStaticMeshComponent;
 class UPrimitiveComponent;
+class UNF_GameModeDataAsset;
 
 UCLASS()
 class PROJECT_NF_API ANF_EscapeZone : public AActor, public INF_InteractionInterface, public INF_InteractionUIPopUpInterface
@@ -23,6 +25,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	bool ContainsPawn(const APawn* Pawn) const;
+	void AuthoritySetZoneRadius(float NewRadius);
 	float GetTeamEscapeDuration() const;
 	float GetSoloEscapeDuration() const;
 	void AuthoritySetProgress(const FNF_EscapeProgress& NewProgress);
@@ -31,6 +34,12 @@ public:
 	FNF_EscapeProgress GetEscapeProgress() const;
 
 protected:
+	virtual void BeginPlay() override;
+#if WITH_EDITOR
+	virtual void PostRegisterAllComponents() override;
+	virtual void OnConstruction(const FTransform& Transform) override;
+#endif
+
 	// 클라이언트 UI와 문 연출용이며 서버 판정은 여기서 처리하지 않는다.
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Escape")
 	void OnEscapeProgressChanged(const FNF_EscapeProgress& NewProgress);
@@ -38,6 +47,23 @@ protected:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Escape")
 	TObjectPtr<USphereComponent> EscapeRange;
+
+	UPROPERTY(VisibleAnywhere, Category = "NF|Escape")
+	TObjectPtr<UStaticMeshComponent> RangeIndicator;
+
+	UPROPERTY(Transient, ReplicatedUsing = OnRep_ZoneRadius)
+	float ZoneRadius = 300.0f;
+
+	UFUNCTION()
+	void OnRep_ZoneRadius();
+
+	void ApplyZoneRadius(float Radius);
+
+#if WITH_EDITOR
+	void RefreshEditorRadius();
+	void HandleEditorPropertyChanged(UObject* Object, FPropertyChangedEvent& Event);
+	TWeakObjectPtr<const UNF_GameModeDataAsset> PreviewSettings;
+#endif
 
 	UPROPERTY(VisibleAnywhere, Category = "NF|Escape")
 	TObjectPtr<UNF_InteractionPopUpComponent> NF_InteractionPopUpComponent;

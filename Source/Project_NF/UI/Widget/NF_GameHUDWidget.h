@@ -7,6 +7,7 @@
 class UNF_ConsumableSlotWidget;
 class UNF_ShotBlockedIndicator;
 class UNF_WeaponUIDataAsset;
+class UNF_BossUIDataAsset;
 
 class UNF_ViewModelSubsystem;
 class UMVVMViewModelBase;
@@ -29,6 +30,7 @@ class UNF_BossStatusWidget;
 class UNF_PhaseNotifyWidget;
 class UNF_MatchStatusWidget;
 class UNF_EscapeNoticeWidget;
+class UNF_NotificationWidget;
 class UNF_BloodScreenWidget;
 
 
@@ -107,6 +109,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_EscapeNoticeWidget> EscapeNoticeWidget;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UNF_NotificationWidget> NotificationWidget;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_HitMarkerWidget> HitMarkerWidget;
@@ -148,4 +153,8 @@ private:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UNF_WeaponUIDataAsset> WeaponUIData;
+
+	// 보스 아이콘 매핑. 비어 있으면 보스 아이콘을 숨긴다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Boss", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_BossUIDataAsset> BossUIData;
 };

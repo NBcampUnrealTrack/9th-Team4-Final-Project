@@ -3,6 +3,8 @@
 #include "Core/NF_GameState.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "UI/ViewModel/GamePlay/NF_KillFeedEntryViewModel.h"
 
 TArray<UNF_KillFeedEntryViewModel*> UNF_KillFeedViewModel::GetEntries() const
@@ -126,8 +128,12 @@ void UNF_KillFeedViewModel::HandleKillFeedReceived(const FNF_KillFeedEntry& Entr
 	UWorld* World = TimerWorld.Get();
 	if (!IsValid(World)) return;
 
+	const ANF_GameState* GameState = BoundGameState.Get();
+	if (!IsValid(GameState)) return;
+
+	const float DisplayDuration = GameState->GetUINotificationDurations().KillFeed;
 	UNF_KillFeedEntryViewModel* NewEntry = NewObject<UNF_KillFeedEntryViewModel>(this);
-	NewEntry->InitializeEntry(Entry, World->GetTimeSeconds() + DisplayDuration);
+	NewEntry->InitializeEntry(Entry, World->GetTimeSeconds() + DisplayDuration, GetLocalPlayerId());
 
 	// 최신 로그를 위에 배치한다.
 	Entries.Insert(NewEntry, 0);
@@ -137,6 +143,22 @@ void UNF_KillFeedViewModel::HandleKillFeedReceived(const FNF_KillFeedEntry& Entr
 	}
 
 	NotifyEntriesChanged();
+}
+
+int32 UNF_KillFeedViewModel::GetLocalPlayerId() const
+{
+	const FNF_ViewModelContext& Context = GetViewModelContext();
+
+	const APlayerState* PlayerState = Context.PlayerState.Get();
+	if (!IsValid(PlayerState))
+	{
+		if (const APlayerController* PlayerController = Context.PlayerController.Get())
+		{
+			PlayerState = PlayerController->PlayerState;
+		}
+	}
+
+	return IsValid(PlayerState) ? PlayerState->GetPlayerId() : INDEX_NONE;
 }
 
 void UNF_KillFeedViewModel::ClearEntries()

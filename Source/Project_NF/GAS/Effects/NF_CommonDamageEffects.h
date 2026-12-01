@@ -5,7 +5,7 @@
 #include "GameplayEffectExecutionCalculation.h"
 #include "NF_CommonDamageEffects.generated.h"
 
-// 방어력 계산, 실드먼저 감소
+// 원본 피해를 대상 IncomingDamage에 전달한다. 플레이어 팀 판정·방어력·실드 처리는 AttributeSet이 담당한다.
 UCLASS()
 class PROJECT_NF_API UNFExecCalc_CommonDamage
 	: public UGameplayEffectExecutionCalculation
