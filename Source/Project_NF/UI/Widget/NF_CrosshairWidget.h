@@ -23,18 +23,6 @@ protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	
-	UPROPERTY(BlueprintReadOnly, meta=(BindWidget), Category="Crosshair")
-	TObjectPtr<UWidget> CrosshairTop;
-
-	UPROPERTY(BlueprintReadOnly, meta=(BindWidget), Category="Crosshair")
-	TObjectPtr<UWidget> CrosshairBottom;
-
-	UPROPERTY(BlueprintReadOnly, meta=(BindWidget), Category="Crosshair")
-	TObjectPtr<UWidget> CrosshairLeft;
-
-	UPROPERTY(BlueprintReadOnly, meta=(BindWidget), Category="Crosshair")
-	TObjectPtr<UWidget> CrosshairRight;
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Crosshair", meta=(ClampMin="0.0", UIMin="0.0"))
 	float CenterGap = 4.f;
 
@@ -44,7 +32,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Crosshair", meta=(ClampMin="0.0", ClampMax="1.0", UIMin="0.0", UIMax="1.0"))
 	float Radius = 0.f;
 
-private:
-	void UpdateCrosshairLayout();
-
+	// 자식 위젯에서 벌어짐 값을 각 크로스헤어 형태에 적용
+	virtual void UpdateCrosshairLayout();
 };
