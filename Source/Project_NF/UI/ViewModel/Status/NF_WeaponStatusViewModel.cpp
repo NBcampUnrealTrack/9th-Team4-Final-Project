@@ -1,6 +1,7 @@
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
 
 #include "AbilitySystemComponent.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/Component/NF_InteractionPopUpComponent.h"
@@ -155,6 +156,16 @@ void UNF_WeaponStatusViewModel::RefreshWeapon()
 	}
 	UE_MVVM_SET_PROPERTY_VALUE(bHasWeapon, true);
 
+	UTexture2D* NewSilhouette = nullptr;
+	if (IsValid(WeaponUIData))
+	{
+		if (const TObjectPtr<UTexture2D>* Found = WeaponUIData->WeaponSilhouettes.Find(Data->WeaponType))
+		{
+			NewSilhouette = Found->Get();
+		}
+	}
+	SetWeaponSilhouette(NewSilhouette);
+
 	if (!IsValid(WeaponUIData))
 	{
 		RefreshReloadPopUp();
@@ -176,6 +187,7 @@ void UNF_WeaponStatusViewModel::ClearWeapon()
 {
 	HideReloadPopUp();
 	UE_MVVM_SET_PROPERTY_VALUE(bHasWeapon, false);
+	SetWeaponSilhouette(nullptr);
 	UE_MVVM_SET_PROPERTY_VALUE(WeaponName, NSLOCTEXT("NFHUD", "NoWeapon", "무기 없음"));
 	if (UE_MVVM_SET_PROPERTY_VALUE(MagazineAmmo, 0))
 	{
@@ -317,6 +329,19 @@ void UNF_WeaponStatusViewModel::HideReloadPopUp()
 
 	ShownReloadPopUp.Reset();
 	ShownReloadController.Reset();
+}
+
+void UNF_WeaponStatusViewModel::SetWeaponSilhouette(UTexture2D* NewSilhouette)
+{
+	if (UE_MVVM_SET_PROPERTY_VALUE(WeaponSilhouette, NewSilhouette))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetWeaponSilhouetteVisibility);
+	}
+}
+
+ESlateVisibility UNF_WeaponStatusViewModel::GetWeaponSilhouetteVisibility() const
+{
+	return IsValid(WeaponSilhouette) ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden;
 }
 
 FText UNF_WeaponStatusViewModel::GetMagazineAmmoText() const
