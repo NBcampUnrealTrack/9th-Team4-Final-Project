@@ -22,6 +22,10 @@ USTRUCT(BlueprintType)
 struct PROJECT_NF_API FNF_SkillChargeVisualSettings
 {
 	GENERATED_BODY()
+	// Niagara와 별도로 실행할 차징 BP. SkillVisualActor를 부모로 사용한다.
+	// InstantDuration 대신 실제 CastTime을 사용하며 차징 취소/종료는 GA가 관리한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FNF_SkillVisualSettings ActorVisualSettings;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<UNiagaraSystem> NiagaraSystem = nullptr;
 	// 비우면 ASC의 애니메이션 메시, 없으면 액터 루트에 부착한다.
