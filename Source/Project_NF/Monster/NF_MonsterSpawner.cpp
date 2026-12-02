@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "Monster/AI/NF_MonsterAIController.h"
 #include "Monster/NF_Monster.h"
 #include "NavigationSystem.h"
 #include "TimerManager.h"
@@ -179,6 +180,8 @@ bool ANF_MonsterSpawner::SpawnMonster()
         {            
             continue;
         }
+
+        SpawnedMonster->SetSpawnPatrolArea(GetActorLocation(), PatrolRadius);
         
         SpawnedMonster->SetReplicates(true);
         SpawnedMonster->SetReplicateMovement(true);
@@ -201,10 +204,18 @@ bool ANF_MonsterSpawner::SpawnMonster()
 			SpawnedMonster->SetGuardSpawner(this);
 			SpawnedMonster->SetGuardFocusActor(GuardFocusActor.Get());
 
-			if (GroupAggroTarget.IsValid())
+			if (ANF_MonsterAIController* SpawnedController = Cast<ANF_MonsterAIController>(SpawnedMonster->GetController()))
 			{
-				SpawnedMonster->ApplyGroupDamageAggro(
-					GroupAggroTarget.Get());
+				for (const TObjectPtr<ANF_Monster>& Member : AliveMonsters)
+				{
+					if (!IsValid(Member) || Member == SpawnedMonster || Member->IsDead()) { continue; }
+
+					const ANF_MonsterAIController* MemberController = Cast<ANF_MonsterAIController>(Member->GetController());
+					if (MemberController && SpawnedController->TryInheritDamageAggro(*MemberController))
+					{
+						break;
+					}
+				}
 			}
 		}
         
@@ -405,62 +416,15 @@ TSubclassOf<ANF_Monster> ANF_MonsterSpawner::GetRandomMonsterClass() const
 
 bool ANF_MonsterSpawner::TryAlertGuardGroup(AActor* DamageSource)
 {
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("Monster guard group alert requested: Spawner=%s / IsGuardSpawner=%s / Members=%d / Source=%s"),
-		*GetNameSafe(this),
-		bIsGuardSpawner ? TEXT("True") : TEXT("False"),
-		AliveMonsters.Num(),
-		*GetNameSafe(DamageSource));
+	if (!HasAuthority() || !bIsGuardSpawner) { return false; }
 
-	if (!HasAuthority())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Monster guard group alert skipped: Not Authority."));
-		return false;
-	}
-
-	if (!bIsGuardSpawner)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Monster guard group alert skipped: Is Guard Spawner is false."));
-		return false;
-	}
-
-	APawn* DamagePawn = Cast<APawn>(DamageSource);
-	if (!IsValid(DamagePawn) || !DamagePawn->IsPlayerControlled())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Monster guard group alert skipped: Source is not a player pawn."));
-		return false;
-	}
-
-	if (GroupAggroTarget.IsValid())
-	{
-		UE_LOG(
-			LogTemp,
-			Warning,
-			TEXT("Monster guard group aggro ignored: Spawner=%s / LockedTarget=%s / NewSource=%s"),
-			*GetNameSafe(this),
-			*GetNameSafe(GroupAggroTarget.Get()),
-			*GetNameSafe(DamageSource));
-
-		return true;
-	}
-
-	GroupAggroTarget = DamageSource;
-
-	UE_LOG(
-		LogTemp,
-		Warning,
-		TEXT("Monster guard group alerted: Spawner=%s / Target=%s / Members=%d"),
-		*GetNameSafe(this),
-		*GetNameSafe(GroupAggroTarget.Get()),
-		AliveMonsters.Num());
+	if (!ANF_MonsterAIController::IsValidPlayerTarget(DamageSource)) { return false; }
 
 	for (const TObjectPtr<ANF_Monster>& LivingMonster : AliveMonsters)
 	{
-		if (!IsValid(LivingMonster)) { continue; }
+		if (!IsValid(LivingMonster) || LivingMonster->IsDead()) { continue; }
 
-		LivingMonster->ApplyGroupDamageAggro(GroupAggroTarget.Get());
+		LivingMonster->ApplyGroupDamageAggro(DamageSource);
 	}
 
 	return true;
@@ -479,11 +443,6 @@ void ANF_MonsterSpawner::HandleMonsterDied(
 		return;
 	}
 	GuardFormationSlots.Remove(DeadMonster);
-
-	if (bIsGuardSpawner && AliveMonsters.IsEmpty())
-	{
-		GroupAggroTarget.Reset();
-	}
 
     if (!bRespawnEnabled
         || AliveMonsters.Num() >= MaxAliveCount)

@@ -53,6 +53,12 @@ public:
 		meta = (ClampMin = "50.0", ToolTip = "Spawner origin around which valid NavMesh points are sampled."))
 	float SpawnRadius = 200.0f;
 
+	// 피격 어그로 만료 시 귀환 여부를 판정하는 스포너 중심의 수평 반경
+	UPROPERTY(EditAnywhere, BlueprintReadOnly,
+		Category = "NF|Monster|Spawner",
+		meta = (ClampMin = "0.0", Units = "cm"))
+	float PatrolRadius = 500.0f;
+
 	/** Keeps the initial group from spawning on top of itself. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner",
@@ -119,8 +125,6 @@ private:
 
 	int32 PendingInitialSpawnCount = 0;
 	FTimerHandle InitialSpawnRetryTimerHandle;
-
-	TWeakObjectPtr<AActor> GroupAggroTarget;
 
 	TMap<TObjectPtr<ANF_Monster>, int32> GuardFormationSlots;
 	

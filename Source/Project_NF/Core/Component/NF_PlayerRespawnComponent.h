@@ -50,9 +50,6 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Respawn", meta = (ClampMin = "0.1"))
-	float RespawnDelaySeconds = 30.0f;
-
 	TMap<TWeakObjectPtr<ANF_PlayerState>, ENF_PlayerPawnState> PlayerPawnStates;
 
 	TMap<

@@ -12,6 +12,7 @@ class APawn;
 class ANF_BossBase;
 class UNF_BossRegistrySubsystem;
 class UNF_MonsterStatusViewModel;
+class UNF_KillFeedViewModel;
 class UNF_ViewModelBase;
 class UWorld;
 
@@ -44,6 +45,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|UI|ViewModel")
 	UNF_MonsterStatusViewModel* GetMonsterStatusViewModel() const { return MonsterStatusViewModel.Get(); }
+
+	// 킬로그는 HUD 교체(메인 HUD <-> 관전 HUD)와 무관하게 로컬 플레이어 단위로 유지한다.
+	UFUNCTION(BlueprintPure, Category = "NF|UI|ViewModel")
+	UNF_KillFeedViewModel* GetKillFeedViewModel() const { return KillFeedViewModel.Get(); }
 
 	const FNF_ViewModelContext& GetCurrentViewModelContext() const
 	{
@@ -78,6 +83,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_MonsterStatusViewModel> MonsterStatusViewModel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_KillFeedViewModel> KillFeedViewModel;
 
 	TWeakObjectPtr<UNF_BossRegistrySubsystem> BoundBossRegistry;
 	FDelegateHandle ActiveBossChangedDelegateHandle;
