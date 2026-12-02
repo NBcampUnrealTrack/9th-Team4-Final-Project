@@ -48,6 +48,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult", meta = (ClampMin = "0.0", Units = "s"))
 	float OutcomePopupDuration = 3.0f;
 
+	// 팝업이 끝난 뒤 결과 화면을 띄우기 전까지 추가로 기다리는 시간.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult", meta = (ClampMin = "0.0", Units = "s"))
+	float ResultScreenDelayAfterPopup = 0.0f;
+
 	// 매치 종료 시점에 로컬 팀 정보가 아직 없으면 이 시간까지 기다렸다가 팝업 없이 진행한다.
 	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult", meta = (ClampMin = "0.0", Units = "s"))
 	float OutcomePopupTeamWaitTime = 1.0f;

@@ -25,6 +25,8 @@ $Script = Join-Path $PSScriptRoot "CheckMaterialUsage.py"
 $Out = Join-Path $ProjectDir "Saved\MaterialUsageReport.txt"
 $Log = Join-Path $ProjectDir "Saved\MaterialUsageCommandlet.log"
 
+# powershell -File 로 넘기면 여러 맵이 "a,b" 한 문자열로 들어오므로 쉼표로도 나눈다.
+$Maps = @($Maps | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $env:NF_MATUSAGE_MAPS = ($Maps -join ";")
 $env:NF_MATUSAGE_OUT = $Out
 $env:NF_MATUSAGE_FIX = if ($Fix) { "1" } else { "0" }
@@ -48,6 +50,11 @@ $auto = Select-String $Log -Pattern "Material (\S+) needed to have new flag set 
 Write-Host ""
 Write-Host "=== 에디터 자동 설정 로그 (파일에 없던 플래그) ==="
 if ($auto) { $auto | ForEach-Object { Write-Host "  $_" } } else { Write-Host "  없음" }
+
+if (Select-String $Out -Pattern "^맵: FAIL" -Encoding UTF8) {
+    Write-Host "`n맵을 열지 못했습니다. 경로를 확인하세요." -ForegroundColor Red
+    exit 2
+}
 
 $problems = (Select-String $Out -Pattern "^\[누락\]" -Encoding UTF8).Count
 if ($problems -gt 0 -or $auto) {
