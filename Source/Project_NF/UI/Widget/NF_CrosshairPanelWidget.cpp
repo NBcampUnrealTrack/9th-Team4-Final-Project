@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "UI/ViewModel/GamePlay/NF_CrosshairViewModel.h"
 #include "UI/Widget/NF_CrosshairWidget.h"
+#include "Core/Crosshair/NF_CrosshairSettingsSubsystem.h"
 
 void UNF_CrosshairPanelWidget::SetCrosshairClass(TSubclassOf<UUserWidget> InClass)
 {
@@ -89,8 +90,46 @@ void UNF_CrosshairPanelWidget::HandleSpreadChanged(UObject* Object, UE::FieldNot
 	}
 }
 
+void UNF_CrosshairPanelWidget::ApplySavedCrosshairPreset()
+{
+	if (const UNF_CrosshairSettingsSubsystem* Settings = UNF_CrosshairSettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		// 못 불러오면 nullptr이고, 그러면 WBP에 지정된 기본값을 그대로 쓴다.
+		SetDefaultCrosshairClass(Settings->GetSelectedCrosshairClass());
+	}
+}
+
+void UNF_CrosshairPanelWidget::SetDefaultCrosshairClass(TSubclassOf<UUserWidget> NewClass)
+{
+	if (!NewClass || DefaultCrosshairClass == NewClass) return;
+	const bool bShowingDefault = IsValid(ActiveCrosshairWidget.Get()) && ActiveCrosshairWidget->GetClass() == DefaultCrosshairClass.Get();
+	DefaultCrosshairClass = NewClass;
+	if (bShowingDefault)
+	{
+		SetCrosshairClass(nullptr); // 뷰모델이 있으면 DefaultCrosshairClass로 대체됨
+	}
+}
+
+void UNF_CrosshairPanelWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	
+	if (UNF_CrosshairSettingsSubsystem* Settings = UNF_CrosshairSettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		CrosshairPresetChangedHandle = Settings->OnCrosshairPresetChanged.AddUObject(this, &ThisClass::ApplySavedCrosshairPreset);
+	}
+	
+	ApplySavedCrosshairPreset();
+}
+
 void UNF_CrosshairPanelWidget::NativeDestruct()
 {
+	if (UNF_CrosshairSettingsSubsystem* Settings = UNF_CrosshairSettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Settings->OnCrosshairPresetChanged.Remove(CrosshairPresetChangedHandle);
+	}
+	CrosshairPresetChangedHandle.Reset();
+	
 	SetCrosshairViewModel(nullptr);
 	SetCrosshairClass(TSubclassOf<UUserWidget>());
 	Super::NativeDestruct();
