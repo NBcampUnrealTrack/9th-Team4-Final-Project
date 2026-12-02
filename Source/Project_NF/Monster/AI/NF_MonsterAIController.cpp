@@ -958,6 +958,14 @@ void ANF_MonsterAIController::UpdateTargetAvailability(const ANF_Monster& Monste
 	}
 
 	UpdateDamageAggro(!bLostUnavailableTarget);
+	
+	if (bLostUnavailableTarget
+		&& Monster.RequiresDamageToAggro()
+		&& !GetCurrentTargetActor())
+	{
+		BeginReturnHome();
+		return;
+	}
 
 	// 소생한 플레이어가 시야 안에 그대로 있으면 새 감지 이벤트 없이도 다시 선택한다.
 	bool bPerceivedTargetBecameAvailable = false;
