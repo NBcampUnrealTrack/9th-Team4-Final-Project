@@ -125,11 +125,20 @@ protected:
 	FLinearColor ObjectiveColor = FLinearColor::Green;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style", meta = (ClampMin = "1.0"))
 	float LocalPlayerSize = 12.0f;
+	// 내 플레이어 방향 화살표의 선 두께.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style", meta = (ClampMin = "0.5", ClampMax = "10.0"))
+	float LocalPlayerLineThickness = 3.0f;
 	// Only markers already supplied by the VM are eligible; this does not reveal hidden enemies.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge")
 	bool bShowOffscreenArrows = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "1.0"))
-	float OffscreenArrowSize = 16.0f;
+	float OffscreenArrowSize = 24.0f;
+	// 지도 밖 마커를 가리키는 가장자리 화살표의 선 두께.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "0.5", ClampMax = "10.0"))
+	float OffscreenArrowLineThickness = 4.0f;
+	// 색상 선 바깥에 표시할 검은 외곽선 두께. 0이면 숨긴다.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "0.0", ClampMax = "5.0"))
+	float OffscreenArrowOutlineThickness = 1.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Edge", meta = (ClampMin = "0.0"))
 	float OffscreenArrowPadding = 4.0f;
 

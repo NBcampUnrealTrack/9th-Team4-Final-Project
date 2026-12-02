@@ -4,6 +4,10 @@
 
 namespace NFTag_Skill
 {
+	// 실행 중인 액티브 슬롯의 HUD 표시용 태그. 슬롯 번호는 Spec.InputID이며 소유 클라이언트에 복제한다.
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_ActiveSlot_0);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_ActiveSlot_1);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Skill_ActiveSlot_2);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_ShieldBreaker_BonusDamage);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_ShieldBreakerBonus);
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_GroundZone);

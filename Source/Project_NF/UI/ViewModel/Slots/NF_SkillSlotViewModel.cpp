@@ -14,6 +14,8 @@
 #include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
+#include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
+#include "GAS/Tags/NFTag_Skill.h"
 
 namespace
 {
@@ -26,6 +28,33 @@ namespace
 		if (!IsValid(SkillData)) { return nullptr; }
 
 		return SkillData->GetSkillIcon();
+	}
+
+	// 패시브 효과가 켜져 있는 동안 서버가 추가하는 GameplayCue 태그. 클라이언트에도 복제된다.
+	FGameplayTag ResolvePassiveActiveCueTag(const UDataAsset* Item)
+	{
+		const UNF_PassiveSkillDataAsset* PassiveData = Cast<UNF_PassiveSkillDataAsset>(Item);
+		if (!IsValid(PassiveData)) { return FGameplayTag(); }
+
+		if (PassiveData->ActiveCueTag.IsValid()) { return PassiveData->ActiveCueTag; }
+
+		const UClass* AbilityClass = PassiveData->AbilityClass.Get();
+		const UNFGA_PassiveSkillBase* PassiveAbility = AbilityClass ? Cast<UNFGA_PassiveSkillBase>(AbilityClass->GetDefaultObject()) : nullptr;
+		const UNF_PassiveSkillDataAsset* Defaults = IsValid(PassiveAbility) ? PassiveAbility->GetPassiveData() : nullptr;
+
+		return IsValid(Defaults) ? Defaults->ActiveCueTag : FGameplayTag();
+	}
+
+	// 서버 전용 스킬이 실행되는 동안 NFGA_SkillBase가 소유 클라이언트에 복제하는 슬롯 태그.
+	FGameplayTag GetActiveSlotStateTag(int32 SlotIndex)
+	{
+		switch (SlotIndex)
+		{
+		case 0: return NFTag_Skill::State_Skill_ActiveSlot_0;
+		case 1: return NFTag_Skill::State_Skill_ActiveSlot_1;
+		case 2: return NFTag_Skill::State_Skill_ActiveSlot_2;
+		default: return FGameplayTag();
+		}
 	}
 }
 
@@ -57,6 +86,7 @@ bool UNF_SkillSlotViewModel::ConfigureSlot(ENF_ItemType InSlotType, int32 InSlot
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCooldownText);
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCooldownVisibility);
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetSkillIconOpacity);
+		BroadcastFrameState();
 	}
 
 	if (IsViewModelInitialized())
@@ -119,6 +149,33 @@ float UNF_SkillSlotViewModel::GetSkillIconOpacity() const
 	if (bIsEquipped && (bIsPassive || bCanUse)) { return 1.0f; }
 
 	return 0.35f;
+}
+
+bool UNF_SkillSlotViewModel::IsFrameLocked() const
+{
+	return !bIsUnlocked || !bIsEquipped;
+}
+
+ESlateVisibility UNF_SkillSlotViewModel::GetLockedFrameVisibility() const
+{
+	return IsFrameLocked() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+}
+
+ESlateVisibility UNF_SkillSlotViewModel::GetDefaultFrameVisibility() const
+{
+	return !IsFrameLocked() && !bIsSkillActive ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+}
+
+ESlateVisibility UNF_SkillSlotViewModel::GetActivatedFrameVisibility() const
+{
+	return !IsFrameLocked() && bIsSkillActive ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+}
+
+void UNF_SkillSlotViewModel::BroadcastFrameState()
+{
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetLockedFrameVisibility);
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetDefaultFrameVisibility);
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetActivatedFrameVisibility);
 }
 
 bool UNF_SkillSlotViewModel::ShouldShowCooldown() const
@@ -254,6 +311,7 @@ void UNF_SkillSlotViewModel::RefreshUnlockState()
 	{
 		bIsUnlocked = bNewUnlocked;
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetLockVisibility);
+		BroadcastFrameState();
 	}
 	RefreshSlot();
 }
@@ -267,6 +325,8 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 	float NewRemainingSeconds = 0.0f;
 	float NewDurationSeconds = 0.0f;
 	bool bNewCanUse = false;
+	bool bNewSkillActive = false;
+	FGameplayTag PassiveActiveCueTag;
 
 	const UNF_BuildComponent* Build = BuildComponent.Get();
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
@@ -289,6 +349,7 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 			NewSkillId = Selection.ItemId;
 			NewSkillName = FNF_BuildItemInfo::GetDisplayName(Item);
 			NewSkillIcon = ResolveSkillIcon(Build, Selection.ItemId);
+			PassiveActiveCueTag = ResolvePassiveActiveCueTag(Item);
 			break;
 		}
 	}
@@ -313,6 +374,8 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 			Ability->GetCooldownTimeRemainingAndDuration(
 				Spec.Handle, ASC->AbilityActorInfo.Get(), NewRemainingSeconds, NewDurationSeconds);
 
+			bNewSkillActive = Spec.IsActive();
+
 			// 상점 안에서는 입력이 스킬 발동 대신 슬롯 선택에 쓰임.
 			if (Build->GetCurrentShop() == nullptr)
 			{
@@ -321,6 +384,20 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 
 			break;
 		}
+	}
+
+	if (bActiveSlot && !NewSkillId.IsNone() && IsValid(ASC))
+	{
+		const FGameplayTag SlotStateTag = GetActiveSlotStateTag(SlotIndex);
+		if (SlotStateTag.IsValid() && ASC->HasMatchingGameplayTag(SlotStateTag))
+		{
+			bNewSkillActive = true;
+		}
+	}
+
+	if (!bActiveSlot && !NewSkillId.IsNone() && PassiveActiveCueTag.IsValid() && IsValid(ASC))
+	{
+		bNewSkillActive = ASC->HasMatchingGameplayTag(PassiveActiveCueTag);
 	}
 
 	UE_MVVM_SET_PROPERTY_VALUE(SkillId, NewSkillId);
@@ -337,6 +414,11 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCooldownText);
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCooldownVisibility);
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetSkillIconOpacity);
+		BroadcastFrameState();
+	}
+	if (UE_MVVM_SET_PROPERTY_VALUE(bIsSkillActive, bNewSkillActive))
+	{
+		BroadcastFrameState();
 	}
 	if (UE_MVVM_SET_PROPERTY_VALUE(bCanUse, bNewCanUse))
 	{
@@ -358,7 +440,8 @@ void UNF_SkillSlotViewModel::RefreshSlot()
 
 void UNF_SkillSlotViewModel::StartRefreshTimer()
 {
-	if (SlotType != ENF_ItemType::ActiveSkill || SlotIndex == INDEX_NONE) return;
+	// 패시브도 ActiveCueTag 상태를 프레임에 반영하기 위해 갱신한다.
+	if (SlotIndex == INDEX_NONE) return;
 	
 	APlayerController* Controller = GetViewModelContext().PlayerController.Get();
 

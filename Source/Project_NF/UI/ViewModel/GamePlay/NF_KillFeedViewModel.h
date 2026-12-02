@@ -30,6 +30,7 @@ private:
 	void TryBindGameState();
 	void UnbindGameState();
 	void HandleKillFeedReceived(const FNF_KillFeedEntry& Entry);
+	int32 GetLocalPlayerId() const;
 	void ClearEntries();
 	void NotifyEntriesChanged();
 
@@ -42,5 +43,4 @@ private:
 	FTimerHandle RefreshTimerHandle;
 
 	static constexpr int32 MaxEntries = 5;
-	static constexpr float DisplayDuration = 5.0f;
 };
