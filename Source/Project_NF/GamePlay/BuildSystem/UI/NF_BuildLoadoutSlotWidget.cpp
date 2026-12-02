@@ -11,6 +11,7 @@
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 
 void UNF_BuildLoadoutSlotWidget::NativePreConstruct()
 {
@@ -37,7 +38,7 @@ void UNF_BuildLoadoutSlotWidget::NativeOnInitialized()
 		UScaleBox* Fit = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("ScaleBox_Content"));
 		Fit->SetStretch(EStretch::ScaleToFit);
 		Fit->SetStretchDirection(EStretchDirection::DownOnly);
-		if (Outer->ReplaceChild(Content, Fit))
+		if (NF_BuildWidgetUtils::ReplaceChild(Outer, Content, Fit))
 		{
 			Fit->SetContent(Content);
 		}
@@ -141,13 +142,59 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 			Image_Icon->SetColorAndOpacity(bHasItem ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.35f));
 			Image_Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
+		else if (bShowEmptyIcon && !bHasItem && !bUnequip && SlotData.bIsUnlocked)
+		{
+			// @Owner: 황준현 | 2026-12-01. 아이콘 없는 빈 칸에는 ⊕를 띄운다.
+			Image_Icon->SetBrush(EmptyIconBrush);
+			Image_Icon->SetColorAndOpacity(FLinearColor::White);
+			Image_Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
 		else
 		{
 			Image_Icon->SetVisibility(ESlateVisibility::Hidden);
 		}
 	}
 
+	UpdateStateBrushes();
 	UpdateColors();
+}
+
+// @Owner: 황준현 | 2026-12-01. 칸 종류·상태에 맞는 텍스처를 넣는다. 색은 UpdateColors가 그 위에 곱한다.
+void UNF_BuildLoadoutSlotWidget::UpdateStateBrushes()
+{
+	if (!bUseStateBrushes) return;
+
+	const FNF_BuildSlotSkin* Skin = &WeaponArmorSkin;
+	if (SlotData.ItemType == ENF_ItemType::ActiveSkill)
+	{
+		Skin = &ActiveSkin;
+	}
+	else if (SlotData.ItemType == ENF_ItemType::PassiveSkill)
+	{
+		Skin = &PassiveSkin;
+	}
+
+	const FSlateBrush* Frame = &Skin->EquippedFrame;
+	const FSlateBrush* Fill = &Skin->EquippedFill;
+	if (SlotData.Change == ENF_BuildSlotChange::Unequip)
+	{
+		Frame = &Skin->PendingRemoveFrame;
+		Fill = &Skin->PendingRemoveFill;
+	}
+	else if (SlotData.ItemId.IsNone())
+	{
+		Frame = &Skin->EmptyFrame;
+		Fill = &Skin->EmptyFill;
+	}
+
+	if (Border_Outline)
+	{
+		Border_Outline->SetBrush(*Frame);
+	}
+	if (Border_Body)
+	{
+		Border_Body->SetBrush(*Fill);
+	}
 }
 
 void UNF_BuildLoadoutSlotWidget::UpdateTooltip()

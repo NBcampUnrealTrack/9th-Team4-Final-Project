@@ -89,7 +89,14 @@ bool UNFGC_WeaponFire::OnExecute_Implementation(AActor* MyTarget, const FGamepla
 			const float PitchInput = FMath::Max(0.f, Data->RecoilPitch)
 				* FMath::FRandRange(MinMultiplier, MaxMultiplier)
 				* FiredWeapon->GetRecoilMultiplier();
+			
+			// 수직 반동
 			Shooter->AddControllerPitchInput(-PitchInput);
+			
+			// 수평 반동
+			const float DeltaYaw = Weapons->CalculateYawRecoilDelta(
+				Data->RecoilYawStep, Data->RecoilYawLimit, FiredWeapon->GetRecoilMultiplier());
+			Shooter->AddControllerYawInput(DeltaYaw);
 
 			Weapons->OnLocalShotFired.Broadcast(FiredWeapon);
 		}

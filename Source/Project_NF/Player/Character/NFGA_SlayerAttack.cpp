@@ -78,6 +78,9 @@ void UNFGA_SlayerAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(NF_Player, true);
 	}
 	
+	//민웅님 요청 추가
+	UNF_GASFunctionLibrary::NF_RefreshCombatReveal(GetAbilitySystemComponentFromActorInfo());
+	
 	UNF_GASFunctionLibrary::NF_PlayMontageAndWaitWithEndAbility(this, ComboMontage);
 }
 

@@ -11,9 +11,6 @@ class UNF_WeaponComponent;
 class UUserWidget;
 class APlayerController;
 
-// 저장할 상태가 아닌 매 발의 UI 연출 요청
-DECLARE_MULTICAST_DELEGATE(FNF_OnCrosshairShotFeedbackRequested);
-
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_CrosshairViewModel : public UNF_GASViewModelBase
 {
@@ -21,9 +18,8 @@ class PROJECT_NF_API UNF_CrosshairViewModel : public UNF_GASViewModelBase
 
 public:
 	TSubclassOf<UUserWidget> GetActiveCrosshairClass() const {return ActiveCrosshairClass;}
-
-	// 크로스헤어 패널이 구독하고 현재 표시 중인 위젯에 연출을 전달한다.
-	FNF_OnCrosshairShotFeedbackRequested OnShotFeedbackRequested;
+	void UpdatePresentation(float DeltaTime);
+	float GetSpreadFraction() const { return SpreadFraction; }
 
 protected:
 	virtual void OnInitializeViewModel() override;
@@ -45,13 +41,37 @@ private:
 
 	void BindVisibilityUIManager();
 	void HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount);
-
+	void ResetPresentation();
+	
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Crosshair",meta = (AllowPrivateAccess = "true"))
 	ESlateVisibility CrosshairVisibility = ESlateVisibility::Hidden;
 	
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Crosshair", meta = (AllowPrivateAccess = "true"))
 	TSubclassOf<UUserWidget> ActiveCrosshairClass;
+	
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|Crosshair",meta = (AllowPrivateAccess = "true"))
+	float SpreadFraction = 0.f;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Crosshair|Movement", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float MovementReferenceSpeed = 600.f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Crosshair|Movement", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MaxMovementSpread = 0.35f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Crosshair|Movement", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float AirborneSpread = 0.35f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Crosshair|Movement", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float TraversalSpread = 0.6f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Crosshair|Movement", meta = (ClampMin = "0.0"))
+	float MovementSpreadExpandSpeed = 12.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Crosshair|Movement", meta = (ClampMin = "0.0"))
+	float MovementSpreadRecoverySpeed = 8.f;
+	
+	float CurrentMovementSpread = 0.f;
+	
 	TWeakObjectPtr<UNF_WeaponComponent> BoundWeaponComponent;
 	TWeakObjectPtr<UNF_UIManagerSubsystem> VisibilityUIManager;
 	

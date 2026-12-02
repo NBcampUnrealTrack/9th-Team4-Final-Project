@@ -46,8 +46,15 @@ void UNF_ScoreboardViewModel::RebuildEntries()
     {
         UNF_ScoreboardEntryViewModel* Entry = NewObject<UNF_ScoreboardEntryViewModel>(this);
         Entry->BindPlayer(Player);
+
+        if (!Entries.IsEmpty())
+        {
+            Entry->bShowTeamDivider = Entries.Last()->TeamID != Entry->TeamID;
+        }
+
         Entries.Add(Entry);
     }
+    
     UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(Entries);
     OnEntriesChanged.Broadcast();
 }

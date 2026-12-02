@@ -7,6 +7,7 @@ class UAnimMontage;
 class ANF_SkillPreviewActor;
 class ANF_SkillExecutionActor;
 class ANF_SkillCastVisual;
+class ANF_SkillCameraActor;
 class ANF_SkillVisualActor;
 class UEnhancedInputComponent;
 class UInputMappingContext;
@@ -69,7 +70,7 @@ protected:
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
 	void StartChargeVisual();
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
-	void StopChargeVisual();
+	void StopChargeVisual(bool bKeepMaterialActor = false);
 	// 보통 CommitAbility가 자동 호출한다. 자체 Commit 경로를 쓰는 BP도 호출 가능하다.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Visual")
 	void StartSkillVisual();
@@ -106,19 +107,25 @@ private:
 	friend class FNF_SkillMontageCompletionTest;
 	friend class FNF_JumpPreparationTest;
 	void HandleCastMontageFinished(bool bInterrupted);
+	void HandleCastExecutionNotify();
 	void CancelCastMontageWait();
 	FSimpleDelegate PendingMontageExecution;
 	bool bCastMontageCompleted = false;
 	bool bWaitingForCastMontage = false;
+	bool bWaitingForCastRecovery = false;
+	bool bEndAfterCastRecovery = false;
 	UPROPERTY(Transient)
 	FGameplayEventData DeferredActivationEvent;
 	void PlayCastMontage(const FGameplayAbilityActorInfo* ActorInfo);
+	void StartCastCamera();
+	void StopSkillCamera(bool bAllowCastToFinish);
 	void CheckLocalInputValidity();
 	bool UsesProjectileExecution() const;
 	void StartAutomaticExecution();
 	void FinishAutomaticExecution();
 	float RuntimeExecutionDuration = -1.f;
 	bool bCastMontageRequested = false;
+	bool bCastCameraRequested = false;
 	bool bActivationSoundRequested = false;
 	bool bSkillVisualRequested = false;
 	bool bSkillVisualInstant = false;
@@ -130,6 +137,10 @@ private:
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillVisualActor> ActiveChargeVisualActor;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillCameraActor> ActiveSkillCamera;
 	UPROPERTY(Transient)
 	TObjectPtr<class ANF_SkillSoundActor> ActiveChargeSound;
 	UPROPERTY(Transient)

@@ -61,6 +61,10 @@ void UNF_BuildShopTabWidget::ApplyVisuals()
 {
 	if (Button_Tab)
 	{
+		if (bUseStateStyles)
+		{
+			Button_Tab->SetStyle(bSelected ? SelectedStyle : IdleStyle);
+		}
 		Button_Tab->SetBackgroundColor(bSelected ? SelectedColor : IdleColor);
 	}
 	if (Text_Label)

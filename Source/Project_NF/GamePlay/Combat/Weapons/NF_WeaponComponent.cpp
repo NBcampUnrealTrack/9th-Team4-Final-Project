@@ -28,6 +28,33 @@ UNF_WeaponComponent::UNF_WeaponComponent()
 	SetIsReplicatedByDefault(true);
 }
 
+float UNF_WeaponComponent::CalculateYawRecoilDelta(float Step, float Limit, float RecoilMultiplier)
+{
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (!IsValid(OwnerPawn) || !OwnerPawn->IsLocallyControlled() ||
+		!FMath::IsFinite(Step) || !FMath::IsFinite(Limit) || !FMath::IsFinite(RecoilMultiplier))
+	{
+		return 0.f;
+	}
+
+	const float MaxStep = FMath::Max(0.f, Step) * FMath::Max(0.f, RecoilMultiplier);
+	if (!FMath::IsFinite(MaxStep) || MaxStep <= 0.f)
+	{
+		return 0.f;
+	}
+
+	const float MaxOffset = FMath::Max(0.f, Limit);
+	// 무기 교체 등으로 한계가 줄어들어도 올바른 추첨 범위를 유지한다.
+	const float BaseOffset = FMath::Clamp(CurrentRecoilYaw, -MaxOffset, MaxOffset);
+	const float MinDelta = FMath::Max(-MaxStep, -MaxOffset - BaseOffset);
+	const float MaxDelta = FMath::Min(MaxStep, MaxOffset - BaseOffset);
+	const float NewOffset = FMath::Clamp(
+		BaseOffset + FMath::FRandRange(MinDelta, MaxDelta), -MaxOffset, MaxOffset);
+	const float DeltaYaw = NewOffset - CurrentRecoilYaw;
+	CurrentRecoilYaw = NewOffset;
+	return DeltaYaw;
+}
+
 void UNF_WeaponComponent::RemoveAppliedZoomArmLength()
 {
 	if (ZoomPresentation) ZoomPresentation->RemoveAppliedZoomArmLength();
@@ -154,6 +181,10 @@ bool UNF_WeaponComponent::EquipWeapon(ANF_WeaponBase* NewWeapon)
 	EquippedWeapon = NewWeapon;
 	EquippedWeapon->SetOwner(OwnerCharacter);
 	EquippedWeapon->SetInstigator(OwnerCharacter);
+	
+	//추가: 재장전 어빌리티를 입력 전에 미리 Give해서, 첫 R 입력 때 클라에 Spec이 없는 상황을 막음
+	EnsureReloadAbility();
+	
 	EquippedWeapon->ForceNetUpdate();
 	OwnerCharacter->ForceNetUpdate();
 	OnEquippedWeaponChanged.Broadcast(EquippedWeapon.Get());

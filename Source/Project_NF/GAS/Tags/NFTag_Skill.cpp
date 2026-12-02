@@ -2,6 +2,9 @@
 
 namespace NFTag_Skill
 {
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_ActiveSlot_0, "State.Skill.ActiveSlot.0", "액티브 슬롯 0 스킬 실행 중 (HUD 표시용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_ActiveSlot_1, "State.Skill.ActiveSlot.1", "액티브 슬롯 1 스킬 실행 중 (HUD 표시용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Skill_ActiveSlot_2, "State.Skill.ActiveSlot.2", "액티브 슬롯 2 스킬 실행 중 (HUD 표시용)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_ShieldBreaker_BonusDamage, "Data.ShieldBreaker.BonusDamage", "실드브레이커 추가 실드 감소량. GE에는 음수로 전달한다.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_ShieldBreakerBonus, "Damage.ShieldBreakerBonus", "실드브레이커 추가 피해. 원래 공격과 별개의 명중으로 처리하지 않는다.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_GroundZone, "Damage.GroundZone", "장판의 주기 피해. 명중 장판 패시브를 다시 발동시키지 않는다.");

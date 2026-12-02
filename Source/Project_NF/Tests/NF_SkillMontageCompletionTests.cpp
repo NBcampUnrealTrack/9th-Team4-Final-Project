@@ -89,6 +89,61 @@ bool FNF_SkillMontageCompletionTest::RunTest(const FString& Parameters)
  Clock->CompletionElapsed = 0; Clock->CompletionTravel = 0;
  TestFalse(TEXT("Selected start position leaves half a second"), Clock->AdvanceCompletionClock(.4));
  TestTrue(TEXT("Start position shortens remaining playback"), Clock->AdvanceCompletionClock(.51));
+ // Notify mode must release once at the authored frame, then retain the GA through recovery.
+ Settings.CastTime = 0.f;
+ Settings.bExecuteAfterCastMontage = false;
+ Settings.bExecuteOnCastMontageNotify = true;
+ TestFalse(TEXT("Notify mode rejects a missing marker"), Settings.HasValidMontageCompletionSettings());
+ FAnimNotifyEvent Marker;
+ Marker.NotifyName = TEXT("SkillExecute");
+ Marker.Link(Montage, .7f);
+ Montage->Notifies.Add(Marker);
+ TestTrue(TEXT("Single named montage notify is valid"), Settings.HasValidMontageCompletionSettings());
+ Montage->Notifies.Add(Marker);
+ TestFalse(TEXT("Duplicate execution markers are rejected"), Settings.HasValidMontageCompletionSettings());
+ Montage->Notifies.RemoveAt(1);
+ Settings.bExecuteAfterCastMontage = true;
+ TestFalse(TEXT("Completion and notify modes cannot both be enabled"), Settings.HasValidMontageCompletionSettings());
+ Settings.bExecuteAfterCastMontage = false;
+ int32 Throws = 0;
+ TestTrue(TEXT("Notify mode activates"), ASC->TryActivateAbility(Handle));
+ Skill->PendingMontageExecution = FSimpleDelegate::CreateLambda([&]()
+ {
+  ++Throws;
+  Skill->EndAbility(Handle, Skill->GetCurrentActorInfo(), Skill->GetCurrentActivationInfo(), true, false);
+ });
+ Visual = Skill->ActiveCastMontageVisual.Get();
+ if (TestNotNull(TEXT("Notify relay"), Visual))
+ {
+  Visual->DispatchExecutionNotify(.69);
+  TestEqual(TEXT("No throw before notify"), Throws, 0);
+  Visual->DispatchExecutionNotify(.71);
+  TestEqual(TEXT("Notify executes one throw"), Throws, 1);
+  TestTrue(TEXT("Normal end waits for recovery montage"), Skill->IsActive() && Skill->bEndAfterCastRecovery);
+  Visual->DispatchExecutionNotify(.9);
+  TestEqual(TEXT("Notify cannot execute twice"), Throws, 1);
+  Visual->HandleMontageEnded(Montage, false);
+  TestFalse(TEXT("Montage completion ends recovered GA"), Skill->IsActive());
+ }
+ TestTrue(TEXT("Notify mode can reactivate"), ASC->TryActivateAbility(Handle));
+ Visual = Skill->ActiveCastMontageVisual.Get();
+ Skill->PendingMontageExecution = FSimpleDelegate::CreateLambda([&]() { ++Throws; });
+ if (TestNotNull(TEXT("Cancel-before-throw relay"), Visual))
+ {
+  Visual->HandleMontageEnded(Montage, true);
+  Visual->DispatchExecutionNotify(.9);
+  TestEqual(TEXT("Cancel before notify never throws"), Throws, 1);
+  TestFalse(TEXT("Cancel immediately ends GA"), Skill->IsActive());
+ }
+ Clock->StartPosition = 0.f;
+ Clock->CompletionElapsed = 0.; Clock->CompletionTravel = 0.;
+ int32 ClockThrows = 0;
+ Clock->TrackExecutionNotify(.7f, FSimpleDelegate::CreateLambda([&]() { ++ClockThrows; }));
+ Clock->AdvanceCompletionClock(.69);
+ TestEqual(TEXT("Server clock waits for authored notify"), ClockThrows, 0);
+ Clock->AdvanceCompletionClock(.71);
+ Clock->AdvanceCompletionClock(.9);
+ TestEqual(TEXT("Server clock executes notify exactly once"), ClockThrows, 1);
  GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
  return true;
 }

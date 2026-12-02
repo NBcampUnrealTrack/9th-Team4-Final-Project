@@ -20,7 +20,13 @@ public:
 	UNF_PlayerDataAsset();
 	
 	UPROPERTY(EditAnywhere, Category = "Test")
+	bool bIsDevTest = false;
+	
+	UPROPERTY(EditAnywhere, Category = "Test")
 	bool bIsDebugTest = false;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "Efficiency (레벨 당 피해량 효율성, 높을 수록 저효율)")
+	float Efficiency  = 100.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionRange (상호작용 가능 범위)")
 	float InteractionRange = 300.0f;
@@ -28,10 +34,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Spec" , DisplayName = "InteractionDotAngle (실제 상호작용 범위 각)")
 	float InteractionDotAngle = 200.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "AdditionalPercentSwordATK(양수)")
 	float AdditionalPercentSwordATK = 50.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
+	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "SwordATK(양수)")
 	float SwordATK = 30.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "MeleeATK(양수)")
@@ -50,7 +56,7 @@ public:
 	float ShieldRecoveryAmount = 0.05f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryBlockedDuration(양수)")
-	float ShieldRecoveryBlockedDuration = 5.0f;
+	float ShieldRecoveryBlockedDuration = 8.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "DownedHealthDecreaseAmount(양수)")
 	float DownedHPDecreaseAmount = 0.03f;
@@ -91,6 +97,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName HitStopSocket_GC = "HitStopSocket_GC";
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Player|Socket", DisplayName = "LevelUpVFXSocket (레벨업 VFX·사운드 위치 소켓)")
+	FName LevelUpVFXSocket = "LevelUpVFXSocket";
+	
 	
 	UPROPERTY(EditAnywhere, Category = "GAS|GA_Montage", DisplayName = "SlayerAttackComboMontage (슬레이어 콤보 몽타주, 0번부터 순서대로)")
 	TArray<TObjectPtr<UAnimMontage>> SlayerAttackComboMontageArray;
@@ -129,6 +138,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level")
 	TObjectPtr<UDataTable> PlayerLevelDataTable;
 	
-	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistExpPercent (어시스트 경험치 %)")
+	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistExpPercent (어시스트가 얻을 경험치 %)")
 	float AssistExpPercent = 40.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "PlayerState|Player_Level", DisplayName = "AssistDamagePercent (어시스트가 될 기준 가해량 %)")
+	float AssistDamagePercent = 25.0f;
 };

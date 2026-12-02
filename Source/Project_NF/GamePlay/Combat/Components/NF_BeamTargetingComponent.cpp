@@ -9,11 +9,17 @@
 #include "UObject/ConstructorHelpers.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "NiagaraFunctionLibrary.h"
 #include "Components/DecalComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
+#include "GameplayEffect.h"
+#include "Player/Character/NF_Player.h"
+#include "Player/Controller/NF_PlayerController.h"
+#include "Player/State/NF_PlayerState.h"
 
 UNF_BeamTargetingComponent::UNF_BeamTargetingComponent()
 {
@@ -22,28 +28,91 @@ UNF_BeamTargetingComponent::UNF_BeamTargetingComponent()
 	VisualMesh = Cube.Object;
 }
 
+void UNF_BeamTargetingComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		DamageResolvedHandle = UNF_DamageLibrary::OnDamageResolved().AddUObject(this, &ThisClass::HandleDamageResolved);
+	}
+}
+
+void UNF_BeamTargetingComponent::HandleDamageResolved(AActor* Source, AActor* Target,
+	float HealthDamage, float ShieldDamage, const FGameplayEffectSpec& Spec)
+{
+	// GE 제출/접촉만으로는 표시하지 않는다. 이 빔 액터의 실제 HP·실드 피해만 사용한다.
+	if (!bEnableHitFeedback || !IsValid(GetOwner()) || !GetOwner()->HasAuthority() || !GetWorld()
+		|| Spec.GetContext().GetSourceObject() != GetOwner() || (HealthDamage <= 0.f && ShieldDamage <= 0.f)
+		|| GetWorld()->GetTimeSeconds() < NextHitFeedbackTime) { return; }
+	auto* SourcePawn = Cast<APawn>(Source);
+	const auto* TargetPlayer = Cast<ANF_Player>(Target);
+	const auto* SourceState = IsValid(SourcePawn) ? SourcePawn->GetPlayerState<ANF_PlayerState>() : nullptr;
+	const auto* TargetState = IsValid(TargetPlayer) ? TargetPlayer->GetPlayerState<ANF_PlayerState>() : nullptr;
+	auto* Controller = IsValid(SourcePawn) ? Cast<ANF_PlayerController>(SourcePawn->GetController()) : nullptr;
+	if (!IsValid(Controller) || !SourceState || !TargetState || SourcePawn == TargetPlayer
+		|| SourceState->NF_TeamID < 1 || TargetState->NF_TeamID < 1 || SourceState->NF_TeamID == TargetState->NF_TeamID) { return; }
+	const float Interval = FMath::IsFinite(HitFeedbackInterval) ? FMath::Max(0.05f, HitFeedbackInterval) : 0.15f;
+	NextHitFeedbackTime = GetWorld()->GetTimeSeconds() + Interval;
+	Controller->NotifyWeaponHitConfirmed();
+}
+
 bool UNF_BeamTargetingComponent::CalculateBeam(AActor* Avatar, FVector& Start, FVector& End, FHitResult* OutHit) const
 {
-	if (OutHit) { *OutHit = FHitResult(); }
-	if (!IsValid(Avatar) || !GetWorld() || !FMath::IsFinite(Range) || Range <= 0.0f
-		|| !FMath::IsFinite(HalfWidth) || HalfWidth <= 0.0f || ViewOffset.ContainsNaN()) { return false; }
-	FVector Eyes;
-	FRotator Aim;
-	Avatar->GetActorEyesViewPoint(Eyes, Aim);
-	Start = Eyes + Aim.RotateVector(ViewOffset);
-	// Select the local crosshair target from the camera, but keep the beam's origin on the avatar.
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	NFGetSkillViewPoint(Avatar, ViewLocation, ViewRotation);
+	return CalculateBeamFromView(Avatar, ViewLocation, ViewRotation.Vector(), Start, End, OutHit);
+}
+
+bool UNF_BeamTargetingComponent::ValidateAimView(AActor* Avatar, FVector ViewLocation, FVector ViewDirection) const
+{
+	if (!IsValid(Avatar) || ViewLocation.ContainsNaN() || ViewDirection.ContainsNaN()
+		|| !ViewDirection.IsNormalized() || !FMath::IsFinite(MaxAimViewOffset) || MaxAimViewOffset <= 0.f
+		|| !FMath::IsFinite(MaxAimAngleDifference) || MaxAimAngleDifference < 1.f || MaxAimAngleDifference > 89.f) { return false; }
+	FVector Eyes;
+	FRotator Aim;
+	Avatar->GetActorEyesViewPoint(Eyes, Aim);
+	return !Eyes.ContainsNaN() && !Aim.ContainsNaN()
+		&& FVector::DistSquared(Eyes, ViewLocation) <= FMath::Square(static_cast<double>(MaxAimViewOffset))
+		&& FVector::DotProduct(Aim.Vector(), ViewDirection) >= FMath::Cos(FMath::DegreesToRadians(MaxAimAngleDifference));
+}
+
+bool UNF_BeamTargetingComponent::CalculateBeamFromView(AActor* Avatar, FVector ViewLocation, FVector ViewDirection,
+	FVector& Start, FVector& End, FHitResult* OutHit) const
+{
+	Start = End = FVector::ZeroVector;
+	if (OutHit) { *OutHit = FHitResult(); }
+	if (!IsValid(Avatar) || !GetWorld() || !HasValidSettings() || ViewLocation.ContainsNaN()
+		|| ViewDirection.ContainsNaN() || ViewDirection.IsNearlyZero()) { return false; }
+	FVector Eyes;
+	FRotator Aim;
+	Avatar->GetActorEyesViewPoint(Eyes, Aim);
+	if (Eyes.ContainsNaN() || Aim.ContainsNaN()) { return false; }
+	Start = Eyes + Aim.RotateVector(ViewOffset);
+	ViewDirection = ViewDirection.GetSafeNormal();
+	// 조준선과 '발사 위치 중심/반경 Range' 구의 교점까지 검사한다.
+	// 카메라 기준 Range로 자른 후 빔을 다시 줄이면 끝점이 화면 중앙에서 벗어난다.
+	const FVector CameraOffset = ViewLocation - Start;
+	const double Projection = FVector::DotProduct(CameraOffset, ViewDirection);
+	const double Discriminant = Projection * Projection + FMath::Square(static_cast<double>(Range)) - CameraOffset.SizeSquared();
+	if (!FMath::IsFinite(Discriminant) || Discriminant <= 0.) { return false; }
+	const double Root = FMath::Sqrt(Discriminant);
+	const double FarDistance = -Projection + Root;
+	if (FarDistance <= 0.) { return false; }
+	const FVector AimStart = ViewLocation + ViewDirection * FMath::Max(0., -Projection - Root);
+	const FVector AimEnd = ViewLocation + ViewDirection * FarDistance;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_BeamTarget), false, Avatar);
 	Params.AddIgnoredActor(GetOwner());
+	TArray<AActor*> AttachedActors;
+	Avatar->GetAttachedActors(AttachedActors, true, true);
+	Params.AddIgnoredActors(AttachedActors);
 	FHitResult Hit;
-	const FVector AimEnd = ViewLocation + ViewRotation.Vector() * Range;
-	const bool bAimHit = GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, AimEnd, TraceChannel, Params);
+	const bool bAimHit = GetWorld()->LineTraceSingleByChannel(Hit, AimStart, AimEnd, TraceChannel, Params);
 	End = bAimHit ? Hit.ImpactPoint : AimEnd;
 	const FHitResult AimHit = Hit;
-	// 눈과 발사 위치가 다를 때 발사 위치 앞의 벽도 검사한다.
-	// ViewOffset으로 시작점이 이동해도 실제 빔 길이는 Range 이내로 제한한다.
+	// 카메라와 발사점 사이의 물체를 향해 뒤로 발사하지 않는다.
+	if (FVector::DotProduct(End - Start, ViewDirection) <= 0.) { return false; }
+	// 발사 위치 앞 장애물은 조준선에 보이지 않아도 빔을 막는다.
 	End = Start + (End - Start).GetClampedToMaxSize(Range);
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, TraceChannel, Params))
 	{
@@ -115,7 +184,25 @@ void UNF_BeamTargetingComponent::UpdateImpactDecal(bool bSurfaceHit, FVector Loc
     UPrimitiveComponent* HitComponent, FName BoneName, FVector BeamDirection)
 {
     if (GetNetMode() == NM_DedicatedServer || !GetWorld()) { return; }
-    if (!bSurfaceHit || !IsValid(HitComponent) || !ImpactDecalMaterial || Location.ContainsNaN() || Normal.ContainsNaN()) { bWasHittingSurface = false; return; }
+    if (!bSurfaceHit || !IsValid(HitComponent) || Location.ContainsNaN() || Normal.ContainsNaN()) { bWasHittingSurface = false; return; }
+    // 캐릭터는 데칼과 파티클이 같은 표시 메시의 실제 충돌 위치를 사용한다.
+    if (!HitComponent->IsA<UStaticMeshComponent>() && (!HitComponent->IsA<USkeletalMeshComponent>() || !HitComponent->IsVisible()))
+    {
+        USkeletalMeshComponent* Visual = nullptr;
+        TArray<USkeletalMeshComponent*> Meshes;
+        if (!IsValid(HitComponent->GetOwner())) { bWasHittingSurface = false; return; }
+        HitComponent->GetOwner()->GetComponents(Meshes);
+        for (auto* Mesh : Meshes) { if (Mesh->GetFName() == CharacterDecalMeshName && Mesh->IsVisible()) { Visual = Mesh; break; } }
+        if (!Visual) { for (auto* Mesh : Meshes) { if (Mesh->IsVisible() && Mesh->GetSkinnedAsset()) { Visual = Mesh; break; } } }
+        FHitResult Hit;
+        const FVector Direction = BeamDirection.GetSafeNormal();
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(BeamDecalCharacter), true);
+        if (!Visual || Direction.IsNearlyZero() || !Visual->LineTraceComponent(Hit, Location - Direction * 100.0f, Location + Direction * 100.0f, Params)) { bWasHittingSurface = false; return; }
+        HitComponent = Visual; Location = Hit.ImpactPoint; Normal = Hit.ImpactNormal; BoneName = Hit.BoneName;
+    }
+    SpawnImpactNiagara(Location, Normal);
+    // 파티클은 데칼 머티리얼이나 Receives Decals 설정 없이도 표시할 수 있다.
+    if (!ImpactDecalMaterial) { bWasHittingSurface = false; return; }
     if (!ImpactDecalMaterial->GetMaterial() || ImpactDecalMaterial->GetMaterial()->MaterialDomain != MD_DeferredDecal
         || ImpactDecalSize.ContainsNaN() || ImpactDecalSize.GetMin() <= 0.0f
         || !FMath::IsFinite(ImpactDecalLifetime) || ImpactDecalLifetime <= 0.0f
@@ -129,20 +216,6 @@ void UNF_BeamTargetingComponent::UpdateImpactDecal(bool bSurfaceHit, FVector Loc
         || !FMath::IsFinite(ImpactDecalFadeInDuration) || ImpactDecalFadeInDuration < 0.0f
         || ImpactDecalRotationRange.ContainsNaN() || ImpactDecalScaleRange.ContainsNaN()
         || ImpactDecalScaleRange.GetMin() <= 0.0f || MaxImpactDecals <= 0) { bWasHittingSurface = false; return; }
-    // 캡슐에 맞으면 표시 메시의 Physics Asset을 추가 검사한다. CPU 스키닝은 사용하지 않는다.
-    if (!HitComponent->IsA<UStaticMeshComponent>() && (!HitComponent->IsA<USkeletalMeshComponent>() || !HitComponent->IsVisible()))
-    {
-        USkeletalMeshComponent* Visual = nullptr;
-        TArray<USkeletalMeshComponent*> Meshes;
-        HitComponent->GetOwner()->GetComponents(Meshes);
-        for (auto* Mesh : Meshes) { if (Mesh->GetFName() == CharacterDecalMeshName && Mesh->IsVisible()) { Visual = Mesh; break; } }
-        if (!Visual) { for (auto* Mesh : Meshes) { if (Mesh->IsVisible() && Mesh->GetSkinnedAsset()) { Visual = Mesh; break; } } }
-        FHitResult Hit;
-        const FVector Direction = BeamDirection.GetSafeNormal();
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(BeamDecalCharacter), true);
-        if (!Visual || Direction.IsNearlyZero() || !Visual->LineTraceComponent(Hit, Location - Direction * 100.0f, Location + Direction * 100.0f, Params)) { bWasHittingSurface = false; return; }
-        HitComponent = Visual; Location = Hit.ImpactPoint; Normal = Hit.ImpactNormal; BoneName = Hit.BoneName;
-    }
     if (!HitComponent->bReceivesDecals || Normal.IsNearlyZero() || (HitComponent->IsA<USkeletalMeshComponent>() && BoneName.IsNone())) { bWasHittingSurface = false; return; }
     const double Now = GetWorld()->GetTimeSeconds();
     const bool bFitPath = bAlignDecalsToPath && bFitDecalLengthToPath;
@@ -243,8 +316,26 @@ void UNF_BeamTargetingComponent::UpdateImpactDecal(bool bSurfaceHit, FVector Loc
         SaveContact();
     }
 }
+void UNF_BeamTargetingComponent::SpawnImpactNiagara(FVector Location, FVector Normal)
+{
+    if (GetNetMode() == NM_DedicatedServer || !GetWorld() || !IsValid(ImpactNiagara)
+        || Location.ContainsNaN() || Normal.ContainsNaN() || Normal.IsNearlyZero()
+        || ImpactNiagaraScale.ContainsNaN() || ImpactNiagaraScale.GetMin() <= 0.f
+        || ImpactNiagaraRotationOffset.ContainsNaN()
+        || !FMath::IsFinite(ImpactNiagaraInterval) || ImpactNiagaraInterval <= 0.f
+        || !FMath::IsFinite(ImpactNiagaraSurfaceOffset) || ImpactNiagaraSurfaceOffset < 0.f) { return; }
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (LastImpactNiagaraTime >= 0. && Now - LastImpactNiagaraTime < FMath::Max(0.01f, ImpactNiagaraInterval)) { return; }
+    const FVector N = Normal.GetSafeNormal();
+    const FQuat Rotation = FRotationMatrix::MakeFromZ(N).ToQuat() * ImpactNiagaraRotationOffset.Quaternion();
+    // 빔 액터에 부착하지 않아 발사 종료 후에도 이미 튄 입자는 자연스럽게 소멸한다.
+    if (UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactNiagara, Location + N * ImpactNiagaraSurfaceOffset,
+        Rotation.Rotator(), ImpactNiagaraScale, true)) { LastImpactNiagaraTime = Now; }
+}
+
 void UNF_BeamTargetingComponent::HideBeam()
 {
+    LastImpactNiagaraTime = -1.;
     bWasHittingSurface = false;
     LastDecalComponent.Reset(); LastDecalBone = NAME_None;
     if (BeamMesh) { BeamMesh->SetVisibility(false); }
@@ -252,6 +343,8 @@ void UNF_BeamTargetingComponent::HideBeam()
 }
 void UNF_BeamTargetingComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+    UNF_DamageLibrary::OnDamageResolved().Remove(DamageResolvedHandle);
+    DamageResolvedHandle.Reset();
     HideBeam();
     if (BeamMesh) { BeamMesh->DestroyComponent(); BeamMesh = nullptr; }
     if (BeamNiagara) { BeamNiagara->DestroyComponent(); BeamNiagara = nullptr; }

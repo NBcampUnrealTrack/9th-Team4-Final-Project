@@ -5,6 +5,7 @@
 #include "Data/Struct/NF_MatchResult.h"
 #include "NF_MatchResultWidget.generated.h"
 
+class UListView;
 class UButton;
 class UNF_MatchResultViewModel;
 class UNF_ViewModelSubsystem;
@@ -41,6 +42,11 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> ReturnButton;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UListView> CombatListView;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UListView> BossListView;
 private:
 	void EnsureViewModel();
 	void AssignViewModel(bool bAssign);

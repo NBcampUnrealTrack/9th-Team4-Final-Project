@@ -1,0 +1,62 @@
+// NF_EscapeSpawnData.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/Spawn/NF_FieldShopSpawnPoint.h"
+#include "Data/Struct/NF_UINotificationDurations.h"
+#include "Engine/DataAsset.h"
+#include "NF_GameModeDataAsset.generated.h"
+
+class ANF_BuildShopZone;
+class ANF_EscapeZone;
+
+UCLASS()
+class PROJECT_NF_API UNF_GameModeDataAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Respawn", meta = (ClampMin = "0.1", ForceUnits = "s"))
+	float RespawnDelaySeconds = 20.0f;
+	
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|UI")
+	FNF_UINotificationDurations UINotificationDurations;
+	
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "1.0", ForceUnits = "s"))
+	float WaitingDuration = 90.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
+	float BuildDuration = 10.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
+	float FarmingDuration = 10.0f;
+	
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape")
+	TSubclassOf<ANF_EscapeZone> EscapeZoneClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape", meta = (ClampMin = "1.0", Units = "cm"))
+	float EscapeZoneRadius = 300.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape", meta = (ClampMin = "1"))
+	int32 RequiredSpawnPointCount = 4;
+	
+	
+	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop")
+	TSubclassOf<ANF_FieldShopSpawnPoint> FieldShopSpawnPointClass =ANF_FieldShopSpawnPoint::StaticClass();
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop")
+	TSubclassOf<ANF_BuildShopZone> FieldShopClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop", meta = (ClampMin = "0"))
+	int32 MinFieldShopCount = 4;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop", meta = (ClampMin = "0"))
+	int32 MaxFieldShopCount = 6;
+	
+	
+	UPROPERTY(EditDefaultsOnly,Category = "NF|MatchResult",meta = (ClampMin = "0.1"))
+	float ResultDisplayDuration = 120.0f;
+};

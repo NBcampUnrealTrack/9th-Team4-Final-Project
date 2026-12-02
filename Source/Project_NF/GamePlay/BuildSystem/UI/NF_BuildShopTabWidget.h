@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Styling/SlateTypes.h"
 #include "NF_BuildShopTabWidget.generated.h"
 
 class UButton;
@@ -53,6 +54,16 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor LabelIdleColor = FLinearColor(0.85f, 0.82f, 0.75f, 1.f);
+
+	// @Owner: 황준현 | 2026-12-01. 켜면 선택 여부에 따라 버튼 스타일(텍스처)을 통째로 바꾼다. 색(SelectedColor/IdleColor)은 그 위에 곱해진다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style")
+	bool bUseStateStyles = false;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style", meta = (EditCondition = "bUseStateStyles"))
+	FButtonStyle IdleStyle;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style", meta = (EditCondition = "bUseStateStyles"))
+	FButtonStyle SelectedStyle;
 
 	// 디자이너 미리보기에서 선택된 모양으로 볼지.
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI")

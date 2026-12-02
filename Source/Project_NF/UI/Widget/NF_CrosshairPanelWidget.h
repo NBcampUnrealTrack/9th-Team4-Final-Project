@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "FieldNotificationId.h"
 #include "NF_CrosshairPanelWidget.generated.h"
 
 class USizeBox;
@@ -18,10 +19,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|UI|Crosshair")
 	void SetCrosshairClass(TSubclassOf<UUserWidget> InClass);
 
-	// 상태 FieldNotify는 구독하지 않고 일회성 발사 이벤트만 연결한다.
 	void SetCrosshairViewModel(UNF_CrosshairViewModel* NewViewModel);
 
+	/** 기본 크로스헤어 교체. 지금 기본 크로스헤어를 띄우는 중이면 바로 바뀌고, 스코프 중이면 줌 해제 때 적용된다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|UI|Crosshair")
+	void SetDefaultCrosshairClass(TSubclassOf<UUserWidget> NewClass);
+	
 protected:
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
 	UPROPERTY(BlueprintReadOnly, Category = "NF|UI|Crosshair", meta = (BindWidget))
@@ -31,13 +36,19 @@ protected:
 	TSubclassOf<UUserWidget> DefaultCrosshairClass;
 	
 private:
-	void HandleShotFeedback();
-
+	void ApplyCurrentSpread();
+	void HandleSpreadChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
+	
+	
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_CrosshairViewModel> CrosshairViewModel;
-
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ActiveCrosshairWidget;
-
-	FDelegateHandle ShotFeedbackHandle;
+	
+	UE::FieldNotification::FFieldId SpreadFieldId;
+	FDelegateHandle SpreadChangedHandle;
+	
+	/** 옵션에서 저장한 크로스헤어를 기본값으로 적용 */
+	void ApplySavedCrosshairPreset();
+	FDelegateHandle CrosshairPresetChangedHandle;
 };

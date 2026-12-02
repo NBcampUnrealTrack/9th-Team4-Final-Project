@@ -45,4 +45,6 @@ struct FNF_BuildShopViewData
     
 	UPROPERTY(BlueprintReadOnly)
 	bool bIsCostExceeded = false;
+	
+	bool bIsChoosingPassiveSkillSlot = false;
 };

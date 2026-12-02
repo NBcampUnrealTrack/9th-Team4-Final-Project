@@ -20,6 +20,12 @@ bool UNF_CharacterMovementComponent::IsSkillMovementBlocked() const
 
 FVector UNF_CharacterMovementComponent::ConstrainInputAcceleration(const FVector& InputAcceleration) const
 {
+	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	if (IsValid(ASC) == true)
+	{
+		if (ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return FVector::ZeroVector;
+	}
+	
 	// Reject queued local input and acceleration received in client movement packets.
 	return IsSkillMovementBlocked() ? FVector::ZeroVector : Super::ConstrainInputAcceleration(InputAcceleration);
 }

@@ -9,7 +9,22 @@
 #include "Project_NF.h"
 #include "GameFramework/Actor.h"
 #include "GAS/Tags/NFTag_Player.h"
+#include "GAS/Tags/NFTag_Skill.h"
 #include "GamePlay/Combat/Skill/NF_SkillRedirects.h"
+
+namespace
+{
+	FGameplayTag GetActiveSlotUITag(int32 InputId)
+	{
+		switch (InputId)
+		{
+		case 0: return NFTag_Skill::State_Skill_ActiveSlot_0;
+		case 1: return NFTag_Skill::State_Skill_ActiveSlot_1;
+		case 2: return NFTag_Skill::State_Skill_ActiveSlot_2;
+		default: return FGameplayTag();
+		}
+	}
+}
 
 UNFGA_SkillBase::UNFGA_SkillBase()
 {
@@ -17,6 +32,49 @@ UNFGA_SkillBase::UNFGA_SkillBase()
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Death);
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
+}
+
+void UNFGA_SkillBase::PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate,
+	const FGameplayEventData* TriggerEventData)
+{
+	Super::PreActivate(Handle, ActorInfo, ActivationInfo, OnGameplayAbilityEndedDelegate, TriggerEventData);
+	// Super에서 태그/취소 콜백으로 이미 종료된 실행에는 UI 태그를 남기지 않는다.
+	if (!ActorInfo || !ActorInfo->IsNetAuthority() || !IsActive() || GetSkillType() != ENF_SkillType::Active) { return; }
+	auto* ASC = ActorInfo->AbilitySystemComponent.Get();
+	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
+	const FGameplayTag Tag = Spec ? GetActiveSlotUITag(Spec->InputID) : FGameplayTag();
+	if (!Tag.IsValid()) { return; }
+	// Add의 태그 변경 콜백에서 취소돼도 EndAbility가 이 태그를 제거할 수 있도록 먼저 기록한다.
+	ActiveSlotUITag = Tag;
+	ActiveSlotUIASC = ASC;
+	ASC->AddLooseGameplayTag(Tag, 1, EGameplayTagReplicationState::CountToOwner);
+}
+
+void UNFGA_SkillBase::ClearActiveSlotUITag()
+{
+	const FGameplayTag Tag = ActiveSlotUITag;
+	const TWeakObjectPtr<UAbilitySystemComponent> ASC = ActiveSlotUIASC;
+	ActiveSlotUITag = FGameplayTag();
+	ActiveSlotUIASC.Reset();
+	// Remove의 태그 변경 콜백으로 재진입해도 중복 차감하지 않는다.
+	if (Tag.IsValid() && ASC.IsValid())
+	{
+		ASC->RemoveLooseGameplayTag(Tag, 1, EGameplayTagReplicationState::CountToOwner);
+	}
+}
+
+void UNFGA_SkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+	if (!IsEndAbilityValid(Handle, ActorInfo)) { return; }
+	if (ScopeLockCount > 0)
+	{
+		Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+		return;
+	}
+	ClearActiveSlotUITag();
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
 TSubclassOf<UGameplayEffect> UNFGA_SkillBase::ResolveSharedCooldownEffect(const UObject* WorldContext) const
@@ -210,6 +268,7 @@ void UNFGA_SkillBase::OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, co
 	if (RegisteredAvatar.Get() != NewAvatar)
 	{
 		if (IsActive()) { EndAbility(Spec.Handle, ActorInfo, CurrentActivationInfo, true, true); }
+		ClearActiveSlotUITag();
 		ClearConfirmedTargetData();
 	}
 	RegisteredAvatar = NewAvatar;
@@ -219,6 +278,7 @@ void UNFGA_SkillBase::OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, co
 
 void UNFGA_SkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	ClearActiveSlotUITag();
 	UnbindCancellationTags();
 	Super::OnRemoveAbility(ActorInfo, Spec);
 	SkillData = nullptr;

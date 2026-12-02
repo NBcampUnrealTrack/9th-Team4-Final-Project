@@ -55,9 +55,34 @@ void UNF_SkillDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
 	}
 }
 
+bool UNF_ActiveSkillDataAsset::GetCastExecutionNotifyTime(float& OutTime) const
+{
+	if (!CastMontage || CastMontageExecutionNotify.IsNone()) { return false; }
+	const int32 Section = CastMontageStartSection.IsNone() ? INDEX_NONE : CastMontage->GetSectionIndex(CastMontageStartSection);
+	if (!CastMontageStartSection.IsNone() && Section == INDEX_NONE) { return false; }
+	float Start = 0.f;
+	float End = 0.f;
+	if (Section != INDEX_NONE) { CastMontage->GetSectionStartAndEndTime(Section, Start, End); }
+	int32 Matches = 0;
+	for (const FAnimNotifyEvent& Notify : CastMontage->Notifies)
+	{
+		// 몽타주 트랙의 Add Notify > New Notify로 만든 이름 있는 단발 알림만 사용한다.
+		if (!Notify.Notify && !Notify.NotifyStateClass && Notify.NotifyName == CastMontageExecutionNotify
+			&& Notify.GetTime() >= Start && Notify.GetTime() < CastMontage->GetPlayLength())
+		{
+			OutTime = Notify.GetTime();
+			++Matches;
+		}
+	}
+	return Matches == 1;
+}
+
 bool UNF_ActiveSkillDataAsset::HasValidMontageCompletionSettings() const
 {
-	if (!bExecuteAfterCastMontage) { return true; }
+	if (!bExecuteAfterCastMontage && !bExecuteOnCastMontageNotify) { return true; }
+	float NotifyTime = 0.f;
+	if (bExecuteOnCastMontageNotify && (bExecuteAfterCastMontage || ExecutionMode != ENF_SkillExecutionMode::Instant
+		|| !GetCastExecutionNotifyTime(NotifyTime))) { return false; }
 	if (!CastMontage || bLoopCastMontage || CastMontage->HasRootMotion() || !CastMontage->bEnableAutoBlendOut
 		|| !FMath::IsFinite(CastMontage->RateScale) || CastMontage->RateScale <= 0.f
 		|| !FMath::IsFinite(CastMontage->GetPlayLength()) || CastMontage->GetPlayLength() <= 0.f
@@ -85,6 +110,7 @@ bool UNF_SkillDataAsset::HasValidSettings() const
 			&& FMath::IsFinite(Active->ExecutionDuration) && Active->ExecutionDuration >= 0.f
 			&& FMath::IsFinite(Active->CastMontagePlayRate) && Active->CastMontagePlayRate > 0.f
 			&& (!Active->VisualSettings.VisualActorClass || Active->VisualSettings.IsValid())
+			&& (!Active->ChargeVisual.ActorVisualSettings.VisualActorClass || Active->ChargeVisual.ActorVisualSettings.IsValid())
 			&& (!Active->ExecutionActorClass || Active->ExecutionMode != ENF_SkillExecutionMode::Timed || Active->ExecutionDuration > 0.f);
 	}
 	if (IsA<UNF_PassiveSkillDataAsset>()) { return AbilityClass->IsChildOf(UNFGA_PassiveSkillBase::StaticClass()); }

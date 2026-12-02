@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/Struct/NF_MatchResult.h"
+#include "Match/NF_MatchResultEntryViewModel.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "NF_MatchResultViewModel.generated.h"
 
@@ -12,7 +13,8 @@ class PROJECT_NF_API UNF_MatchResultViewModel : public UNF_ViewModelBase
 	GENERATED_BODY()
 
 public:
-	void ApplyResult(const FNF_MatchResult& Result, int32 LocalTeamId);
+	// LocalPlayerId: 본인 행 하이라이트용. 모르면 INDEX_NONE.
+	void ApplyResult(const FNF_MatchResult& Result, int32 LocalTeamId, int32 LocalPlayerId = INDEX_NONE);
 	void SetReturnPending(bool bPending);
 
 	UFUNCTION(BlueprintPure, Category = "NF|UI|MatchResult")
@@ -21,9 +23,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|UI|MatchResult")
 	bool GetCanReturn() const { return bCanReturn; }
 
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|MatchResult")
+	TArray<TObjectPtr<UNF_MatchResultEntryViewModel>> CombatEntries;
+
+	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|MatchResult")
+	TArray<TObjectPtr<UNF_MatchResultEntryViewModel>> BossEntries;
 private:
 	void RefreshCanReturn();
-
+	void RebuildBoards(const TArray<FNF_MatchPlayerResult>& Records, int32 LocalPlayerId);
+	
+	// RichTextBlock 마크업. 팀 부분은 <Team>...</> 스타일로 감싼다.
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|MatchResult", meta = (AllowPrivateAccess = "true"))
 	FText ResultText;
 

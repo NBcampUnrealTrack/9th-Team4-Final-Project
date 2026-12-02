@@ -23,19 +23,40 @@ bool ANFGC_WeaponReload::WhileActive_Implementation(AActor* MyTarget, const FGam
 
 bool ANFGC_WeaponReload::StartReloadSound(AActor* MyTarget, const FGameplayCueParameters& Parameters)
 {
-	if (bPlaybackStarted) return true;
-	if (!IsValid(MyTarget) || MyTarget->GetNetMode() == NM_DedicatedServer) return false;
+	if (bPlaybackStarted)
+		return true;
+
+	if (IsValid(MyTarget) == false)
+		return false;
+	
+	UWorld* World = MyTarget->GetWorld();
+	if (IsValid(World) == false || World->GetNetMode() == NM_DedicatedServer)
+		return false;
+
+	const APawn* TargetPawn = Cast<APawn>(MyTarget);
+	if (IsValid(TargetPawn) == false || TargetPawn->IsLocallyControlled() == false)
+		return false;
+	
 	const UNF_WeaponDataAsset* Data = Cast<UNF_WeaponDataAsset>(Parameters.SourceObject.Get());
-	if (!IsValid(Data) || !IsValid(Data->ReloadSound)) return false;
-	AActor* Weapon = Parameters.EffectCauser.Get();
-	USceneComponent* AttachTo = IsValid(Weapon) ? Weapon->GetRootComponent() : MyTarget->GetRootComponent();
-	if (UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(MyTarget))
-	{
-		ReloadAudioComponent = UGameplayStatics::SpawnSoundAttached(Data->ReloadSound, AttachTo,
-			NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
-			true, Audio->GetMasterVolume() * Audio->GetSFXVolume(), 1.0f, 0.0f, nullptr, nullptr, true);
-		bPlaybackStarted = IsValid(ReloadAudioComponent);
-	}
+	if (IsValid(Data) == false || IsValid(Data->ReloadSound) == false)
+		return false;
+	
+	UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(MyTarget);
+	if (IsValid(Audio) == false)
+		return false;
+
+	ReloadAudioComponent = UGameplayStatics::SpawnSound2D(
+		MyTarget,
+		Data->ReloadSound,
+		Audio->GetMasterVolume() * Audio->GetSFXVolume(),
+		1.0f,
+		0.0f,
+		nullptr,
+		false,
+		true);
+
+	bPlaybackStarted = IsValid(ReloadAudioComponent);
+	
 	return bPlaybackStarted;
 }
 

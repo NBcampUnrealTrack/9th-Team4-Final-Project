@@ -9,6 +9,7 @@
 #include "Player/Data/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
+class UNF_TeamSignWidgetComponent;
 class UNF_PlayerStatusAttribute;
 class UNF_WeaponTrinketComponent;
 class UNF_PingComponent;
@@ -108,6 +109,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF_Player|Life")
 	TObjectPtr<UNF_DownedStatusComponent> NF_DownedStatusComponent;
 	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_TeamSignWidgetComponent> NF_TeamSignWidgetComponent;
+	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
@@ -190,6 +194,7 @@ private:
 	FName MeleeAttackSocket = "MeleeAttackSocket";
 	
 
+	bool bIsDevTest = false;
 	
 #pragma region TryAction
 private:
@@ -227,6 +232,8 @@ private:
 	void OnDownedTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnReloadTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	void OnSlayerModeTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	void OnPlayerInTeamBaseTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
+	
 	// 콤보윈도우가 열리는 순간 기억해 둔 클릭이 있으면 다음 타 전송
 	void OnComboWindowTagChanged(const FGameplayTag CallbackTag, int32 NewCount);
 	// 슬레이어 공격이 끝나는 순간 기억해 둔 클릭이 있으면 다음 타 전송 (3타 뒤면 지움)
@@ -236,5 +243,7 @@ private:
 	
 	
 	void InitAbilitySystem();
+	
+	void CancelAbilities();
 #pragma endregion
 };

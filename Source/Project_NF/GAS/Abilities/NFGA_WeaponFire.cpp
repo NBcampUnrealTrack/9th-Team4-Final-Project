@@ -1,7 +1,6 @@
 #include "GAS/Abilities/NFGA_WeaponFire.h"
-#include "AbilitySystemComponent.h"
-#include "GAS/Tags/NFTag_BossCombat.h"
 
+#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayTag.h"
 #include "Engine/World.h"
@@ -11,7 +10,9 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "GAS/Tags/NFTag_LifeState.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
+#include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 
 UNFGA_WeaponFire::UNFGA_WeaponFire()
 {
@@ -154,6 +155,8 @@ void UNFGA_WeaponFire::TryFire()
 		return;
 	}
 
+	UNF_GASFunctionLibrary::NF_RefreshCombatReveal(GetAbilitySystemComponentFromActorInfo());
+	
 	if (!IsActive() || !Weapon.IsValid()) return;
 
 	SetFirstShotPending(false);

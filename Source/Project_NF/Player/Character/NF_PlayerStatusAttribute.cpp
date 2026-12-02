@@ -74,14 +74,10 @@ void UNF_PlayerStatusAttribute::PostGameplayEffectExecute(const FGameplayEffectM
 {
 	Super::PostGameplayEffectExecute(Data);
 	
-	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
-	{
-		SetInComingDamage(0.0f);
-		return;
-	}
-	
+	if (IsPlayerDead() == true) return; 
+	if (IsPlayerInTeamBase() == true) return;
 	if (IsDamagedByTeam(Data) == true) return;
-
+	
 	if (Data.EvaluatedData.Attribute == GetInComingDamageAttribute())
 	{
 		SetInComingDamage(GetInComingDamage() * NFGetSkillDamageMultiplier(GetOwningAbilitySystemComponent()));
@@ -134,6 +130,17 @@ void UNF_PlayerStatusAttribute::EffectToDownedState(const FGameplayEffectModCall
 		}
 		
 		SetDownedHealth(GetDownedHealth() - GetInComingDamage());
+		
+		//민웅님 요청 추가 블록
+		const float PreviousDownedHealth = GetDownedHealth();
+		SetDownedHealth(PreviousDownedHealth - GetInComingDamage());
+
+		if (GetDownedHealth() < PreviousDownedHealth)
+		{
+			UNF_GASFunctionLibrary::NF_RefreshCombatReveal(&Data.Target);
+		}
+		//
+		
 		NotifyWeaponHitConfirmed(Data);
 		
 		//DownedHealth에 피해를 줬으면 킬러 갱신
@@ -187,6 +194,9 @@ void UNF_PlayerStatusAttribute::EffectToNormalState(const FGameplayEffectModCall
 		
 		if (OldHealth > GetHealth() || OldShield > GetShield())
 		{
+			//민웅님 요청 추가
+			UNF_GASFunctionLibrary::NF_RefreshCombatReveal(&Data.Target);
+			
 			NotifyAttackerTeam(Data);
 			NotifyVictimDamageReceived(Data);
 			
@@ -203,15 +213,24 @@ void UNF_PlayerStatusAttribute::EffectToNormalState(const FGameplayEffectModCall
 
 void UNF_PlayerStatusAttribute::ApplyDamageAfterDefence(const FGameplayEffectModCallbackData& Data)
 {
+	auto* PlayerState = Cast<ANF_PlayerState>(GetOwningActor());
+	if (IsValid(PlayerState) == false) return;
+	const auto& NF_PlayerDataAsset = PlayerState->NF_PlayerDataAsset;
+	if (IsValid(NF_PlayerDataAsset) == false) return;
+	
 	float DamageToHP = (GetInComingDamage() * GetDamageReductionIfHasKey()) - GetShield();
 	SetShield(GetShield() - (GetInComingDamage() * GetDamageReductionIfHasKey()));
 	
 	if (DamageToHP > 0.0f)
 	{
-		float DamageToHPAfterDefence = DamageToHP - GetTotalAdditionalDefence(Data);
+		/*기존 코드
+		float DamageToHPAfterDefence = DamageToHP - GetTotalAdditionalDefence(Data);*/
+		
+		//수정 된 개선 코드
+		float TotalDefence = GetTotalAdditionalDefence(Data);
+		float DamageToHPAfterDefence = DamageToHP * (1.0f - (TotalDefence / (TotalDefence + NF_PlayerDataAsset->Efficiency)));
 		
 		DamageToHPAfterDefence = FMath::Max(DamageToHPAfterDefence, 1.0f);
-		
 		
 		if (DamageToHPAfterDefence > 0.0f)
 		{
@@ -247,6 +266,31 @@ float UNF_PlayerStatusAttribute::GetTotalAdditionalDefence(const FGameplayEffect
 	
 	return TotalDefence;
 }
+
+
+bool UNF_PlayerStatusAttribute::IsPlayerDead()
+{
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true)
+	{
+		SetInComingDamage(0.0f);
+		return true;
+	}
+	
+	return false;
+}
+
+
+bool UNF_PlayerStatusAttribute::IsPlayerInTeamBase()
+{
+	if (GetOwningAbilitySystemComponent()->HasMatchingGameplayTag(NFTag_Player::Player_State_TeamBase) == true)
+	{
+		SetInComingDamage(0.0f);
+		return true;
+	}
+	
+	return false;
+}
+
 
 bool UNF_PlayerStatusAttribute::IsDamagedByTeam(const FGameplayEffectModCallbackData& Data)
 {

@@ -52,6 +52,11 @@ void ANF_PlayerState::InitAbilitySystem(APawn* AvatarPawn)
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Dead);
 		UNF_GASFunctionLibrary::NF_RemoveLooseGameplayTagFromActor(this, NFTag_LifeState::State_Life_Downed);
 		
+		if (IsValid(NF_PlayerDataAsset) == true && NF_PlayerDataAsset->bIsDevTest == false)
+		{
+			PlayerASC->SetLooseGameplayTagCount(NFTag_Player::Player_State_TeamBase, 1, EGameplayTagReplicationState::TagOnly);
+		}
+		
 		if(IsValid(PlayerStatusAttribute) == true)
 		{
 			//Health가 바뀔 때마다(GE, SetHealth 모두) 저체력 비네트 큐 판정. 리스폰마다 다시 불리므로 먼저 해제해서 중복 연결 방지
@@ -246,6 +251,13 @@ void ANF_PlayerState::RecordKillerPlayerState(AActor* InstigatorActor, float Dam
 	//피해자 = 이 PlayerState 자신 (DownedHP가 스스로 깎이는 경우)
 	if (InstigatorActor == this) return;
 	
+	//교전 중이라면 현재 기준이 될 체력을 맴버변수에 저장
+	if (PlayerASC->HasMatchingGameplayTag(NFTag_Player::Player_State_ShieldRecoveryBlocked) == false &&
+		PlayerASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == false)
+	{
+		AssistHpThreshold = PlayerStatusAttribute->GetHealth() + Damage;
+	}
+	
 	//킬러가 플레이어가 아니면 무효
 	KillerPlayerState = Cast<APlayerState>(InstigatorActor);
 	if (KillerPlayerState == nullptr) return;
@@ -264,7 +276,11 @@ void ANF_PlayerState::SelectAssistPlayerState()
 	//if (KillerPlayerState.IsValid() == false) return;
 	//민웅 수정 끝
 	
-	//최대 누적 데미지
+	if (IsValid(NF_PlayerDataAsset) == false) return;
+	if (IsValid(PlayerStatusAttribute) == false) return;
+	
+	const float MinimumAssistDamage = AssistHpThreshold * (NF_PlayerDataAsset->AssistDamagePercent / 100.0f);
+	
 	float MaxCumulativeDamage = 0.0f;
 	
 	//킬러를 뺀 사람 중 누적 데미지가 가장 큰 사람을 어시스트로
@@ -274,6 +290,7 @@ void ANF_PlayerState::SelectAssistPlayerState()
 		
 		//어시스트 후보에서 제외
 		if (DamageInstigatorPlayerState.Key == KillerPlayerState) continue;
+		if (DamageInstigatorPlayerState.Value < MinimumAssistDamage) continue;
 		if (DamageInstigatorPlayerState.Value <= MaxCumulativeDamage) continue;
 		
 		MaxCumulativeDamage = DamageInstigatorPlayerState.Value;

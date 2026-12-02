@@ -74,7 +74,7 @@ protected:
 	FGameplayAttributeData Health;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_MaxDownedHealth, Category = "Player|Attribute")
-	FGameplayAttributeData MaxDownedHealth = 100.0f;	
+	FGameplayAttributeData MaxDownedHealth = 200.0f;	
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_DownedHealth, Category = "Player|Attribute")
 	FGameplayAttributeData DownedHealth;	
@@ -171,6 +171,8 @@ private:
 	
 	float GetTotalAdditionalDefence(const FGameplayEffectModCallbackData& Data);
 	
+	bool IsPlayerDead();
+	bool IsPlayerInTeamBase();
 	bool IsDamagedByTeam(const FGameplayEffectModCallbackData& Data);
 	
 	void BlockShieldRecovery(const FGameplayEffectModCallbackData& Data);

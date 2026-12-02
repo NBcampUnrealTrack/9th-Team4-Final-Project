@@ -3,7 +3,9 @@
 #include "Components/Button.h"
 #include "InputCoreTypes.h"
 #include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerState.h"
 #include "MVVMSubsystem.h"
+#include "Components/ListView.h"
 #include "View/MVVMView.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UI/ViewModel/GamePlay/NF_MatchResultViewModel.h"
@@ -98,7 +100,30 @@ void UNF_MatchResultWidget::AssignViewModel(const bool bAssign)
 void UNF_MatchResultWidget::ApplyResult(const FNF_MatchResult& Result, const int32 LocalTeamId)
 {
 	EnsureViewModel();
-	ResultViewModel->ApplyResult(Result, LocalTeamId);
+
+	const APlayerState* LocalPlayerState = GetOwningPlayerState();
+	const int32 LocalPlayerId = IsValid(LocalPlayerState) ? LocalPlayerState->GetPlayerId() : INDEX_NONE;
+	ResultViewModel->ApplyResult(Result, LocalTeamId, LocalPlayerId);
+
+	if (IsValid(CombatListView))
+	{
+		CombatListView->ClearListItems();
+
+		for (const TObjectPtr<UNF_MatchResultEntryViewModel>& Entry :ResultViewModel->CombatEntries)
+		{
+			CombatListView->AddItem(Entry.Get());
+		}
+	}
+
+	if (IsValid(BossListView))
+	{
+		BossListView->ClearListItems();
+
+		for (const TObjectPtr<UNF_MatchResultEntryViewModel>& Entry :ResultViewModel->BossEntries)
+		{
+			BossListView->AddItem(Entry.Get());
+		}
+	}
 }
 
 void UNF_MatchResultWidget::SetReturnPending(const bool bPending)

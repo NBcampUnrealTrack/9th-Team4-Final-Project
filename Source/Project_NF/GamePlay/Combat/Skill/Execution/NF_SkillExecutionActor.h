@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/NetSerialization.h"
 #include "GameplayEffectTypes.h"
 #include "Abilities/GameplayAbilityTargetTypes.h"
 #include "GamePlay/Combat/Components/NF_DeployableComponent.h"
@@ -13,6 +14,7 @@ class UGameplayEffect;
 class UPrimitiveComponent;
 class UCharacterMovementComponent;
 class ACharacter;
+class AController;
 
 USTRUCT()
 struct FNF_SkillExecutionFrame
@@ -22,6 +24,11 @@ struct FNF_SkillExecutionFrame
 	bool bActive = false;
 	UPROPERTY()
 	bool bHasTarget = false;
+	// 단발 빔은 서버에서 확정한 발사 위치를 잔상 수명 동안 유지한다.
+	UPROPERTY()
+	bool bBeamAimLocked = false;
+	UPROPERTY()
+	bool bSingleShotBeam = false;
 	UPROPERTY()
 	FVector Start = FVector::ZeroVector;
 	UPROPERTY()
@@ -94,6 +101,9 @@ protected:
 	// Beam executions can face the view without changing weapon zoom or player input state.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill Execution|Aim")
 	bool bFaceViewWhileBeamActive = true;
+	// Instant + BeamTargeting + 반복 컴포넌트 없음일 때의 발사 잔상 시간.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill Execution|Beam", meta = (ClampMin = "0.05", Units = "s"))
+	float InstantBeamVisualDuration = 0.3f;
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill Execution")
 	void ExecutionStarted();
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill Execution")
@@ -101,6 +111,12 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic, Category = "NF|Skill Execution")
 	void DetonationCosmetic(FVector Location, float Radius);
 private:
+	friend class FNF_SingleShotBeamTest;
+	void FinishInstantBeam();
+	bool FireInstantBeam();
+	FTimerHandle InstantBeamTimer;
+	bool bSingleShotDamageApplied = false;
+	bool bSingleShotImpactShown = false;
 	friend class FNF_EMPTest;
 	friend class FNF_GravityFieldTest;
 	UFUNCTION()
@@ -123,6 +139,10 @@ private:
 	void UpdateBeamSourceFacing();
 	void ClearBeamFacingPrerequisite();
 	void ReleaseBeamAimPose();
+	void UpdateLocalBeamAim();
+	bool AcceptBeamAim(FVector ViewLocation, FVector ViewDirection);
+	UFUNCTION(Server, Unreliable)
+	void ServerUpdateBeamAim(FVector_NetQuantize10 ViewLocation, FVector_NetQuantizeNormal ViewDirection);
 	void UpdateVisuals();
 	void NotifyCosmeticStarted();
 	UPROPERTY(Replicated)
@@ -134,6 +154,13 @@ private:
 	TWeakObjectPtr<UNFGA_SkillBase> SourceAbility;
 	TWeakObjectPtr<UCharacterMovementComponent> FacingMovement;
 	TWeakObjectPtr<ACharacter> BeamAimCharacter;
+	// 서버에만 보관하며 클라이언트에는 최종 Frame만 복제한다.
+	TWeakObjectPtr<AController> BeamAimController;
+	FVector BeamViewLocation = FVector::ZeroVector;
+	FVector BeamViewDirection = FVector::ForwardVector;
+	double NextBeamAimSendTime = 0.;
+	double LastBeamAimReceiveTime = -1.;
+	bool bHasBeamAim = false;
 	FNF_SkillPreviewData PreviewData;
 	FVector ConfirmedLaunchDirection = FVector::ForwardVector;
 	bool bHasLaunchDirection = false;

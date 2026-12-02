@@ -10,6 +10,7 @@
 #include "NF_SkillSlotViewModel.generated.h"
 
 class UNF_BuildComponent;
+class UNF_KeyBindingSubsystem;
 class UNF_PlayerLevelAttribute;
 class UTexture2D;
 class UWorld;
@@ -48,6 +49,16 @@ public:
     UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot")
     float GetSkillIconOpacity() const;
 
+    // 슬롯 프레임. 잠김 또는 미장착=Locked, 장착=Default, 사용 중=Activated.
+    UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot|Frame")
+    ESlateVisibility GetLockedFrameVisibility() const;
+
+    UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot|Frame")
+    ESlateVisibility GetDefaultFrameVisibility() const;
+
+    UFUNCTION(BlueprintPure, FieldNotify, Category = "SkillSlot|Frame")
+    ESlateVisibility GetActivatedFrameVisibility() const;
+
 protected:
     virtual void OnInitializeViewModel() override;
     virtual void OnViewModelContextChanged() override;
@@ -65,6 +76,11 @@ private:
     void StartRefreshTimer();
     void StopRefreshTimer();
     bool ShouldShowCooldown() const;
+    bool IsFrameLocked() const;
+    void BroadcastFrameState();
+    void BindKeyBinding();
+    void UnbindKeyBinding();
+    void RefreshShortcutText();
     
     UPROPERTY(BlueprintReadOnly, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
     ENF_ItemType SlotType = ENF_ItemType::ActiveSkill;
@@ -77,6 +93,10 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
     bool bIsEquipped = false;
+
+    // 액티브: 어빌리티 실행 중. 패시브: 데이터의 ActiveCueTag가 켜져 있는 동안.
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
+    bool bIsSkillActive = false;
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
     FName SkillId = NAME_None;
@@ -103,6 +123,8 @@ private:
     TWeakObjectPtr<UNF_BuildComponent> BuildComponent;
     TWeakObjectPtr<UNF_PlayerLevelAttribute> BoundLevelAttribute;
     FDelegateHandle UnlockChangedHandle;
+    TWeakObjectPtr<UNF_KeyBindingSubsystem> BoundKeyBinding;
+    FDelegateHandle KeyBindingChangedHandle;
     bool bIsUnlocked = false;
     TWeakObjectPtr<UWorld> TimerWorld;
     FTimerHandle RefreshTimerHandle;

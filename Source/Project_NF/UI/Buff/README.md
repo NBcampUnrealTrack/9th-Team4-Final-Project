@@ -19,6 +19,18 @@
 | `UI.Status.Berserker` | 버서커의 현재 스택. 버프 |
 | `UI.Status.Indomitable` | 보호 효과가 유지되는 동안 1스택. 쿨타임은 이 항목에 포함하지 않음 |
 | `UI.Status.OutOfCombatRegen` | 비전투 회복 진행 중 1스택. 전투 재개/최대 체력에서 제거 |
+| `State.KeyHolder` | 열쇠 소지 중. 버프 (아이콘 2개: 소지 + 소지 버프) |
+| `State.Debuff.LowestContributionPenalty` | 보스 기여도 최하위 팀 최대 실드 감소. 디버프 |
+| `State.Buff.SkillDamageReduction` | 스킬 피해 감소. 버프 |
+| `State.Stunned` | 기절. 디버프 |
+
+위 네 항목은 ASC 상태 태그를 그대로 EffectTag로 전달한다. 감시 목록은 `NF_BuffStatusComponent.cpp`의 `GetTagStatusSources()`에 있다. 태그를 부여한 GE가 있으면 가장 늦게 끝나는 GE의 시간을, GE 없이 붙은 태그나 무기한 GE는 무기한으로 표시한다. 새 상태를 추가할 때는 이 목록에 한 줄 추가하고 `DA_NF_BuffIcons`에 아이콘 행을 추가한다.
+
+모든 플레이어 캐릭터는 `ANF_Player::PossessedBy`(서버)에서 `EnsureForActor`로 컴포넌트를 붙인다(패시브가 없어도 상태 표시 가능).
+
+## HUD 버프창
+
+`WBP_NF_BuffDebuff`(부모 `UNF_BuffDebuffWidget`)는 HUD가 넘겨준 `UNF_BuffDebuffViewModel`의 `Statuses`를 읽고, Class Defaults의 `IconData`(`DA_NF_BuffIcons`)에서 EffectTag로 아이콘을 찾아 `HB_Buffs`에 `IconWidgetClass`(`WBP_NF_BuffIcon`) 칸을 만든다. 행이 없는 상태는 표시하지 않으며, `SortOrder`가 작은 아이콘이 왼쪽에 온다.
 
 아이콘·이름은 UI에서 EffectTag에 매핑한다. 위 태그는 버프창 식별자이며 실제 ASC에 같은 상태 태그를 부여한다는 의미는 아니다.
 

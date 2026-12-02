@@ -126,6 +126,7 @@ bool UNF_ArmorComponent::EquipArmor(ANF_ArmorBase* NewArmor)
 	NewArmor->ForceNetUpdate();
 	Character->ForceNetUpdate();
 	RefreshArmorDefence();
+	OnEquippedArmorChanged.Broadcast();
 	
 	return true;
 }
@@ -278,6 +279,10 @@ ANF_ArmorBase* UNF_ArmorComponent::UnequipArmor(ENF_ArmorSlot Slot)
 	
 	ANF_ArmorBase* Armor = UnequipArmorInternal(Slot);
 	RefreshArmorDefence();
+	if (Armor)
+	{
+		OnEquippedArmorChanged.Broadcast();
+	}
 	return Armor;
 }
 
@@ -312,6 +317,11 @@ void UNF_ArmorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	
 	Super::EndPlay(EndPlayReason);
+}
+
+void UNF_ArmorComponent::OnRep_EquippedArmors()
+{
+	OnEquippedArmorChanged.Broadcast();
 }
 
 void UNF_ArmorComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

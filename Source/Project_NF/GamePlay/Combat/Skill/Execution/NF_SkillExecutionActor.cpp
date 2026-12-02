@@ -30,6 +30,7 @@
 #include "GamePlay/Combat/Skill/NF_SkillComposition.h"
 #include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
@@ -115,6 +116,10 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 		&& Launches.Num() + Travels.Num() == 1 && Hits.IsEmpty()));
 	for (auto* Spawner : Spawners) { bValid &= Spawner->HasValidSettings(); }
 	for (auto* Beam : Beams) { bValid &= Beam->HasValidSettings(); }
+	if (!Beams.IsEmpty() && Repeats.IsEmpty())
+	{
+		bValid &= FMath::IsFinite(InstantBeamVisualDuration) && InstantBeamVisualDuration >= 0.05f;
+	}
 	for (auto* Repeat : Repeats) { bValid &= Repeat->HasValidSettings(); }
 	for (auto* Deployment : Deployments) { bValid &= Deployment->HasValidSettings(); }
 	bValid &= Launches.Num() + Travels.Num() <= 1 && Detonations.Num() <= 1 && (Detonations.IsEmpty() || Launches.Num() + Travels.Num() == 1);
@@ -159,7 +164,7 @@ bool ANF_SkillExecutionActor::ValidateComposition() const
 	}
 	if (Beams.IsEmpty()) { for (auto* Area : Areas) { bValid &= Area->HasValidSettings(); } }
 	if (HasActorBegunPlay()) { for (auto* Component : Health) { bValid &= Component->GetHealth() > 0.0f; } }
-	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
+	if (!bValid) { UE_LOG(LogProject_NF, Warning, TEXT("[SkillExecution] Invalid composition %s: check duplicates, effect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Shape collision (Sphere/Box/Capsule) + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource."), *GetName()); }
 	return bValid;
 }
 
@@ -240,7 +245,11 @@ void ANF_SkillExecutionActor::NotifyCosmeticStarted()
 bool ANF_SkillExecutionActor::StartExecution()
 {
 	if (!HasAuthority() || bStopping || Frame.bActive || (!bPrepared && !PrepareExecution())) { return false; }
-	if (bFaceViewWhileBeamActive)
+	const bool bSingleShotBeam = FindComponentByClass<UNF_BeamTargetingComponent>()
+		&& !FindComponentByClass<UNF_RepeatApplicationComponent>() && SourceAbility.IsValid()
+		&& SourceAbility->GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant;
+	if (bSingleShotBeam && (!FMath::IsFinite(InstantBeamVisualDuration) || InstantBeamVisualDuration < 0.05f)) { return false; }
+	if (bFaceViewWhileBeamActive || FindComponentByClass<UNF_BeamTargetingComponent>())
 	{
 		SetActorTickEnabled(true);
 		UE_LOG(LogProject_NF, Warning, TEXT("[BeamFacing] Start Execution=%s Beam=%s Source=%s Tick=%d"),
@@ -254,11 +263,24 @@ bool ANF_SkillExecutionActor::StartExecution()
 		if (!Deployment->IsDeploymentActive() && !Deployment->StartDeployment()) { return false; }
 	}
 	Frame.bActive = true;
+	UpdateLocalBeamAim();
 	const auto* Area = FindComponentByClass<UNF_AreaDamageComponent>();
 	const auto* Query = FindComponentByClass<UNF_TargetQueryComponent>();
 	Frame.DisplayRadius = Area ? Area->GetDefaultShape().Radius : (Query ? Query->Settings.Shape.Radius : PreviewData.DisplayRadius);
 	UpdateBeamSourceFacing();
 	UpdateTarget();
+	Frame.bSingleShotBeam = bSingleShotBeam;
+	if (bSingleShotBeam)
+	{
+		// 원격 플레이어의 첫 카메라 RPC를 기다리는 동안 피해를 확정하지 않는다.
+		if (!Frame.bHasTarget)
+		{
+			GetWorld()->GetTimerManager().SetTimer(InstantBeamTimer, this, &ThisClass::FinishInstantBeam, 0.5f, false);
+			ForceNetUpdate();
+			return true;
+		}
+		return FireInstantBeam();
+	}
 	bStartedNotified = true;
 	ExecutionStarted();
 	if (!Frame.bActive || IsActorBeingDestroyed()) { return false; }
@@ -301,7 +323,10 @@ bool ANF_SkillExecutionActor::StartExecution()
 	if (!FindComponentByClass<UNF_DeployableComponent>() && !FindComponentByClass<UNF_RepeatApplicationComponent>()
 		&& !FindComponentByClass<UNF_DetonationComponent>()
 		&& !FindComponentByClass<UNF_HitEffectComponent>()
-		&& SourceAbility.IsValid() && SourceAbility->GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant) { SetLifeSpan(0.5f); }
+		&& SourceAbility.IsValid() && SourceAbility->GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant)
+	{
+		SetLifeSpan(0.5f);
+	}
 	ForceNetUpdate();
 	UpdateVisuals();
 	return true;
@@ -309,6 +334,7 @@ bool ANF_SkillExecutionActor::StartExecution()
 
 bool ANF_SkillExecutionActor::UpdateTarget()
 {
+	if (Frame.bBeamAimLocked) { return Frame.bHasTarget; }
 	Frame.bBeamSurfaceHit = false;
 	Frame.BeamHitActor = nullptr;
 	Frame.BeamHitComponent = nullptr;
@@ -322,7 +348,21 @@ bool ANF_SkillExecutionActor::UpdateTarget()
 	if (auto* Beam = FindComponentByClass<UNF_BeamTargetingComponent>())
 	{
 		FHitResult BeamHit;
-		Frame.bHasTarget = Beam->CalculateBeam(SourceAvatar, Frame.Start, Frame.End, &BeamHit);
+		const auto* Pawn = Cast<APawn>(SourceAvatar.Get());
+		if (Frame.bActive && Pawn && Pawn->IsPlayerControlled())
+		{
+			// 클라이언트 조준 정보가 없거나 끊기면 눈 기준으로 임의 피해를 주지 않는다.
+			const bool bFresh = bHasBeamAim && GetWorld() && LastBeamAimReceiveTime >= 0.
+				&& GetWorld()->GetTimeSeconds() - LastBeamAimReceiveTime <= 0.5
+				&& BeamAimController.Get() == Pawn->GetController();
+			if (!bFresh || !Beam->ValidateAimView(SourceAvatar, BeamViewLocation, BeamViewDirection))
+			{
+				Frame.bHasTarget = false;
+				return false;
+			}
+			Frame.bHasTarget = Beam->CalculateBeamFromView(SourceAvatar, BeamViewLocation, BeamViewDirection, Frame.Start, Frame.End, &BeamHit);
+		}
+		else { Frame.bHasTarget = Beam->CalculateBeam(SourceAvatar, Frame.Start, Frame.End, &BeamHit); }
 		// 표시 전용 충돌 정보. 데칼은 각 클라이언트에서 생성한다.
 		if (Frame.bHasTarget && BeamHit.bBlockingHit && !BeamHit.bStartPenetrating)
 		{
@@ -364,9 +404,31 @@ bool ANF_SkillExecutionActor::UpdateTarget()
 	return Frame.bHasTarget;
 }
 
+bool ANF_SkillExecutionActor::FireInstantBeam()
+{
+	if (!HasAuthority() || bStopping || !Frame.bActive || !Frame.bHasTarget || Frame.bBeamAimLocked) { return false; }
+	Frame.bBeamAimLocked = true;
+	ClearBeamFacingPrerequisite();
+	ReleaseBeamAimPose();
+	bStartedNotified = true;
+	ExecutionStarted();
+	if (!Frame.bActive || bStopping || IsActorBeingDestroyed()) { return false; }
+	ApplyAttack(1);
+	if (!Frame.bActive || bStopping || IsActorBeingDestroyed()) { return false; }
+	GetWorld()->GetTimerManager().SetTimer(InstantBeamTimer, this, &ThisClass::FinishInstantBeam, InstantBeamVisualDuration, false);
+	ForceNetUpdate();
+	UpdateVisuals();
+	return true;
+}
+
 void ANF_SkillExecutionActor::ApplyAttack(int32 Index)
 {
 	if (!HasAuthority() || !Frame.bActive || Frame.bCosmeticOnly || bStopping || !UpdateTarget()) { return; }
+	if (Frame.bBeamAimLocked)
+	{
+		if (bSingleShotDamageApplied) { return; }
+		bSingleShotDamageApplied = true;
+	}
 	auto* Apply = FindComponentByClass<UNF_ApplyEffectComponent>();
 	auto* Query = FindComponentByClass<UNF_TargetQueryComponent>();
 	auto* Area = FindComponentByClass<UNF_AreaDamageComponent>();
@@ -419,6 +481,55 @@ void ANF_SkillExecutionActor::ApplyAttack(int32 Index)
 	else { Area->SubmitAreaDamage(Transform, Shape, DamageSpec, SourceAvatar, Filter); }
 }
 
+void ANF_SkillExecutionActor::UpdateLocalBeamAim()
+{
+	const auto* Pawn = Cast<APawn>(SourceAvatar.Get());
+	auto* Controller = IsValid(Pawn) && Pawn->IsLocallyControlled() ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	if (!Frame.bActive || Frame.bBeamAimLocked || Frame.bCosmeticOnly || bStopping || !GetWorld() || !IsValid(Controller)
+		|| Controller->GetPawn() != Pawn || Controller->GetViewTarget() != Pawn || GetOwner() != Pawn
+		|| !FindComponentByClass<UNF_BeamTargetingComponent>()) { return; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextBeamAimSendTime) { return; }
+	NextBeamAimSendTime = Now + 0.05;
+	FVector Location;
+	FRotator Rotation;
+	// 카메라 컴포넌트가 아닌 실제 로컬 화면의 최종 시점을 사용한다.
+	Controller->GetPlayerViewPoint(Location, Rotation);
+	if (Location.ContainsNaN() || Rotation.ContainsNaN()) { return; }
+	if (HasAuthority()) { AcceptBeamAim(Location, Rotation.Vector()); }
+	else { ServerUpdateBeamAim(Location, Rotation.Vector()); }
+}
+
+bool ANF_SkillExecutionActor::AcceptBeamAim(FVector ViewLocation, FVector ViewDirection)
+{
+	if (Frame.bBeamAimLocked) { return false; }
+	const auto* Pawn = Cast<APawn>(SourceAvatar.Get());
+	const auto* Controller = IsValid(Pawn) ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	const auto* Beam = FindComponentByClass<UNF_BeamTargetingComponent>();
+	if (!HasAuthority() || !Frame.bActive || Frame.bCosmeticOnly || bStopping || !GetWorld()
+		|| !IsValid(Controller) || Controller->GetPawn() != Pawn || GetOwner() != Pawn || !Beam) { return false; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	// 20Hz 전송을 허용하고, 과도한 RPC/비정상 카메라 위치·방향은 버린다.
+	if ((LastBeamAimReceiveTime >= 0. && Now - LastBeamAimReceiveTime < 0.025)
+		|| !Beam->ValidateAimView(SourceAvatar, ViewLocation, ViewDirection)) { return false; }
+	BeamViewLocation = ViewLocation;
+	BeamViewDirection = ViewDirection.GetSafeNormal();
+	BeamAimController = Pawn->GetController();
+	LastBeamAimReceiveTime = Now;
+	bHasBeamAim = true;
+	return true;
+}
+
+void ANF_SkillExecutionActor::ServerUpdateBeamAim_Implementation(FVector_NetQuantize10 ViewLocation, FVector_NetQuantizeNormal ViewDirection)
+{
+	if (AcceptBeamAim(ViewLocation, ViewDirection))
+	{
+		UpdateTarget();
+		if (Frame.bSingleShotBeam && Frame.bHasTarget) { FireInstantBeam(); }
+		ForceNetUpdate();
+	}
+}
+
 void ANF_SkillExecutionActor::ClearBeamFacingPrerequisite()
 {
 	if (FacingMovement.IsValid()) { RemoveTickPrerequisiteComponent(FacingMovement.Get()); }
@@ -445,7 +556,7 @@ void ANF_SkillExecutionActor::ReleaseBeamAimPose()
 void ANF_SkillExecutionActor::UpdateBeamSourceFacing()
 {
 	auto* Character = Cast<ACharacter>(SourceAvatar.Get());
-	if (!Frame.bActive || Frame.bCosmeticOnly || !bFaceViewWhileBeamActive
+	if (!Frame.bActive || Frame.bBeamAimLocked || Frame.bCosmeticOnly || !bFaceViewWhileBeamActive
 		|| !FindComponentByClass<UNF_BeamTargetingComponent>() || !IsValid(Character)
 		|| Character->IsActorBeingDestroyed() || !Character->GetController()
 		|| (!Character->HasAuthority() && !Character->IsLocallyControlled()))
@@ -500,15 +611,21 @@ void ANF_SkillExecutionActor::UpdateBeamSourceFacing()
 void ANF_SkillExecutionActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateLocalBeamAim();
 	UpdateBeamSourceFacing();
 	if (HasAuthority() && Frame.bActive && !Frame.bCosmeticOnly)
 	{
 		// 이미 발사된 투사체는 시전자 제거 이후에도 자신의 폭발 시점까지 유지한다.
 		if (!FindComponentByClass<UNF_ProjectileLaunchComponent>() && !FindComponentByClass<UNF_GroundTravelComponent>()
 			&& (!IsValid(SourceAvatar) || SourceAvatar->IsActorBeingDestroyed())) { StopExecution(); return; }
-		UpdateTarget();
+		if (!Frame.bBeamAimLocked) { UpdateTarget(); }
 	}
 	UpdateVisuals();
+}
+
+void ANF_SkillExecutionActor::FinishInstantBeam()
+{
+	StopExecution();
 }
 
 void ANF_SkillExecutionActor::UpdateVisuals()
@@ -519,8 +636,12 @@ void ANF_SkillExecutionActor::UpdateVisuals()
 		if (Frame.bActive && Frame.bHasTarget)
 		{
 			Beam->ShowBeam(Frame.Start, Frame.End);
-			Beam->UpdateImpactDecal(Frame.bBeamSurfaceHit, Frame.End, Frame.BeamImpactNormal,
-				Frame.BeamHitComponent.Get(), Frame.BeamImpactBone, Frame.End - Frame.Start);
+			if (!Frame.bSingleShotBeam || !bSingleShotImpactShown)
+			{
+				Beam->UpdateImpactDecal(Frame.bBeamSurfaceHit, Frame.End, Frame.BeamImpactNormal,
+					Frame.BeamHitComponent.Get(), Frame.BeamImpactBone, Frame.End - Frame.Start);
+				bSingleShotImpactShown = Frame.bSingleShotBeam;
+			}
 		}
 		else { Beam->HideBeam(); }
 	}
@@ -539,7 +660,7 @@ EDataValidationResult ANF_SkillExecutionActor::IsDataValid(FDataValidationContex
 	const EDataValidationResult ParentResult = Super::IsDataValid(Context);
 	if (!ValidateComposition())
 	{
-		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check duplicates, ApplyEffect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Sphere/Box + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
+		Context.AddError(FText::FromString(TEXT("Invalid skill composition: check duplicates, ApplyEffect settings and health/ASC. Projectile: Launch + (Detonation or HitEffect) + one Shape collision (Sphere/Box/Capsule) + ProjectileMovement. SpawnActor requires Detonation and a valid replicated payload class, without HitEffect. Ground travel: GroundTravel + Detonation + Sphere, without Launch/ProjectileMovement/Repeat/Deployable/FollowSource.")));
 		return EDataValidationResult::Invalid;
 	}
 	return ParentResult == EDataValidationResult::Invalid ? ParentResult : EDataValidationResult::Valid;
@@ -549,8 +670,11 @@ EDataValidationResult ANF_SkillExecutionActor::IsDataValid(FDataValidationContex
 void ANF_SkillExecutionActor::StopExecution()
 {
 	if (!HasAuthority() || bStopping) { return; }
+	GetWorldTimerManager().ClearTimer(InstantBeamTimer);
 	bStopping = true;
 	Frame.bActive = false;
+	bHasBeamAim = false;
+	BeamAimController.Reset();
 	ClearBeamFacingPrerequisite();
 	ReleaseBeamAimPose();
 	if (Frame.bCosmeticOnly)
@@ -587,10 +711,10 @@ void ANF_SkillExecutionActor::HandleDeploymentEnded(ENF_DeploymentEndReason Reas
 void ANF_SkillExecutionActor::OnRep_Frame()
 {
 	if (!HasActorBegunPlay()) { return; }
-	if (Frame.bActive && bFaceViewWhileBeamActive) { SetActorTickEnabled(true); }
+	if (Frame.bActive && (bFaceViewWhileBeamActive || FindComponentByClass<UNF_BeamTargetingComponent>())) { SetActorTickEnabled(true); }
 	if (!Frame.bActive) { ReleaseBeamAimPose(); ClearBeamFacingPrerequisite(); }
 	UpdateVisuals();
-	if (Frame.bActive && !bStartedNotified)
+	if (Frame.bActive && !bStartedNotified && (!Frame.bSingleShotBeam || Frame.bBeamAimLocked))
 	{
 		if (Frame.bCosmeticOnly) { NotifyCosmeticStarted(); }
 		else { bStartedNotified = true; ExecutionStarted(); }

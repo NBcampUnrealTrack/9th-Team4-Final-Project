@@ -26,7 +26,9 @@ enum class ENF_BuildResult : uint8
 	CostLimitExceeded,
 	InvalidGrant,
 	GrantFailed,
-	ItemNotUnlocked
+	ItemNotUnlocked,
+	// @Owner: 황준현 | 2026-11-30. 열린 칸이 모두 차 있어 새 항목을 넣을 수 없다(기존 항목 해제 필요).
+	SlotFull
 };
 
 

@@ -694,6 +694,14 @@ Content/ProjectNF/Dev/Resource/*
 Content/ProjectNF/Dev/Resource/VFX/*
 !Content/ProjectNF/Dev/Resource/VFX/Test/
 
+!Content/ProjectNF/Dev/Resource/Material/
+Content/ProjectNF/Dev/Resource/Material/*
+!Content/ProjectNF/Dev/Resource/Material/Level/
+Content/ProjectNF/Dev/Resource/Material/Level/*
+!Content/ProjectNF/Dev/Resource/Material/Level/MI_NF_TeamBase.uasset
+!Content/ProjectNF/Dev/Resource/Material/Level/MI_NF_TeamBase_Inst.uasset
+!Content/ProjectNF/Dev/Resource/Material/Level/MI_NF_TeamBase02_Inst.uasset
+
 !Content/ProjectNF/Dev/Resource/Sound/
 Content/ProjectNF/Dev/Resource/Sound/*
 !Content/ProjectNF/Dev/Resource/Sound/Player/
@@ -702,7 +710,7 @@ Content/ProjectNF/Dev/Resource/Sound/*
 Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/*
 !Content/ProjectNF/Dev/Resource/VFX/VFX_Trail/NF_Basic/
 
-
+!Content/ProjectNF/Dev/Resource/VFX/VFX_LevelUp/
 
 !Content/ProjectNF/Dev/Resource/Anim/
 Content/ProjectNF/Dev/Resource/Anim/*
@@ -710,8 +718,17 @@ Content/ProjectNF/Dev/Resource/Anim/*
 Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/*
 !Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/Combat/
 
+Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/*
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/
+!Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/A_VisualMesh_Gril_Idle.uasset
+
+
+
 _개인 백업/*
 
 
 _개인 백업/*
 
+
+# Local CyberPunk VFX asset pack
+/Content/CyberPunk_VFX_SoftTofu/
