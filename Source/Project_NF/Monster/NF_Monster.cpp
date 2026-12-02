@@ -1001,15 +1001,11 @@ void ANF_Monster::ApplyLandingDamage(
 
 	for (const FOverlapResult& OverlapResult : OverlapResults)
 	{
-		APawn* TargetPawn =
-			Cast<APawn>(OverlapResult.GetActor());
-
-		// 다른 몬스터·일반 Pawn은 제외하고 실제 플레이어만 피해 처리
-		if (!IsValid(TargetPawn)
-			|| !TargetPawn->IsPlayerControlled()) {	continue; }
+		AActor* TargetActor = OverlapResult.GetActor();
+		if (!ANF_MonsterAIController::IsValidPlayerTarget(TargetActor)) { continue; }
 
 		IAbilitySystemInterface* TargetAbilitySystemInterface =
-			Cast<IAbilitySystemInterface>(TargetPawn);
+			Cast<IAbilitySystemInterface>(TargetActor);
 
 		if (!TargetAbilitySystemInterface)	{ continue;	}
 
@@ -1060,7 +1056,7 @@ void ANF_Monster::ApplyLandingDamage(
 			LogTemp,
 			Warning,
 			TEXT("Monster leap hit: %s / Damage: %.1f"),
-			*GetNameSafe(TargetPawn),
+			*GetNameSafe(TargetActor),
 			-DamageAmount);
 	}
 }

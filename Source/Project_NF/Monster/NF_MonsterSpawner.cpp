@@ -418,14 +418,13 @@ bool ANF_MonsterSpawner::TryAlertGuardGroup(AActor* DamageSource)
 {
 	if (!HasAuthority() || !bIsGuardSpawner) { return false; }
 
-	APawn* DamagePawn = Cast<APawn>(DamageSource);
-	if (!IsValid(DamagePawn) || !DamagePawn->IsPlayerControlled()) { return false; }
+	if (!ANF_MonsterAIController::IsValidPlayerTarget(DamageSource)) { return false; }
 
 	for (const TObjectPtr<ANF_Monster>& LivingMonster : AliveMonsters)
 	{
 		if (!IsValid(LivingMonster) || LivingMonster->IsDead()) { continue; }
 
-		LivingMonster->ApplyGroupDamageAggro(DamagePawn);
+		LivingMonster->ApplyGroupDamageAggro(DamageSource);
 	}
 
 	return true;

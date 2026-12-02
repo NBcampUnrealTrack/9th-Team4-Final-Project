@@ -25,6 +25,7 @@ public:
 	void SetPendingPatrolDestination(const FVector& Destination);
 	
 	AActor* GetCurrentTargetActor() const;
+	static bool IsValidPlayerTarget(const AActor* TargetActor);
 	
 	void ConsiderTargetActor(AActor* CandidateActor);
 
@@ -116,6 +117,9 @@ protected:
 	
 private:
 	void UpdateChaseRecovery();
+	void UpdateTargetAvailability(const ANF_Monster& Monster);
+	AActor* GetTrackedTargetActor() const;
+	void StopTargetedCombat();
 	void BeginReturnHome(bool bDamageAggroExpired = false);
 	void FinishReturnHome(bool bTryTeleport);
 	void ApplyReturnHeal(ANF_Monster& Monster) const;
@@ -146,8 +150,6 @@ private:
 	TWeakObjectPtr<AActor> PatrolSightTarget;
 	float LastPatrolYaw = 0.0f;
 
-	bool IsValidPlayerTarget(const AActor* TargetActor) const;
-
 	bool ShouldSwitchTarget(AActor* CandidateActor) const;
 
 	AActor* FindClosestPerceivedPlayer(
@@ -160,4 +162,5 @@ private:
 	TWeakObjectPtr<AActor> PersistentAggroTarget;
 	// 만료 순간 시야에 있던 공격자는 시야를 벗어나거나 다시 공격할 때까지 제외한다.
 	TSet<TWeakObjectPtr<AActor>> SuppressedSightTargets;
+	TSet<TWeakObjectPtr<AActor>> UnavailableSightTargets;
 };

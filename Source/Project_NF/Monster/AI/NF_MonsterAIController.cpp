@@ -2,6 +2,8 @@
 
 #include "AIHelpers.h"
 #include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Monster.h"
 #include "AISystem.h"
 #include "BehaviorTree/BehaviorTree.h"
@@ -178,6 +180,7 @@ void ANF_MonsterAIController::OnUnPossess()
 	DamageAggroLastHitTimes.Reset();
 	PersistentAggroTarget.Reset();
 	SuppressedSightTargets.Reset();
+	UnavailableSightTargets.Reset();
 	GetWorldTimerManager().ClearTimer(ChaseRecoveryTimer);
 	ChaseMoveId = FAIRequestID::InvalidRequest;
 	ReturnMoveId = FAIRequestID::InvalidRequest;
@@ -212,7 +215,7 @@ void ANF_MonsterAIController::UpdateChaseRecovery()
 	const FVector Location = Monster->GetActorLocation();
 	if (!bReturningHome)
 	{
-		UpdateDamageAggro();
+		UpdateTargetAvailability(*Monster);
 	}
 
 	if (bReturningHome)
@@ -495,7 +498,7 @@ void ANF_MonsterAIController::UpdatePatrolSight()
 		const APlayerController* PlayerController = It->Get();
 		if (!IsValid(PlayerController)) { continue; }
 		APawn* PlayerPawn = PlayerController->GetPawn();
-		if (!IsValid(PlayerPawn) || SuppressedSightTargets.Contains(PlayerPawn)) { continue; }
+		if (!IsValidPlayerTarget(PlayerPawn) || SuppressedSightTargets.Contains(PlayerPawn)) { continue; }
 
 		const double DistanceSquared = FVector::DistSquared(EyesLocation, PlayerPawn->GetActorLocation());
 		if (DistanceSquared < BestDistanceSquared
@@ -526,12 +529,22 @@ void ANF_MonsterAIController::HandleTargetPerceptionUpdated(
 	AActor* UpdatedActor,
 	FAIStimulus Stimulus)
 {
-	if (!IsValidPlayerTarget(UpdatedActor)) { return; }
+	if (!IsValid(UpdatedActor)) { return; }
+	const bool bSightStimulus = SightConfig && Stimulus.Type == SightConfig->GetSenseID();
 
 	if (Stimulus.WasSuccessfullySensed())
 	{
-		if (SightConfig && Stimulus.Type == SightConfig->GetSenseID()
-			&& PatrolSightTarget.Get() == UpdatedActor)
+		if (!IsValidPlayerTarget(UpdatedActor))
+		{
+			const APawn* PlayerPawn = Cast<APawn>(UpdatedActor);
+			if (bSightStimulus && PlayerPawn && PlayerPawn->IsPlayerControlled())
+			{
+				UnavailableSightTargets.Add(UpdatedActor);
+			}
+			return;
+		}
+		UnavailableSightTargets.Remove(UpdatedActor);
+		if (bSightStimulus && PatrolSightTarget.Get() == UpdatedActor)
 		{
 			PatrolSightTarget.Reset();
 		}
@@ -539,8 +552,9 @@ void ANF_MonsterAIController::HandleTargetPerceptionUpdated(
 		return;
 	}
 
-	if (SightConfig && Stimulus.Type == SightConfig->GetSenseID())
+	if (bSightStimulus)
 	{
+		UnavailableSightTargets.Remove(UpdatedActor);
 		SuppressedSightTargets.Remove(UpdatedActor);
 	}
 	HandleSightLost(UpdatedActor);
@@ -629,12 +643,14 @@ void ANF_MonsterAIController::HandleSightLost(AActor* UpdatedActor)
 }
 
 bool ANF_MonsterAIController::IsValidPlayerTarget(
-	const AActor* TargetActor) const
+	const AActor* TargetActor)
 {
 	const APawn* TargetPawn = Cast<APawn>(TargetActor);
-
-	return IsValid(TargetPawn)
-		&& TargetPawn->IsPlayerControlled();
+	if (!IsValid(TargetPawn) || !TargetPawn->IsPlayerControlled()) { return false; }
+	const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(TargetPawn);
+	return IsValid(ASC)
+		&& !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed)
+		&& !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead);
 }
 
 // 타깃 교체 조건 함수
@@ -846,6 +862,13 @@ AActor* ANF_MonsterAIController::FindClosestPerceivedPlayer(
 
 AActor* ANF_MonsterAIController::GetCurrentTargetActor() const
 {
+	AActor* Target = GetTrackedTargetActor();
+	if (!IsValidPlayerTarget(Target)) { return nullptr; }
+	return Target;
+}
+
+AActor* ANF_MonsterAIController::GetTrackedTargetActor() const
+{
 	const UBlackboardComponent* BlackboardComponent = GetBlackboardComponent();
 
 	if (!BlackboardComponent)
@@ -861,21 +884,21 @@ void ANF_MonsterAIController::SetCurrentTargetActor(
 	AActor* NewTargetActor)
 {
 	if (bReturningHome) { return; }
-	APawn* TargetPawn = Cast<APawn>(NewTargetActor);
-
-	if (!TargetPawn || !TargetPawn->IsPlayerControlled())
-	{ return; }
+	if (!IsValidPlayerTarget(NewTargetActor)) { return; }
 
 	UBlackboardComponent* BlackboardComponent =
 		GetBlackboardComponent();
 
 	if (!BlackboardComponent) { return; }
 
-	const bool bTargetChanged =
-	GetCurrentTargetActor() != NewTargetActor;
-
-	if (bTargetChanged)
+	AActor* PreviousTarget = GetTrackedTargetActor();
+	if (PreviousTarget != NewTargetActor)
 	{
+		if (PreviousTarget && !IsValidPlayerTarget(PreviousTarget))
+		{
+			StopTargetedCombat();
+		}
+
 		// A slot is only valid for the target and combat session that created it.
 		// Do not let a new target inherit an old movement destination.
 		UBTTask_NF_MonsterReserveCombatSlot::ReleaseReservation(GetPawn());
@@ -912,6 +935,65 @@ void ANF_MonsterAIController::SetCurrentTargetActor(
 			NewTargetActor);
 
 		SetFocus(NewTargetActor);
+	}
+}
+
+void ANF_MonsterAIController::UpdateTargetAvailability(const ANF_Monster& Monster)
+{
+	AActor* Target = GetTrackedTargetActor();
+	const bool bLostUnavailableTarget = Target && !IsValidPlayerTarget(Target);
+	if (bLostUnavailableTarget)
+	{
+		const APawn* PlayerPawn = Cast<APawn>(Target);
+		if (IsValid(PlayerPawn) && PlayerPawn->IsPlayerControlled() && MonsterPerceptionComponent && SightConfig
+			&& MonsterPerceptionComponent->HasActiveStimulus(*Target, SightConfig->GetSenseID()))
+		{
+			UnavailableSightTargets.Add(Target);
+		}
+		DamageAggroLastHitTimes.Remove(Target);
+		if (DamageAggroLastHitTimes.IsEmpty())
+		{
+			ClearCurrentTargetActor(true);
+		}
+	}
+
+	UpdateDamageAggro(!bLostUnavailableTarget);
+
+	// 소생한 플레이어가 시야 안에 그대로 있으면 새 감지 이벤트 없이도 다시 선택한다.
+	bool bPerceivedTargetBecameAvailable = false;
+	for (auto It = UnavailableSightTargets.CreateIterator(); It; ++It)
+	{
+		AActor* Candidate = It->Get();
+		if (!IsValid(Candidate) || !MonsterPerceptionComponent || !SightConfig
+			|| !MonsterPerceptionComponent->HasActiveStimulus(*Candidate, SightConfig->GetSenseID()))
+		{
+			It.RemoveCurrent();
+		}
+		else if (IsValidPlayerTarget(Candidate))
+		{
+			bPerceivedTargetBecameAvailable = true;
+			It.RemoveCurrent();
+		}
+	}
+
+	if ((bLostUnavailableTarget || bPerceivedTargetBecameAvailable)
+		&& !Monster.RequiresDamageToAggro() && !GetCurrentTargetActor())
+	{
+		HandleSightGained(FindClosestPerceivedPlayer(nullptr));
+	}
+}
+
+void ANF_MonsterAIController::StopTargetedCombat()
+{
+	StopMovement();
+	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetPawn()))
+	{
+		FGameplayTagContainer AttackTags;
+		AttackTags.AddTag(NFTag_Monster::Ability_Monster_BasicAttack);
+		AttackTags.AddTag(NFTag_Monster::Ability_Monster_RangedAttack);
+		AttackTags.AddTag(NFTag_Monster::Ability_Monster_LeapAttack);
+		AttackTags.AddTag(NFTag_Monster::Ability_Monster_LightningRoar);
+		ASC->CancelAbilities(&AttackTags);
 	}
 }
 
@@ -983,6 +1065,11 @@ void ANF_MonsterAIController::ClearCurrentTargetActor(bool bForceClear)
 		GetBlackboardComponent();
 
 	if (!BlackboardComponent) { return; }
+
+	if (AActor* Target = GetTrackedTargetActor(); Target && !IsValidPlayerTarget(Target))
+	{
+		StopTargetedCombat();
+	}
 
 	ClearFocus(EAIFocusPriority::Gameplay);
 	UBTTask_NF_MonsterReserveCombatSlot::ReleaseReservation(GetPawn());
