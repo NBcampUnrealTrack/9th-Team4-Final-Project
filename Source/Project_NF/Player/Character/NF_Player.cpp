@@ -36,6 +36,7 @@
 #include "Player/Component/NF_TeamSignWidgetComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
+#include "UI/Buff/NF_BuffStatusComponent.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
 
@@ -250,6 +251,9 @@ void ANF_Player::ConfigData()
 		NF_PlayerState->OnTeamIDChanged.AddUObject(NF_PlayerVisualMeshCustomizedComponent.Get(), &UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor);
 		NF_PlayerVisualMeshCustomizedComponent->ApplyTeamColor();
 	}
+	
+	//민웅님 요청 추가
+	UNF_BuffStatusComponent::EnsureForActor(this);
 }
 
 
