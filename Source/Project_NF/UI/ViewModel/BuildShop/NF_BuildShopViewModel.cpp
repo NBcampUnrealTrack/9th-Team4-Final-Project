@@ -268,12 +268,10 @@ void UNF_BuildShopViewModel::ClickLoadoutSlot(int32 LoadoutIndex)
 	{
 		Source->AssignSelectedSkill(SlotData.ItemType, SlotData.SlotIndex);
 	}
-	else if (SlotData.Change != ENF_BuildSlotChange::Unchanged)
-	{
-		Source->RevertDraftSlot(SlotData.ItemType, SlotData.SlotIndex);
-	}
 	else if (!SlotData.ItemId.IsNone())
 	{
+		// 항목이 있는 칸은 누르면 바로 빠진다(해제 예정 상태 없음).
+		// 기존 장비로 돌아가려면 카탈로그에서 다시 고른다. 코스트는 최종 빌드 합계라 이중으로 붙지 않는다.
 		Source->RemoveDraftItem(SlotData.ItemId);
 	}
 }
@@ -360,13 +358,6 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 		{
 			SlotData.Change = ENF_BuildSlotChange::Equip;
 		}
-		else if (!bHasDraft && bHasEquipped)
-		{
-			SlotData.Change = ENF_BuildSlotChange::Unequip;
-			// 해제 예정 칸은 기존 장착 아이템의 아이콘을 흐리게 보여준다.
-			ReadSourceDisplay(
-				Source->GetItemSource(SlotData.EquippedItemId), SlotData.Icon, SlotData.Description, SlotData.StatLines);
-		}
 		else if (bHasDraft && SlotData.ItemId != SlotData.EquippedItemId)
 		{
 			SlotData.Change = ENF_BuildSlotChange::Replace;
@@ -380,17 +371,12 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 				SlotData.bCanInteract = true;
 				SlotData.ActionHint = FText::FromString(TEXT("클릭: 이 칸에 배치"));
 			}
-			else if (SlotData.Change != ENF_BuildSlotChange::Unchanged)
-			{
-				SlotData.bCanInteract = true;
-				SlotData.ActionHint = FText::FromString(SlotData.Change == ENF_BuildSlotChange::Equip
-					? TEXT("클릭: 선택 취소") : TEXT("클릭: 기존 장비로 되돌리기"));
-			}
 			else if (bHasDraft && ItemType != ENF_ItemType::Weapon)
 			{
-				// 주무기는 반드시 하나 있어야 하므로 칸에서 바로 해제하지 않는다.
+				// 주무기는 반드시 하나 있어야 하므로 칸에서 바로 해제하지 않는다(카탈로그에서 다른 무기로 교체).
 				SlotData.bCanInteract = true;
-				SlotData.ActionHint = FText::FromString(TEXT("클릭: 해제"));
+				SlotData.ActionHint = 
+					FText::FromString(SlotData.Change == ENF_BuildSlotChange::Equip? TEXT("클릭: 선택 취소") : TEXT("클릭: 해제"));
 			}
 		}
 		
