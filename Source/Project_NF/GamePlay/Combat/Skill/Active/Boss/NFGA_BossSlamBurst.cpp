@@ -285,6 +285,7 @@ void UNFGA_BossSlamBurst::FireProjectiles(const FVector& Center, const float Bas
 			nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Projectile) continue;
 		Projectile->InitializeProjectile(Direction, ProjectileSpeed, ProjectileMaxDistance, ProjectileHitRadius, DamageSpec);
+		if (bProjectileFollowGround) Projectile->EnableGroundFollow(ProjectileHeight, ProjectileMaxStepHeight);
 		Projectile->FinishSpawning(Transform);
 		Projectiles.Add(Projectile);
 		++Spawned;

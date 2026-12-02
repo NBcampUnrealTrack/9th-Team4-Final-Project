@@ -95,7 +95,7 @@ protected:
 
 	/** Players this far above/below the impact point are outside the hit. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bApplyImpactDamage"))
-	float ImpactDamageHalfHeight = 300.0f;
+	float ImpactDamageHalfHeight = 700.0f;
 
 	/** Key into the boss combat data row for the impact hit. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (Categories = "Boss.Damage", EditCondition = "bApplyImpactDamage"))
@@ -128,6 +128,14 @@ protected:
 	/** Height above the ground; keep it inside player capsule height so they cannot simply walk under. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
 	float ProjectileHeight = 60.0f;
+
+	/** Keep ProjectileHeight over the floor while flying: climbs steps/pit edges up to ProjectileMaxStepHeight and drops
+	 *  down ledges, so the ring reaches players on another floor level. Taller walls still stop it. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile")
+	bool bProjectileFollowGround = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bProjectileFollowGround"))
+	float ProjectileMaxStepHeight = 600.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float ProjectileSpeed = 1200.0f;

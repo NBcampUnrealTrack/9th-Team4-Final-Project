@@ -142,7 +142,8 @@ void UNFGA_BossBurrowBomber::BeginRepetition()
 	}
 	// A new random target every repetition. The leap length is fixed by the animation,
 	// so a farther target only decides the direction.
-	const ANF_Player* Target = PickRandomTarget();
+	ANF_Player* Target = PickRandomTarget();
+	CurrentTarget = Target;
 	if (!Target)
 	{
 		UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] No target in range at repeat %d; returning to start yaw."),
@@ -195,13 +196,30 @@ void UNFGA_BossBurrowBomber::ShowPathWarning()
 
 	DestroyPathWarning();
 	bHasLine = SampleCount > 0;
+	if (bHasLine && bExtendLineToTarget)
+	{
+		// Locked at warning time like the rest of the line, so the player can still dodge.
+		if (const ANF_Player* Target = CurrentTarget.Get(); IsLivingPlayer(Target))
+		{
+			const FVector LocalTarget = LeapTransform.InverseTransformPosition(Target->GetActorLocation());
+			const float TargetAlong = FVector::DotProduct(FVector(LocalTarget.X, LocalTarget.Y, 0.0f), LeapDir);
+			const float Reach = FMath::Min(TargetAlong, FMath::Max(MaxExtendedLineLength, 0.0f));
+			if (Reach > MaxAlong)
+			{
+				UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] Line extended %.0f -> %.0f cm toward %s"),
+					MaxAlong, Reach, *GetNameSafe(Target));
+				MaxAlong = Reach;
+			}
+		}
+	}
 	if (bHasLine)
 	{
 		const float Side = SideSum / SampleCount;
 		const float Pad = FMath::Max(LineEndPadding, 0.0f);
 		const FVector LocalStart = LeapDir * (MinAlong - Pad) + SideDir * Side;
 		const FVector LocalEnd = LeapDir * (MaxAlong + Pad) + SideDir * Side;
-		const FVector Lift(0.0f, 0.0f, 400.0f);
+		// High enough to find a floor above the boss too (pit centre -> outer ring is +500 cm).
+		const FVector Lift(0.0f, 0.0f, 1000.0f);
 		LineStart = ProjectToGround(LeapTransform.TransformPosition(LocalStart) + Lift);
 		LineEnd = ProjectToGround(LeapTransform.TransformPosition(LocalEnd) + Lift);
 		const float Yaw = LeapTransform.Rotator().Yaw + LeapYawOffset;

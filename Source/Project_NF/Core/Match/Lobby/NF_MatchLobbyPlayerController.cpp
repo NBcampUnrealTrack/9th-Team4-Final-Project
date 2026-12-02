@@ -62,7 +62,7 @@ UNF_MatchmakingWidget* ANF_MatchLobbyPlayerController::ShowMatchmakingScreen()
 	{
 		MatchmakingWidget = Cast<UNF_MatchmakingWidget>(
 			UIManager->PushScreen(
-				UNF_MatchmakingWidget::StaticClass(),
+				UNF_MatchmakingWidget::ResolveWidgetClass(),
 				ENF_ScreenInputMode::GameAndUI));
 	}
 	return MatchmakingWidget;

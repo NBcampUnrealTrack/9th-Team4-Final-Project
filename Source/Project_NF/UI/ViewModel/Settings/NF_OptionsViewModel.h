@@ -19,16 +19,20 @@ public:
 	virtual UWorld* GetWorld() const override;
 
 #pragma region Tab
-	/** 0: 화면·소리 탭 */
+	/** 0: 화면 탭 */
 	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectDisplayTab();
 	/** 1: 조작(키 설정) 탭 */
 	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectControlsTab();
-	/** WidgetSwitcher.ActiveWidgetIndex에 바인딩. 0: 화면·소리, 1: 조작 */
+	/** 2: 소리 탭 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectSoundTab();
+	/** WidgetSwitcher.ActiveWidgetIndex에 바인딩. 0: 화면, 1: 조작, 2: 소리 */
 	UPROPERTY(BlueprintReadOnly, FieldNotify) int32 SelectedTabIndex = 0;
 	/** 화면·소리 탭 버튼 IsEnabled에 바인딩. 현재 탭이 0이 아니면 true (선택된 탭은 비활성 = 눌린 모양) */
 	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectDisplayTab = false;
 	/** 조작 탭 버튼 IsEnabled에 바인딩. 현재 탭이 1이 아니면 true */
 	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectControlsTab = true;
+	/** 소리 탭 버튼 IsEnabled에 바인딩. 현재 탭이 2가 아니면 true */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectSoundTab = true;
 #pragma endregion
 
 #pragma region KeyBinding

@@ -11,6 +11,8 @@
 #include "Components/TextBlock.h"
 #include "Core/Lobby/NF_LobbyCameraDirector.h"
 #include "Core/Match/Lobby/NF_MatchLobbyPlayerController.h"
+#include "Core/Match/NF_MatchSettings.h"
+#include "Project_NF.h"
 #include "EngineUtils.h"
 #include "Engine/LocalPlayer.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketConfigDataAsset.h"
@@ -19,13 +21,48 @@
 #include "UI/Widget/NF_MatchmakingWidget.h"
 #include "UI/Widget/NF_TrinketCustomizeWidget.h"
 
+TSubclassOf<UNF_LobbyStartMatchWidget> UNF_LobbyStartMatchWidget::ResolveWidgetClass()
+{
+	const UNF_MatchSettings* Settings = GetDefault<UNF_MatchSettings>();
+	if (Settings && !Settings->LobbyStartWidgetClass.IsNull())
+	{
+		if (UClass* Loaded = Settings->LobbyStartWidgetClass.LoadSynchronous())
+		{
+			return Loaded;
+		}
+		UE_LOG(LogProject_NF, Warning, TEXT("[Lobby] LobbyStartWidgetClass '%s' could not be loaded. Using the native widget."),
+			*Settings->LobbyStartWidgetClass.ToString());
+	}
+	return StaticClass();
+}
+
 void UNF_LobbyStartMatchWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	BuildWidgetTree();
+	// WBP 자식 클래스는 디자이너 트리가 이미 있다. 순수 C++ 클래스일 때만 코드로 만든다.
+	if (!WidgetTree || !WidgetTree->RootWidget)
+	{
+		BuildWidgetTree();
+	}
+	if (StartButtonText)
+	{
+		StartButtonText->SetText(ButtonText);
+	}
+	if (CustomizeButtonLabel)
+	{
+		CustomizeButtonLabel->SetText(CustomizeButtonText);
+	}
 	if (StartButton)
 	{
 		StartButton->OnClicked.AddDynamic(this, &ThisClass::HandleStartClicked);
+	}
+	if (SettingsButton)
+	{
+		SettingsButton->OnClicked.AddDynamic(this, &ThisClass::HandleSettingsClicked);
+		if (!Cast<ANF_MatchLobbyPlayerController>(GetOwningPlayer()))
+		{
+			SettingsButton->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 	if (CustomizeButton)
 	{
@@ -84,7 +121,7 @@ void UNF_LobbyStartMatchWidget::HandleStartClicked()
 	else if (IsValid(UIManager))
 	{
 		MatchmakingWidget = Cast<UNF_MatchmakingWidget>(
-			UIManager->PushScreen(UNF_MatchmakingWidget::StaticClass(), ENF_ScreenInputMode::GameAndUI));
+			UIManager->PushScreen(UNF_MatchmakingWidget::ResolveWidgetClass(), ENF_ScreenInputMode::GameAndUI));
 	}
 
 	// 로비 연출 액터에 알려 배경음을 매칭용으로 바꾸고, 매칭 UI의 시작/취소에 배경음 전환을 연결한다.
@@ -97,9 +134,23 @@ void UNF_LobbyStartMatchWidget::HandleStartClicked()
 		}
 	}
 
+	// 로비의 "매칭 시작"은 매칭 화면을 여는 동시에 대기열에도 들어간다(같은 버튼을 두 번 누르지 않게).
+	if (IsValid(MatchmakingWidget))
+	{
+		MatchmakingWidget->RequestStartMatchmaking();
+	}
+
 	if (IsValid(UIManager))
 	{
 		UIManager->RemoveWidget(this);
+	}
+}
+
+void UNF_LobbyStartMatchWidget::HandleSettingsClicked()
+{
+	if (ANF_MatchLobbyPlayerController* LobbyController = Cast<ANF_MatchLobbyPlayerController>(GetOwningPlayer()))
+	{
+		LobbyController->OpenOptions();
 	}
 }
 
@@ -120,7 +171,7 @@ void UNF_LobbyStartMatchWidget::HandleCustomizeClicked()
 
 	// 나가기 버튼으로만 닫히게 한다(카메라·화면 복원을 위젯이 직접 처리).
 	UNF_TrinketCustomizeWidget* CustomizeWidget = Cast<UNF_TrinketCustomizeWidget>(
-		UIManager->PushScreen(UNF_TrinketCustomizeWidget::StaticClass(), ENF_ScreenInputMode::GameAndUI, false));
+		UIManager->PushScreen(UNF_TrinketCustomizeWidget::ResolveWidgetClass(), ENF_ScreenInputMode::GameAndUI, false));
 	if (IsValid(CustomizeWidget))
 	{
 		CustomizeWidget->SetReturnWidget(this);

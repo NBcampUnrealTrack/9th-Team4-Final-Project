@@ -118,6 +118,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
 	float ProjectileHeight = 60.0f;
 
+	/** Keep ProjectileHeight over the floor while flying: climbs steps/pit edges up to ProjectileMaxStepHeight and drops
+	 *  down ledges, so the fan reaches players on another floor level. Taller walls still stop it. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile")
+	bool bProjectileFollowGround = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bProjectileFollowGround"))
+	float ProjectileMaxStepHeight = 600.0f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float ProjectileSpeed = 1400.0f;
 
@@ -207,7 +215,7 @@ protected:
 
 	/** Vertical half extent of both hit cylinders around the ground point. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "1.0", Units = "cm"))
-	float BodyHitHalfHeight = 300.0f;
+	float BodyHitHalfHeight = 700.0f;
 
 	/** Draw the hit cylinders for 1.5 s (red = back, orange = front) to tune offsets/radii. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")

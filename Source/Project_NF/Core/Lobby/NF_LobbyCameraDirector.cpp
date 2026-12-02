@@ -264,7 +264,13 @@ void ANF_LobbyCameraDirector::HandleIntroFinished()
 	UNF_UIManagerSubsystem* UIManager = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
 	if (IsValid(UIManager) && IntroFinishedWidgetClass)
 	{
-		UIManager->PushScreen(IntroFinishedWidgetClass, ENF_ScreenInputMode::GameAndUI, false);
+		// 기본값(C++ 로비 시작 화면)이면 설정에 지정된 WBP로 바꿔 띄운다. 레벨에서 다른 클래스를 지정했다면 그대로 쓴다.
+		TSubclassOf<UUserWidget> WidgetClass = IntroFinishedWidgetClass;
+		if (WidgetClass == UNF_LobbyStartMatchWidget::StaticClass())
+		{
+			WidgetClass = UNF_LobbyStartMatchWidget::ResolveWidgetClass();
+		}
+		UIManager->PushScreen(WidgetClass, ENF_ScreenInputMode::GameAndUI, false);
 	}
 }
 

@@ -48,7 +48,7 @@ void ANF_LocalMatchLobbyPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	if (!IsLocalController()) return;
-	MatchWidget = CreateWidget<UNF_MatchmakingWidget>(this, UNF_MatchmakingWidget::StaticClass());
+	MatchWidget = CreateWidget<UNF_MatchmakingWidget>(this, UNF_MatchmakingWidget::ResolveWidgetClass());
 	if (MatchWidget)
 	{
 		MatchWidget->AddToViewport();

@@ -106,6 +106,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "0.0", Units = "cm"))
 	float LineEndPadding = 200.0f;
 
+	/** The body only travels as far as the leap animation (~28 m at mesh scale 3). When the target stands farther
+	 *  along the leap direction (at warning time), extend the warned line and explosion chain to reach them. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line")
+	bool bExtendLineToTarget = true;
+
+	/** Upper limit of the extended line, measured from the boss along the leap direction (before LineEndPadding). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bExtendLineToTarget"))
+	float MaxExtendedLineLength = 6000.0f;
+
 	/** Full line width. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Line", meta = (ClampMin = "1.0", Units = "cm"))
 	float LineWidth = 500.0f;
@@ -173,6 +182,7 @@ private:
 
 	int32 CurrentRepeatIndex = 0;
 	float StartYaw = 0.0f;
+	TWeakObjectPtr<ANF_Player> CurrentTarget;
 	FTransform LeapTransform;
 	bool bHasLine = false;
 	FVector LineStart = FVector::ZeroVector;

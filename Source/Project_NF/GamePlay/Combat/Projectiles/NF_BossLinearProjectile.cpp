@@ -41,6 +41,33 @@ void ANF_BossLinearProjectile::InitializeProjectile(const FVector& InDirection, 
 	DamageSpec = InDamageSpec;
 }
 
+void ANF_BossLinearProjectile::EnableGroundFollow(const float HeightAboveGround, const float MaxStepHeight)
+{
+	if (!HasAuthority()) return;
+	bFollowGround = true;
+	GroundHeight = FMath::Max(HeightAboveGround, 0.0f);
+	GroundMaxStepHeight = FMath::Max(MaxStepHeight, 0.0f);
+}
+
+FVector ANF_BossLinearProjectile::FollowGround(const FVector& Start, const FVector& End) const
+{
+	UWorld* World = GetWorld();
+	if (!bFollowGround || !World) return End;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(NFBossLinearProjectileGround), false, this);
+	Params.AddIgnoredActor(GetOwner());
+	// Look down from at most one step above the current floor: a step/pit edge within MaxStepHeight is found from
+	// above and climbed; a taller wall starts the trace inside it, finds the floor behind and the wall check stops it.
+	const float CurrentFloorZ = Start.Z - GroundHeight;
+	const FVector TraceStart(End.X, End.Y, CurrentFloorZ + GroundMaxStepHeight);
+	const FVector TraceEnd(End.X, End.Y, CurrentFloorZ - 5000.0f);
+	FHitResult Hit;
+	if (World->LineTraceSingleByObjectType(Hit, TraceStart, TraceEnd, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+	{
+		return FVector(End.X, End.Y, Hit.ImpactPoint.Z + GroundHeight);
+	}
+	return End;
+}
+
 void ANF_BossLinearProjectile::BeginPlay()
 {
 	Super::BeginPlay();
@@ -75,7 +102,8 @@ void ANF_BossLinearProjectile::Tick(const float DeltaSeconds)
 	// Client: cosmetic straight-line extrapolation; the server destroys the actor.
 	if (!FVector(Velocity).IsNearlyZero())
 	{
-		SetActorLocation(GetActorLocation() + FVector(Velocity) * DeltaSeconds);
+		const FVector Start = GetActorLocation();
+		SetActorLocation(FollowGround(Start, Start + FVector(Velocity) * DeltaSeconds));
 	}
 }
 
@@ -86,7 +114,7 @@ void ANF_BossLinearProjectile::ServerStep(const float DeltaSeconds)
 
 	const FVector Start = GetActorLocation();
 	const float StepLength = FMath::Min(FVector(Velocity).Size() * DeltaSeconds, MaxDistance - TravelledDistance);
-	FVector End = Start + FVector(Velocity).GetSafeNormal() * FMath::Max(StepLength, 0.0f);
+	FVector End = FollowGround(Start, Start + FVector(Velocity).GetSafeNormal() * FMath::Max(StepLength, 0.0f));
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NFBossLinearProjectile), false, this);
 	Params.AddIgnoredActor(GetOwner());
@@ -95,10 +123,15 @@ void ANF_BossLinearProjectile::ServerStep(const float DeltaSeconds)
 	bool bHitWall = false;
 	if (bStopOnWorldStatic)
 	{
+		// Ground follow: check at the higher of the two heights (rise first when climbing, drop after when descending),
+		// otherwise the diagonal line would clip the edge of the step it is climbing.
+		const double CheckZ = bFollowGround ? FMath::Max(Start.Z, End.Z) : 0.0;
+		const FVector WallStart = bFollowGround ? FVector(Start.X, Start.Y, CheckZ) : Start;
+		const FVector WallEnd = bFollowGround ? FVector(End.X, End.Y, CheckZ) : End;
 		FHitResult WallHit;
-		if (World->LineTraceSingleByObjectType(WallHit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+		if (World->LineTraceSingleByObjectType(WallHit, WallStart, WallEnd, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
 		{
-			End = WallHit.ImpactPoint;
+			End = bFollowGround ? FVector(WallHit.ImpactPoint.X, WallHit.ImpactPoint.Y, Start.Z) : FVector(WallHit.ImpactPoint);
 			bHitWall = true;
 		}
 	}
@@ -125,7 +158,8 @@ void ANF_BossLinearProjectile::ServerStep(const float DeltaSeconds)
 		}
 	}
 
-	TravelledDistance += FVector::Distance(Start, End);
+	// Range is horizontal when following the ground, so climbing a step does not eat into it.
+	TravelledDistance += bFollowGround ? FVector::Dist2D(Start, End) : FVector::Distance(Start, End);
 	SetActorLocation(End);
 	if (bHitWall)
 	{
@@ -169,4 +203,7 @@ void ANF_BossLinearProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, Velocity, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, bFollowGround, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, GroundHeight, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, GroundMaxStepHeight, COND_InitialOnly);
 }

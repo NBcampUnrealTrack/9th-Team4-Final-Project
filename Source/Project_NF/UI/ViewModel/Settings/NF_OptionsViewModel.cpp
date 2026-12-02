@@ -388,6 +388,7 @@ void UNF_OptionsViewModel::ResetAllKeyBindings()
 #pragma region Tab
 void UNF_OptionsViewModel::SelectDisplayTab() { SelectTab(0); }
 void UNF_OptionsViewModel::SelectControlsTab() { SelectTab(1); }
+void UNF_OptionsViewModel::SelectSoundTab() { SelectTab(2); }
 void UNF_OptionsViewModel::SelectTab(int32 TabIndex)
 {
 	if (!bInitialized || SelectedTabIndex == TabIndex) return;
@@ -400,5 +401,6 @@ void UNF_OptionsViewModel::SetSelectedTab(int32 TabIndex)
 	UE_MVVM_SET_PROPERTY_VALUE(SelectedTabIndex, TabIndex);
 	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectDisplayTab, TabIndex != 0);
 	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectControlsTab, TabIndex != 1);
+	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectSoundTab, TabIndex != 2);
 }
 #pragma endregion

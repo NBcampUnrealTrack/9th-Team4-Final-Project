@@ -2,6 +2,12 @@
 
 #include "NF_MatchmakingWidget.h"
 #include "Core/Match/NF_LocalMatchLobbyGameMode.h"
+#include "Core/Match/NF_MatchSettings.h"
+#include "Core/Match/Lobby/NF_MatchLobbyPlayerController.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketConfigDataAsset.h"
+#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketSettings.h"
+#include "UI/SubSystem/NF_UIManagerSubsystem.h"
+#include "UI/Widget/NF_TrinketCustomizeWidget.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -41,6 +47,17 @@ namespace
 		return Property->GetPropertyValue_InContainer(ViewModel);
 	}
 
+	/** ViewModel의 BlueprintReadOnly 정수 필드를 읽는다(공개 getter가 없어 ViewModel을 고치지 않고 반영 정보로 읽는다). */
+	int32 ReadViewModelInt(const UNF_MatchmakingViewModel* ViewModel, FName FieldName)
+	{
+		const FIntProperty* Property = FindFProperty<FIntProperty>(ViewModel->GetClass(), FieldName);
+		if (!ensureMsgf(Property, TEXT("Missing matchmaking int field: %s"), *FieldName.ToString()))
+		{
+			return 0;
+		}
+		return Property->GetPropertyValue_InContainer(ViewModel);
+	}
+
 	UTextBlock* AddLabel(UWidgetTree* WidgetTree, UVerticalBox* Parent, const TCHAR* Text, int32 FontSize)
 	{
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -68,10 +85,34 @@ namespace
 	}
 }
 
+TSubclassOf<UNF_MatchmakingWidget> UNF_MatchmakingWidget::ResolveWidgetClass()
+{
+	const UNF_MatchSettings* Settings = GetDefault<UNF_MatchSettings>();
+	if (Settings && !Settings->MatchmakingWidgetClass.IsNull())
+	{
+		if (UClass* Loaded = Settings->MatchmakingWidgetClass.LoadSynchronous())
+		{
+			return Loaded;
+		}
+		UE_LOG(LogProject_NF, Warning, TEXT("[Matchmaking] MatchmakingWidgetClass '%s' could not be loaded. Using the native widget."),
+			*Settings->MatchmakingWidgetClass.ToString());
+	}
+	return StaticClass();
+}
+
 void UNF_MatchmakingWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	BuildWidgetTree();
+	// WBP 자식 클래스는 디자이너 트리가 이미 있다. 순수 C++ 클래스일 때만 코드로 만든다.
+	if (!WidgetTree || !WidgetTree->RootWidget)
+	{
+		BuildWidgetTree();
+	}
+	if (TitleText)
+	{
+		TitleText->SetText(FText::FromString(Cast<ANF_LocalMatchLobbyPlayerController>(GetOwningPlayer())
+			? TEXT("LOCAL MATCHMAKING") : TEXT("STEAM MATCHMAKING")));
+	}
 	if (StartButton)
 	{
 		StartButton->OnClicked.AddDynamic(this, &ThisClass::HandleStartButtonClicked);
@@ -79,6 +120,64 @@ void UNF_MatchmakingWidget::NativeOnInitialized()
 	if (CancelButton)
 	{
 		CancelButton->OnClicked.AddDynamic(this, &ThisClass::HandleCancelButtonClicked);
+	}
+	if (CustomizeButton)
+	{
+		CustomizeButton->OnClicked.AddDynamic(this, &ThisClass::HandleCustomizeButtonClicked);
+		// 커스터마이징할 무기가 설정돼 있을 때만 탭을 보여 준다(로비 시작 화면과 같은 조건).
+		const UNF_TrinketConfigDataAsset* TrinketConfig = UNF_TrinketSettings::LoadTrinketConfig();
+		const bool bHasCustomization = IsValid(TrinketConfig) && TrinketConfig->PreviewWeapons.Num() > 0;
+		if (UWidget* Target = CustomizeButton->GetParent() ? static_cast<UWidget*>(CustomizeButton->GetParent()) : CustomizeButton.Get())
+		{
+			Target->SetVisibility(bHasCustomization ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		}
+	}
+	if (SettingsButton)
+	{
+		SettingsButton->OnClicked.AddDynamic(this, &ThisClass::HandleSettingsButtonClicked);
+		// 옵션창을 열 수 있는 매칭 로비 컨트롤러가 아니면 탭을 숨긴다.
+		if (!Cast<ANF_MatchLobbyPlayerController>(GetOwningPlayer()))
+		{
+			SettingsButton->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+}
+
+void UNF_MatchmakingWidget::RequestStartMatchmaking()
+{
+	if (IsValid(MatchmakingViewModel) && MatchmakingViewModel->IsViewModelInitialized())
+	{
+		bStartWhenReady = false;
+		if (MatchmakingViewModel->GetCanStartMatchmaking())
+		{
+			HandleStartButtonClicked();
+		}
+		return;
+	}
+	bStartWhenReady = true;
+}
+
+void UNF_MatchmakingWidget::HandleCustomizeButtonClicked()
+{
+	ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
+	UNF_UIManagerSubsystem* UIManager = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (!IsValid(UIManager))
+	{
+		return;
+	}
+	// 나가기 버튼으로만 닫히게 한다(카메라·화면 복원을 위젯이 직접 처리). 닫히면 이 매칭 화면이 다시 보인다.
+	if (UNF_TrinketCustomizeWidget* CustomizeWidget = Cast<UNF_TrinketCustomizeWidget>(
+		UIManager->PushScreen(UNF_TrinketCustomizeWidget::ResolveWidgetClass(), ENF_ScreenInputMode::GameAndUI, false)))
+	{
+		CustomizeWidget->SetReturnWidget(this);
+	}
+}
+
+void UNF_MatchmakingWidget::HandleSettingsButtonClicked()
+{
+	if (ANF_MatchLobbyPlayerController* LobbyController = Cast<ANF_MatchLobbyPlayerController>(GetOwningPlayer()))
+	{
+		LobbyController->OpenOptions();
 	}
 }
 
@@ -114,6 +213,10 @@ void UNF_MatchmakingWidget::NativeConstruct()
 	}
 	// Initialization may retain default values without emitting FieldNotify.
 	RefreshDisplay();
+	if (bStartWhenReady)
+	{
+		RequestStartMatchmaking();
+	}
 }
 
 void UNF_MatchmakingWidget::DisconnectViewModel()
@@ -163,8 +266,7 @@ void UNF_MatchmakingWidget::BuildWidgetTree()
 
 	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("MatchmakingContent"));
 	Panel->SetContent(Content);
-	AddLabel(WidgetTree, Content, Cast<ANF_LocalMatchLobbyPlayerController>(GetOwningPlayer())
-		? TEXT("LOCAL MATCHMAKING") : TEXT("STEAM MATCHMAKING"), 22);
+	TitleText = AddLabel(WidgetTree, Content, TEXT(""), 22);
 	SteamStatusText = AddLabel(WidgetTree, Content, TEXT("Steam 상태 확인 중..."), 14);
 	StateText = AddLabel(WidgetTree, Content, TEXT("대기열에 참가하지 않음"), 16);
 	PlayerCountText = AddLabel(WidgetTree, Content, TEXT("인원 0 / 8"), 28);
@@ -198,6 +300,19 @@ void UNF_MatchmakingWidget::RefreshDisplay()
 		: FText::FromString(TEXT("매치메이킹 서비스를 사용할 수 없음")));
 	if (PlayerCountText) PlayerCountText->SetText(bReady ? MatchmakingViewModel->GetPlayerCountText() : FText::GetEmpty());
 	if (ElapsedTimeText) ElapsedTimeText->SetText(bReady ? MatchmakingViewModel->GetElapsedTimeText() : FText::GetEmpty());
+	if (PlayerCountValueText)
+	{
+		PlayerCountValueText->SetText(bReady
+			? FText::FromString(FString::Printf(TEXT("%d / %d"),
+				ReadViewModelInt(MatchmakingViewModel, TEXT("QueuedPlayerCount")),
+				ReadViewModelInt(MatchmakingViewModel, TEXT("RequiredPlayerCount"))))
+			: FText::FromString(TEXT("- / -")));
+	}
+	if (ElapsedTimeValueText)
+	{
+		const int32 Seconds = bReady ? ReadViewModelInt(MatchmakingViewModel, TEXT("ElapsedSeconds")) : 0;
+		ElapsedTimeValueText->SetText(FText::FromString(FString::Printf(TEXT("%02d:%02d"), Seconds / 60, Seconds % 60)));
+	}
 	if (StartButton)
 	{
 		const bool bCanStart = bReady && MatchmakingViewModel->GetCanStartMatchmaking();
@@ -209,6 +324,12 @@ void UNF_MatchmakingWidget::RefreshDisplay()
 		const bool bCanCancel = bReady && MatchmakingViewModel->GetCanCancelMatchmaking();
 		CancelButton->SetVisibility(bCanCancel ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		CancelButton->SetIsEnabled(bCanCancel);
+	}
+	if (MatchStatusPanel)
+	{
+		// 취소할 수 있다 = 대기열에 들어가 있다.
+		const bool bQueued = bReady && MatchmakingViewModel->GetCanCancelMatchmaking();
+		MatchStatusPanel->SetVisibility(bQueued ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	if (FeedbackText)
 	{
@@ -314,8 +435,11 @@ void UNF_MatchmakingWidget::LogSteamStartupDiagnostics(const FString& DefaultSub
 
 void UNF_MatchmakingWidget::SetSteamStatus(const FString& StatusText, const FLinearColor& Color, bool bIsError)
 {
-	SteamStatusText->SetText(FText::FromString(StatusText));
-	SteamStatusText->SetColorAndOpacity(FSlateColor(Color));
+	if (SteamStatusText)
+	{
+		SteamStatusText->SetText(FText::FromString(StatusText));
+		SteamStatusText->SetColorAndOpacity(FSlateColor(Color));
+	}
 	if (LastLoggedSteamStatus != StatusText)
 	{
 		if (bIsError)

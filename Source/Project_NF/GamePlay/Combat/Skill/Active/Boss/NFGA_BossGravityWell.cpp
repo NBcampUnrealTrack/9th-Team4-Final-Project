@@ -61,7 +61,8 @@ FVector UNFGA_BossGravityWell::ProjectToGround(const FVector& Location) const
 	if (!World) return Location;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NFBossGravityWellGround), false, GetBoss());
 	FHitResult Hit;
-	if (World->LineTraceSingleByObjectType(Hit, Location + FVector(0.0f, 0.0f, 500.0f),
+	// Start well above: the target can be on a higher floor than the boss (pit centre -> outer ring is +500 cm).
+	if (World->LineTraceSingleByObjectType(Hit, Location + FVector(0.0f, 0.0f, 1500.0f),
 		Location - FVector(0.0f, 0.0f, 5000.0f), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
 	{
 		return Hit.ImpactPoint;
@@ -168,7 +169,13 @@ void UNFGA_BossGravityWell::BeginTurn()
 	UWorld* World = GetWorld();
 	if (!CheckBossAlive() || !World) return;
 
-	ANF_Player* Target = bFaceNearestPlayer ? FindNearestLivingPlayer() : nullptr;
+	ANF_Player* Target = (bFaceNearestPlayer || bUseTargetPlayerDistance) ? FindNearestLivingPlayer() : nullptr;
+	AimTarget = Target;
+	if (!bFaceNearestPlayer)
+	{
+		StartFire();
+		return;
+	}
 	FVector ToTarget = Target ? Target->GetActorLocation() - Boss->GetActorLocation() : FVector::ZeroVector;
 	ToTarget.Z = 0.0f;
 	if (!Target || ToTarget.IsNearlyZero())
@@ -238,7 +245,18 @@ void UNFGA_BossGravityWell::Fire()
 	World->GetTimerManager().ClearTimer(PhaseTimer);
 
 	const FVector Origin = GetMuzzleLocation();
-	const FVector Target = ProjectToGround(Boss->GetActorLocation() + GetMeshForward2D() * TargetDistance);
+	float LandDistance = TargetDistance;
+	if (bUseTargetPlayerDistance)
+	{
+		if (const ANF_Player* AimPlayer = AimTarget.Get(); IsLivingPlayer(AimPlayer))
+		{
+			// Where the player is now (they may have moved during the turn/montage), along the facing direction.
+			const float MinDist = FMath::Max(MinTargetDistance, 0.0f);
+			LandDistance = FMath::Clamp(static_cast<float>(FVector::Dist2D(AimPlayer->GetActorLocation(), Boss->GetActorLocation())),
+				MinDist, FMath::Max(MaxTargetDistance, MinDist));
+		}
+	}
+	const FVector Target = ProjectToGround(Boss->GetActorLocation() + GetMeshForward2D() * LandDistance);
 	const float TravelTime = FVector::Distance(Origin, Target) / FMath::Max(ProjectileSpeed, 1.0f);
 	const float Delay = FMath::Max(ExplosionDelay, 0.1f);
 	// Explosion is timed from the launch; the well (landing) only fills the remaining time.
