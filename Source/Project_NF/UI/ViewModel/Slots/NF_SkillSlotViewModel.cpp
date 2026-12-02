@@ -16,6 +16,8 @@
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "GAS/Tags/NFTag_Skill.h"
+#include "Core/Input/NF_KeyBindingSubsystem.h"
+#include "Engine/LocalPlayer.h"
 
 namespace
 {
@@ -43,6 +45,18 @@ namespace
 		const UNF_PassiveSkillDataAsset* Defaults = IsValid(PassiveAbility) ? PassiveAbility->GetPassiveData() : nullptr;
 
 		return IsValid(Defaults) ? Defaults->ActiveCueTag : FGameplayTag();
+	}
+
+	// 액티브 슬롯 인덱스에 대응하는 키 바인딩 Id (NF_KeyBindingSubsystem 정의와 일치해야 한다).
+	FName GetActiveSlotKeyBindingId(int32 SlotIndex)
+	{
+		switch (SlotIndex)
+		{
+		case 0: return TEXT("Skill1");
+		case 1: return TEXT("Skill2");
+		case 2: return TEXT("Skill3");
+		default: return NAME_None;
+		}
 	}
 
 	// 서버 전용 스킬이 실행되는 동안 NFGA_SkillBase가 소유 클라이언트에 복제하는 슬롯 태그.
@@ -134,7 +148,10 @@ ESlateVisibility UNF_SkillSlotViewModel::GetSkillIconVisibility() const
 
 ESlateVisibility UNF_SkillSlotViewModel::GetShortcutVisibility() const
 {
-	return ESlateVisibility::Collapsed;
+	// 패시브는 입력 키가 없다. 액티브는 잠김/미장착이어도 키 박스가 항상 보이므로 키를 표시한다.
+	if (bIsPassive || ShortcutText.IsEmpty()) { return ESlateVisibility::Collapsed; }
+
+	return ESlateVisibility::HitTestInvisible;
 }
 
 ESlateVisibility UNF_SkillSlotViewModel::GetCooldownVisibility() const
@@ -217,6 +234,8 @@ void UNF_SkillSlotViewModel::RefreshFromAbilitySystem()
 
 void UNF_SkillSlotViewModel::BindSources()
 {
+	BindKeyBinding();
+
 	APawn* Pawn = GetViewModelContext().Pawn.Get();
 
 	if (IsValid(Pawn))
@@ -273,11 +292,56 @@ void UNF_SkillSlotViewModel::UnbindSources()
 	}
 	
 	BuildComponent.Reset();
-	
-	
+	UnbindKeyBinding();
 
 	UnlockChangedHandle.Reset();
 	BoundLevelAttribute.Reset();
+}
+
+void UNF_SkillSlotViewModel::BindKeyBinding()
+{
+	const ULocalPlayer* LocalPlayer = GetViewModelContext().LocalPlayer.Get();
+	UNF_KeyBindingSubsystem* KeyBinding = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UNF_KeyBindingSubsystem>() : nullptr;
+
+	if (BoundKeyBinding.Get() != KeyBinding)
+	{
+		UnbindKeyBinding();
+		if (IsValid(KeyBinding))
+		{
+			BoundKeyBinding = KeyBinding;
+			KeyBindingChangedHandle = KeyBinding->OnKeyBindingsChanged.AddUObject(this, &ThisClass::RefreshShortcutText);
+		}
+	}
+
+	RefreshShortcutText();
+}
+
+void UNF_SkillSlotViewModel::UnbindKeyBinding()
+{
+	if (UNF_KeyBindingSubsystem* KeyBinding = BoundKeyBinding.Get())
+	{
+		KeyBinding->OnKeyBindingsChanged.Remove(KeyBindingChangedHandle);
+	}
+
+	KeyBindingChangedHandle.Reset();
+	BoundKeyBinding.Reset();
+}
+
+void UNF_SkillSlotViewModel::RefreshShortcutText()
+{
+	FText NewShortcutText;
+
+	const FName BindingId = SlotType == ENF_ItemType::ActiveSkill ? GetActiveSlotKeyBindingId(SlotIndex) : NAME_None;
+	FNF_KeyBindingInfo Info;
+	if (!BindingId.IsNone() && IsValid(BoundKeyBinding.Get()) && BoundKeyBinding->GetBinding(BindingId, Info) && Info.CurrentKey.IsValid())
+	{
+		NewShortcutText = UNF_KeyBindingSubsystem::GetKeyDisplayText(Info.CurrentKey);
+	}
+
+	if (UE_MVVM_SET_PROPERTY_VALUE(ShortcutText, NewShortcutText))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetShortcutVisibility);
+	}
 }
 
 bool UNF_SkillSlotViewModel::IsLevelLockedSlot() const

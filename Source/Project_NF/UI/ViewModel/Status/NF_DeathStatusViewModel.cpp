@@ -114,11 +114,12 @@ void UNF_DeathStatusViewModel::RefreshViewModel()
 			RespawnState.RespawnEndServerTime - NFGameState->GetServerWorldTimeSeconds());
 		const int32 RemainingSeconds = FMath::CeilToInt(RemainingTime);
 
+		// RichTextBlock 마크업. 남은 시간은 <Highlight> 스타일로 강조한다 (DT_NF_DeathDetailStyle).
 		FText NewDetailText;
 		if (RemainingSeconds > 0)
 		{
 			NewDetailText = FText::Format(
-				NSLOCTEXT("NFDeathHUD", "RespawnCountdown", "부활까지 {0}초"),
+				NSLOCTEXT("NFDeathHUD", "RespawnCountdown", "부활까지 <Highlight>{0}초</>"),
 				FText::AsNumber(RemainingSeconds));
 		}
 		else
