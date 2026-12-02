@@ -33,12 +33,6 @@ struct FNF_BuildSlotSkin
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
 	FSlateBrush EquippedFill;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
-	FSlateBrush PendingRemoveFrame;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
-	FSlateBrush PendingRemoveFill;
 };
 
 /**
@@ -92,9 +86,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
 	FText ReplaceFormat = FText::FromString(TEXT("교체 예정 (기존: {0})"));
 
-	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
-	FText UnequipText = FText::FromString(TEXT("해제 예정"));
-
 	// {0} = 코스트
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
 	FText CostFormat = FText::FromString(TEXT("코스트 {0}"));
@@ -112,9 +103,6 @@ protected:
 	FLinearColor OutlineReplace = FLinearColor(1.0f, 0.75f, 0.15f, 1.f);
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
-	FLinearColor OutlineUnequip = FLinearColor(0.95f, 0.25f, 0.22f, 1.f);
-
-	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor BodyFilled = FLinearColor(0.06f, 0.07f, 0.09f, 0.92f);
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
@@ -122,9 +110,6 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor TextDim = FLinearColor(0.55f, 0.57f, 0.62f, 1.f);
-
-	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
-	FLinearColor TextUnequipName = FLinearColor(0.6f, 0.45f, 0.45f, 1.f);
 
 	// 변경 시 배경이 테두리 색으로 밝아졌다가 돌아오는 시간(초). 0이면 깜빡임 없음.
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color", meta = (ClampMin = "0"))
