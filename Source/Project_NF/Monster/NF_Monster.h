@@ -83,6 +83,7 @@ public:
 	}
 	
 	void ApplyBasicAttackHit(float DamageOverride = -1.0f);
+	void TryStartHalfHealthStagger();
 	
 	TSubclassOf<UGameplayEffect> FindDamageToPlayerEffect() const;
 
@@ -178,10 +179,14 @@ protected:
 	void HandleMonsterDamaged(float Damage,	AActor* DamageSource);
 
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastPlayHitReact();
+	void MulticastPlayHitReact(bool bRestartMontage);
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat")
 	TObjectPtr<UAnimMontage> HitReactMontage;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
+		meta = (ClampMin = "0.01", Units = "s"))
+	float HalfHealthStaggerDuration = 0.3f;
 
 	double NextHitReactTime = 0.0;
 	
@@ -246,6 +251,12 @@ protected:
 		ENF_MonsterAttributeProfile::Default;
 	
 private:
+	void FinishHalfHealthStagger();
+
+	bool bHasConsumedHalfHealthStagger = false;
+	bool bHalfHealthStaggerActive = false;
+	FTimerHandle HalfHealthStaggerTimerHandle;
+
 	bool bCorpseRemovalStarted = false;
 	FVector HomeLocation;
 	TOptional<FVector> SpawnPatrolCenter;

@@ -268,6 +268,7 @@ void ANF_Monster::OnRep_MonsterDisplayName()
 void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
+	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
 	if (IsValid(MonsterStatusWidgetComponent))
 	{
 		if (UNF_MonsterStatusWidget* StatusWidget = Cast<UNF_MonsterStatusWidget>(MonsterStatusWidgetComponent->GetUserWidgetObject()))
@@ -531,15 +532,65 @@ void ANF_Monster::HandleMonsterDamaged(float Damage, AActor* DamageSource)
 		HitReactInterval = 1.0;
 	}
 	NextHitReactTime = Now + HitReactInterval;
-	MulticastPlayHitReact();
+	MulticastPlayHitReact(false);
 }
 
-void ANF_Monster::MulticastPlayHitReact_Implementation()
+void ANF_Monster::TryStartHalfHealthStagger()
+{
+	if (!HasAuthority() || bIsDead || bHasConsumedHalfHealthStagger
+		|| !IsValid(MonsterASC))
+	{
+		return;
+	}
+
+	// 공격 중에 50%를 지나도 이 기회는 소모한다.
+	bHasConsumedHalfHealthStagger = true;
+	if (MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Attacking))
+	{
+		return;
+	}
+
+	bHalfHealthStaggerActive = true;
+	SetMonsterMoveSpeed(0.0f);
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		if (MovementComponent->IsMovingOnGround())
+		{
+			MovementComponent->StopMovementImmediately();
+		}
+	}
+
+	GetWorldTimerManager().SetTimer(HalfHealthStaggerTimerHandle, this,
+		&ThisClass::FinishHalfHealthStagger, FMath::Max(0.01f, HalfHealthStaggerDuration), false);
+	MonsterASC->AddLooseGameplayTag(NFTag_Monster::State_Monster_Stunned);
+
+	if (!bIsDead && IsValid(HitReactMontage))
+	{
+		MulticastPlayHitReact(true);
+	}
+}
+
+void ANF_Monster::FinishHalfHealthStagger()
+{
+	if (!bHalfHealthStaggerActive) { return; }
+
+	bHalfHealthStaggerActive = false;
+	if (IsValid(MonsterASC))
+	{
+		MonsterASC->RemoveLooseGameplayTag(NFTag_Monster::State_Monster_Stunned);
+	}
+	if (!bIsDead && IsValid(MonsterAttributeSet))
+	{
+		SetMonsterMoveSpeed(MonsterAttributeSet->GetMoveSpeed());
+	}
+}
+
+void ANF_Monster::MulticastPlayHitReact_Implementation(bool bRestartMontage)
 {
 	if (bIsDead || GetNetMode() == NM_DedicatedServer || !IsValid(HitReactMontage)) { return; }
 
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
-	if (!AnimInstance || AnimInstance->Montage_IsPlaying(HitReactMontage)) { return; }
+	if (!AnimInstance || (!bRestartMontage && AnimInstance->Montage_IsPlaying(HitReactMontage))) { return; }
 
 	PlayAnimMontage(HitReactMontage);
 }
@@ -555,6 +606,8 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 	if (!HasAuthority() || bIsDead || !MonsterASC) { return; }
 
 	bIsDead = true;
+	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
+	FinishHalfHealthStagger();
 	GrantExperienceRewards();
 	SpawnMonsterDrops();
 	
@@ -685,6 +738,12 @@ void ANF_Monster::SetMonsterMoveSpeed(float NewMoveSpeed)
 
 	if (!MonsterMovementComponent)
 	{ return; }
+
+	if (bHalfHealthStaggerActive)
+	{
+		MonsterMovementComponent->MaxWalkSpeed = 0.0f;
+		return;
+	}
 
 	MonsterMovementComponent->MaxWalkSpeed = NewMoveSpeed * ReturnMovementSpeedMultiplier;
 }

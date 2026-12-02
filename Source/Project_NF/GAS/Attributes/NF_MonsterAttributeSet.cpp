@@ -167,7 +167,7 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 	const float HealthBefore = GetHealth();
 	const float NewHealth = FMath::Clamp(HealthBefore - Damage, 0.0f, GetMaxHealth());
 
-	const ANF_Monster* Monster = Cast<ANF_Monster>(TargetActor);
+	ANF_Monster* Monster = Cast<ANF_Monster>(TargetActor);
 	if (IsValid(AttackerPlayerState) && NewHealth < HealthBefore
 		&& Monster && Monster->HasAuthority() && Monster->IsEliteMonster())
 	{
@@ -191,7 +191,13 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 		return;
 	}
 
+	const float HalfHealth = GetMaxHealth() * 0.5f;
 	SetHealth(NewHealth);
+	if (IsValid(Monster) && IsValid(AttackerPlayerState)
+		&& HealthBefore > HalfHealth && NewHealth <= HalfHealth)
+	{
+		Monster->TryStartHalfHealthStagger();
+	}
 
 	UE_LOG(
 		LogTemp,
