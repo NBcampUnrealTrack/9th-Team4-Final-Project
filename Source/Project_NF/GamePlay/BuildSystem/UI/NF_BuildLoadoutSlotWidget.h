@@ -15,6 +15,26 @@ class UNF_BuildLoadoutSlotWidget;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnLoadoutSlotClicked, UNF_BuildLoadoutSlotWidget*);
 
+// @Owner: 황준현 | 2026-12-01. 칸 종류(무기·장비/액티브/패시브) 하나의 상태별 텍스처.
+// Frame은 Border_Outline, Fill은 Border_Body에 들어간다. 테두리 색(Outline*)은 그 위에 곱해진다.
+USTRUCT(BlueprintType)
+struct FNF_BuildSlotSkin
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
+	FSlateBrush EmptyFrame;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
+	FSlateBrush EmptyFill;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
+	FSlateBrush EquippedFrame;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|UI")
+	FSlateBrush EquippedFill;
+};
+
 /**
  * @Owner: 황준현 | 2026-11-10. 장착 현황 패널의 한 칸(WBP_BuildLoadoutSlot의 부모).
  * 모양은 WBP에서 만들고, 아래 이름의 위젯만 맞추면 데이터/색/깜빡임은 여기서 처리한다.
@@ -66,9 +86,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
 	FText ReplaceFormat = FText::FromString(TEXT("교체 예정 (기존: {0})"));
 
-	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
-	FText UnequipText = FText::FromString(TEXT("해제 예정"));
-
 	// {0} = 코스트
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
 	FText CostFormat = FText::FromString(TEXT("코스트 {0}"));
@@ -86,9 +103,6 @@ protected:
 	FLinearColor OutlineReplace = FLinearColor(1.0f, 0.75f, 0.15f, 1.f);
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
-	FLinearColor OutlineUnequip = FLinearColor(0.95f, 0.25f, 0.22f, 1.f);
-
-	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor BodyFilled = FLinearColor(0.06f, 0.07f, 0.09f, 0.92f);
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
@@ -96,9 +110,6 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor TextDim = FLinearColor(0.55f, 0.57f, 0.62f, 1.f);
-
-	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
-	FLinearColor TextUnequipName = FLinearColor(0.6f, 0.45f, 0.45f, 1.f);
 
 	// 변경 시 배경이 테두리 색으로 밝아졌다가 돌아오는 시간(초). 0이면 깜빡임 없음.
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color", meta = (ClampMin = "0"))
@@ -117,6 +128,26 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor TextHint = FLinearColor(0.95f, 0.95f, 0.98f, 1.f);
+
+	// @Owner: 황준현 | 2026-12-01. 켜면 칸 종류·상태에 맞는 텍스처를 Border_Outline/Border_Body에 넣는다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style")
+	bool bUseStateBrushes = false;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style", meta = (EditCondition = "bUseStateBrushes"))
+	FNF_BuildSlotSkin WeaponArmorSkin;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style", meta = (EditCondition = "bUseStateBrushes"))
+	FNF_BuildSlotSkin ActiveSkin;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style", meta = (EditCondition = "bUseStateBrushes"))
+	FNF_BuildSlotSkin PassiveSkin;
+
+	// 켜면 빈 칸(잠기지 않음, 해제 예정 아님)의 Image_Icon에 EmptyIconBrush(⊕)를 띄운다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style")
+	bool bShowEmptyIcon = false;
+
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Style", meta = (EditCondition = "bShowEmptyIcon"))
+	FSlateBrush EmptyIconBrush;
 
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidget))
 	TObjectPtr<UBorder> Border_Outline;
@@ -143,6 +174,7 @@ private:
 	void ApplyVisuals();
 	void UpdateTooltip();
 	void UpdateColors();
+	void UpdateStateBrushes();
 	FLinearColor GetOutlineColor() const;
 
 	UPROPERTY(Transient)

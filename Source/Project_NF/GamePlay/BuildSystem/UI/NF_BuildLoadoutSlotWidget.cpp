@@ -79,7 +79,6 @@ void UNF_BuildLoadoutSlotWidget::SetSlotData(const FNF_BuildShopSlotViewData& In
 void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 {
 	const bool bHasItem = !SlotData.ItemId.IsNone();
-	const bool bUnequip = SlotData.Change == ENF_BuildSlotChange::Unequip;
 
 	if (Text_SlotName)
 	{
@@ -96,12 +95,6 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 		{
 			Name = SlotData.ItemName;
 			Color = FLinearColor::White;
-		}
-		else if (bUnequip)
-		{
-			// 해제 예정이면 기존 아이템 이름을 흐리게 보여준다.
-			Name = SlotData.EquippedItemName;
-			Color = TextUnequipName;
 		}
 		Text_ItemName->SetText(Name);
 		Text_ItemName->SetColorAndOpacity(FSlateColor(Color));
@@ -120,7 +113,6 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 		{
 		case ENF_BuildSlotChange::Equip: Status = EquipText; break;
 		case ENF_BuildSlotChange::Replace: Status = FText::Format(ReplaceFormat, SlotData.EquippedItemName); break;
-		case ENF_BuildSlotChange::Unequip: Status = UnequipText; break;
 		default: if (bHasItem) Status = EquippedText; break;
 		}
 		Text_Status->SetText(Status);
@@ -142,13 +134,54 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 			Image_Icon->SetColorAndOpacity(bHasItem ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.35f));
 			Image_Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
+		else if (bShowEmptyIcon && !bHasItem && SlotData.bIsUnlocked)
+		{
+			// @Owner: 황준현 | 2026-12-01. 아이콘 없는 빈 칸에는 ⊕를 띄운다.
+			Image_Icon->SetBrush(EmptyIconBrush);
+			Image_Icon->SetColorAndOpacity(FLinearColor::White);
+			Image_Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
 		else
 		{
 			Image_Icon->SetVisibility(ESlateVisibility::Hidden);
 		}
 	}
 
+	UpdateStateBrushes();
 	UpdateColors();
+}
+
+// @Owner: 황준현 | 2026-12-01. 칸 종류·상태에 맞는 텍스처를 넣는다. 색은 UpdateColors가 그 위에 곱한다.
+void UNF_BuildLoadoutSlotWidget::UpdateStateBrushes()
+{
+	if (!bUseStateBrushes) return;
+
+	const FNF_BuildSlotSkin* Skin = &WeaponArmorSkin;
+	if (SlotData.ItemType == ENF_ItemType::ActiveSkill)
+	{
+		Skin = &ActiveSkin;
+	}
+	else if (SlotData.ItemType == ENF_ItemType::PassiveSkill)
+	{
+		Skin = &PassiveSkin;
+	}
+
+	const FSlateBrush* Frame = &Skin->EquippedFrame;
+	const FSlateBrush* Fill = &Skin->EquippedFill;
+	if (SlotData.ItemId.IsNone())
+	{
+		Frame = &Skin->EmptyFrame;
+		Fill = &Skin->EmptyFill;
+	}
+
+	if (Border_Outline)
+	{
+		Border_Outline->SetBrush(*Frame);
+	}
+	if (Border_Body)
+	{
+		Border_Body->SetBrush(*Fill);
+	}
 }
 
 void UNF_BuildLoadoutSlotWidget::UpdateTooltip()
@@ -170,7 +203,6 @@ FLinearColor UNF_BuildLoadoutSlotWidget::GetOutlineColor() const
 	{
 	case ENF_BuildSlotChange::Equip: return OutlineEquip;
 	case ENF_BuildSlotChange::Replace: return OutlineReplace;
-	case ENF_BuildSlotChange::Unequip: return OutlineUnequip;
 	default: return SlotData.ItemId.IsNone() ? OutlineEmpty : OutlineEquipped;
 	}
 }
@@ -185,7 +217,7 @@ void UNF_BuildLoadoutSlotWidget::UpdateColors()
 
 	if (Border_Body)
 	{
-		const bool bFilled = !SlotData.ItemId.IsNone() || SlotData.Change == ENF_BuildSlotChange::Unequip;
+		const bool bFilled = !SlotData.ItemId.IsNone();
 		const FLinearColor Base = bFilled ? BodyFilled : BodyEmpty;
 		FLinearColor Body = FMath::Lerp(Base, Outline, FMath::Clamp(Flash, 0.f, 1.f) * FlashStrength);
 		if (bHovered && SlotData.bCanInteract)

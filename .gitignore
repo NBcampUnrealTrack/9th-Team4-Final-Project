@@ -729,3 +729,26 @@ _개인 백업/*
 
 _개인 백업/*
 
+
+# Local CyberPunk VFX asset pack
+/Content/CyberPunk_VFX_SoftTofu/
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/base_color.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/material_0.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/normal.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/SceneImport_Sticky_Bomb.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/Sticky_Bomb.fbm/base_color.png
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/Sticky_Bomb.fbm/normal.png
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/Sticky_Bomb.fbx
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/C4/Sticky_Bomb.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Attack/Laser/M_LaserDecal.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Movement/Acceleration/M_Acceleration.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/base_color.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/Drone.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/M_DroneDecal.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/M_DroneLine.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/M_DroneSilluete.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/material_0.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/normal.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/SceneImport_Drone.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Sonar/M_SonarScan.uasset
+Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Sonar/M_SonarSilluete.uasset

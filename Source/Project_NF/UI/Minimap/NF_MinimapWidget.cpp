@@ -247,13 +247,15 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 				if (!bShowOffscreenArrows || !FMath::IsFinite(OffscreenArrowSize)
 					|| OffscreenArrowSize <= 0.f || !FMath::IsFinite(OffscreenArrowPadding)) { return; }
 				const double ArrowSize = FMath::Min(static_cast<double>(OffscreenArrowSize), Side * 0.5);
+				const float Thickness = FMath::IsFinite(OffscreenArrowLineThickness) ? FMath::Clamp(OffscreenArrowLineThickness, 0.5f, 10.f) : 4.f;
+				const float Outline = FMath::IsFinite(OffscreenArrowOutlineThickness) ? FMath::Clamp(OffscreenArrowOutlineThickness, 0.f, 5.f) : 1.5f;
 				const double Radius = ArrowSize * 0.5;
 				const FVector2D MapCenter = Offset + FVector2D(Side * 0.5);
 				const FVector2D Delta = Position - MapCenter;
 				const double LongestAxis = FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y));
 				if (!FMath::IsFinite(LongestAxis) || LongestAxis <= UE_SMALL_NUMBER) { return; }
 				// Intersect the center-to-target ray with an inset square so the entire arrow stays visible.
-				const double Padding = FMath::Clamp(static_cast<double>(OffscreenArrowPadding), 0.0, Side * 0.5 - Radius);
+				const double Padding = FMath::Clamp(static_cast<double>(OffscreenArrowPadding) + Thickness * 0.5 + Outline, 0.0, Side * 0.5 - Radius);
 				const double HalfExtent = Side * 0.5 - Radius - Padding;
 				const FVector2D ArrowCenter = MapCenter + Delta * (HalfExtent / LongestAxis);
 				const FVector2D Direction = Delta.GetSafeNormal();
@@ -263,10 +265,18 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 				const FVector2D Shoulder = ArrowCenter - Direction * Radius * 0.2;
 				TArray<FVector2D> Head { Shoulder + Right * Radius * 0.65, Tip, Shoulder - Right * Radius * 0.65 };
 				TArray<FVector2D> Stem { Tail, Tip };
-				FSlateDrawElement::MakeLines(Elements, LayerId + 2, Geometry.ToPaintGeometry(), Head,
-					ESlateDrawEffect::None, Color * Tint, true, 2.0f);
-				FSlateDrawElement::MakeLines(Elements, LayerId + 2, Geometry.ToPaintGeometry(), Stem,
-					ESlateDrawEffect::None, Color * Tint, true, 2.0f);
+				if (Outline > 0.f)
+				{
+					const FLinearColor BorderColor = FLinearColor(0.f, 0.f, 0.f, Color.A) * Tint;
+					FSlateDrawElement::MakeLines(Elements, LayerId + 2, Geometry.ToPaintGeometry(), Head,
+						ESlateDrawEffect::None, BorderColor, true, Thickness + Outline * 2.f);
+					FSlateDrawElement::MakeLines(Elements, LayerId + 2, Geometry.ToPaintGeometry(), Stem,
+						ESlateDrawEffect::None, BorderColor, true, Thickness + Outline * 2.f);
+				}
+				FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Head,
+					ESlateDrawEffect::None, Color * Tint, true, Thickness);
+				FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Stem,
+					ESlateDrawEffect::None, Color * Tint, true, Thickness);
 				return;
 			}
 			Box(Position - FVector2D(IconSize * 0.5), FVector2D(IconSize), Icon ? &Brush : White, Color, LayerId + 2);
@@ -289,7 +299,8 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 			}
 			TArray<FVector2D> Points { Middle + Forward * Radius, Middle - Forward * Radius + Right * Radius * 0.7,
 				Middle - Forward * Radius - Right * Radius * 0.7, Middle + Forward * Radius };
-			FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, GetTeamColor(LocalTeamID, LocalPlayerColor) * Tint, true, 1.5f);
+			const float Thickness = FMath::IsFinite(LocalPlayerLineThickness) ? FMath::Clamp(LocalPlayerLineThickness, 0.5f, 10.f) : 3.f;
+			FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, GetTeamColor(LocalTeamID, LocalPlayerColor) * Tint, true, Thickness);
 		}
 	}
 	return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 4, Style, bParentEnabled);

@@ -100,6 +100,17 @@ bool ANF_GameMode::ShouldUseDedicatedMatchSubsystem() const
 	return true;
 }
 
+void ANF_GameMode::InitGameState()
+{
+	Super::InitGameState();
+
+	ANF_GameState* NFGameState = GetNFGameState();
+	if (IsValid(NFGameState) && IsValid(NF_GameModeDataAsset))
+	{
+		NFGameState->AuthoritySetUINotificationDurations(NF_GameModeDataAsset->UINotificationDurations);
+	}
+}
+
 void ANF_GameMode::BeginPlay()
 {
 	Super::BeginPlay();
@@ -568,7 +579,8 @@ void ANF_GameMode::EnterBuild()
 		return;
 	}
 
-	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Build, BuildDuration))
+	const float Duration = FMath::Max(0.1f, NF_GameModeDataAsset->BuildDuration);
+	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Build, Duration))
 	{
 		// 페이즈 전환 실패 시 시작한 추적 중지
 		MatchDepartureComponent->StopTracking();
@@ -582,7 +594,7 @@ void ANF_GameMode::EnterBuild()
 		PhaseTimerHandle,
 		this,
 		&ThisClass::HandleBuildPhaseExpired,
-		BuildDuration,
+		Duration,
 		false);
 	
 	bBuildResolvedForFarming = false;
@@ -626,7 +638,8 @@ void ANF_GameMode::EnterFarming()
 		return;
 	}
 	
-	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Farming, FarmingDuration))
+	const float Duration = FMath::Max(0.1f, NF_GameModeDataAsset->FarmingDuration);
+	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Farming, Duration))
 	{
 		NFAbortMatch(TEXT("파밍 페이즈 진입에 실패했습니다."));
 		return;
@@ -636,7 +649,7 @@ void ANF_GameMode::EnterFarming()
 		PhaseTimerHandle,
 		this,
 		&ThisClass::HandleFarmingPhaseExpired,
-		FarmingDuration,
+		Duration,
 		false);
 	
 	bBossAssetsReady = false;
@@ -866,17 +879,19 @@ void ANF_GameMode::EnterEscape()
 	const int32 SelectedIndex = FMath::RandRange(0, SpawnPoints.Num() - 1);
 	const AActor* SelectedPoint = SpawnPoints[SelectedIndex];
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	SpawnedEscapeZone = GetWorld()->SpawnActor<ANF_EscapeZone>(
-		NF_GameModeDataAsset->EscapeZoneClass,SelectedPoint->GetActorLocation(),SelectedPoint->GetActorRotation(),SpawnParams);
+	const FTransform ZoneTransform(SelectedPoint->GetActorRotation(), SelectedPoint->GetActorLocation());
+	SpawnedEscapeZone = GetWorld()->SpawnActorDeferred<ANF_EscapeZone>(
+		NF_GameModeDataAsset->EscapeZoneClass, ZoneTransform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 
 	if (!IsValid(SpawnedEscapeZone))
 	{
 		NFAbortMatch(FString::Printf(TEXT("탈출문 생성 실패. Point=%s"), *GetNameSafe(SelectedPoint)));
 		return;
 	}
+
+	SpawnedEscapeZone->AuthoritySetZoneRadius(NF_GameModeDataAsset->EscapeZoneRadius);
+	SpawnedEscapeZone->FinishSpawning(ZoneTransform);
 
 	if (!NFGameState->AuthoritySetUntimedMatchPhase(ENF_MatchPhase::Escape))
 	{
@@ -1319,7 +1334,8 @@ void ANF_GameMode::HandleBossDefeatResolved(const FNF_BossDefeatResult& DefeatRe
 	if (ANF_GameState* AnnouncementGameState = GetNFGameState())
 	{
 		AnnouncementGameState->MulticastShowAnnouncement(
-			NSLOCTEXT("NFGameFlow", "BossDefeated", "보스를 처치했습니다! 이제 부활과 소생이 불가능합니다."),3.0f);
+			NSLOCTEXT("NFGameFlow", "BossDefeated", "보스를 처치했습니다! 이제 부활과 소생이 불가능합니다."),
+			AnnouncementGameState->GetUINotificationDurations().EscapeAnnouncement);
 	}
 
 	// 보스 처치가 확정된 시점부터 예약과 실제 리스폰을 모두 금지한다.
@@ -1670,9 +1686,15 @@ void ANF_GameMode::StartWaiting()
 		return;
 	}
 
-	const float Duration = FMath::Max(1.0f, WaitingDuration);
+	if (!IsValid(NF_GameModeDataAsset))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Waiting 진입 실패: GameModeDataAsset이 지정되지 않았습니다."));
+		return;
+	}
 
-	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Waiting,Duration))return;
+	const float Duration = FMath::Max(1.0f, NF_GameModeDataAsset->WaitingDuration);
+
+	if (!NFGameState->AuthoritySetTimedMatchPhase(ENF_MatchPhase::Waiting, Duration))return;
 
 	GetWorldTimerManager().SetTimer(
 		PhaseTimerHandle,
