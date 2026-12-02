@@ -8,6 +8,13 @@
 #include "InputCoreTypes.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Components/ButtonSlot.h"
+#include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
+#include "Components/BorderSlot.h"
+#include "Components/UniformGridPanel.h"
+#include "Blueprint/WidgetTree.h"
+#include "Core/Crosshair/NF_CrosshairSettingsSubsystem.h"
 
 void UNF_OptionsWidget::NativeOnInitialized()
 {
@@ -15,6 +22,115 @@ void UNF_OptionsWidget::NativeOnInitialized()
 	SetIsFocusable(true);
 	if (Btn_SoundTab) Btn_SoundTab->OnClicked.AddDynamic(this, &ThisClass::HandleSoundTabClicked);
 	if (Btn_CloseOption) Btn_CloseOption->OnClicked.AddDynamic(this, &ThisClass::HandleCloseClicked);
+	if (Btn_CrosshairTab) Btn_CrosshairTab->OnClicked.AddDynamic(this, &ThisClass::HandleCrosshairTabClicked);
+	if (Btn_CrosshairReset) Btn_CrosshairReset->OnClicked.AddDynamic(this, &ThisClass::HandleCrosshairResetClicked);
+	if (CrosshairPresetButtonTemplate) CrosshairPresetButtonTemplate->SetVisibility(ESlateVisibility::Collapsed);
+}
+void UNF_OptionsWidget::HandleCrosshairTabClicked()
+{
+	if (OptionsViewModel) OptionsViewModel->SelectCrosshairTab();
+}
+void UNF_OptionsWidget::HandleCrosshairResetClicked()
+{
+	if (OptionsViewModel) OptionsViewModel->ResetCrosshair();
+}
+void UNF_OptionsWidget::HandleCrosshairPresetClicked(int32 Index)
+{
+	if (OptionsViewModel) OptionsViewModel->SelectCrosshairPreset(Index);
+}
+void UNF_OptionsWidget::BuildCrosshairPresets()
+{
+	if (!CrosshairPresetList || CrosshairPresetButtons.Num() > 0) return;
+	const UNF_CrosshairSettingsSubsystem* Settings = UNF_CrosshairSettingsSubsystem::Get(GetOwningLocalPlayer());
+	if (!Settings) return;
+
+	CrosshairPresetList->ClearChildren();
+	const TArray<FNF_CrosshairPreset> Presets = Settings->GetPresets();
+	const int32 Columns = FMath::Max(1, CrosshairPresetColumns);
+	for (int32 Index = 0; Index < Presets.Num(); ++Index)
+	{
+		UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		if (CrosshairPresetButtonTemplate) Button->SetStyle(CrosshairPresetButtonTemplate->GetStyle());
+		Button->SetToolTipText(Presets[Index].DisplayName);
+
+		USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Box->SetWidthOverride(CrosshairPresetButtonSize.X);
+		Box->SetHeightOverride(CrosshairPresetButtonSize.Y);
+		Box->SetVisibility(ESlateVisibility::HitTestInvisible);
+		if (const TSubclassOf<UUserWidget> IconClass = UNF_CrosshairSettingsSubsystem::LoadPresetClass(Presets[Index]))
+		{
+			if (UUserWidget* Icon = CreateWidget<UUserWidget>(this, IconClass))
+			{
+				Icon->SetRenderScale(FVector2D(CrosshairPresetIconScale));
+				Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
+				if (USizeBoxSlot* IconSlot = Cast<USizeBoxSlot>(Box->AddChild(Icon)))
+				{
+					IconSlot->SetHorizontalAlignment(HAlign_Fill);
+					IconSlot->SetVerticalAlignment(VAlign_Fill);
+				}
+			}
+		}
+		if (UButtonSlot* BoxSlot = Cast<UButtonSlot>(Button->AddChild(Box)))
+		{
+			BoxSlot->SetHorizontalAlignment(HAlign_Center);
+			BoxSlot->SetVerticalAlignment(VAlign_Center);
+		}
+
+		if (UUniformGridPanel* Grid = Cast<UUniformGridPanel>(CrosshairPresetList))
+		{
+			Grid->AddChildToUniformGrid(Button, Index / Columns, Index % Columns);
+		}
+		else
+		{
+			CrosshairPresetList->AddChild(Button);
+		}
+
+		UNF_OptionsCrosshairPresetClickHandler* Handler = NewObject<UNF_OptionsCrosshairPresetClickHandler>(this);
+		Handler->Index = Index;
+		Handler->Owner = this;
+		Button->OnClicked.AddDynamic(Handler, &UNF_OptionsCrosshairPresetClickHandler::HandleClicked);
+		CrosshairPresetButtons.Add(Button);
+		CrosshairPresetClickHandlers.Add(Handler);
+	}
+}
+void UNF_OptionsWidget::RefreshCrosshairSelection()
+{
+	const int32 Selected = OptionsViewModel ? OptionsViewModel->CrosshairPresetIndex : INDEX_NONE;
+	for (int32 Index = 0; Index < CrosshairPresetButtons.Num(); ++Index)
+	{
+		if (UButton* Button = CrosshairPresetButtons[Index])
+		{
+			Button->SetBackgroundColor(Index == Selected ? CrosshairPresetSelectedTint : CrosshairPresetNormalTint);
+		}
+	}
+	if (Text_CrosshairPresetName && OptionsViewModel) Text_CrosshairPresetName->SetText(OptionsViewModel->CrosshairPresetName);
+
+	if (!CrosshairPreview || Selected == CrosshairPreviewIndex) return;
+	CrosshairPreviewIndex = Selected;
+	CrosshairPreview->ClearChildren();
+	CrosshairPreviewWidget = nullptr;
+
+	const UNF_CrosshairSettingsSubsystem* Settings = UNF_CrosshairSettingsSubsystem::Get(GetOwningLocalPlayer());
+	const TArray<FNF_CrosshairPreset> Presets = Settings ? Settings->GetPresets() : TArray<FNF_CrosshairPreset>();
+	if (!Presets.IsValidIndex(Selected)) return;
+	const TSubclassOf<UUserWidget> PreviewClass = UNF_CrosshairSettingsSubsystem::LoadPresetClass(Presets[Selected]);
+	if (!PreviewClass) return;
+
+	CrosshairPreviewWidget = CreateWidget<UUserWidget>(this, PreviewClass);
+	if (!CrosshairPreviewWidget) return;
+	CrosshairPreviewWidget->SetRenderScale(FVector2D(CrosshairPreviewScale));
+	CrosshairPreviewWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	UPanelSlot* PreviewSlot = CrosshairPreview->AddChild(CrosshairPreviewWidget);
+	if (USizeBoxSlot* SizeSlot = Cast<USizeBoxSlot>(PreviewSlot))
+	{
+		SizeSlot->SetHorizontalAlignment(HAlign_Fill);
+		SizeSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	else if (UBorderSlot* BorderSlot = Cast<UBorderSlot>(PreviewSlot))
+	{
+		BorderSlot->SetHorizontalAlignment(HAlign_Fill);
+		BorderSlot->SetVerticalAlignment(VAlign_Fill);
+	}
 }
 void UNF_OptionsWidget::HandleSoundTabClicked()
 {
@@ -37,6 +153,7 @@ void UNF_OptionsWidget::RefreshTabVisuals()
 	Apply(MonitorText, Img_TabAccent_Display, 0);
 	Apply(KeyBindingText, Img_TabAccent_Key, 1);
 	Apply(Text_SoundTab, Img_TabAccent_Sound, 2);
+	Apply(Text_CrosshairTab, Img_TabAccent_Crosshair, 3);
 }
 void UNF_OptionsWidget::NativeConstruct()
 {
@@ -50,7 +167,14 @@ void UNF_OptionsWidget::NativeConstruct()
 	OptionsViewModel->AddFieldValueChangedDelegate(UNF_OptionsViewModel::FFieldNotificationClassDescriptor::SelectedTabIndex,
 		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
 			[this](UObject*, UE::FieldNotification::FFieldId) { RefreshTabVisuals(); }));
+	OptionsViewModel->AddFieldValueChangedDelegate(UNF_OptionsViewModel::FFieldNotificationClassDescriptor::CrosshairPresetIndex,
+		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
+			[this](UObject*, UE::FieldNotification::FFieldId) { RefreshCrosshairSelection(); }));
 	RefreshTabVisuals();
+	BuildCrosshairPresets();
+	// 다시 열 때도 미리보기를 새로 만든다.
+	CrosshairPreviewIndex = INDEX_NONE;
+	RefreshCrosshairSelection();
 	UMVVMView* View = UMVVMSubsystem::GetViewFromUserWidget(this);
 	TScriptInterface<INotifyFieldValueChanged> Source;
 	Source.SetObject(OptionsViewModel);

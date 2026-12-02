@@ -2,6 +2,7 @@
 #include "Core/Audio/NF_AudioSubsystem.h"
 #include "Core/Display/NF_DisplaySettingsSubsystem.h"
 #include "Core/Input/NF_KeyBindingSubsystem.h"
+#include "Core/Crosshair/NF_CrosshairSettingsSubsystem.h"
 #include "UI/ViewModel/Settings/NF_KeyBindingEntryViewModel.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -44,12 +45,15 @@ void UNF_OptionsViewModel::Initialize(UWorld* InWorld, ULocalPlayer* InLocalPlay
 	UpdateAvailability();
 	// 옵션창을 다시 열면 항상 첫 탭부터 보여준다.
 	SetSelectedTab(0);
-	InitializeKeyBindings(InLocalPlayer ? InLocalPlayer : InWorld->GetFirstLocalPlayerFromController());
+	ULocalPlayer* LocalPlayer = InLocalPlayer ? InLocalPlayer : InWorld->GetFirstLocalPlayerFromController();
+	InitializeKeyBindings(LocalPlayer);
+	InitializeCrosshair(LocalPlayer);
 }
 void UNF_OptionsViewModel::Shutdown()
 {
 	if (!bInitialized) return;
 	ShutdownKeyBindings();
+	ShutdownCrosshair();
 	RevertDisplay();
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(RevertTimer);
 	if (auto* Audio = UNF_AudioSubsystem::Get(this)) Audio->SaveVolumeSettings();
@@ -389,6 +393,7 @@ void UNF_OptionsViewModel::ResetAllKeyBindings()
 void UNF_OptionsViewModel::SelectDisplayTab() { SelectTab(0); }
 void UNF_OptionsViewModel::SelectControlsTab() { SelectTab(1); }
 void UNF_OptionsViewModel::SelectSoundTab() { SelectTab(2); }
+void UNF_OptionsViewModel::SelectCrosshairTab() { SelectTab(3); }
 void UNF_OptionsViewModel::SelectTab(int32 TabIndex)
 {
 	if (!bInitialized || SelectedTabIndex == TabIndex) return;
@@ -402,5 +407,47 @@ void UNF_OptionsViewModel::SetSelectedTab(int32 TabIndex)
 	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectDisplayTab, TabIndex != 0);
 	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectControlsTab, TabIndex != 1);
 	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectSoundTab, TabIndex != 2);
+	UE_MVVM_SET_PROPERTY_VALUE(bCanSelectCrosshairTab, TabIndex != 3);
+}
+#pragma endregion
+
+#pragma region Crosshair
+void UNF_OptionsViewModel::InitializeCrosshair(ULocalPlayer* InLocalPlayer)
+{
+	UNF_CrosshairSettingsSubsystem* Subsystem = InLocalPlayer ? InLocalPlayer->GetSubsystem<UNF_CrosshairSettingsSubsystem>() : nullptr;
+	CrosshairSettings = Subsystem;
+	if (Subsystem)
+	{
+		CrosshairChangedHandle = Subsystem->OnCrosshairPresetChanged.AddUObject(this, &ThisClass::RefreshCrosshair);
+	}
+	RefreshCrosshair();
+}
+void UNF_OptionsViewModel::ShutdownCrosshair()
+{
+	if (UNF_CrosshairSettingsSubsystem* Subsystem = CrosshairSettings.Get())
+	{
+		Subsystem->OnCrosshairPresetChanged.Remove(CrosshairChangedHandle);
+	}
+	CrosshairChangedHandle.Reset();
+	CrosshairSettings.Reset();
+}
+void UNF_OptionsViewModel::RefreshCrosshair()
+{
+	const UNF_CrosshairSettingsSubsystem* Subsystem = CrosshairSettings.Get();
+	const int32 Index = Subsystem ? Subsystem->GetSelectedPresetIndex() : INDEX_NONE;
+	const TArray<FNF_CrosshairPreset> Presets = Subsystem ? Subsystem->GetPresets() : TArray<FNF_CrosshairPreset>();
+	UE_MVVM_SET_PROPERTY_VALUE(CrosshairPresetIndex, Index);
+	UE_MVVM_SET_PROPERTY_VALUE(CrosshairPresetName, Presets.IsValidIndex(Index) ? Presets[Index].DisplayName : FText::GetEmpty());
+}
+void UNF_OptionsViewModel::SelectCrosshairPreset(int32 Index)
+{
+	if (!bInitialized) return;
+	// 선택이 바뀌면 서브시스템 알림으로 RefreshCrosshair가 불린다.
+	if (UNF_CrosshairSettingsSubsystem* Subsystem = CrosshairSettings.Get()) Subsystem->SelectPresetByIndex(Index);
+}
+void UNF_OptionsViewModel::ResetCrosshair()
+{
+	if (!bInitialized) return;
+	if (UNF_CrosshairSettingsSubsystem* Subsystem = CrosshairSettings.Get()) Subsystem->ResetToDefault();
 }
 #pragma endregion
