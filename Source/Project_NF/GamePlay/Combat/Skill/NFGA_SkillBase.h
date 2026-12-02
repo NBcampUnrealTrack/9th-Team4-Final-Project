@@ -75,6 +75,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Skill")
 	virtual float GetExecutionDuration() const { return 0.f; }
 protected:
+	virtual void PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate,
+		const FGameplayEventData* TriggerEventData = nullptr) override;
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 	// 직접 지정하면 기존 빌드 부여 경로도 DA 설정을 사용할 수 있다. Spec의 DA가 우선한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Definition")
 	TObjectPtr<UNF_SkillDataAsset> SkillDefinition;
@@ -85,6 +90,11 @@ protected:
 	virtual void CollectStateRestrictionTags(FGameplayTagContainer& Tags) const {}
 	virtual void HandleStateRestrictionChanged(FGameplayTag Tag, int32 Count) {}
 private:
+	friend class FNF_ActiveSlotUITagTest;
+	// 이번 실행에서 추가한 태그와 ASC를 기억해 종료·제거 시 한 번만 복구한다.
+	void ClearActiveSlotUITag();
+	FGameplayTag ActiveSlotUITag;
+	TWeakObjectPtr<UAbilitySystemComponent> ActiveSlotUIASC;
 	friend class FNF_SharedSkillCooldownTest;
 	TSubclassOf<UGameplayEffect> ResolveSharedCooldownEffect(const UObject* WorldContext) const;
 	mutable FGameplayTagContainer CachedCooldownTags;
