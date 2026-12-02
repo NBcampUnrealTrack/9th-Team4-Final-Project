@@ -6,6 +6,7 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
+#include "Materials/MaterialInterface.h"
 
 ANFGC_KeyHolder::ANFGC_KeyHolder()
 {
@@ -56,6 +57,9 @@ bool ANFGC_KeyHolder::StartKeyHolderVFX(AActor* MyTarget)
 		return false;
 	}
 	
+	USkeletalMeshComponent* TargetMesh = TargetPlayer->VisualMesh;
+	StopKeyHolderVFX();
+	
 	SpawnedVFXComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(
 		KeyHolderVFX, TargetPlayer->VisualMesh, AttachSocketName, RelativeLocation, 
 		RelativeRotation, EAttachLocation::KeepRelativeOffset, false, 
@@ -71,6 +75,15 @@ bool ANFGC_KeyHolder::StartKeyHolderVFX(AActor* MyTarget)
 	SpawnedVFXComponent->SetVariableBool(FName(TEXT("User.ShowNormal")), !bShowThroughWalls);
 	SpawnedVFXComponent->Activate(true);
 	
+	UMaterialInterface* SelectedOverlayMaterial = bShowThroughWalls ? KeyHolderOverlayThroughWalls.Get() : KeyHolderOverlayNormal.Get();
+	
+	if (IsValid(SelectedOverlayMaterial))
+	{
+		OverlayTargetMesh = TargetMesh;
+		PreviousOverlayMaterial = TargetMesh->GetOverlayMaterial();
+		AppliedOverlayMaterial = SelectedOverlayMaterial;
+		TargetMesh->SetOverlayMaterial(SelectedOverlayMaterial);
+	}
 	return true;
 }
 
@@ -82,6 +95,18 @@ void ANFGC_KeyHolder::StopKeyHolderVFX()
 	}
 	
 	SpawnedVFXComponent = nullptr;
+	
+	if (USkeletalMeshComponent* TargetMesh = OverlayTargetMesh.Get())
+	{
+		if (IsValid(AppliedOverlayMaterial) && TargetMesh->GetOverlayMaterial() == AppliedOverlayMaterial.Get())
+		{
+			TargetMesh->SetOverlayMaterial(PreviousOverlayMaterial.Get());
+		}
+	}
+	
+	OverlayTargetMesh.Reset();
+	PreviousOverlayMaterial = nullptr;
+	AppliedOverlayMaterial = nullptr;
 }
 
 bool ANFGC_KeyHolder::OnRemove_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters)
