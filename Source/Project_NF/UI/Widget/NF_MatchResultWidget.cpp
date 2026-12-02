@@ -3,6 +3,7 @@
 #include "Components/Button.h"
 #include "InputCoreTypes.h"
 #include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerState.h"
 #include "MVVMSubsystem.h"
 #include "Components/ListView.h"
 #include "View/MVVMView.h"
@@ -99,7 +100,10 @@ void UNF_MatchResultWidget::AssignViewModel(const bool bAssign)
 void UNF_MatchResultWidget::ApplyResult(const FNF_MatchResult& Result, const int32 LocalTeamId)
 {
 	EnsureViewModel();
-	ResultViewModel->ApplyResult(Result, LocalTeamId);
+
+	const APlayerState* LocalPlayerState = GetOwningPlayerState();
+	const int32 LocalPlayerId = IsValid(LocalPlayerState) ? LocalPlayerState->GetPlayerId() : INDEX_NONE;
+	ResultViewModel->ApplyResult(Result, LocalTeamId, LocalPlayerId);
 
 	if (IsValid(CombatListView))
 	{

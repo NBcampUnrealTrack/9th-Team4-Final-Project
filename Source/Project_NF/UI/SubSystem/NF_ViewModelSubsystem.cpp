@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/Boss/NF_BossRegistrySubsystem.h"
+#include "GamePlay/Combat/Armor/NF_ArmorComponent.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -194,6 +195,7 @@ FNF_ViewModelContext UNF_ViewModelSubsystem::BuildViewModelContext() const
     if (IsValid(Pawn))
     {
         NewContext.WeaponComponent = Pawn->FindComponentByClass<UNF_WeaponComponent>();
+        NewContext.ArmorComponent = Pawn->FindComponentByClass<UNF_ArmorComponent>();
     }
     
     if (IAbilitySystemInterface* AbilitySystemInterface = Cast<IAbilitySystemInterface>(PlayerState))

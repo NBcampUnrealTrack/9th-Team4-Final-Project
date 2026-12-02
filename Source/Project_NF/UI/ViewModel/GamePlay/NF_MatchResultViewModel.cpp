@@ -20,7 +20,7 @@ namespace
 }
 
 
-void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const int32 LocalTeamId)
+void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const int32 LocalTeamId, const int32 LocalPlayerId)
 {
 	FText NewText;
 	bHasResult = false;
@@ -39,17 +39,17 @@ void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const 
 		}
 		else if (LocalTeamId == Result.WinningTeamId)
 		{
-			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Victory", "{0}팀 승리"), FText::AsNumber(LocalTeamId));
+			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Victory", "<Team>{0}팀</> 승리"), FText::AsNumber(LocalTeamId));
 		}
 		else
 		{
-			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Defeat", "{0}팀 패배"), FText::AsNumber(LocalTeamId));
+			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Defeat", "<Team>{0}팀</> 패배"), FText::AsNumber(LocalTeamId));
 		}
 	}
 
 	// 팀 정보가 늦게 도착해 재적용되어도 진행 중인 복귀 요청은 유지한다.
 	UE_MVVM_SET_PROPERTY_VALUE(ResultText, NewText);
-	RebuildBoards(Result.PlayerResults);
+	RebuildBoards(Result.PlayerResults, LocalPlayerId);
 	RefreshCanReturn();
 }
 
@@ -64,7 +64,7 @@ void UNF_MatchResultViewModel::RefreshCanReturn()
 	UE_MVVM_SET_PROPERTY_VALUE(bCanReturn, bHasResult && !bReturnPending);
 }
 
-void UNF_MatchResultViewModel::RebuildBoards(const TArray<FNF_MatchPlayerResult>& Records)
+void UNF_MatchResultViewModel::RebuildBoards(const TArray<FNF_MatchPlayerResult>& Records, const int32 LocalPlayerId)
 {
 	CombatEntries.Reset(Records.Num());
 	BossEntries.Reset(Records.Num());
@@ -94,6 +94,7 @@ void UNF_MatchResultViewModel::RebuildBoards(const TArray<FNF_MatchPlayerResult>
 		Entry->CombatRankText = MakeMatchRankText(Row.CombatRank, CombatRankCounts.FindRef(Row.CombatRank));
 		Entry->BossRankText = MakeMatchRankText(Row.BossRank, BossRankCounts.FindRef(Row.BossRank));
 		Entry->BossDamageText = FText::AsNumber(Row.BossDamageHundredths / 100.0, &DamageFormat);
+		Entry->bIsLocalPlayer = LocalPlayerId != INDEX_NONE && Row.PlayerId == LocalPlayerId;
 
 		CombatEntries.Add(Entry);
 		BossEntries.Add(Entry);

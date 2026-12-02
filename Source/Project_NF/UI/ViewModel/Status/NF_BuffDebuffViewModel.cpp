@@ -1,67 +1,102 @@
-﻿
-#include "NF_BuffDebuffViewModel.h"
+#include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
 
-#include "AbilitySystemComponent.h"
-#include "GAS/Tags/NFTag_BossReward.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "TimerManager.h"
+#include "UI/Buff/NF_BuffStatusComponent.h"
 
-void UNF_BuffDebuffViewModel::BindAbilitySystemDelegates()
+namespace
 {
-    const auto Delegate =
-        FOnGameplayEffectTagCountChanged::FDelegate::CreateUObject(this, &ThisClass::HandleEffectTagChanged);
-
-    BindGameplayTagChanged(KeyHolderTag, Delegate);
-    BindGameplayTagChanged(ShieldPenaltyTag, Delegate);
+	// 컴포넌트는 HUD 생성보다 늦게 복제될 수 있다.
+	constexpr float FindComponentRetryInterval = 0.5f;
 }
 
-void UNF_BuffDebuffViewModel::HandleEffectTagChanged(const FGameplayTag ,int32 )
+void UNF_BuffDebuffViewModel::OnInitializeViewModel()
 {
-    RefreshFromAbilitySystem();
+	Super::OnInitializeViewModel();
+	RebindStatusComponent();
 }
 
-void UNF_BuffDebuffViewModel::RefreshFromAbilitySystem()
+void UNF_BuffDebuffViewModel::OnViewModelContextChanged()
 {
-    const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-
-    bool bNewHasKeyBuff = false;
-    bool bNewHasShieldPenalty = false;
-
-    if (IsValid(ASC))
-    {
-        if (KeyHolderTag.IsValid())
-        {
-            bNewHasKeyBuff = ASC->HasMatchingGameplayTag(KeyHolderTag);
-        }
-
-        if (ShieldPenaltyTag.IsValid())
-        {
-            bNewHasShieldPenalty = ASC->HasMatchingGameplayTag(ShieldPenaltyTag);
-        }
-    }
-
-    if (UE_MVVM_SET_PROPERTY_VALUE(bHasKeyBuff, bNewHasKeyBuff))
-    {
-        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetKeyBuffVisibility);
-    }
-
-    if (UE_MVVM_SET_PROPERTY_VALUE(bHasMaxShieldPenalty, bNewHasShieldPenalty))
-    {
-        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetMaxShieldPenaltyVisibility);
-    }
-    
+	Super::OnViewModelContextChanged();
+	RebindStatusComponent();
 }
 
-UNF_BuffDebuffViewModel::UNF_BuffDebuffViewModel()
+void UNF_BuffDebuffViewModel::OnDeinitializeViewModel()
 {
-    KeyHolderTag = NFTag_BossReward::State_KeyHolder;
-    ShieldPenaltyTag = NFTag_BossReward::State_Debuff_LowestContributionPenalty;
+	ClearFindTimer();
+	UnbindStatusComponent();
+	SetStatuses(TArray<FNF_BuffStatusEntry>());
+	Super::OnDeinitializeViewModel();
 }
 
-ESlateVisibility UNF_BuffDebuffViewModel::GetKeyBuffVisibility() const
+void UNF_BuffDebuffViewModel::RebindStatusComponent()
 {
-    return bHasKeyBuff ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed;
+	APawn* Pawn = GetViewModelContext().Pawn.Get();
+	UNF_BuffStatusComponent* NewComponent = UNF_BuffStatusComponent::FindBuffStatusComponent(Pawn);
+
+	if (NewComponent != StatusComponent.Get())
+	{
+		UnbindStatusComponent();
+		StatusComponent = NewComponent;
+		if (IsValid(NewComponent))
+		{
+			NewComponent->OnBuffStatusesChanged.AddUniqueDynamic(this, &ThisClass::HandleBuffStatusesChanged);
+		}
+	}
+
+	ClearFindTimer();
+	if (!IsValid(NewComponent) && IsValid(Pawn))
+	{
+		if (UWorld* World = Pawn->GetWorld())
+		{
+			TimerWorld = World;
+			World->GetTimerManager().SetTimer(FindComponentTimer,
+				FTimerDelegate::CreateUObject(this, &ThisClass::RebindStatusComponent), FindComponentRetryInterval, false);
+		}
+	}
+
+	RefreshStatuses();
 }
 
-ESlateVisibility UNF_BuffDebuffViewModel::GetMaxShieldPenaltyVisibility() const
+void UNF_BuffDebuffViewModel::UnbindStatusComponent()
 {
-    return bHasMaxShieldPenalty ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed;
+	if (UNF_BuffStatusComponent* Component = StatusComponent.Get())
+	{
+		Component->OnBuffStatusesChanged.RemoveDynamic(this, &ThisClass::HandleBuffStatusesChanged);
+	}
+	StatusComponent.Reset();
+}
+
+void UNF_BuffDebuffViewModel::ClearFindTimer()
+{
+	if (UWorld* World = TimerWorld.Get())
+	{
+		World->GetTimerManager().ClearTimer(FindComponentTimer);
+	}
+	FindComponentTimer.Invalidate();
+	TimerWorld.Reset();
+}
+
+void UNF_BuffDebuffViewModel::HandleBuffStatusesChanged()
+{
+	RefreshStatuses();
+}
+
+void UNF_BuffDebuffViewModel::RefreshStatuses()
+{
+	const UNF_BuffStatusComponent* Component = StatusComponent.Get();
+	SetStatuses(IsValid(Component) ? Component->GetBuffStatuses() : TArray<FNF_BuffStatusEntry>());
+}
+
+void UNF_BuffDebuffViewModel::SetStatuses(const TArray<FNF_BuffStatusEntry>& NewStatuses)
+{
+	UE_MVVM_SET_PROPERTY_VALUE(Statuses, NewStatuses);
+}
+
+float UNF_BuffDebuffViewModel::GetRemainingTime(const FNF_BuffStatusEntry& Status) const
+{
+	const UNF_BuffStatusComponent* Component = StatusComponent.Get();
+	return IsValid(Component) ? Component->GetRemainingTime(Status) : 0.f;
 }

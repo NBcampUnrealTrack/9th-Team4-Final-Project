@@ -21,6 +21,7 @@
 #include "UI/Widget/NF_TeamPanelWidget.h"
 #include "UI/Widget/NF_WeaponStatusWidget.h"
 #include "UI/Widget/NF_CrosshairPanelWidget.h"
+#include "UI/Widget/Status/NF_BuffDebuffWidget.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "UI/ViewModel/GamePlay/NF_GameFlowViewModel.h"
 #include "UI/ViewModel/GamePlay/NF_CrosshairViewModel.h"
@@ -33,7 +34,9 @@
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 #include "UI/ViewModel/Status/NF_WeaponStatusViewModel.h"
+#include "UI/ViewModel/Status/NF_ArmorSlotViewModel.h"
 #include "UI/Data/NF_WeaponUIDataAsset.h"
+#include "UI/Data/NF_ArmorUIDataAsset.h"
 #include "UI/Data/NF_BossUIDataAsset.h"
 #include "UI/ViewModel/Slots/NF_ConsumableSlotViewModel.h"
 
@@ -133,6 +136,19 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	WeaponStatusVM->SetUIData(WeaponUIData.Get());
 	RegisterOwnedViewModel(WeaponStatusVM.Get());
 
+	ArmorSlotVM = NewObject<UNF_ArmorSlotViewModel>(this);
+	if (IsValid(ArmorUIData))
+	{
+		ArmorSlotVM->SetUIData(ArmorUIData.Get());
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[NF HUD] %s: ArmorUIData가 지정되지 않아 아머 슬롯 텍스처를 표시할 수 없습니다. HUD BP의 Class Defaults에서 NF_ArmorUIDataAsset을 지정하세요."),
+			*GetName());
+	}
+	RegisterOwnedViewModel(ArmorSlotVM.Get());
+
 	CrosshairVM = NewObject<UNF_CrosshairViewModel>(this);
 	RegisterOwnedViewModel(CrosshairVM.Get());
 	
@@ -171,7 +187,14 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	if (!AssignViewModel(CrosshairPanelWidget.Get(), CrosshairVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(ShotBlockedIndicator.Get(), CrosshairVM.Get())){bAllAssigned = false;}
 	if (!AssignViewModel(WeaponStatusWidget.Get(), WeaponStatusVM.Get())){bAllAssigned = false;}
-	if (!AssignViewModel(BuffDebuffWidget.Get(), BuffVM)){bAllAssigned = false;}
+	if (!AssignViewModel(ArmorSlotWidget.Get(), ArmorSlotVM.Get())){bAllAssigned = false;}
+	// 버프창은 MVVM 바인딩 없이 C++에서 ViewModel을 받는다.
+	UNF_BuffDebuffWidget* BuffWidget = Cast<UNF_BuffDebuffWidget>(BuffDebuffWidget.Get());
+	if (!IsValid(BuffWidget))
+	{
+		UE_LOG(LogTemp, Error, TEXT("[NF HUD] BuffDebuffWidget의 부모가 UNF_BuffDebuffWidget이어야 합니다."));
+		bAllAssigned = false;
+	}
 	if (!IsValid(HitMarkerWidget.Get())) {bAllAssigned = false;}
 	if (IsValid(BloodScreenWidget.Get()) == false) {bAllAssigned = false;}
 	
@@ -185,6 +208,7 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	CrosshairPanelWidget->SetCrosshairViewModel(CrosshairVM.Get());
 	HitMarkerWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
 	BloodScreenWidget->SetHitFeedbackViewModel(HitFeedbackVM.Get());
+	BuffWidget->SetBuffDebuffViewModel(BuffVM);
 	bViewModelsInitialized = true;
 }
 
@@ -257,6 +281,10 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	{
 		BloodScreenWidget->SetHitFeedbackViewModel(nullptr);
 	}
+	if (UNF_BuffDebuffWidget* BuffWidget = Cast<UNF_BuffDebuffWidget>(BuffDebuffWidget.Get()))
+	{
+		BuffWidget->SetBuffDebuffViewModel(nullptr);
+	}
 	if (IsValid(WaitingLoadingWidget.Get()))
     {
         AssignViewModel(WaitingLoadingWidget.Get(), nullptr);
@@ -276,7 +304,7 @@ void UNF_GameHUDWidget::ClearChildViewModels()
 	AssignViewModel(CrosshairPanelWidget.Get(), nullptr);
 	AssignViewModel(ShotBlockedIndicator.Get(), nullptr);
 	AssignViewModel(WeaponStatusWidget.Get(), nullptr);
-	AssignViewModel(BuffDebuffWidget.Get(), nullptr);
+	AssignViewModel(ArmorSlotWidget.Get(), nullptr);
 	AssignViewModel(BossStatusWidget.Get(), nullptr);
 }
 
@@ -305,6 +333,7 @@ void UNF_GameHUDWidget::ReleaseHUDViewModels()
 	OwnedViewModels.Reset();
 	TeamPanelVM = nullptr;
 	WeaponStatusVM = nullptr;
+	ArmorSlotVM = nullptr;
 	CrosshairVM = nullptr;
 	HitFeedbackVM = nullptr;
 	ViewModelSubsystem.Reset();
