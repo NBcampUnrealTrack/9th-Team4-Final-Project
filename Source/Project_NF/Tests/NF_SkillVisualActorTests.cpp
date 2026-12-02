@@ -3,6 +3,8 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "TimerManager.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 
 // 로컬 수명/부착/정리 검사. 네트워크와 BP Niagara 외형은 별도 PIE 검증이 필요하다.
@@ -33,6 +35,48 @@ bool FNF_SkillVisualActorTest::RunTest(const FString& Parameters)
 		return Actor;
 	};
 	auto* Sustained = Spawn(false);
+	TestTrue(TEXT("Visual starts with a ready source"), Sustained->bLocalStarted);
+	// 늦은 참조 도착을 모사한다. BeginPlay 이후 참조가 없으면 시작하지 않고 OnRep에서 한 번 시작한다.
+	auto* LateSource = Spawn(false);
+	LateSource->bLocalStarted = false;
+	LateSource->SourceAvatar = nullptr;
+	LateSource->TryStartLocalVisual();
+	TestFalse(TEXT("Missing source delays local start"), LateSource->bLocalStarted);
+	LateSource->SourceAvatar = Source;
+	LateSource->OnRep_VisualReady();
+	TestTrue(TEXT("Source replication resumes local start"), LateSource->bLocalStarted);
+	TestFalse(TEXT("Ready source clears retry timer"), World->GetTimerManager().TimerExists(LateSource->VisualReadyTimer));
+	LateSource->OnRep_VisualReady();
+	TestTrue(TEXT("Repeated readiness keeps started state"), LateSource->bLocalStarted);
+	LateSource->StopVisual();
+	LateSource->bLocalStarted = false;
+	LateSource->OnRep_VisualReady();
+	TestFalse(TEXT("Stopped visual cannot restart on late replication"), LateSource->bLocalStarted);
+	auto* Charge = Spawn(false);
+	auto* Arrival = Spawn(false);
+	Arrival->bLocalStarted = false;
+	Arrival->PrecedingVisual = Charge;
+	Arrival->bHasPrecedingVisual = true;
+	Charge->StopVisualAfter(Arrival);
+	TestFalse(TEXT("Charge remains locally until arrival is ready"), Charge->bLocalStopped);
+	Arrival->OnRep_VisualReady();
+	TestTrue(TEXT("Ready arrival completes charge handoff"), Charge->bLocalStopped);
+	TestTrue(TEXT("Arrival started after handoff"), Arrival->bLocalStarted);
+	Arrival->StopVisual();
+	auto* AbortedCharge = Spawn(false);
+	auto* AbortedArrival = Spawn(false);
+	AbortedArrival->bLocalStarted = false;
+	AbortedCharge->StopVisualAfter(AbortedArrival);
+	AbortedArrival->StopVisual();
+	AbortedCharge->TryFinishTransition();
+	TestTrue(TEXT("Failed successor releases pending charge"), AbortedCharge->bLocalStopped);
+	auto* DriverMesh = NewObject<USkeletalMeshComponent>(Source, TEXT("Mesh"));
+	Source->AddInstanceComponent(DriverMesh); DriverMesh->RegisterComponent();
+	auto* DisplayMesh = NewObject<USkeletalMeshComponent>(Source, TEXT("VisualMesh"));
+	Source->AddInstanceComponent(DisplayMesh); DisplayMesh->RegisterComponent();
+	TestTrue(TEXT("Displayed mesh wins over animation driver mesh"), Sustained->GetSourceVisualMesh() == DisplayMesh);
+	Sustained->Settings.MeshName = TEXT("Mesh");
+	TestTrue(TEXT("Attachment mesh name does not override displayed mesh"), Sustained->GetSourceVisualMesh() == DisplayMesh);
 	TestTrue(TEXT("Visual attaches to caster"), Sustained->GetAttachParentActor() == Source);
 	TestFalse(TEXT("Cosmetic actor collision is disabled"), Sustained->GetActorEnableCollision());
 	Source->SetActorLocation(FVector(100, 0, 0));

@@ -61,7 +61,7 @@ bool UNFGA_ActiveSkillBase::BeginLocalPreview()
 void UNFGA_ActiveSkillBase::CommitExecute(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo)
 {
-	StopChargeVisual();
+	StopChargeVisual(true);
 	Super::CommitExecute(Handle, ActorInfo, ActivationInfo);
 	if (IsActive() && GetSkillType() == ENF_SkillType::Active) { StartCastCamera(); }
 	if (IsActive() && GetSkillType() == ENF_SkillType::Active && ActorInfo && ActorInfo->IsNetAuthority()
@@ -102,13 +102,16 @@ void UNFGA_ActiveSkillBase::StartSkillVisual()
 	if (!IsValid(Visual)) { return; }
 	// BP BeginPlay/VisualStarted가 동기적으로 GA를 취소해도 종료 경로가 이 액터를 찾는다.
 	ActiveSkillVisual = Visual;
-	if (!Visual->InitializeVisual(Avatar, Settings, bSkillVisualInstant))
+	auto* PreviousVisual = ActiveChargeVisualActor.Get();
+	if (!Visual->InitializeVisual(Avatar, Settings, bSkillVisualInstant, false, PreviousVisual))
 	{
 		ActiveSkillVisual = nullptr;
 		Visual->Destroy();
 		return;
 	}
 	Visual->FinishSpawning(SpawnTransform);
+	if (IsValid(PreviousVisual)) { PreviousVisual->StopVisualAfter(Visual); }
+	ActiveChargeVisualActor = nullptr;
 	if (!IsActive() && IsValid(Visual)) { Visual->StopVisual(); }
 }
 
@@ -146,6 +149,35 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 			if (!IsActive()) { Visual->Destroy(); ActiveChargeMontageVisual = nullptr; }
 		}
 	}
+	const auto& ActorSettings = Settings.ChargeVisual.ActorVisualSettings;
+	if (IsActive() && !IsValid(ActiveChargeVisualActor) && ActorSettings.VisualActorClass && ActorSettings.IsValid()
+		&& !ActorSettings.VisualActorClass->HasAnyClassFlags(CLASS_Abstract))
+	{
+		AActor* Avatar = GetAvatarActorFromActorInfo();
+		if (IsValid(Avatar) && Avatar->GetWorld())
+		{
+			FNF_SkillVisualSettings ChargeSettings = ActorSettings;
+			ChargeSettings.InstantDuration = GetCastTime();
+			const FTransform Transform = FTransform(ChargeSettings.RotationOffset, ChargeSettings.LocationOffset, ChargeSettings.Scale)
+				* Avatar->GetActorTransform();
+			auto* Visual = Avatar->GetWorld()->SpawnActorDeferred<ANF_SkillVisualActor>(ChargeSettings.VisualActorClass,
+				Transform, Avatar, Cast<APawn>(Avatar), ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (IsValid(Visual))
+			{
+				ActiveChargeVisualActor = Visual;
+				if (!Visual->InitializeVisual(Avatar, ChargeSettings, false, true))
+				{
+					ActiveChargeVisualActor = nullptr;
+					Visual->Destroy();
+				}
+				else
+				{
+					Visual->FinishSpawning(Transform);
+					if (!IsActive()) { Visual->StopVisual(); ActiveChargeVisualActor = nullptr; }
+				}
+			}
+		}
+	}
 	if (!IsActive() || !Settings.ChargeVisual.NiagaraSystem || IsValid(ActiveChargeVisual)) { return; }
 	FNF_SkillChargeVisualSettings VisualSettings = Settings.ChargeVisual;
 	if (VisualSettings.MeshName.IsNone() && Info->SkeletalMeshComponent.IsValid())
@@ -155,8 +187,13 @@ void UNFGA_ActiveSkillBase::StartChargeVisual()
 	ActiveChargeVisual = ANF_SkillCastVisual::SpawnForCharge(GetAvatarActorFromActorInfo(), VisualSettings, GetCastTime());
 }
 
-void UNFGA_ActiveSkillBase::StopChargeVisual()
+void UNFGA_ActiveSkillBase::StopChargeVisual(bool bKeepMaterialActor)
 {
+	if (!bKeepMaterialActor)
+	{
+		if (IsValid(ActiveChargeVisualActor)) { ActiveChargeVisualActor->StopVisual(); }
+		ActiveChargeVisualActor = nullptr;
+	}
 	if (IsValid(ActiveSkillCamera)) { ActiveSkillCamera->StopCharge(); }
 	if (IsValid(ActiveChargeSound)) { ActiveChargeSound->Destroy(); }
 	ActiveChargeSound = nullptr;
@@ -220,7 +257,7 @@ bool UNFGA_ActiveSkillBase::DeferExecutionForCastMontage(FSimpleDelegate Executi
 		if (IsActive()) { EndAbility(CurrentSpecHandle, Info, CurrentActivationInfo, true, true); }
 		return true;
 	}
-	StopChargeVisual();
+	StopChargeVisual(true);
 	bWaitingForCastMontage = true;
 	bCastMontageRequested = true; // CommitExecute must not replay the completed montage.
 	PendingMontageExecution = MoveTemp(Execution);
@@ -644,7 +681,7 @@ void UNFGA_ActiveSkillBase::StartAutomaticExecution()
 {
 	if (DeferExecutionForCastMontage(FSimpleDelegate::CreateUObject(this, &ThisClass::StartAutomaticExecution))) { return; }
 	if (!IsActive()) { return; }
-	StopChargeVisual();
+	StopChargeVisual(true);
 	const FGameplayAbilityActorInfo* Info = GetCurrentActorInfo();
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (!Info || !Info->IsNetAuthority() || !IsValid(Avatar) || !GetActiveSettings().ExecutionActorClass || !CanContinueSkillExecution()
