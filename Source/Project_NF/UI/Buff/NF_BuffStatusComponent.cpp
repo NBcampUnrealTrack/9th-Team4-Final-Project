@@ -6,9 +6,75 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "GAS/Effects/NFGE_Bleed.h"
+#include "GAS/Effects/NFGE_TacticalSkills.h"
+#include "GAS/Tags/NFTag_BossCombat.h"
+#include "GAS/Tags/NFTag_BossReward.h"
 #include "GAS/Tags/NFTag_Skill.h"
 #include "GamePlay/Combat/Skill/Passive/NFGA_PassiveSkillBase.h"
 #include "Net/UnrealNetwork.h"
+
+namespace
+{
+	struct FNF_TagStatusSource
+	{
+		FGameplayTag StateTag;
+		bool bIsDebuff = false;
+	};
+
+	// 버프창에 그대로 전달할 ASC 상태 태그. 항목의 EffectTag는 이 상태 태그 자체다.
+	const TArray<FNF_TagStatusSource>& GetTagStatusSources()
+	{
+		static const TArray<FNF_TagStatusSource> Sources = {
+			{ NFTag_BossReward::State_KeyHolder, false },
+			{ NFTag_BossReward::State_Debuff_LowestContributionPenalty, true },
+			{ NFTacticalTags::DamageReduction, false },
+			{ NFTag_BossCombat::State_Stunned, true },
+		};
+		return Sources;
+	}
+
+	// 태그를 부여한 GE 중 가장 늦게 끝나는 것을 시간 기준으로 쓴다.
+	// GE 없이 직접 붙은 태그나 무기한 GE는 시간 표시 없이 유지한다.
+	bool MakeTagStatus(const UAbilitySystemComponent& ASC, const FNF_TagStatusSource& Source, double Now, FNF_BuffStatusEntry& Entry)
+	{
+		if (!Source.StateTag.IsValid() || !ASC.HasMatchingGameplayTag(Source.StateTag)) { return false; }
+
+		Entry.EffectTag = Source.StateTag;
+		Entry.bActive = true;
+		Entry.bIsDebuff = Source.bIsDebuff;
+		Entry.StackCount = 1;
+		Entry.MaxStackCount = 1;
+
+		bool bHasTimedEffect = false;
+		bool bHasInfiniteEffect = false;
+		const FGameplayEffectQuery Query = FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(FGameplayTagContainer(Source.StateTag));
+		for (const FActiveGameplayEffectHandle& Handle : ASC.GetActiveEffects(Query))
+		{
+			const FActiveGameplayEffect* Active = ASC.GetActiveGameplayEffect(Handle);
+			if (!Active || Active->bIsInhibited) { continue; }
+
+			const float Duration = Active->GetDuration();
+			if (Duration <= 0.f) { bHasInfiniteEffect = true; continue; }
+
+			const double EndTime = Active->GetEndTime();
+			if (EndTime > Entry.EndServerTime)
+			{
+				Entry.EndServerTime = EndTime;
+				Entry.Duration = Duration;
+			}
+			bHasTimedEffect = true;
+		}
+
+		Entry.bInfinite = bHasInfiniteEffect || !bHasTimedEffect;
+		if (Entry.bInfinite)
+		{
+			Entry.EndServerTime = 0.0;
+			Entry.Duration = 0.f;
+			return true;
+		}
+		return Entry.EndServerTime > Now;
+	}
+}
 
 UNF_BuffStatusComponent::UNF_BuffStatusComponent()
 {
@@ -143,6 +209,11 @@ void UNF_BuffStatusComponent::RefreshStatuses()
 			Entry.Duration = Active->Spec.GetDuration();
 			Entry.EndServerTime = Active->GetEndTime();
 			if (Entry.EndServerTime > Now) { MergeStatus(Next, Entry); }
+		}
+		for (const FNF_TagStatusSource& Source : GetTagStatusSources())
+		{
+			FNF_BuffStatusEntry Entry;
+			if (MakeTagStatus(*ASC, Source, Now, Entry)) { MergeStatus(Next, Entry); }
 		}
 	}
 	Next.Sort([](const auto& A, const auto& B) { return A.EffectTag.GetTagName().LexicalLess(B.EffectTag.GetTagName()); });

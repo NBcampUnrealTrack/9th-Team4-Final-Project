@@ -44,6 +44,10 @@ private:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UUserWidget> DeathStatusWidget;
 
+	// 메인 HUD와 같은 킬로그 VM(ViewModelSubsystem 소유)을 공유한다.
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> KillFeedWidget;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_PlayerStatusViewModel> TargetStatusVM;
 

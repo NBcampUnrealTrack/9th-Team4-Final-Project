@@ -3,6 +3,7 @@
 #include "Core/NF_GameMode.h"
 #include "Core/NF_GameState.h"
 #include "Core/Spawn/NF_TeamPlayerStart.h"
+#include "Data/DataAsset/NF_GameModeDataAsset.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
@@ -344,7 +345,18 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(
 	ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>();
 	if (!IsValid(NFGameState))return;
 
-	const float ActualDelaySeconds = FMath::Max(0.1f, RespawnDelaySeconds);
+	const UNF_GameModeDataAsset* Settings = nullptr;
+	const ANF_GameMode* GameMode = World->GetAuthGameMode<ANF_GameMode>();
+	if (IsValid(GameMode))
+	{
+		Settings = GameMode->GetGameModeDataAsset();
+	}
+	if (!IsValid(Settings))
+	{
+		Settings = GetDefault<UNF_GameModeDataAsset>();
+	}
+
+	const float ActualDelaySeconds = FMath::Max(0.1f, Settings->RespawnDelaySeconds);
 	const double RespawnEndServerTime =NFGameState->GetServerWorldTimeSeconds() + ActualDelaySeconds;
 
 	SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::RespawnPending, RespawnEndServerTime);

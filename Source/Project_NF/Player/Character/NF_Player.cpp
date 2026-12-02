@@ -251,8 +251,7 @@ void ANF_Player::ConfigData()
 		NF_PlayerState->OnTeamIDChanged.AddUObject(NF_PlayerVisualMeshCustomizedComponent.Get(), &UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor);
 		NF_PlayerVisualMeshCustomizedComponent->ApplyTeamColor();
 	}
-	
-	//민웅님 요청 추가
+	//민웅 추가
 	UNF_BuffStatusComponent::EnsureForActor(this);
 }
 

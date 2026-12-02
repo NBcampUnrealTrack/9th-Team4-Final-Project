@@ -33,6 +33,7 @@ public:
 	UNF_MonsterAttributeSet();
 	
 	APlayerState* GetLethalDamageInstigatorPlayerState() const;
+	APlayerState* GetTopAssistPlayerState(const APlayerState* Killer) const;
 
 	void ConfirmOutOfHealth(APlayerState* Killer);
 	
@@ -88,6 +89,7 @@ public:
 	
 private:
 	bool bIsOutOfHealth = false;
+	TMap<TWeakObjectPtr<APlayerState>, float> AssistDamageByPlayer;
 	
 protected:
 	UFUNCTION()

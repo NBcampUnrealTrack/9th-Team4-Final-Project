@@ -83,6 +83,7 @@ public:
 	}
 	
 	void ApplyBasicAttackHit(float DamageOverride = -1.0f);
+	void TryStartHalfHealthStagger();
 	
 	TSubclassOf<UGameplayEffect> FindDamageToPlayerEffect() const;
 
@@ -96,6 +97,9 @@ public:
 	FNFOnMonsterDied OnMonsterDied;
 	
 	FVector GetHomeLocation() const;
+	void SetSpawnPatrolArea(const FVector& Center, float Radius);
+	bool IsOutsideSpawnPatrolArea() const;
+	void SetReturnMovementSpeedMultiplier(float Multiplier);
 
 	void ApplyGroupDamageAggro(AActor* TargetActor);
 
@@ -174,13 +178,17 @@ protected:
 	UFUNCTION()
 	void HandleMonsterDamaged(float Damage,	AActor* DamageSource);
 
-	UFUNCTION()
-	void ClearHitReactState();
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayHitReact(bool bRestartMontage);
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat")
 	TObjectPtr<UAnimMontage> HitReactMontage;
 
-	FTimerHandle HitReactTimerHandle;
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Combat",
+		meta = (ClampMin = "0.01", Units = "s"))
+	float HalfHealthStaggerDuration = 0.3f;
+
+	double NextHitReactTime = 0.0;
 	
 	//death
 	UFUNCTION()
@@ -243,12 +251,23 @@ protected:
 		ENF_MonsterAttributeProfile::Default;
 	
 private:
+	void FinishHalfHealthStagger();
+
+	bool bHasConsumedHalfHealthStagger = false;
+	bool bHalfHealthStaggerActive = false;
+	FTimerHandle HalfHealthStaggerTimerHandle;
+
 	bool bCorpseRemovalStarted = false;
 	FVector HomeLocation;
+	TOptional<FVector> SpawnPatrolCenter;
+	float SpawnPatrolRadius = 0.0f;
+	float ReturnMovementSpeedMultiplier = 1.0f;
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;
 	
-	void GrantExperienceToKiller();
+	void GrantExperienceRewards();
+	void GrantExperienceToPlayer(const APlayerState* Recipient,
+		TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const;
 	void SpawnMonsterDrops();
 	bool FindMonsterDropLocation(FVector& OutDropLocation) const;
 	

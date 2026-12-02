@@ -7,6 +7,7 @@
 
 class UTexture2D;
 class UNF_ConsumableComponent;
+class UNF_KeyBindingSubsystem;
 
 // 소모품 시스템이 뷰모델에 전달할 UI용 데이터.
 USTRUCT(BlueprintType)
@@ -46,11 +47,15 @@ protected:
 
 private:
 	void BindConsumableComponent(UNF_ConsumableComponent* NewComponent);
+	void BindKeyBinding(UNF_KeyBindingSubsystem* NewKeyBinding);
+	FText ResolveShortcutText() const;
 
 	UFUNCTION()
 	void RefreshSlot();
 
 	TWeakObjectPtr<UNF_ConsumableComponent> ConsumableComponent;
+	TWeakObjectPtr<UNF_KeyBindingSubsystem> BoundKeyBinding;
+	FDelegateHandle KeyBindingChangedHandle;
 	
 public:
 	void UpdateSlot(const FNF_ConsumableSlotViewData& NewData);
