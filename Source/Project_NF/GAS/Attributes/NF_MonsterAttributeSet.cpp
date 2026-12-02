@@ -3,6 +3,7 @@
 #include "GameplayEffectExtension.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
+#include "Monster/NF_Monster.h"
 #include "Monster/NF_MonsterWaterPrisonComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Controller/NF_PlayerController.h"
@@ -154,23 +155,30 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 	if (bIsOutOfHealth) { return; }
 
 	AActor* Instigator = Data.EffectSpec.GetContext().GetOriginalInstigator();
-	APlayerState* KillerPlayerState = Cast<APlayerState>(Instigator);
-	if (!IsValid(KillerPlayerState))
+	APlayerState* AttackerPlayerState = Cast<APlayerState>(Instigator);
+	if (!IsValid(AttackerPlayerState))
 	{
 		if (const APawn* InstigatorPawn = Cast<APawn>(Instigator))
 		{
-			KillerPlayerState = InstigatorPawn->GetPlayerState();
+			AttackerPlayerState = InstigatorPawn->GetPlayerState();
 		}
 	}
 
 	const float HealthBefore = GetHealth();
 	const float NewHealth = FMath::Clamp(HealthBefore - Damage, 0.0f, GetMaxHealth());
 
+	ANF_Monster* Monster = Cast<ANF_Monster>(TargetActor);
+	if (IsValid(AttackerPlayerState) && NewHealth < HealthBefore
+		&& Monster && Monster->HasAuthority() && Monster->IsEliteMonster())
+	{
+		AssistDamageByPlayer.FindOrAdd(AttackerPlayerState) += HealthBefore - NewHealth;
+	}
+
 	const UObject* SourceObject = Data.EffectSpec.GetContext().GetSourceObject();
-	if (NewHealth < HealthBefore && IsValid(KillerPlayerState)
+	if (NewHealth < HealthBefore && IsValid(AttackerPlayerState)
 		&& Cast<ANF_WeaponProjectile>(SourceObject))
 	{
-		auto* AttackerPC = Cast<ANF_PlayerController>(KillerPlayerState->GetOwner());
+		auto* AttackerPC = Cast<ANF_PlayerController>(AttackerPlayerState->GetOwner());
 		if (IsValid(AttackerPC))
 		{
 			AttackerPC->NotifyWeaponHitConfirmed();
@@ -179,11 +187,17 @@ void UNF_MonsterAttributeSet::PostGameplayEffectExecute(
 
 	if (NewHealth <= 0.0f)
 	{
-		ConfirmOutOfHealth(KillerPlayerState);
+		ConfirmOutOfHealth(AttackerPlayerState);
 		return;
 	}
 
+	const float HalfHealth = GetMaxHealth() * 0.5f;
 	SetHealth(NewHealth);
+	if (IsValid(Monster) && IsValid(AttackerPlayerState)
+		&& HealthBefore > HalfHealth && NewHealth <= HalfHealth)
+	{
+		Monster->TryStartHalfHealthStagger();
+	}
 
 	UE_LOG(
 		LogTemp,
@@ -225,4 +239,22 @@ APlayerState*
 UNF_MonsterAttributeSet::GetLethalDamageInstigatorPlayerState() const
 {
 	return LethalDamageInstigatorPlayerState.Get();
+}
+
+APlayerState* UNF_MonsterAttributeSet::GetTopAssistPlayerState(const APlayerState* Killer) const
+{
+	APlayerState* TopAssist = nullptr;
+	float TopDamage = 0.0f;
+	for (const auto& Entry : AssistDamageByPlayer)
+	{
+		APlayerState* Contributor = Entry.Key.Get();
+		if (!IsValid(Contributor) || Contributor == Killer || Entry.Value <= TopDamage)
+		{
+			continue;
+		}
+
+		TopAssist = Contributor;
+		TopDamage = Entry.Value;
+	}
+	return TopAssist;
 }

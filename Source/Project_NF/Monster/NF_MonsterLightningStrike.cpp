@@ -1,4 +1,5 @@
 #include "Monster/NF_MonsterLightningStrike.h"
+#include "Monster/AI/NF_MonsterAIController.h"
 #include "Monster/NF_Monster.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -72,9 +73,9 @@ void ANF_MonsterLightningStrike::Strike()
 	TSet<UAbilitySystemComponent*> DamagedTargets;
 	for (const FOverlapResult& Hit : Hits)
 	{
-		const APawn* Pawn = Cast<APawn>(Hit.GetActor());
-		if (!IsValid(Pawn) || !Pawn->IsPlayerControlled()) { continue; }
-		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Hit.GetActor());
+		AActor* TargetActor = Hit.GetActor();
+		if (!ANF_MonsterAIController::IsValidPlayerTarget(TargetActor)) { continue; }
+		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetActor);
 		if (!IsValid(TargetASC) || DamagedTargets.Contains(TargetASC)) { continue; }
 		FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
 		Context.AddSourceObject(this);
