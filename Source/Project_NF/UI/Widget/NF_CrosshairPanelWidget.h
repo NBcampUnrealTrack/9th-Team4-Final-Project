@@ -21,7 +21,12 @@ public:
 
 	void SetCrosshairViewModel(UNF_CrosshairViewModel* NewViewModel);
 
+	/** 기본 크로스헤어 교체. 지금 기본 크로스헤어를 띄우는 중이면 바로 바뀌고, 스코프 중이면 줌 해제 때 적용된다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|UI|Crosshair")
+	void SetDefaultCrosshairClass(TSubclassOf<UUserWidget> NewClass);
+	
 protected:
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
 	UPROPERTY(BlueprintReadOnly, Category = "NF|UI|Crosshair", meta = (BindWidget))
@@ -42,4 +47,8 @@ private:
 	
 	UE::FieldNotification::FFieldId SpreadFieldId;
 	FDelegateHandle SpreadChangedHandle;
+	
+	/** 옵션에서 저장한 크로스헤어를 기본값으로 적용 */
+	void ApplySavedCrosshairPreset();
+	FDelegateHandle CrosshairPresetChangedHandle;
 };
