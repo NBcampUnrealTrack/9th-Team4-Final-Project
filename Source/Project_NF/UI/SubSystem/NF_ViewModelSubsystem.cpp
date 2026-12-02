@@ -16,6 +16,7 @@
 #include "GameFramework/PlayerState.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
+#include "UI/ViewModel/GamePlay/NF_KillFeedViewModel.h"
 
 void UNF_ViewModelSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -30,6 +31,10 @@ void UNF_ViewModelSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     }
 
     MonsterStatusViewModel = NewObject<UNF_MonsterStatusViewModel>(this);
+
+    // HUD가 아닌 Subsystem이 소유한다. 사망 시 관전 HUD로 바뀌어도 표시 중인 킬로그가 유지된다.
+    KillFeedViewModel = NewObject<UNF_KillFeedViewModel>(this);
+    RegisterViewModel(KillFeedViewModel.Get());
     
     BindPlayerController(PlayerController);
     BindBossRegistry(PlayerController ? PlayerController->GetWorld() : (LocalPlayer ? LocalPlayer->GetWorld() : nullptr));
@@ -56,6 +61,7 @@ void UNF_ViewModelSubsystem::Deinitialize()
     }
 
     ManagedViewModels.Reset();
+    KillFeedViewModel = nullptr;
     CurrentViewModelContext.Reset();
 
     Super::Deinitialize();

@@ -3,6 +3,14 @@
 
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
 #include "GamePlay/ConsumableItems/Data/NF_ConsumableItemDataAsset.h"
+#include "Core/Input/NF_KeyBindingSubsystem.h"
+#include "Engine/LocalPlayer.h"
+
+namespace
+{
+	// NF_KeyBindingSubsystem의 힐팩 사용 바인딩 Id
+	const FName HealPackKeyBindingId(TEXT("UseHealPack"));
+}
 
 void UNF_ConsumableSlotViewModel::OnInitializeViewModel()
 {
@@ -11,6 +19,9 @@ void UNF_ConsumableSlotViewModel::OnInitializeViewModel()
 
 void UNF_ConsumableSlotViewModel::OnViewModelContextChanged()
 {
+	const ULocalPlayer* LocalPlayer = GetViewModelContext().LocalPlayer.Get();
+	BindKeyBinding(IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UNF_KeyBindingSubsystem>() : nullptr);
+
 	UNF_ConsumableComponent* NewComponent = nullptr;
 
 	if (APawn* Pawn = GetViewModelContext().Pawn.Get())
@@ -23,7 +34,36 @@ void UNF_ConsumableSlotViewModel::OnViewModelContextChanged()
 
 void UNF_ConsumableSlotViewModel::OnDeinitializeViewModel()
 {
+	BindKeyBinding(nullptr);
 	BindConsumableComponent(nullptr);
+}
+
+void UNF_ConsumableSlotViewModel::BindKeyBinding(UNF_KeyBindingSubsystem* NewKeyBinding)
+{
+	if (BoundKeyBinding.Get() == NewKeyBinding) return;
+
+	if (UNF_KeyBindingSubsystem* Previous = BoundKeyBinding.Get())
+	{
+		Previous->OnKeyBindingsChanged.Remove(KeyBindingChangedHandle);
+	}
+	KeyBindingChangedHandle.Reset();
+	BoundKeyBinding = NewKeyBinding;
+
+	if (NewKeyBinding)
+	{
+		KeyBindingChangedHandle = NewKeyBinding->OnKeyBindingsChanged.AddUObject(this, &UNF_ConsumableSlotViewModel::RefreshSlot);
+	}
+}
+
+FText UNF_ConsumableSlotViewModel::ResolveShortcutText() const
+{
+	FNF_KeyBindingInfo Info;
+	const UNF_KeyBindingSubsystem* KeyBinding = BoundKeyBinding.Get();
+	if (KeyBinding && KeyBinding->GetBinding(HealPackKeyBindingId, Info) && Info.CurrentKey.IsValid())
+	{
+		return UNF_KeyBindingSubsystem::GetKeyDisplayText(Info.CurrentKey);
+	}
+	return FText::GetEmpty();
 }
 
 void UNF_ConsumableSlotViewModel::BindConsumableComponent(UNF_ConsumableComponent* NewComponent)
@@ -51,6 +91,7 @@ void UNF_ConsumableSlotViewModel::RefreshSlot()
 	constexpr int32 PotionSlotIndex = 0;
 
 	FNF_ConsumableSlotViewData ViewData;
+	ViewData.ShortcutText = ResolveShortcutText();
 	FNF_ConsumableSlot Slot;
 
 	UNF_ConsumableComponent* Component = ConsumableComponent.Get();

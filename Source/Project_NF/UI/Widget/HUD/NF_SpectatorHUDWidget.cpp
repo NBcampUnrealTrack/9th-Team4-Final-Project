@@ -9,6 +9,8 @@
 #include "MVVMViewModelBase.h"
 #include "Player/State/NF_PlayerState.h"
 #include "UI/Data/NF_ViewModelContext.h"
+#include "UI/SubSystem/NF_ViewModelSubsystem.h"
+#include "UI/ViewModel/GamePlay/NF_KillFeedViewModel.h"
 #include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
 #include "UI/Widget/NF_PlayerStatusWidget.h"
@@ -58,6 +60,14 @@ void UNF_SpectatorHUDWidget::NativeConstruct()
     AssignSpectatorViewModel(PlayerStatusWidget.Get(), TargetStatusVM.Get());
     AssignSpectatorViewModel(DeathStatusWidget.Get(), DeathStatusVM.Get());
 
+    if (const ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
+    {
+        if (UNF_ViewModelSubsystem* Subsystem = LocalPlayer->GetSubsystem<UNF_ViewModelSubsystem>())
+        {
+            AssignSpectatorViewModel(KillFeedWidget.Get(), Subsystem->GetKillFeedViewModel());
+        }
+    }
+
     SetTargetVisible(false);
     RefreshSpectator();
 }
@@ -67,6 +77,7 @@ void UNF_SpectatorHUDWidget::NativeDestruct()
     AssignSpectatorViewModel(SpectatorHeaderWidget.Get(), nullptr);
     AssignSpectatorViewModel(PlayerStatusWidget.Get(), nullptr);
     AssignSpectatorViewModel(DeathStatusWidget.Get(), nullptr);
+    AssignSpectatorViewModel(KillFeedWidget.Get(), nullptr);
 
     ClearTarget();
 

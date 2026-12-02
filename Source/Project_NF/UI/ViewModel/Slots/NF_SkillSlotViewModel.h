@@ -10,6 +10,7 @@
 #include "NF_SkillSlotViewModel.generated.h"
 
 class UNF_BuildComponent;
+class UNF_KeyBindingSubsystem;
 class UNF_PlayerLevelAttribute;
 class UTexture2D;
 class UWorld;
@@ -77,6 +78,9 @@ private:
     bool ShouldShowCooldown() const;
     bool IsFrameLocked() const;
     void BroadcastFrameState();
+    void BindKeyBinding();
+    void UnbindKeyBinding();
+    void RefreshShortcutText();
     
     UPROPERTY(BlueprintReadOnly, Category = "SkillSlot",meta = (AllowPrivateAccess = "true"))
     ENF_ItemType SlotType = ENF_ItemType::ActiveSkill;
@@ -119,6 +123,8 @@ private:
     TWeakObjectPtr<UNF_BuildComponent> BuildComponent;
     TWeakObjectPtr<UNF_PlayerLevelAttribute> BoundLevelAttribute;
     FDelegateHandle UnlockChangedHandle;
+    TWeakObjectPtr<UNF_KeyBindingSubsystem> BoundKeyBinding;
+    FDelegateHandle KeyBindingChangedHandle;
     bool bIsUnlocked = false;
     TWeakObjectPtr<UWorld> TimerWorld;
     FTimerHandle RefreshTimerHandle;

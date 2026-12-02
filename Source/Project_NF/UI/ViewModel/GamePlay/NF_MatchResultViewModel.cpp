@@ -43,7 +43,7 @@ void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const 
 		}
 		else
 		{
-			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Defeat", "<Team>{0}팀</> 패배"), FText::AsNumber(LocalTeamId));
+			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Defeat", "<TeamDefeat>{0}팀</> 패배"), FText::AsNumber(LocalTeamId));
 		}
 	}
 

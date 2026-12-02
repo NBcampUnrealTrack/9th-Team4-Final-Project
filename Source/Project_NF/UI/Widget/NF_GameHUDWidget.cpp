@@ -116,8 +116,8 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
 	RegisterOwnedViewModel(GameFlowVM);
 
-	UNF_KillFeedViewModel* KillFeedVM = NewObject<UNF_KillFeedViewModel>(this);
-	RegisterOwnedViewModel(KillFeedVM);
+	// 킬로그 VM은 Subsystem 소유. HUD는 연결만 하고 해제하지 않는다.
+	UNF_KillFeedViewModel* KillFeedVM = Subsystem->GetKillFeedViewModel();
 
 	UNF_MinimapViewModel* MinimapVM = NewObject<UNF_MinimapViewModel>(this);
 	RegisterOwnedViewModel(MinimapVM);
