@@ -24,6 +24,7 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	/** Optional Blueprint widgets. A native name/bar layout is created when absent. */
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -32,12 +33,26 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UProgressBar> PB_Health;
 
+	/** Screen-space bars keep a constant pixel size, so shrink them as the monster gets farther from the camera. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|MonsterStatus|DistanceScale", meta = (ClampMin = "0.0", Units = "cm"))
+	float FullScaleDistance = 1000.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|MonsterStatus|DistanceScale", meta = (ClampMin = "0.0", Units = "cm"))
+	float MinScaleDistance = 4000.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|MonsterStatus|DistanceScale", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float MinScale = 0.5f;
+
 private:
 	void BindObservedMonster();
 	void EnsureNativeLayout();
 	void RefreshDisplay();
 	void HandleViewModelChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
 	void UnbindViewModel();
+	void UpdateDistanceScale();
+	void ApplyDistanceScale(float NewScale);
+
+	float CurrentDistanceScale = 1.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_MonsterStatusViewModel> ViewModel;

@@ -9,6 +9,7 @@
 #include "GameFramework/Character.h"
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Movement.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
+#include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "UObject/UnrealType.h"
 #include "NiagaraSystem.h"
@@ -94,6 +95,19 @@ bool FNF_SkillChargeVisualTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Skill without charge asset still activates"), ASC->TryActivateAbility(Handle));
 	TestNull(TEXT("Unset charge asset creates no actor"), Skill->ActiveChargeVisual.Get());
 	ASC->CancelAbilityHandle(Handle);
+	Skill->GetMutableActiveDefaults().ChargeVisual.ActorVisualSettings.VisualActorClass = ANF_SkillVisualActor::StaticClass();
+	TestTrue(TEXT("Charge visual BP path activates without Niagara"), ASC->TryActivateAbility(Handle));
+	auto* ChargeActor = Skill->ActiveChargeVisualActor.Get();
+	TestNotNull(TEXT("Charge visual actor created"), ChargeActor);
+	if (ChargeActor)
+	{
+		TestTrue(TEXT("Actor exposes charge phase"), ChargeActor->IsChargeVisual());
+		TestEqual(TEXT("Charge duration follows cast time"), ChargeActor->GetVisualDuration(), 1.f);
+	}
+	ASC->CancelAbilityHandle(Handle);
+	TestNull(TEXT("Cancel clears material charge actor"), Skill->ActiveChargeVisualActor.Get());
+	if (ChargeActor) { TestTrue(TEXT("Canceled actor enters cleanup"), ChargeActor->GetLifeSpan() > 0.f); }
+	Skill->GetMutableActiveDefaults().ChargeVisual.ActorVisualSettings.VisualActorClass = nullptr;
 	Skill->GetMutableActiveDefaults().ChargeVisual.NiagaraSystem = NewObject<UNiagaraSystem>();
 	TestTrue(TEXT("Configured charge activates"), ASC->TryActivateAbility(Handle));
 	TWeakObjectPtr<ANF_SkillCastVisual> CanceledVisual = Skill->ActiveChargeVisual.Get();

@@ -176,6 +176,11 @@ bool UNF_MonsterWaterPrisonComponent::TryHandleDamage(float Damage)
 	return false;
 }
 
+bool UNF_MonsterWaterPrisonComponent::IsWaterPrisonCollision(const UPrimitiveComponent* Component) const
+{
+	return WaterPrisonCollision.Get() == Component;
+}
+
 bool UNF_MonsterWaterPrisonComponent::ShouldDeferCorpseRemoval() const
 {
 	return Phase != ENF_MonsterWaterPrisonPhase::Resolved

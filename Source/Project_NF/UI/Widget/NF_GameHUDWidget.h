@@ -7,6 +7,7 @@
 class UNF_ConsumableSlotWidget;
 class UNF_ShotBlockedIndicator;
 class UNF_WeaponUIDataAsset;
+class UNF_ArmorUIDataAsset;
 class UNF_BossUIDataAsset;
 
 class UNF_ViewModelSubsystem;
@@ -18,6 +19,7 @@ class UNF_HitMarkerWidget;
 class UNF_BuffDebuffViewModel;
 class UNF_TeamPanelViewModel;
 class UNF_WeaponStatusViewModel;
+class UNF_ArmorSlotViewModel;
 class UNF_CrosshairViewModel;
 
 class UNF_PlayerStatusWidget;
@@ -93,6 +95,9 @@ protected:
 	TObjectPtr<UNF_WeaponStatusWidget> WeaponStatusWidget;
 
 	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UUserWidget> ArmorSlotWidget;
+
+	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNF_CrosshairPanelWidget> CrosshairPanelWidget;
 	
 	UPROPERTY(meta = (BindWidget))
@@ -137,6 +142,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_WeaponStatusViewModel> WeaponStatusVM;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_ArmorSlotViewModel> ArmorSlotVM;
+
 	UPROPERTY(EditDefaultsOnly, Category = "NF|UI")
 	TSubclassOf<UNF_BuffDebuffViewModel> BuffDebuffVM;
 	
@@ -153,6 +161,10 @@ private:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Weapon", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UNF_WeaponUIDataAsset> WeaponUIData;
+
+	// 아머 슬롯(머리/상체/하체) 텍스처
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Armor", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_ArmorUIDataAsset> ArmorUIData;
 
 	// 보스 아이콘 매핑. 비어 있으면 보스 아이콘을 숨긴다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Boss", meta = (AllowPrivateAccess = "true"))

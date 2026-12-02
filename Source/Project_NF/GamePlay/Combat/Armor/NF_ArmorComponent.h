@@ -8,6 +8,9 @@
 
 class UNF_ArmorComponentConfigDataAsset;
 
+// 장착 방어구 구성이 바뀌면 서버와 클라이언트(OnRep) 모두에서 발생한다. 최신 상태는 GetEquippedArmor로 조회한다.
+DECLARE_MULTICAST_DELEGATE(FNF_OnEquippedArmorChanged);
+
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class PROJECT_NF_API UNF_ArmorComponent : public UActorComponent
 {
@@ -42,6 +45,8 @@ public:
 	
 	class USkeletalMeshComponent* GetHitMesh() const;
 
+	FNF_OnEquippedArmorChanged OnEquippedArmorChanged;
+
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Armor")
 	TObjectPtr<UNF_ArmorComponentConfigDataAsset> Config;
@@ -49,8 +54,11 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Armor")
+	UPROPERTY(ReplicatedUsing=OnRep_EquippedArmors, VisibleInstanceOnly, BlueprintReadOnly, Category="Armor")
 	TArray<TObjectPtr<class ANF_ArmorBase>> EquippedArmors;
+
+	UFUNCTION()
+	void OnRep_EquippedArmors();
 
 private:
 	void ConfigureProjectileCollision();

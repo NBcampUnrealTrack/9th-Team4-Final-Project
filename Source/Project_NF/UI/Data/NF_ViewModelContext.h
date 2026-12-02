@@ -8,6 +8,7 @@ class APlayerState;
 class APawn;
 class UAbilitySystemComponent;
 class UNF_WeaponComponent;
+class UNF_ArmorComponent;
 
 struct FNF_ViewModelContext
 {
@@ -19,6 +20,8 @@ struct FNF_ViewModelContext
 	TWeakObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
 	// 현재 Pawn의 무기 컴포넌트
 	TWeakObjectPtr<UNF_WeaponComponent> WeaponComponent;
+	// 현재 Pawn의 방어구 컴포넌트
+	TWeakObjectPtr<UNF_ArmorComponent> ArmorComponent;
 
 	bool HasValidLocalPlayer() const
 	{
@@ -33,5 +36,6 @@ struct FNF_ViewModelContext
 		Pawn.Reset();
 		AbilitySystemComponent.Reset();
 		WeaponComponent.Reset();
+		ArmorComponent.Reset();
 	}
 };

@@ -1,4 +1,5 @@
 #include "Monster/NF_MonsterProjectile.h"
+#include "Monster/AI/NF_MonsterAIController.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
@@ -115,9 +116,7 @@ void ANF_MonsterProjectile::HandleProjectileOverlap(
         return;
     }
 
-    APawn* HitPawn = Cast<APawn>(OtherActor);
-
-    if (!HitPawn || !HitPawn->IsPlayerControlled())
+    if (!ANF_MonsterAIController::IsValidPlayerTarget(OtherActor))
     {
         return;
     }

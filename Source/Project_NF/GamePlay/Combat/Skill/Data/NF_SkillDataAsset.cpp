@@ -110,6 +110,7 @@ bool UNF_SkillDataAsset::HasValidSettings() const
 			&& FMath::IsFinite(Active->ExecutionDuration) && Active->ExecutionDuration >= 0.f
 			&& FMath::IsFinite(Active->CastMontagePlayRate) && Active->CastMontagePlayRate > 0.f
 			&& (!Active->VisualSettings.VisualActorClass || Active->VisualSettings.IsValid())
+			&& (!Active->ChargeVisual.ActorVisualSettings.VisualActorClass || Active->ChargeVisual.ActorVisualSettings.IsValid())
 			&& (!Active->ExecutionActorClass || Active->ExecutionMode != ENF_SkillExecutionMode::Timed || Active->ExecutionDuration > 0.f);
 	}
 	if (IsA<UNF_PassiveSkillDataAsset>()) { return AbilityClass->IsChildOf(UNFGA_PassiveSkillBase::StaticClass()); }
