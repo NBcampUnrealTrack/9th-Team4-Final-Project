@@ -5,6 +5,9 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Blueprint/WidgetTree.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "INotifyFieldValueChanged.h"
 #include "Monster/NF_Monster.h"
 #include "UI/ViewModel/Status/NF_MonsterStatusViewModel.h"
@@ -27,6 +30,44 @@ void UNF_MonsterStatusWidget::NativeDestruct()
 {
 	UnbindViewModel();
 	Super::NativeDestruct();
+}
+
+void UNF_MonsterStatusWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	UpdateDistanceScale();
+}
+
+void UNF_MonsterStatusWidget::UpdateDistanceScale()
+{
+	const ANF_Monster* Monster = ObservedMonster.Get();
+	if (!IsValid(Monster)) return;
+
+	const APlayerController* Controller = GetOwningPlayer();
+	if (!IsValid(Controller))
+	{
+		const UWorld* World = GetWorld();
+		Controller = World ? World->GetFirstPlayerController() : nullptr;
+	}
+	if (!IsValid(Controller) || !IsValid(Controller->PlayerCameraManager)) return;
+
+	const float Distance = FVector::Dist(Controller->PlayerCameraManager->GetCameraLocation(), Monster->GetActorLocation());
+	const float FarDistance = FMath::Max(MinScaleDistance, FullScaleDistance + 1.0f);
+	const float Alpha = FMath::Clamp((Distance - FullScaleDistance) / (FarDistance - FullScaleDistance), 0.0f, 1.0f);
+	ApplyDistanceScale(FMath::Lerp(1.0f, MinScale, Alpha));
+}
+
+void UNF_MonsterStatusWidget::ApplyDistanceScale(float NewScale)
+{
+	if (FMath::IsNearlyEqual(CurrentDistanceScale, NewScale, 0.005f)) return;
+
+	CurrentDistanceScale = NewScale;
+	if (UWidget* Root = WidgetTree ? WidgetTree->RootWidget : nullptr)
+	{
+		// Scale around the widget center, which the widget component pins above the monster.
+		Root->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		Root->SetRenderScale(FVector2D(NewScale, NewScale));
+	}
 }
 
 void UNF_MonsterStatusWidget::EnsureNativeLayout()

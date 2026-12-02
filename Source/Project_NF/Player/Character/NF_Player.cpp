@@ -36,6 +36,8 @@
 #include "Player/Component/NF_TeamSignWidgetComponent.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
+#include "UI/Buff/NF_BuffStatusComponent.h"
+#include "UI/Component/NF_EnemyStatusWidgetComponent.h"
 #include "UI/SubSystem/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"
 
@@ -134,6 +136,11 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	NF_TeamSignWidgetComponent = CreateDefaultSubobject<UNF_TeamSignWidgetComponent>(TEXT("NF_TeamSignWidgetComponent"));
 	NF_TeamSignWidgetComponent->SetupAttachment(GetRootComponent());
 	NF_TeamSignWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
+	//민웅 추가
+	NF_EnemyStatusWidgetComponent = CreateDefaultSubobject<UNF_EnemyStatusWidgetComponent>(TEXT("NF_EnemyStatusWidgetComponent"));
+	NF_EnemyStatusWidgetComponent->SetupAttachment(GetRootComponent());
+	NF_EnemyStatusWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 110.0f));
+	//민웅 추가 끝
 }
 
 
@@ -250,6 +257,8 @@ void ANF_Player::ConfigData()
 		NF_PlayerState->OnTeamIDChanged.AddUObject(NF_PlayerVisualMeshCustomizedComponent.Get(), &UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor);
 		NF_PlayerVisualMeshCustomizedComponent->ApplyTeamColor();
 	}
+	//민웅 추가
+	UNF_BuffStatusComponent::EnsureForActor(this);
 }
 
 

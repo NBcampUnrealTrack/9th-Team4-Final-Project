@@ -25,7 +25,7 @@ class UNF_PlayerLifeComponent;
 enum class ENF_WeaponType : uint8;
 enum class ENF_BuildShopUIState : uint8;
 enum class ENF_PlayerActionType : uint8;
-
+class UNF_EnemyStatusWidgetComponent;
 class UNF_ArmorComponent;
 class UNF_WeaponComponent;
 class UNF_BuildComponent;
@@ -111,8 +111,10 @@ public:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|UI", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UNF_TeamSignWidgetComponent> NF_TeamSignWidgetComponent;
-	
-	
+	//민웅 추가
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_EnemyStatusWidgetComponent> NF_EnemyStatusWidgetComponent;
+	//민웅 추가 끝
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	

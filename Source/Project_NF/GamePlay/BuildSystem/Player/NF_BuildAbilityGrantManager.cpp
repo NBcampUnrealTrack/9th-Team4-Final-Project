@@ -53,17 +53,33 @@ void FNF_BuildAbilityGrantManager::Commit(UAbilitySystemComponent* AbilitySystem
 	{
 		AppliedItems.Add(Staged.Key, MoveTemp(Staged.Value));
 	}
+	// @Owner: 황준현 | 2026-12-02. 플레이어 입력과 동일하게 액티브 슬롯 번호를 InputID로 쓰며 기존 Spec은 유지한다.
+	// 키 입력은 InputID가 같은 첫 Spec을 실행하므로 같은 InputID가 둘이 되면 안 된다.
+	// 남아 있는 액티브 스킬은 모두 INDEX_NONE을 기본값으로 두고 선택된 슬롯 번호로 덮어쓴 뒤,
+	// 값이 바뀐 Spec만 한 번에 복제 대상으로 표시한다.
+	TMap<FGameplayAbilitySpecHandle, int32> DesiredInputIds;
+	for (const TPair<FName, FNF_BuildGrantHandles>& Applied : AppliedItems)
+	{
+		if (Applied.Value.ItemData.ItemType == ENF_ItemType::ActiveSkill && Applied.Value.AbilityHandle.IsValid())
+		{
+			DesiredInputIds.Add(Applied.Value.AbilityHandle, INDEX_NONE);
+		}
+	}
 	for (const FNF_BuildSelection& Selection : Selections)
 	{
 		const FNF_BuildGrantHandles& Handles = AppliedItems.FindChecked(Selection.ItemId);
-		if (Handles.ItemData.ItemType == ENF_ItemType::ActiveSkill)
+		if (Handles.ItemData.ItemType == ENF_ItemType::ActiveSkill && Handles.AbilityHandle.IsValid())
 		{
-			if (FGameplayAbilitySpec* Spec = AbilitySystem->FindAbilitySpecFromHandle(Handles.AbilityHandle))
-			{
-				// 플레이어 입력과 동일하게 액티브 슬롯 0/1을 InputID로 사용하며 기존 Spec은 유지한다.
-				Spec->InputID = Selection.SlotIndex;
-				AbilitySystem->MarkAbilitySpecDirty(*Spec);
-			}
+			DesiredInputIds.Add(Handles.AbilityHandle, Selection.SlotIndex);
+		}
+	}
+	for (const TPair<FGameplayAbilitySpecHandle, int32>& Desired : DesiredInputIds)
+	{
+		FGameplayAbilitySpec* Spec = AbilitySystem->FindAbilitySpecFromHandle(Desired.Key);
+		if (Spec && Spec->InputID != Desired.Value)
+		{
+			Spec->InputID = Desired.Value;
+			AbilitySystem->MarkAbilitySpecDirty(*Spec);
 		}
 	}
 
@@ -112,7 +128,10 @@ bool FNF_BuildAbilityGrantManager::GrantItem(AActor* Owner, UAbilitySystemCompon
 
 	const bool bIsSkill = Data.ItemType == ENF_ItemType::ActiveSkill || Data.ItemType == ENF_ItemType::PassiveSkill;
 
-	const int32 InputId = Data.ItemType == ENF_ItemType::ActiveSkill ? SlotIndex : INDEX_NONE;
+	// @Owner: 황준현 | 2026-12-02. 액티브 스킬의 InputID는 Commit에서 한꺼번에 정한다(SlotIndex는 거기서 쓴다).
+	// 여기서 슬롯 번호를 주면 기존 스킬이 아직 같은 번호를 쥔 채로 InputID가 겹치고,
+	// 클라이언트가 그 상태를 받으면 키 입력이 이전 빌드의 스킬을 실행한다.
+	const int32 InputId = INDEX_NONE;
 
 	if (bIsSkill)
 	{

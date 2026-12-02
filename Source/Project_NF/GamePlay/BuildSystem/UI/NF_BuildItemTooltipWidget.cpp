@@ -25,12 +25,7 @@ bool UNF_BuildItemTooltipWidget::SetFromSlot(const FNF_BuildShopSlotViewData& Sl
 		Apply(SlotData.ItemName, SlotData.ItemType, SlotData.ItemCost, SlotData.Icon, SlotData.Description, SlotData.StatLines);
 		return true;
 	}
-	if (!SlotData.EquippedItemId.IsNone())
-	{
-		// 해제 예정 칸: 코스트는 Draft에 없으므로 표시하지 않는다.
-		Apply(SlotData.EquippedItemName, SlotData.ItemType, INDEX_NONE, SlotData.Icon, SlotData.Description, SlotData.StatLines);
-		return true;
-	}
+	// 빈 칸(칸에서 뺀 경우 포함)은 툴팁을 띄우지 않는다.
 	return false;
 }
 

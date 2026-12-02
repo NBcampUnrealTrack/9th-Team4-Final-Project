@@ -1,6 +1,7 @@
 #include "UI/Widget/NF_DownedStatusWidget.h"
 
-#include "Components/ProgressBar.h"
+#include "Components/Image.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UI/ViewModel/Status/NF_DownedStatusViewModel.h"
 
 void UNF_DownedStatusWidget::NativeConstruct()
@@ -117,16 +118,24 @@ void UNF_DownedStatusWidget::RefreshDisplay()
         }
     }
 
-    if (IsValid(PB_DownedHealth))
-    {
-        PB_DownedHealth->SetPercent(NewHealthPercent);
-    }
+    SetRingPercent(IMG_DownedHealthRing, NewHealthPercent);
 
-    if (IsValid(PB_ReviveProgress))
+    if (IsValid(IMG_ReviveRing))
     {
-        PB_ReviveProgress->SetPercent(NewRevivePercent);
-        PB_ReviveProgress->SetVisibility(ReviveVisibility);
+        SetRingPercent(IMG_ReviveRing, NewRevivePercent);
+        IMG_ReviveRing->SetVisibility(ReviveVisibility);
     }
 
     SetVisibility(WidgetVisibility);
+}
+
+void UNF_DownedStatusWidget::SetRingPercent(UImage* Ring, float Percent) const
+{
+    if (!IsValid(Ring)) return;
+
+    // 브러시 머티리얼로부터 MID를 한 번 만들고 이후에는 재사용한다.
+    if (UMaterialInstanceDynamic* Material = Ring->GetDynamicMaterial())
+    {
+        Material->SetScalarParameterValue(RingPercentParameterName, FMath::Clamp(Percent, 0.0f, 1.0f));
+    }
 }

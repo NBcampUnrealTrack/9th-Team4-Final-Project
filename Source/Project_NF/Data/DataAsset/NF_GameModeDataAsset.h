@@ -16,8 +16,13 @@ class PROJECT_NF_API UNF_GameModeDataAsset : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Respawn", meta = (ClampMin = "0.1", ForceUnits = "s"))
+	float RespawnDelaySeconds = 20.0f;
+	
+
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|UI")
 	FNF_UINotificationDurations UINotificationDurations;
+	
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "1.0", ForceUnits = "s"))
 	float WaitingDuration = 90.0f;
@@ -27,6 +32,7 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
 	float FarmingDuration = 10.0f;
+	
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape")
 	TSubclassOf<ANF_EscapeZone> EscapeZoneClass;
@@ -49,6 +55,7 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop", meta = (ClampMin = "0"))
 	int32 MaxFieldShopCount = 6;
+	
 	
 	UPROPERTY(EditDefaultsOnly,Category = "NF|MatchResult",meta = (ClampMin = "0.1"))
 	float ResultDisplayDuration = 120.0f;
