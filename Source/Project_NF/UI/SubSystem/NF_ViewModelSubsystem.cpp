@@ -123,6 +123,7 @@ void UNF_ViewModelSubsystem::HandleActiveBossChanged(ANF_BossBase* NewBoss)
 
 	MonsterStatusViewModel->SetObservedUnit(
 		NewBoss->GetAbilitySystemComponent(), NewBoss->GetBossDisplayName());
+	MonsterStatusViewModel->SetUnitClass(NewBoss->GetClass());
 }
 
 void UNF_ViewModelSubsystem::BindPlayerController(APlayerController* NewPlayerController)

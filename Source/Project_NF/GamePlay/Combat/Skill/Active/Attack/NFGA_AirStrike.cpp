@@ -7,6 +7,7 @@
 #include "GamePlay/Combat/Skill/Active/Attack/NF_AirStrike.h"
 #include "GamePlay/Combat/Components/NF_GroundTargetingComponent.h"
 #include "Project_NF.h"
+#include "Player/State/NF_PlayerState.h"
 
 UNFGA_AirStrike::UNFGA_AirStrike()
 {
@@ -115,6 +116,15 @@ void UNFGA_AirStrike::StartStrike()
 		Spec = MakeOutgoingGameplayEffectSpec(DamageEffectClass, GetAbilityLevel());
 		if (Spec.IsValid())
 		{
+			// 테스트 ASC가 Pawn 소유여도 피해 귀속은 실제 PlayerState로 통일한다.
+			// 플레이어의 아군 피해 검사는 Context의 OriginalInstigator를 기준으로 동작한다.
+			const auto* Pawn = Cast<APawn>(Avatar);
+			if (auto* State = Pawn ? Pawn->GetPlayerState<ANF_PlayerState>() : nullptr)
+			{
+				auto Context = Spec.Data->GetContext().Duplicate();
+				Context.AddInstigator(State, Avatar);
+				Spec.Data->SetContext(Context, true);
+			}
 			Spec.Data->SetSetByCallerMagnitude(DamageMagnitudeTag, FMath::Max(DamagePerBomb, 0.0f));
 		}
 	}

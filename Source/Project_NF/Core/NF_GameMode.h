@@ -41,6 +41,9 @@ class PROJECT_NF_API ANF_GameMode : public AGameMode
 public:
 	ANF_GameMode();
 
+	const UNF_GameModeDataAsset* GetGameModeDataAsset() const { return NF_GameModeDataAsset.Get(); }
+
+	virtual void InitGameState() override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
@@ -133,9 +136,6 @@ private:
 	void HandleWaitingPhaseExpired();	
 	void TryCompleteInitialTeamSpawns();
 	
-	UPROPERTY(EditDefaultsOnly,Category = "NF|Match|Waiting",meta = (ClampMin = "1.0"))
-	float WaitingDuration = 90.0f;
-
 	bool bWaitingStarted = false;
 	bool bTeamsReady = false;
 	bool bInitialTeamSpawnsStarted = false;
@@ -156,8 +156,6 @@ private:
 	void HandleBuildResolveSucceeded();
 	void HandleBuildResolveFailed(const FString& Reason);
 	
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Match")
-	float BuildDuration = 60.0f;
 #pragma endregion
 
 #pragma region FarmingPhase
@@ -168,8 +166,6 @@ private:
 	void TryEnterFarming();
 	bool TrySpawnFieldShops(FString& OutError);
 	
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Match")
-	float FarmingDuration = 900.0f;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ANF_BuildShopZone>> SpawnedFieldShops;
 	
