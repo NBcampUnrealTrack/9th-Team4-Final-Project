@@ -452,7 +452,10 @@ void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 		NFTag_BossCombat::Data_Damage,
 		FMath::Max(Damage, 0.0f));
 	
-	EffectSpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
+	if (AttributeProfile != ENF_MonsterAttributeProfile::WheelDrone)
+	{
+		EffectSpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
+	}
 	
 	const float TargetHealthBefore =
 		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());
