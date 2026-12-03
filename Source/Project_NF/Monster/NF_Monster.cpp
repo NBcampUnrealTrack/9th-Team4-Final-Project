@@ -26,6 +26,7 @@
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "UI/Widget/NF_MonsterStatusWidget.h"
+#include "UI/Component/NF_FadeWidgetComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
@@ -89,7 +90,7 @@ ANF_Monster::ANF_Monster()
 		CreateDefaultSubobject<UNF_MonsterAttributeSet>(
 			TEXT("MonsterAttributeSet"));
 
-	MonsterStatusWidgetComponent = CreateDefaultSubobject<UWidgetComponent>(TEXT("MonsterStatusWidget"));
+	MonsterStatusWidgetComponent = CreateDefaultSubobject<UNF_FadeWidgetComponent>(TEXT("MonsterStatusWidget"));
 	MonsterStatusWidgetComponent->SetupAttachment(GetRootComponent());
 	MonsterStatusWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 130.0f));
 	MonsterStatusWidgetComponent->SetWidgetSpace(EWidgetSpace::Screen);
@@ -340,7 +341,8 @@ void ANF_Monster::RefreshLocalStatus()
 		FVector::DistSquared(LocalPawn->GetActorLocation(), GetActorLocation()) <= FMath::Square(StatusVisibleDistance);
 	const bool bRecentlyAttacked = World->GetTimeSeconds() < StatusRevealedUntil;
 	const bool bAlive = !bIsDead && IsValid(MonsterAttributeSet) && MonsterAttributeSet->GetHealth() > 0.0f;
-	MonsterStatusWidgetComponent->SetVisibility((bAlive || bHasStatusOverride) && (bNearPlayer || bRecentlyAttacked));
+	UNF_FadeWidgetComponent::SetComponentVisibleWithFade(
+		MonsterStatusWidgetComponent, (bAlive || bHasStatusOverride) && (bNearPlayer || bRecentlyAttacked));
 }
 
 void ANF_Monster::RefreshLocalEliteAura()
