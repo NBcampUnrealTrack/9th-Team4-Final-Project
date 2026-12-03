@@ -20,6 +20,8 @@ class UUserWidget;
 class UWidgetComponent;
 class APlayerState;
 class UNF_MonsterStatusWidget;
+class UNiagaraSystem;
+class UNiagaraComponent;
 
 //사망 알림 deligate
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -150,6 +152,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster")
 	bool bIsEliteMonster = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|VFX")
+	TSoftObjectPtr<UNiagaraSystem> EliteMaxLevelAuraSystem;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|UI", meta = (ClampMin = "0.0", Units = "cm"))
 	float StatusVisibleDistance = 1000.0f;
@@ -214,6 +219,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Reward")
 	FGameplayTag ExperienceRewardMagnitudeTag;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Reward")
+	TSoftClassPtr<UGameplayEffect> EliteKillMaxLevelBuffEffectClass;
 	
 	UPROPERTY(ReplicatedUsing = OnRep_IsDead)
 	bool bIsDead = false;
@@ -266,7 +274,13 @@ private:
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;
 	
-	void GrantExperienceRewards();
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> LocalEliteAuraComponent;
+
+	void RefreshLocalEliteAura();
+	void RemoveLocalEliteAura();
+	void GrantDeathRewards();
+	void GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC) const;
 	void GrantExperienceToPlayer(const APlayerState* Recipient,
 		TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const;
 	void SpawnMonsterDrops();
