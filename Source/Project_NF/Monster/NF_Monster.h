@@ -155,6 +155,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|VFX")
 	TSoftObjectPtr<UNiagaraSystem> EliteMaxLevelAuraSystem;
+
+	/** Optional Niagara override for the elite kill reward animation. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|VFX")
+	TSoftObjectPtr<UNiagaraSystem> EliteAuraTransferSystem;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|UI", meta = (ClampMin = "0.0", Units = "cm"))
 	float StatusVisibleDistance = 1000.0f;
@@ -276,11 +280,14 @@ private:
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> LocalEliteAuraComponent;
+	bool bLocalEliteAuraTransferred = false;
 
 	void RefreshLocalEliteAura();
 	void RemoveLocalEliteAura();
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayEliteAuraTransfer(APlayerState* Recipient, FVector_NetQuantize SourceLocation);
 	void GrantDeathRewards();
-	void GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC) const;
+	void GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC);
 	void GrantExperienceToPlayer(const APlayerState* Recipient,
 		TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const;
 	void SpawnMonsterDrops();

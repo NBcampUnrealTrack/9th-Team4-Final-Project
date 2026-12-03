@@ -39,6 +39,7 @@
 #include "GAS/Tags/NFTag_AttackType.h"
 #include "GamePlay/Combat/Damage/NF_WeaponDamageLibrary.h"
 #include "Monster/GAS/NFGE_EliteKillMaxLevelBuff.h"
+#include "Monster/NF_EliteAuraTransfer.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -344,7 +345,7 @@ void ANF_Monster::RefreshLocalStatus()
 
 void ANF_Monster::RefreshLocalEliteAura()
 {
-	if (!IsEliteMonster() || bIsDead || EliteMaxLevelAuraSystem.IsNull())
+	if (!IsEliteMonster() || bIsDead || bLocalEliteAuraTransferred || EliteMaxLevelAuraSystem.IsNull())
 	{
 		RemoveLocalEliteAura();
 		return;
@@ -381,6 +382,39 @@ void ANF_Monster::RemoveLocalEliteAura()
 		LocalEliteAuraComponent->DestroyComponent();
 	}
 	LocalEliteAuraComponent = nullptr;
+}
+
+void ANF_Monster::MulticastPlayEliteAuraTransfer_Implementation(APlayerState* Recipient,
+	FVector_NetQuantize SourceLocation)
+{
+	UWorld* World = GetWorld();
+	if (!World || GetNetMode() == NM_DedicatedServer || !IsValid(Recipient) || bLocalEliteAuraTransferred) { return; }
+
+	const APlayerController* LocalController = World->GetFirstPlayerController();
+	if (!IsValid(LocalController) || !LocalController->IsLocalController() || LocalController->PlayerState != Recipient) { return; }
+
+	FVector StartLocation = SourceLocation;
+	if (IsValid(LocalEliteAuraComponent))
+	{
+		StartLocation = LocalEliteAuraComponent->GetComponentLocation();
+	}
+	bLocalEliteAuraTransferred = true;
+	RemoveLocalEliteAura();
+
+	APawn* Target = LocalController->GetPawn();
+	if (!IsValid(Target)) { return; }
+
+	UNiagaraSystem* System = EliteAuraTransferSystem.LoadSynchronous();
+	if (!IsValid(System))
+	{
+		System = EliteMaxLevelAuraSystem.LoadSynchronous();
+	}
+	if (!IsValid(System)) { return; }
+
+	if (ANF_EliteAuraTransfer* Transfer = World->SpawnActor<ANF_EliteAuraTransfer>(StartLocation, FRotator::ZeroRotator))
+	{
+		Transfer->StartTransfer(*Target, *System);
+	}
 }
 
 void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* Attacker)
@@ -1194,7 +1228,7 @@ void ANF_Monster::GrantDeathRewards()
 	GrantExperienceToPlayer(Assist, RewardGEClass, AssistExperience);
 }
 
-void ANF_Monster::GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC) const
+void ANF_Monster::GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC)
 {
 	float AttackBonus = 0.0f;
 	float DefenceBonus = 0.0f;
@@ -1237,6 +1271,10 @@ void ANF_Monster::GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientA
 	{
 		// UE 5.7은 스택 수가 그대로면 재적용만으로 기존 Modifier를 갱신하지 않는다.
 		RecipientASC.UpdateActiveGameplayEffectSetByCallerMagnitudes(ActiveBuff, Rewards);
+		if ((!EliteMaxLevelAuraSystem.IsNull() || !EliteAuraTransferSystem.IsNull()) && GetMesh())
+		{
+			MulticastPlayEliteAuraTransfer(Cast<APlayerState>(RecipientASC.GetOwnerActor()), GetMesh()->GetComponentLocation());
+		}
 	}
 }
 
