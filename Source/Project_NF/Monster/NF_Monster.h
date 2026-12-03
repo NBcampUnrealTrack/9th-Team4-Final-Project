@@ -291,7 +291,7 @@ private:
 	void GrantExperienceToPlayer(const APlayerState* Recipient,
 		TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const;
 	void SpawnMonsterDrops();
-	bool FindMonsterDropLocation(FVector& OutDropLocation) const;
+	bool FindMonsterDropLocation(FVector& OutDropLocation, float SurfaceClearance = 5.f) const;
 	
 	TSubclassOf<UGameplayEffect> FindDefaultAttributesEffect() const;
 };
