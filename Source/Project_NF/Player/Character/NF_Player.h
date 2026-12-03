@@ -70,6 +70,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<UStaticMeshComponent> SwordMeshComponent;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
+	TObjectPtr<UStaticMeshComponent> LaserMeshComponent;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
 	
@@ -130,6 +133,9 @@ public:
 	
 	void SetPreviousWeaponType(ENF_WeaponType WeaponType) { PreviousWeaponType = WeaponType; }
 	
+	//외부에서 쓸 무기 교체 함수
+	void SwitchToSubWeapon(ENF_WeaponType SubWeaponType);
+	void RestorePreviousWeapon();
 	
 protected:
 	virtual void PostInitializeComponents() override;
@@ -170,7 +176,7 @@ private:
 	
 	void RestoreSavedBuildOnPossesed();
 	
-	bool IsSlayerMode();
+	bool IsMainWeaponLocked();
 	
 	void ApplyTeamBaseBlockingIgnore();
 	
@@ -191,6 +197,8 @@ private:
 	bool bIsSlayerComboInputBuffered = false;
 	
 	
+	FName LaserKeepSocket = "LaserKeepSocket";
+	FName LaserAttackSocket = "LaserAttackSocket";
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
 	FName SwordAttackSocket = "SwordAttackSocket";

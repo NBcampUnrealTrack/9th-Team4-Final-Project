@@ -71,7 +71,11 @@ public:
 	float HitStopTime = 0.02f;
 	
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName LaserKeepSocket = "LaserKeepSocket";
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName LaserAttackSocket = "LaserAttackSocket";
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName GunKeepSocket = "GunKeepSocket";
