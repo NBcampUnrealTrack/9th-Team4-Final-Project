@@ -61,4 +61,10 @@ namespace NFTag_Monster
 		Data_Monster_Experience,
 		"Data.Monster.Experience",
 		"몬스터 경험치 지급");
+
+	// @Owner: 경환 | 2026-12-03
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Monster_EliteKillAttackBonus,
+		"Data.Monster.EliteKillAttackBonus", "만렙 엘리트 처치 보상의 추가 공격력");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Monster_EliteKillDefenceBonus,
+		"Data.Monster.EliteKillDefenceBonus", "만렙 엘리트 처치 보상의 추가 방어력");
 }
