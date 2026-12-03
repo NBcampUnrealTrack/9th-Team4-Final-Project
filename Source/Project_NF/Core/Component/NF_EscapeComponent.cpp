@@ -120,32 +120,32 @@ FNF_EscapeValidationResult UNF_EscapeComponent::EvaluateTeammateEscapeState(ANF_
 	Result.Holder = &Holder;
 	Result.Teammate = &Teammate;
 
-	UAbilitySystemComponent* TeammateASC = Teammate.GetAbilitySystemComponent();
-	if (!IsValid(TeammateASC))
+	UAbilitySystemComponent* CurrentTeammateASC = Teammate.GetAbilitySystemComponent();
+	if (!IsValid(CurrentTeammateASC))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammateASC"));
 		return FNF_EscapeValidationResult();
 	}
 
 	// 팀원이 사망했다면 Pawn과 범위 상태에 관계없이 20초 단독 탈출 규칙을 적용한다.
-	if (TeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
+	if (CurrentTeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
 	{
 		Result.State = ENF_EscapeValidationState::SoloReady;
 		return Result;
 	}
 
 	// 다운은 사망으로 보지 않으며, 회복하거나 사망할 때까지 진행을 멈춘다.
-	if (TeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
+	if (CurrentTeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
 	{
 		Result.State = ENF_EscapeValidationState::WaitingForTeammate;
 		return Result;
 	}
 
 	APawn* TeammatePawn = Teammate.GetPawn();
-	if (!IsValid(TeammatePawn) || TeammateASC->GetAvatarActor() != TeammatePawn)
+	if (!IsValid(TeammatePawn) || CurrentTeammateASC->GetAvatarActor() != TeammatePawn)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeammatePawnOrAvatar Pawn=%s Avatar=%s"),
-			*GetNameSafe(TeammatePawn), *GetNameSafe(TeammateASC->GetAvatarActor()));
+			*GetNameSafe(TeammatePawn), *GetNameSafe(CurrentTeammateASC->GetAvatarActor()));
 		return FNF_EscapeValidationResult();
 	}
 
