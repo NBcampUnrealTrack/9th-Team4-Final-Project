@@ -56,8 +56,14 @@ bool UNF_BuildGEComponent::ValidateEquippedEffects(const TArray<TSubclassOf<UGam
             );
             return false;
         }
+	     // UE 5.7 GetStackingType() Export 문제로 인한 임시 대응
+	     PRAGMA_DISABLE_DEPRECATION_WARNINGS
 
-        if (Effect->StackingType != EGameplayEffectStackingType::None)
+         const bool bHasStacking = Effect->StackingType != EGameplayEffectStackingType::None;
+
+	     PRAGMA_ENABLE_DEPRECATION_WARNINGS
+	     
+	     if (bHasStacking)
         {
             OutError = FString::Printf(
                 TEXT("[BuildGE] 중첩 GE는 허용되지 않습니다: %s"),
