@@ -2,6 +2,7 @@
 #include "GameplayEffect.h"
 #include "GAS/Foundation/NF_AbilitySystemComponent.h"
 #include "Abilities/GameplayAbility.h"
+#include "Animation/AnimInstance.h"
 #include "GameplayAbilitySpec.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
 #include "AI/NF_MonsterAIController.h"
@@ -26,6 +27,7 @@
 #include "Net/UnrealNetwork.h"
 #include "UI/Widget/NF_MonsterStatusWidget.h"
 #include "Player/State/NF_PlayerState.h"
+#include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
 #include "GAS/Tags/NFTag_BossCombat.h"
 #include "GamePlay/ConsumableItems/NF_ConsumablePickup.h"
@@ -266,6 +268,7 @@ void ANF_Monster::OnRep_MonsterDisplayName()
 void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
+	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
 	if (IsValid(MonsterStatusWidgetComponent))
 	{
 		if (UNF_MonsterStatusWidget* StatusWidget = Cast<UNF_MonsterStatusWidget>(MonsterStatusWidgetComponent->GetUserWidgetObject()))
@@ -513,34 +516,83 @@ void ANF_Monster::HandleMonsterDamaged(float Damage, AActor* DamageSource)
 		}
 	}
 	
-	if (!MonsterASC) { return; }
-
-	MonsterASC->AddLooseGameplayTag(
-		NFTag_Monster::State_Monster_HitReact);
-
-	const float MontageDuration = PlayAnimMontage(HitReactMontage);
-
-	if (MontageDuration <= 0.0f)
+	if (!HasAuthority() || !IsValid(MonsterASC) || !IsValid(HitReactMontage)
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Attacking)
+		|| MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned))
 	{
-		ClearHitReactState();
-
 		return;
 	}
 
-	GetWorldTimerManager().SetTimer(
-		HitReactTimerHandle,
-		this,
-		&ThisClass::ClearHitReactState,
-		MontageDuration,
-		false);
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextHitReactTime) { return; }
+
+	double HitReactInterval = 0.6;
+	if (IsEliteMonster())
+	{
+		HitReactInterval = 1.0;
+	}
+	NextHitReactTime = Now + HitReactInterval;
+	MulticastPlayHitReact(false);
 }
 
-void ANF_Monster::ClearHitReactState()
+void ANF_Monster::TryStartHalfHealthStagger()
 {
-	if (!MonsterASC) { return; }
+	if (!HasAuthority() || bIsDead || bHasConsumedHalfHealthStagger
+		|| !IsValid(MonsterASC))
+	{
+		return;
+	}
 
-	MonsterASC->RemoveLooseGameplayTag(
-		NFTag_Monster::State_Monster_HitReact);
+	// 공격 중에 50%를 지나도 이 기회는 소모한다.
+	bHasConsumedHalfHealthStagger = true;
+	if (MonsterASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Attacking))
+	{
+		return;
+	}
+
+	bHalfHealthStaggerActive = true;
+	SetMonsterMoveSpeed(0.0f);
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		if (MovementComponent->IsMovingOnGround())
+		{
+			MovementComponent->StopMovementImmediately();
+		}
+	}
+
+	GetWorldTimerManager().SetTimer(HalfHealthStaggerTimerHandle, this,
+		&ThisClass::FinishHalfHealthStagger, FMath::Max(0.01f, HalfHealthStaggerDuration), false);
+	MonsterASC->AddLooseGameplayTag(NFTag_Monster::State_Monster_Stunned);
+
+	if (!bIsDead && IsValid(HitReactMontage))
+	{
+		MulticastPlayHitReact(true);
+	}
+}
+
+void ANF_Monster::FinishHalfHealthStagger()
+{
+	if (!bHalfHealthStaggerActive) { return; }
+
+	bHalfHealthStaggerActive = false;
+	if (IsValid(MonsterASC))
+	{
+		MonsterASC->RemoveLooseGameplayTag(NFTag_Monster::State_Monster_Stunned);
+	}
+	if (!bIsDead && IsValid(MonsterAttributeSet))
+	{
+		SetMonsterMoveSpeed(MonsterAttributeSet->GetMoveSpeed());
+	}
+}
+
+void ANF_Monster::MulticastPlayHitReact_Implementation(bool bRestartMontage)
+{
+	if (bIsDead || GetNetMode() == NM_DedicatedServer || !IsValid(HitReactMontage)) { return; }
+
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!AnimInstance || (!bRestartMontage && AnimInstance->Montage_IsPlaying(HitReactMontage))) { return; }
+
+	PlayAnimMontage(HitReactMontage);
 }
 
 void ANF_Monster::HandleMonsterOutOfHealth()
@@ -554,8 +606,9 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 	if (!HasAuthority() || bIsDead || !MonsterASC) { return; }
 
 	bIsDead = true;
-	GetWorldTimerManager().ClearTimer(HitReactTimerHandle);
-	GrantExperienceToKiller();
+	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
+	FinishHalfHealthStagger();
+	GrantExperienceRewards();
 	SpawnMonsterDrops();
 	
 	OnMonsterDied.Broadcast(this);
@@ -630,7 +683,16 @@ void ANF_Monster::OnRep_IsDead()
 		MovementComponent->DisableMovement();
 	}
 
-	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	const UNF_MonsterWaterPrisonComponent* WaterPrison =
+		FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+	TInlineComponentArray<UPrimitiveComponent*> CollisionComponents(this);
+	for (UPrimitiveComponent* Component : CollisionComponents)
+	{
+		if (!WaterPrison || !WaterPrison->IsWaterPrisonCollision(Component))
+		{
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
 
 	// 사망 상태를 수신한 각 클라이언트에서 연출을 재생
 	if (GetNetMode() != NM_DedicatedServer && DeathMontage)
@@ -644,11 +706,7 @@ void ANF_Monster::OnRep_IsDead()
 		
 	}
 
-	if (const UNF_MonsterWaterPrisonComponent* WaterPrison =
-		FindComponentByClass<UNF_MonsterWaterPrisonComponent>())
-	{
-		if (WaterPrison->ShouldDeferCorpseRemoval()) { return; }
-	}
+	if (WaterPrison && WaterPrison->ShouldDeferCorpseRemoval()) { return; }
 	BeginCorpseRemoval();
 }
 
@@ -681,12 +739,46 @@ void ANF_Monster::SetMonsterMoveSpeed(float NewMoveSpeed)
 	if (!MonsterMovementComponent)
 	{ return; }
 
-	MonsterMovementComponent->MaxWalkSpeed = NewMoveSpeed;
+	if (bHalfHealthStaggerActive)
+	{
+		MonsterMovementComponent->MaxWalkSpeed = 0.0f;
+		return;
+	}
+
+	MonsterMovementComponent->MaxWalkSpeed = NewMoveSpeed * ReturnMovementSpeedMultiplier;
 }
 
 FVector ANF_Monster::GetHomeLocation() const
 {
 	return HomeLocation;
+}
+
+void ANF_Monster::SetSpawnPatrolArea(const FVector& Center, float Radius)
+{
+	SpawnPatrolCenter = Center;
+	SpawnPatrolRadius = FMath::Max(0.0f, Radius);
+}
+
+bool ANF_Monster::IsOutsideSpawnPatrolArea() const
+{
+	FVector Center = HomeLocation;
+	float Radius = PatrolRadius;
+	if (SpawnPatrolCenter.IsSet())
+	{
+		Center = SpawnPatrolCenter.GetValue();
+		Radius = SpawnPatrolRadius;
+	}
+
+	return FVector::DistSquared2D(GetActorLocation(), Center) > FMath::Square(Radius);
+}
+
+void ANF_Monster::SetReturnMovementSpeedMultiplier(float Multiplier)
+{
+	ReturnMovementSpeedMultiplier = Multiplier;
+	if (MonsterAttributeSet)
+	{
+		SetMonsterMoveSpeed(MonsterAttributeSet->GetMoveSpeed());
+	}
 }
 
 void ANF_Monster::ApplyGroupDamageAggro(AActor* TargetActor)
@@ -909,15 +1001,11 @@ void ANF_Monster::ApplyLandingDamage(
 
 	for (const FOverlapResult& OverlapResult : OverlapResults)
 	{
-		APawn* TargetPawn =
-			Cast<APawn>(OverlapResult.GetActor());
-
-		// 다른 몬스터·일반 Pawn은 제외하고 실제 플레이어만 피해 처리
-		if (!IsValid(TargetPawn)
-			|| !TargetPawn->IsPlayerControlled()) {	continue; }
+		AActor* TargetActor = OverlapResult.GetActor();
+		if (!ANF_MonsterAIController::IsValidPlayerTarget(TargetActor)) { continue; }
 
 		IAbilitySystemInterface* TargetAbilitySystemInterface =
-			Cast<IAbilitySystemInterface>(TargetPawn);
+			Cast<IAbilitySystemInterface>(TargetActor);
 
 		if (!TargetAbilitySystemInterface)	{ continue;	}
 
@@ -968,12 +1056,12 @@ void ANF_Monster::ApplyLandingDamage(
 			LogTemp,
 			Warning,
 			TEXT("Monster leap hit: %s / Damage: %.1f"),
-			*GetNameSafe(TargetPawn),
+			*GetNameSafe(TargetActor),
 			-DamageAmount);
 	}
 }
 
-void ANF_Monster::GrantExperienceToKiller()
+void ANF_Monster::GrantExperienceRewards()
 {
 	if (!HasAuthority() || !IsValid(MonsterAttributeSet)) { return; }
 
@@ -981,25 +1069,35 @@ void ANF_Monster::GrantExperienceToKiller()
 		|| !FMath::IsFinite(ExperienceReward)
 		|| ExperienceReward <= 0.0f) { return; }
 
-	ANF_PlayerState* KillerPlayerState = Cast<ANF_PlayerState>(
-		MonsterAttributeSet->GetLethalDamageInstigatorPlayerState());
-
-	if (!IsValid(KillerPlayerState)) { return; }
-
-	UAbilitySystemComponent* KillerASC =
-		KillerPlayerState->GetAbilitySystemComponent();
-
-	if (!IsValid(KillerASC)
-		|| !KillerASC->GetSet<UNF_PlayerLevelAttribute>()) { return; }
-
 	const TSubclassOf<UGameplayEffect> RewardGEClass = UNF_GEManagerSubsystem::FindEffect(
 		this, &UNF_RewardGEDataAsset::MonsterExperienceRewardEffectClass);
 	if (!RewardGEClass) { return; }
 
-	FGameplayEffectContextHandle Context = KillerASC->MakeEffectContext();
+	APlayerState* Killer = MonsterAttributeSet->GetLethalDamageInstigatorPlayerState();
+	GrantExperienceToPlayer(Killer, RewardGEClass, ExperienceReward);
+
+	if (!IsEliteMonster()) { return; }
+
+	const ANF_PlayerState* Assist = Cast<ANF_PlayerState>(MonsterAttributeSet->GetTopAssistPlayerState(Killer));
+	if (!IsValid(Assist) || !IsValid(Assist->NF_PlayerDataAsset)) { return; }
+
+	const float AssistExperience = ExperienceReward * Assist->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
+	GrantExperienceToPlayer(Assist, RewardGEClass, AssistExperience);
+}
+
+void ANF_Monster::GrantExperienceToPlayer(const APlayerState* Recipient,
+	TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const
+{
+	const ANF_PlayerState* RecipientPlayerState = Cast<ANF_PlayerState>(Recipient);
+	if (!IsValid(RecipientPlayerState) || !FMath::IsFinite(Amount) || Amount <= 0.0f) { return; }
+
+	UAbilitySystemComponent* RecipientASC = RecipientPlayerState->GetAbilitySystemComponent();
+	if (!IsValid(RecipientASC) || !RecipientASC->GetSet<UNF_PlayerLevelAttribute>()) { return; }
+
+	FGameplayEffectContextHandle Context = RecipientASC->MakeEffectContext();
 	Context.AddSourceObject(this);
 
-	FGameplayEffectSpecHandle Spec = KillerASC->MakeOutgoingSpec(
+	FGameplayEffectSpecHandle Spec = RecipientASC->MakeOutgoingSpec(
 		RewardGEClass,
 		1.0f,
 		Context);
@@ -1008,9 +1106,9 @@ void ANF_Monster::GrantExperienceToKiller()
 
 	Spec.Data->SetSetByCallerMagnitude(
 		ExperienceRewardMagnitudeTag,
-		ExperienceReward);
+		Amount);
 
-	KillerASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+	RecipientASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 }
 
 TSubclassOf<UGameplayEffect> ANF_Monster::FindDamageToPlayerEffect() const

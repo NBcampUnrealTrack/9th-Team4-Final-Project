@@ -7,6 +7,8 @@
 
 class ANF_GameState;
 class UNF_MatchResultWidget;
+class UNF_MatchOutcomePopupWidget;
+class UUserWidget;
 
 /** 로컬 PlayerController에서 결과 UI 표시와 매칭 복귀 요청을 처리한다. */
 UCLASS(ClassGroup = (NF), meta = (BlueprintSpawnableComponent))
@@ -39,16 +41,43 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult")
 	TSubclassOf<UNF_MatchResultWidget> MatchResultWidgetClass;
 
+	// 결과 화면 전에 표시할 승리/패배 팝업. 비어 있으면 결과 화면을 바로 띄운다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult")
+	TSubclassOf<UNF_MatchOutcomePopupWidget> OutcomePopupWidgetClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult", meta = (ClampMin = "0.0", Units = "s"))
+	float OutcomePopupDuration = 3.0f;
+
+	// 승리·패배 팝업이 닫힌 뒤 결과 화면을 띄우기까지의 대기 시간
+	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult", meta = (ClampMin = "0.0", Units = "s"))
+	float ResultScreenDelayAfterPopup = 0.5f;
+	
+	// 매치 종료 시점에 로컬 팀 정보가 아직 없으면 이 시간까지 기다렸다가 팝업 없이 진행한다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|UI|MatchResult", meta = (ClampMin = "0.0", Units = "s"))
+	float OutcomePopupTeamWaitTime = 1.0f;
+
 private:
 	void RefreshResultScreen();
 	void ReleaseResultWidget();
 	bool HasResultChanged(const FNF_MatchResult& Result, int32 LocalTeamId) const;
+
+	// true면 팝업 표시 중이거나 대기 중이라 결과 화면을 아직 띄우지 않는다.
+	bool UpdateOutcomePopup(const FNF_MatchResult& Result, int32 LocalTeamId);
+	void ReleaseOutcomePopup();
+	void ResetOutcomePopupState();
 
 	UFUNCTION()
 	void HandleReturnRequested();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_MatchResultWidget> ResultWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> OutcomePopupWidget;
+
+	double FinishedDetectedTime = -1.0;
+	double OutcomePopupEndTime = 0.0;
+	bool bOutcomePopupHandled = false;
 
 	TWeakObjectPtr<ANF_GameState> ObservedGameState;
 	FNF_MatchResult LastPresentedResult;

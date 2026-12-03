@@ -37,15 +37,8 @@ private:
 
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed", meta = (AllowPrivateAccess = "true"))
 	FSlateColor VictimNameColor = FSlateColor(FLinearColor::White);
-	
-	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed", meta = (AllowPrivateAccess = "true"))
-	FText AssistTeamText;
-	
-	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed",meta = (AllowPrivateAccess = "true"))
-	FText AssistNameText;
 
-	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "NF|UI|KillFeed",meta = (AllowPrivateAccess = "true"))
-	ESlateVisibility AssistVisibility = ESlateVisibility::Collapsed;
+	// 킬로그는 킬러와 희생자만 표시한다. (어시스트 정보는 FNF_KillFeedEntry에 남아 있지만 UI에서는 쓰지 않는다)
 	
 	double ExpireTime = 0.0;
 };

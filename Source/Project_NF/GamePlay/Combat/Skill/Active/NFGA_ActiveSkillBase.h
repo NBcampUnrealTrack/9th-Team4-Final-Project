@@ -70,7 +70,7 @@ protected:
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
 	void StartChargeVisual();
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Charge")
-	void StopChargeVisual();
+	void StopChargeVisual(bool bKeepMaterialActor = false);
 	// 보통 CommitAbility가 자동 호출한다. 자체 Commit 경로를 쓰는 BP도 호출 가능하다.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Skill|Visual")
 	void StartSkillVisual();
@@ -137,6 +137,8 @@ private:
 	TObjectPtr<ANF_SkillExecutionActor> ActiveExecutionActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCastVisual> ActiveChargeVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_SkillVisualActor> ActiveChargeVisualActor;
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_SkillCameraActor> ActiveSkillCamera;
 	UPROPERTY(Transient)

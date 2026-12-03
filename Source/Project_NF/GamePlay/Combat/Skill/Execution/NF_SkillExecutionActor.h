@@ -24,6 +24,11 @@ struct FNF_SkillExecutionFrame
 	bool bActive = false;
 	UPROPERTY()
 	bool bHasTarget = false;
+	// 단발 빔은 서버에서 확정한 발사 위치를 잔상 수명 동안 유지한다.
+	UPROPERTY()
+	bool bBeamAimLocked = false;
+	UPROPERTY()
+	bool bSingleShotBeam = false;
 	UPROPERTY()
 	FVector Start = FVector::ZeroVector;
 	UPROPERTY()
@@ -96,6 +101,9 @@ protected:
 	// Beam executions can face the view without changing weapon zoom or player input state.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill Execution|Aim")
 	bool bFaceViewWhileBeamActive = true;
+	// Instant + BeamTargeting + 반복 컴포넌트 없음일 때의 발사 잔상 시간.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill Execution|Beam", meta = (ClampMin = "0.05", Units = "s"))
+	float InstantBeamVisualDuration = 0.3f;
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill Execution")
 	void ExecutionStarted();
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill Execution")
@@ -103,6 +111,12 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic, Category = "NF|Skill Execution")
 	void DetonationCosmetic(FVector Location, float Radius);
 private:
+	friend class FNF_SingleShotBeamTest;
+	void FinishInstantBeam();
+	bool FireInstantBeam();
+	FTimerHandle InstantBeamTimer;
+	bool bSingleShotDamageApplied = false;
+	bool bSingleShotImpactShown = false;
 	friend class FNF_EMPTest;
 	friend class FNF_GravityFieldTest;
 	UFUNCTION()

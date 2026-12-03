@@ -6,6 +6,7 @@
 #include "NF_MonsterWaterPrisonComponent.generated.h"
 
 class UNFGA_MonsterWaterPrison;
+class UPrimitiveComponent;
 class USphereComponent;
 class UWidgetComponent;
 
@@ -35,6 +36,7 @@ public:
 	UNF_MonsterWaterPrisonComponent();
 
 	bool TryHandleDamage(float Damage);
+	bool IsWaterPrisonCollision(const UPrimitiveComponent* Component) const;
 
 	bool ShouldDeferCorpseRemoval() const;
 	void StartAfterDeath();
