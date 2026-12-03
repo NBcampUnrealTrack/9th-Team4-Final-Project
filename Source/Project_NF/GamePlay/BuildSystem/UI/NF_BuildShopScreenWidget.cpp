@@ -1204,6 +1204,7 @@ void UNF_BuildShopScreenWidget::FinishTabbedLayout(UWidgetSwitcher* Switcher)
 			LoadoutPanel->ShowCostNextToTitle();
 		}
 		LoadoutPanel->ArrangeSlotsInGrid(LoadoutGridColumns, LoadoutGridPadding);
+		LoadoutPanel->SetCatalogIcons(CatalogGroupLayouts);
 	}
 	MakeCatalogScrollable(GetWidgetFromName(CatalogWidgetName));
 	SelectCategoryTab(0);

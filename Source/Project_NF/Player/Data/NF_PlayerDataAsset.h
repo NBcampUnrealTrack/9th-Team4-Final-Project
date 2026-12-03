@@ -72,6 +72,20 @@ public:
 	
 	
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName SkillWeaponKeepSocket = "SkillWeaponKeepSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName GrenadeAttackSocket = "GrenadeAttackSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName StickyBombAttackSocket = "StickyBombAttackSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName LaserKeepSocket = "LaserKeepSocket";
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
+	FName LaserAttackSocket = "LaserAttackSocket";
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Socket")
 	FName GunKeepSocket = "GunKeepSocket";

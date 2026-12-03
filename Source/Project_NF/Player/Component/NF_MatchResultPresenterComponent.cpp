@@ -140,7 +140,9 @@ bool UNF_MatchResultPresenterComponent::UpdateOutcomePopup(const FNF_MatchResult
 
 	if (!bOutcomePopupHandled)
 	{
-		if (!OutcomePopupWidgetClass || Result.Outcome != ENF_MatchOutcome::Victory)
+		const bool bPopupOutcome =
+			Result.Outcome == ENF_MatchOutcome::Victory || Result.Outcome == ENF_MatchOutcome::Aborted;
+		if (!OutcomePopupWidgetClass || !bPopupOutcome)
 		{
 			bOutcomePopupHandled = true;
 			return false;
@@ -177,7 +179,6 @@ bool UNF_MatchResultPresenterComponent::UpdateOutcomePopup(const FNF_MatchResult
 			return false;
 		}
 
-		Popup->SetDisplayDuration(OutcomePopupDuration);
 		OutcomePopupWidget = Popup;
 		// 팝업이 사라진 뒤 잠시 비워두고 결과 화면을 띄운다.
 		OutcomePopupEndTime = Now + OutcomePopupDuration + ResultScreenDelayAfterPopup;
