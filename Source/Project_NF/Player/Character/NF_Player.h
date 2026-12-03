@@ -172,6 +172,8 @@ private:
 	
 	bool IsSlayerMode();
 	
+	void ApplyTeamBaseBlockingIgnore();
+	
 	UPROPERTY(Replicated)
 	UStaticMeshComponent* PreviousWeaponMesh;
 	
