@@ -38,6 +38,7 @@ ANF_WeaponProjectile::ANF_WeaponProjectile()
 	SetRootComponent(CapsuleComponent);
 
 	CapsuleComponent->InitCapsuleSize(5.f, 10.f);
+	CapsuleComponent->bReturnMaterialOnMove = true;
 	CapsuleComponent->SetCollisionObjectType(NF_WeaponProjectileChannel);
 	CapsuleComponent->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 
@@ -200,6 +201,7 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 			Parameters.Instigator = Attacker;
 			Parameters.Location = Hit.ImpactPoint;
 			Parameters.Normal = Hit.ImpactNormal;
+			Parameters.PhysicalMaterial = Hit.PhysMaterial.Get();
 			Parameters.RawMagnitude = static_cast<float>(ProjectileHitType);
 			Parameters.bReplicateLocationWhenUsingMinimalRepProxy = true;
 			SourceASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Weapon_ProjectileHit, Parameters);
