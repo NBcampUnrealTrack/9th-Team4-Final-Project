@@ -41,6 +41,10 @@ class PROJECT_NF_API UNF_PlayerStatusViewModel : public UNF_GASViewModelBase
     UFUNCTION(BlueprintPure, FieldNotify, Category = "Player|UI")
     FText GetExperienceText() const;
 
+    // 레벨에 따른 최대 코스트(NF_PlayerLevelAttribute::CurrentCost) 표시용
+    UFUNCTION(BlueprintPure, FieldNotify, Category = "Player|UI")
+    FText GetCostText() const;
+
 protected:
     virtual void OnInitializeViewModel() override;
     virtual void OnViewModelContextChanged() override;
@@ -53,6 +57,7 @@ private:
 
     void HandleProgressionAttributeChanged(const FOnAttributeChangeData& Data);
     void RefreshProgressionFromAbilitySystem();
+    void RefreshCostFromAbilitySystem();
 
     void RefreshPlayerName();
 

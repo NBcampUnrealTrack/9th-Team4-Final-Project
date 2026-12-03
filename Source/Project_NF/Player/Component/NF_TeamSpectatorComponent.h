@@ -39,6 +39,13 @@ private:
 	bool bWasDeadViewer = false;
 	FTimerHandle RefreshTimer;
 
+	// [SpectatorDebug] 관전 해제 버그 추적용 임시 로그. 원인 확인 후 제거한다.
+	FTimerHandle ClientDebugTimer;
+	FString LastServerDebugMessage;
+	void LogServerSpectatorDebug(const FString& Branch, const class ANF_PlayerState* Viewer, int32 ViewerState,
+		const class ANF_PlayerState* Teammate, const ANF_GameState* GameState);
+	void LogClientSpectatorDebug();
+
 	void RefreshSpectatorView();
 	void UpdateSpectatorView(bool bRequestNext);
 	void SetCanCycleOpponents(bool bEnabled);

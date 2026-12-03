@@ -21,6 +21,7 @@ public:
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnVisibilityChanged() override;
 
 private:
 	bool EnsurePopUpCreated(APlayerController* ViewingController);
@@ -34,4 +35,7 @@ private:
 	TObjectPtr<UUserWidget> PopUpWidget;
 
 	TWeakObjectPtr<APlayerController> ViewingPlayer;
+
+	// ShowPopUp으로 요청된 표시 상태. 부모 메시의 SetVisibility 전파로 켜지는 것과 구분한다.
+	bool bPopUpRequested = false;
 };
