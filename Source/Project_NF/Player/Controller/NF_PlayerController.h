@@ -133,6 +133,9 @@ public:
 	
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
+	UFUNCTION(Client, Reliable)
+	void ClientRPC_ShowNotification(const FText& Message, float Duration);
+
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_ScoreboardWidget> ScoreboardWidget;
