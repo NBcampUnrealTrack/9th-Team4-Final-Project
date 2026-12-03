@@ -6,6 +6,7 @@
 #include "Data/Struct/NF_MatchState.h"
 #include "GameFramework/GameState.h"
 #include "Data/Enum/NF_BuildShopType.h"
+#include "Data/Enum/NF_NotificationType.h"
 #include "Data/Struct/NF_EscapeState.h"
 #include "Data/Struct/NF_KeyPublicState.h"
 #include "Data/Struct/NF_PlayerRespawnState.h"
@@ -19,8 +20,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnMatchStateChanged, FNF_MatchState&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyPublicStateChanged, const FNF_KeyPublicState&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnEscapeProgressChanged, const FNF_EscapeProgress&);
 DECLARE_MULTICAST_DELEGATE(FNF_OnTeamRosterChanged);
-DECLARE_MULTICAST_DELEGATE_TwoParams(FNF_OnAnnouncementReceived, const FText&, float);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKeyAcquiredAnnouncementReceived, int32);
+DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnNotificationReceived, ENF_NotificationType);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnKillFeedReceived, const FNF_KillFeedEntry&);
 
 UCLASS()
@@ -88,12 +89,15 @@ public:
 
 	FNF_OnEscapeProgressChanged OnEscapeProgressChanged;
 
-	// 각 클라이언트에서 수신한 일회성 진행 알림.
-	FNF_OnAnnouncementReceived OnAnnouncementReceived;
+	// 각 클라이언트에서 수신한 알림 종류. 문구와 표시 시간은 ViewModel이 NotificationDataAsset에서 찾는다.
+	FNF_OnNotificationReceived OnNotificationReceived;
 
-	// 서버에서 호출하여 현재 접속 중인 클라이언트에 알림 전달.
+	// 서버에서 호출하여 현재 접속 중인 모든 클라이언트에 알림 전달.
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastShowAnnouncement(const FText& Message, float Duration = 3.0f);
+	void MulticastShowNotification(ENF_NotificationType Type);
+
+	// 클라이언트에서만 호출. 특정 플레이어에게만 보내는 알림(PC ClientRPC 수신 측)을 띄운다.
+	void LocalShowNotification(ENF_NotificationType Type);
 
 	// 획득 당시의 팀 ID를 전달하여 각 로컬 ViewModel에서 문구를 선택한다.
 	FNF_OnKeyAcquiredAnnouncementReceived OnKeyAcquiredAnnouncementReceived;

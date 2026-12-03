@@ -11,6 +11,8 @@
 
 struct FNF_MatchState;
 class ANF_GameState;
+class UNF_NotificationDataAsset;
+enum class ENF_NotificationType : uint8;
 
 USTRUCT()
 struct FNF_QueuedNotification
@@ -29,6 +31,12 @@ class PROJECT_NF_API UNF_GameFlowViewModel : public UNF_ViewModelBase
 public:
 	UFUNCTION(BlueprintCallable, Category = "GameFlow|Notification")
 	void EnqueueNotification(const FText& Message,float DisplayDuration = 3.0f);
+
+	// HUD가 생성 직후 지정한다. 알림 종류별 문구와 표시 시간을 여기서 찾는다.
+	void SetNotificationData(UNF_NotificationDataAsset* InNotificationData);
+
+	// DataAsset에서 문구를 찾아 큐에 넣는다. 항목이 없으면 경고만 남긴다.
+	void EnqueueNotificationByType(ENF_NotificationType Type);
 
 	UFUNCTION(BlueprintPure, FieldNotify, Category = "GameFlow|Phase")
 	FText GetPhaseText() const;
@@ -102,8 +110,8 @@ private:
 
 	void HandleMatchStateChanged(FNF_MatchState& NewMatchState);
 	void HandleEscapeProgressChanged(const FNF_EscapeProgress& NewProgress);
-	void HandleAnnouncementReceived(const FText& Message, float DisplayDuration);
 	void HandleKeyAcquiredAnnouncementReceived(int32 AcquiredTeamId);
+	void HandleNotificationReceived(ENF_NotificationType Type);
 
 	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "GameFlow|Phase",meta = (AllowPrivateAccess = "true"))
 	ENF_MatchPhase CurrentPhase = ENF_MatchPhase::Waiting;
@@ -157,6 +165,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ANF_GameState> GameState;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNF_NotificationDataAsset> NotificationData;
 
 	TArray<FNF_QueuedNotification> PendingNotifications;
 
