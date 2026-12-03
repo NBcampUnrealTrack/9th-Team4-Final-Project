@@ -28,10 +28,10 @@ public:
 	float WaitingDuration = 90.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
-	float BuildDuration = 10.0f;
+	float BuildDuration = 60.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
-	float FarmingDuration = 10.0f;
+	float FarmingDuration = 600.0f;
 	
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape")
