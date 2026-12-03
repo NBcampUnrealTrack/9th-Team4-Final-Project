@@ -26,4 +26,7 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Reward")
 	TSubclassOf<UGameplayEffect> MonsterExperienceRewardEffectClass;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gameplay Effects|Reward")
+    TSubclassOf<UGameplayEffect> EliteKillMaxLevelBuffEffectClass;
 };
