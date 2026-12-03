@@ -26,7 +26,6 @@
 #include "Core/Spawn/NF_TeamPlayerStart.h"
 #include "Data/DataAsset/NF_GameModeDataAsset.h"
 #include "Engine/TargetPoint.h"
-#include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Loading/NF_AssetManager.h"
 #include "UObject/SoftObjectPath.h"
@@ -116,6 +115,8 @@ void ANF_GameMode::BeginPlay()
 	LogFarmingAssetState(TEXT("ServerStart")); //파밍페이즈 비동기로딩 테스트용
 	if (IsValid(PlayerRespawnComponent))
 	{
+		PlayerRespawnComponent->OnInitialTeamSpawnsReady.BindUObject(this, &ThisClass::NotifyTeamsReady);
+		PlayerRespawnComponent->OnInitialTeamSpawnsFailed.BindUObject(this, &ThisClass::HandleInitialTeamSpawnsFailed);
 		PlayerRespawnComponent->EvaluateRespawnPermission.BindUObject(
 			this,
 			&ThisClass::CanRespawnPlayer);
@@ -788,19 +789,7 @@ void ANF_GameMode::NFAbortMatch(const FString& Reason, ENF_MatchEndReason EndRea
 
 void ANF_GameMode::HandleServerTeamIdsAssigned(const TArray<FNFServerTeamIdAssignment>& Assignments)
 {
-	if (!HasAuthority() || bTeamsReady || bInitialTeamSpawnsStarted || bMatchFinalized) return;
-
-	if (Assignments.Num() != InitialRequiredPlayers)
-	{
-		UE_LOG(
-			LogTemp,
-			Error,
-			TEXT("[GameMode] 팀 배정 인원 불일치. Expected=%d, Actual=%d"),
-			InitialRequiredPlayers,
-			Assignments.Num());
-
-		return;
-	}
+	if (!HasAuthority() || bTeamsReady || IsMatchEnding()) return;
 
 	if (!IsValid(PlayerRespawnComponent))
 	{
@@ -808,167 +797,12 @@ void ANF_GameMode::HandleServerTeamIdsAssigned(const TArray<FNFServerTeamIdAssig
 		return;
 	}
 
-	// Pawn을 만들기 전에 전원의 배정과 서로 다른 팀 스폰 지점을 검증한다.
-	TSet<ANF_PlayerState*> AssignedPlayers;
-	for (const FNFServerTeamIdAssignment& Assignment : Assignments)
-	{
-		ANF_PlayerState* PlayerState = Assignment.PlayerState.Get();
-		if (!IsValid(PlayerState) || AssignedPlayers.Contains(PlayerState) ||
-			PlayerState->GetWorld() != GetWorld() || !IsValid(PlayerState->GetPlayerController()) ||
-			Assignment.TeamId != PlayerState->NF_TeamID || Assignment.TeamId < 1 || Assignment.TeamId > 4)
-		{
-			NFAbortMatch(TEXT("최초 스폰을 위한 팀 배정 정보가 유효하지 않습니다."), ENF_MatchEndReason::RuntimeFailure);
-			return;
-		}
-
-		AssignedPlayers.Add(PlayerState);
-		if (!IsValid(PlayerRespawnComponent->FindTeamPlayerStart(PlayerState)))
-		{
-			NFAbortMatch(FString::Printf(
-				TEXT("최초 팀 스폰 지점이 부족합니다. 팀원 수만큼 NF_TeamPlayerStart를 배치하세요. TeamId=%d"),
-				Assignment.TeamId), ENF_MatchEndReason::RuntimeFailure);
-			return;
-		}
-	}
-
-	bInitialTeamSpawnsStarted = true;
-	for (const FNFServerTeamIdAssignment& Assignment : Assignments)
-	{
-		PendingInitialSpawnPlayers.Add(Assignment.PlayerState);
-	}
-
-	for (const TWeakObjectPtr<ANF_PlayerState>& Entry : PendingInitialSpawnPlayers)
-	{
-		ANF_PlayerState* PlayerState = Entry.Get();
-		if (!IsValid(PlayerState->GetPawn()))
-		{
-			RestartPlayer(PlayerState->GetPlayerController());
-		}
-
-		if (bMatchFinalized)return;
-	}
-
-	// 배정은 한 번만 수행하고, GAS 준비만 별도로 재확인한다.
-	GetWorldTimerManager().SetTimer(
-		InitialSpawnReadyTimerHandle, this,&ThisClass::TryCompleteInitialTeamSpawns, 0.2f, true);
-	TryCompleteInitialTeamSpawns();
+	PlayerRespawnComponent->BeginInitialTeamSpawns(Assignments, InitialRequiredPlayers);
 }
 
-bool ANF_GameMode::TryCollectInitialLifeComponents(TArray<UNF_PlayerLifeComponent*>& OutLifeComponents)
+void ANF_GameMode::HandleInitialTeamSpawnsFailed(const FString& Reason)
 {
-	OutLifeComponents.Reset(PendingInitialSpawnPlayers.Num());
-	for (const TWeakObjectPtr<ANF_PlayerState>& Entry : PendingInitialSpawnPlayers)
-	{
-		ANF_PlayerState* PlayerState = Entry.Get();
-		if (!IsValid(PlayerState) || !IsValid(PlayerState->GetPlayerController()))
-		{
-			NFAbortMatch(TEXT("최초 팀 스폰 준비 중 플레이어가 이탈했습니다."), ENF_MatchEndReason::RuntimeFailure);
-			return false;
-		}
-
-		APawn* PlayerPawn = PlayerState->GetPawn();
-		if (!IsValid(PlayerPawn) || PlayerPawn->GetPlayerState<ANF_PlayerState>() != PlayerState) {return false; }
-
-		UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
-		if (!IsValid(ASC) || ASC->GetAvatarActor() != PlayerPawn) {return false;}
-		
-		UNF_PlayerLifeComponent* LifeComponent =PlayerPawn->FindComponentByClass<UNF_PlayerLifeComponent>();
-
-		if (!IsValid(LifeComponent))
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT("[GameMode] 팀 배정 완료 처리 실패: LifeComponent가 없습니다. ""PlayerId=%d, Pawn=%s"),
-				PlayerState->GetPlayerId(),
-				*GetNameSafe(PlayerPawn));
-
-			return false;
-		}
-
-		if (OutLifeComponents.Contains(LifeComponent))
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT("[GameMode] 팀 배정 완료 처리 실패: ""동일한 LifeComponent가 중복되었습니다. Pawn=%s"),
-				*GetNameSafe(PlayerPawn));
-
-			return false;
-		}
-
-		OutLifeComponents.Add(LifeComponent);
-	}
-
-	return true;
-}
-
-void ANF_GameMode::TryCompleteInitialTeamSpawns()
-{
-	if (!HasAuthority() || bMatchFinalized || bMatchCleanupNotified || bTeamsReady)
-	{
-		GetWorldTimerManager().ClearTimer(InitialSpawnReadyTimerHandle);
-		return;
-	}
-
-	const ANF_GameState* NFGameState = GetNFGameState();
-	if (!IsValid(NFGameState) || NFGameState->GetMatchPhase() != ENF_MatchPhase::Waiting) return;
-	if (NFGameState->GetRemainingPhaseTime() <= 0.0) return;
-
-	TArray<UNF_PlayerLifeComponent*> LifeComponents;
-	if (!TryCollectInitialLifeComponents(LifeComponents)) return;
-
-	// 팀 배정이 완료된 현재 Pawn의 서버 생존 상태 변경을 구독한다.
-	if (IsValid(PlayerRespawnComponent))
-	{
-		PlayerRespawnComponent->BindAssignedLifeComponents(LifeComponents);
-	}
-
-	// 1단계: 모든 LifeComponent의 팀 배정 확인 상태를 먼저 완료한다.
-	for (UNF_PlayerLifeComponent* LifeComponent : LifeComponents)
-	{
-		if (!IsValid(LifeComponent))
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT("[GameMode] 팀 배정 확인 도중 LifeComponent가 유효하지 않게 됐습니다."));
-
-			return;
-		}
-
-		if (!LifeComponent->ConfirmTeamAssignment())
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT(
-					"[GameMode] LifeComponent 팀 배정 확인에 실패했습니다. "
-					"Owner=%s"),
-				*GetNameSafe(LifeComponent->GetOwner()));
-
-			return;
-		}
-	}
-
-	// 2단계: 전원의 확인이 끝난 후 보류된 Health 0 판정을 다시 실행한다.
-	for (UNF_PlayerLifeComponent* LifeComponent : LifeComponents)
-	{
-		if (!IsValid(LifeComponent))continue;
-
-		// 보류 중인 판정이 없는 경우도 false를 반환하므로 반환값은 실패로 처리하지 않는다.
-		LifeComponent->RetryPendingHealthZeroCheck();
-	}
-
-	GetWorldTimerManager().ClearTimer(InitialSpawnReadyTimerHandle);
-	PendingInitialSpawnPlayers.Empty();
-	NotifyTeamsReady();
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("[GameMode] 전체 플레이어의 팀 배정과 LifeComponent 확인을 완료했습니다. Count=%d"),
-		LifeComponents.Num());
+	NFAbortMatch(Reason, ENF_MatchEndReason::RuntimeFailure);
 }
 
 UNF_BossEncounterComponent* ANF_GameMode::GetBossEncounterComponent() const
@@ -1198,8 +1032,6 @@ void ANF_GameMode::NotifyMatchCleanup()
 	if (!HasAuthority() || bMatchCleanupNotified){return;}
 
 	bMatchCleanupNotified = true;
-	GetWorldTimerManager().ClearTimer(InitialSpawnReadyTimerHandle);
-	PendingInitialSpawnPlayers.Empty();
 
 	OnMatchCleanup.Broadcast();
 	

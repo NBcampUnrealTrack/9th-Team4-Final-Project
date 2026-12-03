@@ -28,7 +28,6 @@ class UNF_BossEncounterComponent;
 class UNF_BossResolutionComponent;
 class UNF_BossContributionRewardComponent;
 class UNF_PlayerRespawnComponent;
-class UNF_PlayerLifeComponent;
 
 struct FNFServerTeamIdAssignment;
 struct FNF_BossDefeatResult;
@@ -141,14 +140,10 @@ protected:
 private:
 	void StartWaiting();
 	void HandleWaitingPhaseExpired();	
-	void TryCompleteInitialTeamSpawns();
-	bool TryCollectInitialLifeComponents(TArray<UNF_PlayerLifeComponent*>& OutLifeComponents);
+	void HandleInitialTeamSpawnsFailed(const FString& Reason);
 	
 	bool bWaitingStarted = false;
 	bool bTeamsReady = false;
-	bool bInitialTeamSpawnsStarted = false;
-	TArray<TWeakObjectPtr<ANF_PlayerState>> PendingInitialSpawnPlayers;
-	FTimerHandle InitialSpawnReadyTimerHandle;
 #pragma endregion
 	
 #pragma region BuildPhase
