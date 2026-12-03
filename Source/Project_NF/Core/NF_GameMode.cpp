@@ -27,12 +27,8 @@
 #include "Data/DataAsset/NF_GameModeDataAsset.h"
 #include "Engine/TargetPoint.h"
 #include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
-#include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
-#include "GAS/Tags/NFTag_LifeState.h"
-#include "Kismet/GameplayStatics.h"
 #include "Loading/NF_AssetManager.h"
-#include "Spawn/NF_EscapeSpawnPoint.h"
 #include "UObject/SoftObjectPath.h"
 namespace
 {
@@ -78,81 +74,6 @@ namespace
 		}
 	}
 
-	bool CanHolderContinueEscape(ANF_PlayerState& Holder, ANF_EscapeZone& Zone)
-	{
-		// 열쇠 보유자는 탈출 진행 내내 생존, 행동 가능, 범위 안 상태여야 한다.
-		UAbilitySystemComponent* HolderASC = Holder.GetAbilitySystemComponent();
-		if (!IsValid(HolderASC))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingHolderASC"));
-			return false;
-		}
-		if (HolderASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderDead"));
-			return false;
-		}
-		if (HolderASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderDowned"));
-			return false;
-		}
-
-		APawn* HolderPawn = Holder.GetPawn();
-		if (!IsValid(HolderPawn) || HolderASC->GetAvatarActor() != HolderPawn || !Zone.ContainsPawn(HolderPawn))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderPawnAvatarOrRange Pawn=%s Avatar=%s InRange=%d"),
-				*GetNameSafe(HolderPawn), *GetNameSafe(HolderASC->GetAvatarActor()), Zone.ContainsPawn(HolderPawn));
-			return false;
-		}
-
-		return true;
-	}
-
-	FNF_EscapeValidationResult EvaluateTeammateEscapeState(ANF_PlayerState& Holder, ANF_PlayerState& Teammate, ANF_EscapeZone& Zone)
-	{
-		FNF_EscapeValidationResult Result;
-		Result.Holder = &Holder;
-		Result.Teammate = &Teammate;
-
-		UAbilitySystemComponent* TeammateASC = Teammate.GetAbilitySystemComponent();
-		if (!IsValid(TeammateASC))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammateASC"));
-			return FNF_EscapeValidationResult();
-		}
-
-		// 팀원이 사망했다면 Pawn과 범위 상태에 관계없이 20초 단독 탈출 규칙을 적용한다.
-		if (TeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
-		{
-			Result.State = ENF_EscapeValidationState::SoloReady;
-			return Result;
-		}
-
-		// 다운은 사망으로 보지 않으며, 회복하거나 사망할 때까지 진행을 멈춘다.
-		if (TeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
-		{
-			Result.State = ENF_EscapeValidationState::WaitingForTeammate;
-			return Result;
-		}
-
-		APawn* TeammatePawn = Teammate.GetPawn();
-		if (!IsValid(TeammatePawn) || TeammateASC->GetAvatarActor() != TeammatePawn)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeammatePawnOrAvatar Pawn=%s Avatar=%s"),
-				*GetNameSafe(TeammatePawn), *GetNameSafe(TeammateASC->GetAvatarActor()));
-			return FNF_EscapeValidationResult();
-		}
-
-		if (!Zone.ContainsPawn(TeammatePawn))
-		{
-			Result.State = ENF_EscapeValidationState::WaitingForTeammate;
-			return Result;
-		}
-
-		Result.State = ENF_EscapeValidationState::TeamReady;
-		return Result;
-	}
 }
 
 ANF_GameMode::ANF_GameMode()
@@ -248,7 +169,6 @@ void ANF_GameMode::BeginPlay()
 	
 	if (IsValid(EscapeComponent))
 	{
-		EscapeComponent->EvaluateEscapeRequest.BindUObject(this, &ThisClass::EvaluateEscapeRequest);
 		EscapeComponent->OnEscapeSucceeded.AddUObject(this, &ThisClass::NotifyEscapeSucceeded);
 		OnMatchCleanup.AddUObject(EscapeComponent.Get(), &UNF_EscapeComponent::CancelEscape);
 		OnMatchPlayerLeaving.AddUObject(EscapeComponent.Get(), &UNF_EscapeComponent::HandlePlayerLeaving);
@@ -386,7 +306,6 @@ void ANF_GameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (IsValid(EscapeComponent))
 	{
 		EscapeComponent->CancelEscape();
-		EscapeComponent->EvaluateEscapeRequest.Unbind();
 		EscapeComponent->OnEscapeSucceeded.RemoveAll(this);
 		OnMatchCleanup.RemoveAll(EscapeComponent.Get());
 		OnMatchPlayerLeaving.RemoveAll(EscapeComponent.Get());
@@ -747,7 +666,7 @@ void ANF_GameMode::EnterEscape()
 	if (!IsValid(NFGameState) || NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape) return;
 
 	FString SpawnError;
-	if (!TrySpawnEscapeZone(SpawnError))
+	if (!EscapeComponent->TrySpawnEscapeZone(NF_GameModeDataAsset.Get(), SpawnError))
 	{
 		NFAbortMatch(SpawnError);
 		return;
@@ -757,45 +676,6 @@ void ANF_GameMode::EnterEscape()
 	{
 		NFAbortMatch(TEXT("탈출 페이즈 전환에 실패했습니다."));
 	}
-}
-
-bool ANF_GameMode::TrySpawnEscapeZone(FString& OutError)
-{
-	OutError.Reset();
-	if (!IsValid(NF_GameModeDataAsset) || !NF_GameModeDataAsset->EscapeZoneClass)
-	{
-		OutError = TEXT("탈출문 생성 DA 또는 탈출문 클래스가 지정되지 않았습니다.");
-		return false;
-	}
-
-	TArray<AActor*> SpawnPoints;
-	UGameplayStatics::GetAllActorsOfClass(this, ANF_EscapeSpawnPoint::StaticClass(), SpawnPoints);
-
-	const int32 RequiredCount = NF_GameModeDataAsset->RequiredSpawnPointCount;
-	if (RequiredCount < 1 || SpawnPoints.Num() != RequiredCount)
-	{
-		OutError = FString::Printf(
-			TEXT("탈출문 후보 수가 설정과 일치하지 않습니다. 설정=%d, 맵=%d"), RequiredCount, SpawnPoints.Num());
-		return false;
-	}
-
-	const int32 SelectedIndex = FMath::RandRange(0, SpawnPoints.Num() - 1);
-	const AActor* SelectedPoint = SpawnPoints[SelectedIndex];
-
-	const FTransform ZoneTransform(SelectedPoint->GetActorRotation(), SelectedPoint->GetActorLocation());
-	SpawnedEscapeZone = GetWorld()->SpawnActorDeferred<ANF_EscapeZone>(
-		NF_GameModeDataAsset->EscapeZoneClass, ZoneTransform, nullptr, nullptr,
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-
-	if (!IsValid(SpawnedEscapeZone))
-	{
-		OutError = FString::Printf(TEXT("탈출문 생성 실패. Point=%s"), *GetNameSafe(SelectedPoint));
-		return false;
-	}
-
-	SpawnedEscapeZone->AuthoritySetZoneRadius(NF_GameModeDataAsset->EscapeZoneRadius);
-	SpawnedEscapeZone->FinishSpawning(ZoneTransform);
-	return true;
 }
 
 bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
@@ -1304,14 +1184,6 @@ bool ANF_GameMode::RequestEscape(ANF_EscapeZone* Zone, ANF_PlayerState* Requeste
 			HasAuthority(), bMatchFinalized, bMatchAborting, bMatchCleanupNotified, *GetNameSafe(EscapeComponent.Get()));
 		return false;
 	}
-	if (!IsValid(Zone) || Zone != SpawnedEscapeZone.Get())
-	{
-		UE_LOG(LogTemp, Warning,
-			TEXT("[Escape] 이번 매치의 탈출문과 일치하지 않습니다. 요청=%s 활성=%s"),
-			*GetNameSafe(Zone),
-			*GetNameSafe(SpawnedEscapeZone.Get()));
-		return false;
-	}
 	return EscapeComponent->TryStartEscape(Zone, Requester);
 }
 
@@ -1319,107 +1191,6 @@ void ANF_GameMode::NotifyEscapeRangeExited(ANF_EscapeZone* Zone, ANF_PlayerState
 {
 	if (!HasAuthority() || !IsValid(EscapeComponent)) return;
 	EscapeComponent->HandleRangeExited(Zone, PlayerState);
-}
-
-FNF_EscapeValidationResult ANF_GameMode::EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester)
-{
-	FNF_EscapeValidationResult Result;
-
-	if (!HasAuthority() || bMatchFinalized || bMatchAborting || bMatchCleanupNotified)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: AuthorityOrMatchEnding"));
-		return Result;
-	}
-	if (!IsValid(Zone) || Zone->GetWorld() != GetWorld() || !IsValid(Requester) || Requester->GetWorld() != GetWorld())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: InvalidZoneOrRequesterWorld"));
-		return Result;
-	}
-
-	const ANF_GameState* NFGameState = GetNFGameState();
-	if (!IsValid(NFGameState))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingGameState"));
-		return Result;
-	}
-	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Escape)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: NotEscapePhase Phase=%d"), static_cast<int32>(NFGameState->GetMatchPhase()));
-		return Result;
-	}
-	if (!IsValid(EscapeKeyComponent))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingKeyComponent"));
-		return Result;
-	}
-
-	ANF_PlayerState* Holder = EscapeKeyComponent->GetKeyHolder();
-	if (!IsValid(Holder) || Holder->GetWorld() != GetWorld() || !NFGameState->PlayerArray.Contains(Holder))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: InvalidKeyHolder Holder=%s"), *GetNameSafe(Holder));
-		return Result;
-	}
-
-	// 탈출 상호작용은 같은 팀원이 대신할 수 없으며 열쇠 보유자가 직접 요청해야 한다.
-	if (Requester != Holder || Holder->NF_TeamID <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: RequesterNotHolderOrInvalidTeam Requester=%s Holder=%s TeamId=%d"),
-			*GetNameSafe(Requester), *GetNameSafe(Holder), Holder->NF_TeamID);
-		return Result;
-	}
-
-	TArray<ANF_PlayerState*> TeamMembers;
-	for (APlayerState* BasePlayerState : NFGameState->PlayerArray)
-	{
-		ANF_PlayerState* Member = Cast<ANF_PlayerState>(BasePlayerState);
-		if (!IsValid(Member) || Member->NF_TeamID != Holder->NF_TeamID) continue;
-
-		TeamMembers.Add(Member);
-	}
-
-	// 현재 매치 규칙은 2인 1팀이다.
-	if (TeamMembers.Num() != 2)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeamMemberCount Count=%d TeamId=%d"), TeamMembers.Num(), Holder->NF_TeamID);
-		return Result;
-	}
-
-	ANF_PlayerState* Teammate = nullptr;
-	for (ANF_PlayerState* Member : TeamMembers)
-	{
-		if (Member != Holder)
-		{
-			Teammate = Member;
-			break;
-		}
-	}
-
-	if (!IsValid(Teammate))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammate"));
-		return Result;
-	}
-
-	if (!CanHolderContinueEscape(*Holder, *Zone))
-	{
-		return Result;
-	}
-
-	return EvaluateTeammateEscapeState(*Holder, *Teammate, *Zone);
-}
-
-bool ANF_GameMode::CanPlayerUseEscape(const ANF_PlayerState* PlayerState) const
-{
-	if (!HasAuthority()) {return false;}
-
-	const ANF_GameState* NFGameState =GetNFGameState();
-	if (!IsValid(NFGameState)) {return false;}
-
-	if (NFGameState->GetMatchPhase() !=ENF_MatchPhase::Escape) {return false;}
-
-	if (!IsValid(EscapeKeyComponent)) {return false;}
-
-	return EscapeKeyComponent->IsKeyHolder(PlayerState);
 }
 
 void ANF_GameMode::NotifyMatchCleanup()
@@ -1434,11 +1205,7 @@ void ANF_GameMode::NotifyMatchCleanup()
 	
 	FieldShopSpawnComponent->DestroyFieldShops();
 
-	if (IsValid(SpawnedEscapeZone))
-	{
-		SpawnedEscapeZone->Destroy();
-	}
-	SpawnedEscapeZone = nullptr;
+	EscapeComponent->DestroyEscapeZone();
 }
 
 void ANF_GameMode::HandleInitialKeyAssignmentFailed(const FString& Reason)

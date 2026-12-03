@@ -99,6 +99,8 @@ public:
 	// LifeComponent가 Pawn 부재 이유를 서버에서 조회할 때 사용한다.
 	ENF_PlayerPawnState GetPlayerPawnState(const ANF_PlayerState* PlayerState) const;
 	
+	bool IsMatchEnding() const { return bMatchFinalized || bMatchAborting || bMatchCleanupNotified; }
+
 	FNF_RequestMatchAbort RequestMatchAbort;
 	FNF_OnMatchPlayerLeaving OnMatchPlayerLeaving;
 	FNF_OnMatchCleanup OnMatchCleanup;
@@ -106,7 +108,6 @@ public:
 protected:
 	// 테스트 게임모드 등에서 온라인 매치 연동 여부를 선택한다.
 	virtual bool ShouldUseDedicatedMatchSubsystem() const;
-	bool IsMatchEnding() const { return bMatchFinalized || bMatchAborting || bMatchCleanupNotified; }
 	void StopPhaseTimer();
 	void NFAbortMatch(const FString& Reason, ENF_MatchEndReason EndReason = ENF_MatchEndReason::RuntimeFailure);
 	
@@ -207,18 +208,12 @@ protected:
 	void EnterEscape();
 
 private:
-	bool TrySpawnEscapeZone(FString& OutError);
-	FNF_EscapeValidationResult EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester);
-	bool CanPlayerUseEscape(const ANF_PlayerState* PlayerState) const;
 	
 	void HandleInitialKeyAssignmentFailed(const FString& Reason);
 	void HandleKeyOperationFailed(const FString& Reason);
 	void HandleKeyStateChanged(const FNF_KeyPublicState& NewState);
 	void SyncKeyMinimapForPlayer(ANF_PlayerController* PlayerController);
 
-	// 이번 매치에서 서버가 생성한 탈출문.
-	UPROPERTY(Transient)
-	TObjectPtr<ANF_EscapeZone> SpawnedEscapeZone;
 	
 	FGuid KeyRevealSourceId;
 #pragma endregion
