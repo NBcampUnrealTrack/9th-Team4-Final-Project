@@ -13,6 +13,7 @@
 #include "AIController.h"
 #include "BrainComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SphereComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "CollisionQueryParams.h"
 #include "Engine/OverlapResult.h"
@@ -949,8 +950,17 @@ void ANF_Monster::SpawnMonsterDrops()
 			continue;
 		}
 
+		float SurfaceClearance = 5.f;
+		// 픽업 원점을 바닥 바로 위에 놓으면 Sphere가 바닥에 묻혀 스폰 자체가 거절된다.
+		// BP에서 설정한 반경/스케일도 반영하되, 다른 종류 드롭의 기존 배치는 유지한다.
+		if (DropEntry.DropActorClass->IsChildOf(ANF_ConsumablePickup::StaticClass()))
+		{
+			const auto* Defaults = DropEntry.DropActorClass->GetDefaultObject<AActor>();
+			const auto* Sphere = Defaults ? Cast<USphereComponent>(Defaults->GetRootComponent()) : nullptr;
+			if (Sphere) { SurfaceClearance += Sphere->GetScaledSphereRadius(); }
+		}
 		FVector DropLocation;
-		if (!FindMonsterDropLocation(DropLocation))
+		if (!FindMonsterDropLocation(DropLocation, SurfaceClearance))
 		{
 			UE_LOG(LogTemp, Warning,
 				TEXT("Monster drop skipped because no ground was found. Monster=%s"),
@@ -1021,7 +1031,7 @@ void ANF_Monster::SpawnMonsterDrops()
 	}
 }
 
-bool ANF_Monster::FindMonsterDropLocation(FVector& OutDropLocation) const
+bool ANF_Monster::FindMonsterDropLocation(FVector& OutDropLocation, float SurfaceClearance) const
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -1059,7 +1069,7 @@ bool ANF_Monster::FindMonsterDropLocation(FVector& OutDropLocation) const
 		return false;
 	}
 
-	OutDropLocation = GroundHit.ImpactPoint + GroundHit.ImpactNormal * 5.0f;
+	OutDropLocation = GroundHit.ImpactPoint + GroundHit.ImpactNormal * FMath::Max(5.f, SurfaceClearance);
 	return true;
 }
 
