@@ -19,6 +19,7 @@ class PROJECT_NF_API UNF_MonsterStatusWidget : public UUserWidget
 public:
 	void ObserveMonster(ANF_Monster* Monster);
 	void RefreshMonsterName();
+	void SetStatusSnapshot(const FText& Name, float Health, float MaxHealth);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;

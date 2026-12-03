@@ -20,6 +20,8 @@ class UUserWidget;
 class UWidgetComponent;
 class APlayerState;
 class UNF_MonsterStatusWidget;
+class UNiagaraSystem;
+class UNiagaraComponent;
 
 //사망 알림 deligate
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -124,18 +126,19 @@ public:
 
 	const UWidgetComponent* GetMonsterStatusWidgetComponent() const { return MonsterStatusWidgetComponent.Get(); }
 	TSubclassOf<UUserWidget> GetMonsterStatusWidgetClass() const;
+	bool TryGetStatusOverride(FText& OutName, float& OutHealth, float& OutMaxHealth) const;
+	void RefreshLocalStatus();
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastRevealStatusToAttacker(APlayerState* Attacker);
 	
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-	void UpdateLocalStatusVisibility();
 
 	UFUNCTION()
 	void OnRep_MonsterDisplayName();
-
-	UFUNCTION(NetMulticast, Reliable)
-	void MulticastRevealStatusToAttacker(APlayerState* Attacker);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_MonsterDisplayName, Category = "NF|Monster|UI")
 	FText MonsterDisplayName;
@@ -149,6 +152,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster")
 	bool bIsEliteMonster = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|VFX")
+	TSoftObjectPtr<UNiagaraSystem> EliteMaxLevelAuraSystem;
+
+	/** Optional Niagara override for the elite kill reward animation. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|VFX")
+	TSoftObjectPtr<UNiagaraSystem> EliteAuraTransferSystem;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|UI", meta = (ClampMin = "0.0", Units = "cm"))
 	float StatusVisibleDistance = 1000.0f;
@@ -213,6 +223,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Reward")
 	FGameplayTag ExperienceRewardMagnitudeTag;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Reward")
+	TSoftClassPtr<UGameplayEffect> EliteKillMaxLevelBuffEffectClass;
 	
 	UPROPERTY(ReplicatedUsing = OnRep_IsDead)
 	bool bIsDead = false;
@@ -265,7 +278,16 @@ private:
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;
 	
-	void GrantExperienceRewards();
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> LocalEliteAuraComponent;
+	bool bLocalEliteAuraTransferred = false;
+
+	void RefreshLocalEliteAura();
+	void RemoveLocalEliteAura();
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayEliteAuraTransfer(APlayerState* Recipient, FVector_NetQuantize SourceLocation);
+	void GrantDeathRewards();
+	void GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC);
 	void GrantExperienceToPlayer(const APlayerState* Recipient,
 		TSubclassOf<UGameplayEffect> RewardGEClass, float Amount) const;
 	void SpawnMonsterDrops();

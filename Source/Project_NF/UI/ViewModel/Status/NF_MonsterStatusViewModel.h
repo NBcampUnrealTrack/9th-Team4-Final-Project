@@ -20,6 +20,7 @@ class PROJECT_NF_API UNF_MonsterStatusViewModel : public UMVVMViewModelBase
 	
 public:
 	void SetObservedUnit(UAbilitySystemComponent* InAbilitySystemComponent,const FText& InUnitName);
+	void SetStatusSnapshot(const FText& InUnitName, float InHealth, float InMaxHealth);
 
 	void SetUnitName(const FText& InUnitName);
 	

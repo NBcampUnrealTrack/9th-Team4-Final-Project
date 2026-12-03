@@ -26,6 +26,7 @@
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "UI/Widget/NF_MonsterStatusWidget.h"
+#include "UI/Component/NF_FadeWidgetComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
@@ -37,10 +38,32 @@
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GAS/Tags/NFTag_AttackType.h"
+#include "GamePlay/Combat/Damage/NF_WeaponDamageLibrary.h"
+#include "Monster/GAS/NFGE_EliteKillMaxLevelBuff.h"
+#include "Monster/NF_EliteAuraTransfer.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+
+namespace
+{
+	bool IsAtMaxLevel(const UAbilitySystemComponent* ASC)
+	{
+		if (!IsValid(ASC)) { return false; }
+
+		const UNF_PlayerLevelAttribute* Level = ASC->GetSet<UNF_PlayerLevelAttribute>();
+		return IsValid(Level) && Level->GetMaxLevel() > 0.0f
+			&& Level->GetCurrentLevel() >= Level->GetMaxLevel();
+	}
+}
 
 ANF_Monster::ANF_Monster()
 {
 	MonsterDisplayName = NSLOCTEXT("NF_Monster", "DefaultMonsterDisplayName", "Monster");
+	EliteMaxLevelAuraSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT(
+		"/Game/ProjectNF/Dev/Resource/VFX/VFX_Trail/Niagara/Basic/NS_AuraFX_Basic.NS_AuraFX_Basic")));
+	EliteKillMaxLevelBuffEffectClass = TSoftClassPtr<UGameplayEffect>(FSoftObjectPath(TEXT(
+		"/Game/ProjectNF/Dev/Monster/GAS/GE/GE_NF_EliteKillMaxLevelBuff.GE_NF_EliteKillMaxLevelBuff_C")));
 	bReplicates = true;
 	SetReplicateMovement(true);
 	
@@ -67,7 +90,7 @@ ANF_Monster::ANF_Monster()
 		CreateDefaultSubobject<UNF_MonsterAttributeSet>(
 			TEXT("MonsterAttributeSet"));
 
-	MonsterStatusWidgetComponent = CreateDefaultSubobject<UWidgetComponent>(TEXT("MonsterStatusWidget"));
+	MonsterStatusWidgetComponent = CreateDefaultSubobject<UNF_FadeWidgetComponent>(TEXT("MonsterStatusWidget"));
 	MonsterStatusWidgetComponent->SetupAttachment(GetRootComponent());
 	MonsterStatusWidgetComponent->SetRelativeLocation(FVector(0.0f, 0.0f, 130.0f));
 	MonsterStatusWidgetComponent->SetWidgetSpace(EWidgetSpace::Screen);
@@ -114,7 +137,7 @@ void ANF_Monster::BeginPlay()
 		}
 		MonsterStatusWidgetComponent->SetVisibility(false);
 		GetWorldTimerManager().SetTimer(StatusVisibilityTimerHandle, this,
-			&ThisClass::UpdateLocalStatusVisibility, 0.2f, true);
+			&ThisClass::RefreshLocalStatus, 0.2f, true);
 	}
 	
 	UE_LOG(
@@ -269,6 +292,7 @@ void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
 	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
+	RemoveLocalEliteAura();
 	if (IsValid(MonsterStatusWidgetComponent))
 	{
 		if (UNF_MonsterStatusWidget* StatusWidget = Cast<UNF_MonsterStatusWidget>(MonsterStatusWidgetComponent->GetUserWidgetObject()))
@@ -279,17 +303,120 @@ void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void ANF_Monster::UpdateLocalStatusVisibility()
+bool ANF_Monster::TryGetStatusOverride(FText& OutName, float& OutHealth, float& OutMaxHealth) const
 {
+	if (!bIsDead) { return false; }
+
+	const auto* WaterPrison = FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+	if (!WaterPrison || !WaterPrison->TryGetActiveHealth(OutHealth, OutMaxHealth)) { return false; }
+
+	OutName = NSLOCTEXT("NF_Monster", "WaterPrisonStatusName", "물감옥");
+	return true;
+}
+
+void ANF_Monster::RefreshLocalStatus()
+{
+	const UWorld* World = GetWorld();
+	if (!World || GetNetMode() == NM_DedicatedServer) { return; }
+
+	RefreshLocalEliteAura();
 	if (!IsValid(MonsterStatusWidgetComponent)) { return; }
-	APlayerController* LocalController = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+
+	FText StatusName;
+	float StatusHealth = 0.0f;
+	float StatusMaxHealth = 0.0f;
+	const bool bHasStatusOverride = TryGetStatusOverride(StatusName, StatusHealth, StatusMaxHealth);
+	if (bHasStatusOverride)
+	{
+		if (auto* Widget = Cast<UNF_MonsterStatusWidget>(MonsterStatusWidgetComponent->GetUserWidgetObject()))
+		{
+			Widget->SetStatusSnapshot(StatusName, StatusHealth, StatusMaxHealth);
+		}
+	}
+
+	const APlayerController* LocalController = World->GetFirstPlayerController();
 	const APawn* LocalPawn = IsValid(LocalController) && LocalController->IsLocalController()
 		? LocalController->GetPawn() : nullptr;
 	const bool bNearPlayer = IsValid(LocalPawn) &&
 		FVector::DistSquared(LocalPawn->GetActorLocation(), GetActorLocation()) <= FMath::Square(StatusVisibleDistance);
-	const bool bRecentlyAttacked = GetWorld()->GetTimeSeconds() < StatusRevealedUntil;
-	const bool bAlive = IsValid(MonsterAttributeSet) && MonsterAttributeSet->GetHealth() > 0.0f;
-	MonsterStatusWidgetComponent->SetVisibility(bAlive && (bNearPlayer || bRecentlyAttacked));
+	const bool bRecentlyAttacked = World->GetTimeSeconds() < StatusRevealedUntil;
+	const bool bAlive = !bIsDead && IsValid(MonsterAttributeSet) && MonsterAttributeSet->GetHealth() > 0.0f;
+	UNF_FadeWidgetComponent::SetComponentVisibleWithFade(
+		MonsterStatusWidgetComponent, (bAlive || bHasStatusOverride) && (bNearPlayer || bRecentlyAttacked));
+}
+
+void ANF_Monster::RefreshLocalEliteAura()
+{
+	if (!IsEliteMonster() || bIsDead || bLocalEliteAuraTransferred || EliteMaxLevelAuraSystem.IsNull())
+	{
+		RemoveLocalEliteAura();
+		return;
+	}
+
+	const APlayerController* LocalController = GetWorld()->GetFirstPlayerController();
+	if (!IsValid(LocalController) || !LocalController->IsLocalController())
+	{
+		RemoveLocalEliteAura();
+		return;
+	}
+
+	const ANF_PlayerState* LocalPlayerState = LocalController->GetPlayerState<ANF_PlayerState>();
+	if (!IsValid(LocalPlayerState) || !IsAtMaxLevel(LocalPlayerState->GetAbilitySystemComponent()))
+	{
+		RemoveLocalEliteAura();
+		return;
+	}
+
+	if (IsValid(LocalEliteAuraComponent)) { return; }
+
+	if (UNiagaraSystem* AuraSystem = EliteMaxLevelAuraSystem.LoadSynchronous())
+	{
+		LocalEliteAuraComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(
+			AuraSystem, GetMesh(), NAME_None, FVector::ZeroVector, FRotator::ZeroRotator,
+			EAttachLocation::KeepRelativeOffset, false, true, ENCPoolMethod::None, false);
+	}
+}
+
+void ANF_Monster::RemoveLocalEliteAura()
+{
+	if (IsValid(LocalEliteAuraComponent))
+	{
+		LocalEliteAuraComponent->DestroyComponent();
+	}
+	LocalEliteAuraComponent = nullptr;
+}
+
+void ANF_Monster::MulticastPlayEliteAuraTransfer_Implementation(APlayerState* Recipient,
+	FVector_NetQuantize SourceLocation)
+{
+	UWorld* World = GetWorld();
+	if (!World || GetNetMode() == NM_DedicatedServer || !IsValid(Recipient) || bLocalEliteAuraTransferred) { return; }
+
+	const APlayerController* LocalController = World->GetFirstPlayerController();
+	if (!IsValid(LocalController) || !LocalController->IsLocalController() || LocalController->PlayerState != Recipient) { return; }
+
+	FVector StartLocation = SourceLocation;
+	if (IsValid(LocalEliteAuraComponent))
+	{
+		StartLocation = LocalEliteAuraComponent->GetComponentLocation();
+	}
+	bLocalEliteAuraTransferred = true;
+	RemoveLocalEliteAura();
+
+	APawn* Target = LocalController->GetPawn();
+	if (!IsValid(Target)) { return; }
+
+	UNiagaraSystem* System = EliteAuraTransferSystem.LoadSynchronous();
+	if (!IsValid(System))
+	{
+		System = EliteMaxLevelAuraSystem.LoadSynchronous();
+	}
+	if (!IsValid(System)) { return; }
+
+	if (ANF_EliteAuraTransfer* Transfer = World->SpawnActor<ANF_EliteAuraTransfer>(StartLocation, FRotator::ZeroRotator))
+	{
+		Transfer->StartTransfer(*Target, *System);
+	}
 }
 
 void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* Attacker)
@@ -298,7 +425,7 @@ void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* A
 	APlayerController* LocalController = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	if (!IsValid(LocalController) || !LocalController->IsLocalController() || LocalController->PlayerState != Attacker) { return; }
 	StatusRevealedUntil = GetWorld()->GetTimeSeconds() + StatusDamageVisibleDuration;
-	UpdateLocalStatusVisibility();
+	RefreshLocalStatus();
 }
 
 void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
@@ -427,7 +554,10 @@ void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
 		NFTag_BossCombat::Data_Damage,
 		FMath::Max(Damage, 0.0f));
 	
-	EffectSpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
+	if (AttributeProfile != ENF_MonsterAttributeProfile::WheelDrone)
+	{
+		EffectSpecHandle.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Melee);
+	}
 	
 	const float TargetHealthBefore =
 		TargetASC->GetNumericAttribute(UNF_PlayerStatusAttribute::GetHealthAttribute());
@@ -608,7 +738,7 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 	bIsDead = true;
 	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
 	FinishHalfHealthStagger();
-	GrantExperienceRewards();
+	GrantDeathRewards();
 	SpawnMonsterDrops();
 	
 	OnMonsterDied.Broadcast(this);
@@ -665,11 +795,8 @@ void ANF_Monster::OnRep_IsDead()
 {
 	if (!bIsDead) { return; }
 
-	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
-	if (IsValid(MonsterStatusWidgetComponent))
-	{
-		MonsterStatusWidgetComponent->SetVisibility(false);
-	}
+	StatusRevealedUntil = 0.0f;
+	RefreshLocalStatus();
 
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -715,6 +842,7 @@ void ANF_Monster::BeginCorpseRemoval()
 	if (!bIsDead || bCorpseRemovalStarted) { return; }
 
 	bCorpseRemovalStarted = true;
+	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
 	if (HasAuthority())
 	{
 		SetLifeSpan(CorpseLifeSpan);
@@ -1061,9 +1189,24 @@ void ANF_Monster::ApplyLandingDamage(
 	}
 }
 
-void ANF_Monster::GrantExperienceRewards()
+void ANF_Monster::GrantDeathRewards()
 {
 	if (!HasAuthority() || !IsValid(MonsterAttributeSet)) { return; }
+
+	APlayerState* Killer = MonsterAttributeSet->GetLethalDamageInstigatorPlayerState();
+	bool bKillerGetsBuff = false;
+	if (IsEliteMonster())
+	{
+		if (const ANF_PlayerState* KillerPlayerState = Cast<ANF_PlayerState>(Killer))
+		{
+			UAbilitySystemComponent* KillerASC = KillerPlayerState->GetAbilitySystemComponent();
+			if (IsAtMaxLevel(KillerASC))
+			{
+				bKillerGetsBuff = true;
+				GrantEliteKillMaxLevelBuff(*KillerASC);
+			}
+		}
+	}
 
 	if (!ExperienceRewardMagnitudeTag.IsValid()
 		|| !FMath::IsFinite(ExperienceReward)
@@ -1073,8 +1216,10 @@ void ANF_Monster::GrantExperienceRewards()
 		this, &UNF_RewardGEDataAsset::MonsterExperienceRewardEffectClass);
 	if (!RewardGEClass) { return; }
 
-	APlayerState* Killer = MonsterAttributeSet->GetLethalDamageInstigatorPlayerState();
-	GrantExperienceToPlayer(Killer, RewardGEClass, ExperienceReward);
+	if (!bKillerGetsBuff)
+	{
+		GrantExperienceToPlayer(Killer, RewardGEClass, ExperienceReward);
+	}
 
 	if (!IsEliteMonster()) { return; }
 
@@ -1083,6 +1228,56 @@ void ANF_Monster::GrantExperienceRewards()
 
 	const float AssistExperience = ExperienceReward * Assist->NF_PlayerDataAsset->AssistExpPercent / 100.0f;
 	GrantExperienceToPlayer(Assist, RewardGEClass, AssistExperience);
+}
+
+void ANF_Monster::GrantEliteKillMaxLevelBuff(UAbilitySystemComponent& RecipientASC)
+{
+	float AttackBonus = 0.0f;
+	float DefenceBonus = 0.0f;
+	switch (AttributeProfile)
+	{
+	case ENF_MonsterAttributeProfile::Beast:
+		AttackBonus = 3.0f;
+		break;
+	case ENF_MonsterAttributeProfile::Lobster:
+		DefenceBonus = 10.0f;
+		break;
+	default:
+		return;
+	}
+
+	if (!RecipientASC.GetSet<UNF_PlayerStatusAttribute>()
+		|| !UNF_WeaponDamageLibrary::EnsureOffenseAttributes(&RecipientASC)) { return; }
+
+	TSubclassOf<UGameplayEffect> BuffClass = EliteKillMaxLevelBuffEffectClass.LoadSynchronous();
+	if (!BuffClass)
+	{
+		BuffClass = UNFGE_EliteKillMaxLevelBuff::StaticClass();
+	}
+
+	FGameplayEffectContextHandle Context = RecipientASC.MakeEffectContext();
+	Context.AddSourceObject(this);
+	const FGameplayEffectSpecHandle Spec = RecipientASC.MakeOutgoingSpec(BuffClass, 1.0f, Context);
+	if (!Spec.IsValid()) { return; }
+
+	const TMap<FGameplayTag, float> Rewards = {
+		{NFTag_Monster::Data_Monster_EliteKillAttackBonus, AttackBonus},
+		{NFTag_Monster::Data_Monster_EliteKillDefenceBonus, DefenceBonus}
+	};
+	for (const TPair<FGameplayTag, float>& Reward : Rewards)
+	{
+		Spec.Data->SetSetByCallerMagnitude(Reward.Key, Reward.Value);
+	}
+	const FActiveGameplayEffectHandle ActiveBuff = RecipientASC.ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+	if (ActiveBuff.IsValid())
+	{
+		// UE 5.7은 스택 수가 그대로면 재적용만으로 기존 Modifier를 갱신하지 않는다.
+		RecipientASC.UpdateActiveGameplayEffectSetByCallerMagnitudes(ActiveBuff, Rewards);
+		if ((!EliteMaxLevelAuraSystem.IsNull() || !EliteAuraTransferSystem.IsNull()) && GetMesh())
+		{
+			MulticastPlayEliteAuraTransfer(Cast<APlayerState>(RecipientASC.GetOwnerActor()), GetMesh()->GetComponentLocation());
+		}
+	}
 }
 
 void ANF_Monster::GrantExperienceToPlayer(const APlayerState* Recipient,

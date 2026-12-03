@@ -6,9 +6,9 @@
 #include "NF_MonsterWaterPrisonComponent.generated.h"
 
 class UNFGA_MonsterWaterPrison;
+class APlayerState;
 class UPrimitiveComponent;
 class USphereComponent;
-class UWidgetComponent;
 
 UENUM(BlueprintType)
 enum class ENF_MonsterWaterPrisonPhase : uint8
@@ -35,7 +35,8 @@ class PROJECT_NF_API UNF_MonsterWaterPrisonComponent : public UActorComponent
 public:
 	UNF_MonsterWaterPrisonComponent();
 
-	bool TryHandleDamage(float Damage);
+	bool TryHandleDamage(float Damage, APlayerState* Attacker = nullptr);
+	bool TryGetActiveHealth(float& OutHealth, float& OutMaxHealth) const;
 	bool IsWaterPrisonCollision(const UPrimitiveComponent* Component) const;
 
 	bool ShouldDeferCorpseRemoval() const;
@@ -68,7 +69,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|WaterPrison")
 	TSubclassOf<UNFGA_MonsterWaterPrison> ExplosionAbilityClass;
 
-	UPROPERTY(ReplicatedUsing = RefreshStatusWidget, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
+	UPROPERTY(ReplicatedUsing = OnRep_WaterPrisonHealth, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
 	float WaterPrisonHealth = 0.0f;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Phase, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
@@ -82,7 +83,7 @@ private:
 	void OnRep_Phase();
 
 	UFUNCTION()
-	void RefreshStatusWidget();
+	void OnRep_WaterPrisonHealth();
 
 	void ActivateWaterPrison();
 	void HandleTimeout();
@@ -93,9 +94,6 @@ private:
 	FTimerHandle ShieldCollapseTimerHandle;
 	UPROPERTY(Transient)
 	TObjectPtr<USphereComponent> WaterPrisonCollision;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UWidgetComponent> WaterPrisonStatusWidget;
 
 	bool bExplosionRequested = false;
 };
