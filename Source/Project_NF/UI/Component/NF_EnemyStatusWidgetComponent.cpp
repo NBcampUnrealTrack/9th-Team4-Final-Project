@@ -72,26 +72,35 @@ void UNF_EnemyStatusWidgetComponent::ShowStatus(APlayerController* ViewingContro
 	}
 
 	ViewingPlayer = ViewingController;
-	SetVisibility(true);
+	InViewModel->SetDisplayAllowed(true);
+	SetVisibleWithFade(true);
 }
 
 void UNF_EnemyStatusWidgetComponent::HideStatus(APlayerController* ViewingController)
 {
 	if (!IsValid(ViewingController) || ViewingPlayer.Get() != ViewingController)return;
 
-	SetVisibility(false);
+	// 사라지는 동안 마지막 체력 값을 유지하고, 다 사라진 뒤 ViewModel 연결을 해제한다.
+	SetVisibleWithFade(false);
+	ViewingPlayer.Reset();
+}
+
+void UNF_EnemyStatusWidgetComponent::OnFadeOutFinished()
+{
+	if (UNF_EnemyStatusViewModel* ViewModel = BoundViewModel.Get())
+	{
+		ViewModel->SetDisplayAllowed(false);
+	}
 	if (IsValid(StatusWidget))
 	{
 		StatusWidget->AssignViewModel(nullptr);
 	}
-
 	BoundViewModel.Reset();
-	ViewingPlayer.Reset();
 }
 
 void UNF_EnemyStatusWidgetComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	SetVisibility(false);
+	SetVisibleImmediate(false);
 	SetWidget(nullptr);
 	StatusWidget = nullptr;
 	BoundViewModel.Reset();

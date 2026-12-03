@@ -25,7 +25,7 @@ class UNF_PlayerLifeComponent;
 enum class ENF_WeaponType : uint8;
 enum class ENF_BuildShopUIState : uint8;
 enum class ENF_PlayerActionType : uint8;
-
+class UNF_EnemyStatusWidgetComponent;
 class UNF_ArmorComponent;
 class UNF_WeaponComponent;
 class UNF_BuildComponent;
@@ -70,6 +70,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
 	TObjectPtr<UStaticMeshComponent> SwordMeshComponent;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
+	TObjectPtr<UStaticMeshComponent> LaserMeshComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
+	TObjectPtr<UStaticMeshComponent> GrenadeMeshComponent;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Mesh")
+	TObjectPtr<UStaticMeshComponent> StickyBombMeshComponent;
+	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Player|Cosmetic")
 	TObjectPtr<UNF_PlayerVisualMeshCustomizedComponent> NF_PlayerVisualMeshCustomizedComponent;
 	
@@ -111,8 +120,10 @@ public:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|UI", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UNF_TeamSignWidgetComponent> NF_TeamSignWidgetComponent;
-	
-	
+	//민웅 추가
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF_Player|UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_EnemyStatusWidgetComponent> NF_EnemyStatusWidgetComponent;
+	//민웅 추가 끝
 	UPROPERTY(EditAnywhere, BlueprintReadWrite,ReplicatedUsing = OnRep_NF_WeaponType)
 	ENF_WeaponType NF_WeaponType = ENF_WeaponType::Dagger;
 	
@@ -128,6 +139,11 @@ public:
 	
 	void SetPreviousWeaponType(ENF_WeaponType WeaponType) { PreviousWeaponType = WeaponType; }
 	
+	//외부에서 쓸 무기 교체 함수
+	UFUNCTION(BlueprintCallable)
+	void SwitchToSubWeapon(ENF_WeaponType SubWeaponType);
+	UFUNCTION(BlueprintCallable)
+	void RestorePreviousWeapon();
 	
 protected:
 	virtual void PostInitializeComponents() override;
@@ -168,7 +184,9 @@ private:
 	
 	void RestoreSavedBuildOnPossesed();
 	
-	bool IsSlayerMode();
+	bool IsMainWeaponLocked();
+	
+	void ApplyTeamBaseBlockingIgnore();
 	
 	UPROPERTY(Replicated)
 	UStaticMeshComponent* PreviousWeaponMesh;
@@ -186,7 +204,11 @@ private:
 	// 슬레이어 공격 중 콤보윈도우 밖에서 누른 클릭을 기억
 	bool bIsSlayerComboInputBuffered = false;
 	
-	
+	FName SkillWeaponKeepSocket = "SkillWeaponKeepSocket";
+	FName GrenadeAttackSocket = "GrenadeAttackSocket";
+	FName StickyBombAttackSocket = "StickyBombAttackSocket";
+	FName LaserKeepSocket = "LaserKeepSocket";
+	FName LaserAttackSocket = "LaserAttackSocket";
 	FName GunKeepSocket = "GunKeepSocket";
 	FName SwordKeepSocket = "SwordKeepSocket";
 	FName SwordAttackSocket = "SwordAttackSocket";

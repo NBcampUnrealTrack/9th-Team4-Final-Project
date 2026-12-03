@@ -16,6 +16,10 @@ class PROJECT_NF_API UNF_GameModeDataAsset : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	// Build 시작 후 누적 이탈 인원이 이 값에 도달하면 매치를 중단한다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Departure", meta = (ClampMin = "1"))
+	int32 DepartureLimit = 2;
+
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Respawn", meta = (ClampMin = "0.1", ForceUnits = "s"))
 	float RespawnDelaySeconds = 20.0f;
 	
@@ -28,10 +32,10 @@ public:
 	float WaitingDuration = 90.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
-	float BuildDuration = 10.0f;
+	float BuildDuration = 60.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Match|Phase", meta = (ClampMin = "0.1", ForceUnits = "s"))
-	float FarmingDuration = 10.0f;
+	float FarmingDuration = 600.0f;
 	
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape")

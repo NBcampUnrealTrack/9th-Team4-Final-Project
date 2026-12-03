@@ -5,7 +5,7 @@
 #include "INotifyFieldValueChanged.h"
 #include "NF_DownedStatusWidget.generated.h"
 
-class UProgressBar;
+class UImage;
 class UNF_DownedStatusViewModel;
 
 UCLASS(Abstract, Blueprintable)
@@ -20,15 +20,21 @@ protected:
     virtual void NativeConstruct() override;
     virtual void NativeDestruct() override;
 
+    // 원형 게이지. 브러시 머티리얼은 M_NF_RadialProgress 기반 인스턴스여야 한다.
     UPROPERTY(meta = (BindWidget))
-    TObjectPtr<UProgressBar> PB_DownedHealth;
+    TObjectPtr<UImage> IMG_DownedHealthRing;
     UPROPERTY(meta = (BindWidget))
-    TObjectPtr<UProgressBar> PB_ReviveProgress;
+    TObjectPtr<UImage> IMG_ReviveRing;
+
+    // 원형 게이지 머티리얼의 채움 비율 파라미터 이름
+    UPROPERTY(EditDefaultsOnly, Category = "NF|Downed")
+    FName RingPercentParameterName = TEXT("Percent");
     
 private:
     void BindViewModelField(FName FieldName,UE::FieldNotification::FFieldId& OutFieldId,FDelegateHandle& OutHandle);
     void UnbindViewModel();
     void RefreshDisplay();
+    void SetRingPercent(UImage* Ring, float Percent) const;
     void HandleViewModelChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
 
     UPROPERTY(Transient)

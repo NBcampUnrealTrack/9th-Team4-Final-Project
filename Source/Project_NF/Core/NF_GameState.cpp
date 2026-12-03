@@ -14,7 +14,6 @@ void ANF_GameState::AuthoritySetUINotificationDurations(const FNF_UINotification
 	if (!HasAuthority()) return;
 	UINotificationDurations.KillFeed = FMath::Max(0.1f, Durations.KillFeed);
 	UINotificationDurations.PhaseNotification = FMath::Max(0.1f, Durations.PhaseNotification);
-	UINotificationDurations.EscapeAnnouncement = FMath::Max(0.1f, Durations.EscapeAnnouncement);
 }
 
 void ANF_GameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -74,9 +73,9 @@ bool ANF_GameState::GetPlayerRespawnState(const APlayerState* PlayerState,FNF_Pl
 
 bool ANF_GameState::AuthoritySetPlayerRespawnState(APlayerState* PlayerState,ENF_PlayerPawnState NewState,double RespawnEndServerTime)
 {
-	if (!HasAuthority() || !IsValid(PlayerState))return false;
-	if (PlayerState->GetWorld() != GetWorld())return false;
-	if (!FMath::IsFinite(RespawnEndServerTime))return false;
+	if (!HasAuthority() || !IsValid(PlayerState)) return false;
+	if (PlayerState->GetWorld() != GetWorld()) return false;
+	if (!FMath::IsFinite(RespawnEndServerTime)) return false;
 
 	double NewEndServerTime = 0.0;
 	if (NewState == ENF_PlayerPawnState::RespawnPending)
@@ -96,10 +95,7 @@ bool ANF_GameState::AuthoritySetPlayerRespawnState(APlayerState* PlayerState,ENF
 		Entry = &PlayerRespawnStates[NewIndex];
 		Entry->PlayerState = PlayerState;
 	}
-	else if (Entry->PawnState == NewState &&Entry->RespawnEndServerTime == NewEndServerTime)
-	{
-		return true;
-	}
+	else if (Entry->PawnState == NewState &&Entry->RespawnEndServerTime == NewEndServerTime) {return true;}
 
 	Entry->PawnState = NewState;
 	Entry->RespawnEndServerTime = NewEndServerTime;
@@ -109,7 +105,7 @@ bool ANF_GameState::AuthoritySetPlayerRespawnState(APlayerState* PlayerState,ENF
 
 void ANF_GameState::AuthorityRemovePlayerRespawnState(const APlayerState* PlayerState)
 {
-	if (!HasAuthority() || PlayerState == nullptr)return;
+	if (!HasAuthority() || PlayerState == nullptr) return;
 
 	const int32 RemovedCount = 
 		PlayerRespawnStates.RemoveAll([PlayerState](const FNF_PlayerRespawnState& Entry)
@@ -125,7 +121,7 @@ void ANF_GameState::AuthorityRemovePlayerRespawnState(const APlayerState* Player
 
 void ANF_GameState::AuthorityClearPlayerRespawnStates()
 {
-	if (!HasAuthority() || PlayerRespawnStates.IsEmpty())return;
+	if (!HasAuthority() || PlayerRespawnStates.IsEmpty()) return;
 
 	PlayerRespawnStates.Reset();
 	ForceNetUpdate();
@@ -169,10 +165,7 @@ double ANF_GameState::GetRemainingPhaseTime() const
 
 double ANF_GameState::GetRemainingConclusionTime() const
 {
-	if (NF_MatchState.Phase != ENF_MatchPhase::Finished || NF_MatchState.ConclusionEndServerTime <= 0.0)
-	{
-		return 0.0;
-	}
+	if (NF_MatchState.Phase != ENF_MatchPhase::Finished || NF_MatchState.ConclusionEndServerTime <= 0.0) {return 0.0;}
 
 	return FMath::Max(0.0, NF_MatchState.ConclusionEndServerTime - GetServerWorldTimeSeconds());
 }
@@ -269,11 +262,13 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 	case ENF_KeyState::Held:
 		if (!IsValid(NewState.Holder) || NewState.Holder->GetWorld() != GetWorld()) { return false; }
 		break;
+		
 	case ENF_KeyState::Unassigned:
 	case ENF_KeyState::Dropped:
 	case ENF_KeyState::Removed:
 		if (NewState.Holder != nullptr) { return false; }
 		break;
+		
 	default:
 		return false;
 	}
@@ -282,7 +277,7 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 
 	// Delegate 호출 중 상태 변경이 재진입해도 획득 팀과 문구를 유지하도록 미리 확정한다.
 	int32 AcquiredTeamId = INDEX_NONE;
-	FText AnnouncementMessage;
+	ENF_NotificationType NotificationType = ENF_NotificationType::None;
 	if (GetMatchPhase() == ENF_MatchPhase::Escape)
 	{
 		switch (NewState.State)
@@ -290,10 +285,11 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 		case ENF_KeyState::Held:
 			AcquiredTeamId = NewState.Holder->NF_TeamID;
 			break;
+			
 		case ENF_KeyState::Dropped:
-			AnnouncementMessage = NSLOCTEXT(
-				"NFGameFlow", "KeyDropped", "탈출 열쇠가 바닥에 떨어졌습니다.");
+			NotificationType = ENF_NotificationType::KeyDropped;
 			break;
+			
 		case ENF_KeyState::Unassigned:
 		case ENF_KeyState::Removed:
 		default:
@@ -309,9 +305,9 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 	{
 		MulticastShowKeyAcquiredAnnouncement(AcquiredTeamId);
 	}
-	if (!AnnouncementMessage.IsEmpty())
+	if (NotificationType != ENF_NotificationType::None)
 	{
-		MulticastShowAnnouncement(AnnouncementMessage, UINotificationDurations.EscapeAnnouncement);
+		MulticastShowNotification(NotificationType);
 	}
 
 	OnKeyPublicStateChanged.Broadcast(PublishedState);
@@ -332,10 +328,7 @@ FNF_EscapeProgress ANF_GameState::GetEscapeProgress() const
 
 float ANF_GameState::GetRemainingEscapeTime() const
 {
-	if (!EscapeProgress.bInProgress)
-	{
-		return 0.0f;
-	}
+	if (!EscapeProgress.bInProgress) {return 0.0f;}
 
 	if (EscapeProgress.bPaused)
 	{
@@ -348,10 +341,7 @@ float ANF_GameState::GetRemainingEscapeTime() const
 
 bool ANF_GameState::AuthoritySetEscapeProgress(const FNF_EscapeProgress& NewProgress)
 {
-	if (!HasAuthority())
-	{
-		return false;
-	}
+	if (!HasAuthority()) {return false;}
 
 	EscapeProgress = NewProgress;
 	OnEscapeProgressChanged.Broadcast(EscapeProgress);
@@ -364,27 +354,23 @@ void ANF_GameState::OnRep_EscapeProgress()
 	OnEscapeProgressChanged.Broadcast(EscapeProgress);
 }
 
-void ANF_GameState::MulticastShowAnnouncement_Implementation(const FText& Message, const float Duration)
+void ANF_GameState::MulticastShowNotification_Implementation(const ENF_NotificationType Type)
 {
-	if (GetNetMode() == NM_DedicatedServer)
-	{
-		return;
-	}
+	LocalShowNotification(Type);
+}
 
-	if (Message.IsEmpty())
-	{
-		return;
-	}
+void ANF_GameState::LocalShowNotification(const ENF_NotificationType Type)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
 
-	OnAnnouncementReceived.Broadcast(Message, FMath::Max(0.1f, Duration));
+	if (Type == ENF_NotificationType::None) return;
+
+	OnNotificationReceived.Broadcast(Type);
 }
 
 void ANF_GameState::MulticastShowKeyAcquiredAnnouncement_Implementation(int32 AcquiredTeamId)
 {
-	if (GetNetMode() == NM_DedicatedServer || AcquiredTeamId <= 0)
-	{
-		return;
-	}
+	if (GetNetMode() == NM_DedicatedServer || AcquiredTeamId <= 0) return;
 
 	OnKeyAcquiredAnnouncementReceived.Broadcast(AcquiredTeamId);
 }

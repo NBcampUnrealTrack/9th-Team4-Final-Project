@@ -10,6 +10,7 @@
 #include "Player/State/NF_PlayerState.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/Widget/NF_MatchResultWidget.h"
+#include "UI/Widget/NF_MatchOutcomePopupWidget.h"
 
 UNF_MatchResultPresenterComponent::UNF_MatchResultPresenterComponent()
 {
@@ -45,6 +46,7 @@ void UNF_MatchResultPresenterComponent::EndPlay(const EEndPlayReason::Type EndPl
 {
 	bEndingPlay = true;
 	SetComponentTickEnabled(false);
+	ReleaseOutcomePopup();
 	ReleaseResultWidget();
 	ObservedGameState.Reset();
 	Super::EndPlay(EndPlayReason);
@@ -71,6 +73,8 @@ void UNF_MatchResultPresenterComponent::RefreshResultScreen()
 
 	if (ObservedGameState.Get() != GameState)
 	{
+		ReleaseOutcomePopup();
+		ResetOutcomePopupState();
 		ReleaseResultWidget();
 		ObservedGameState = GameState;
 		LastPresentedResult = FNF_MatchResult();
@@ -95,6 +99,9 @@ void UNF_MatchResultPresenterComponent::RefreshResultScreen()
 	{
 		LocalTeamId = PlayerState->NF_TeamID;
 	}
+
+	// 첫 결과 표시 전에는 승리/패배 팝업을 먼저 보여준다.
+	if (!bHasPresentedResult && UpdateOutcomePopup(Result, LocalTeamId)) return;
 
 	// UIManager는 결과 위젯을 Root의 Overlay 자식으로 관리한다.
 	const bool bWidgetAttached = IsValid(ResultWidget) && ResultWidget->GetParent() != nullptr;
@@ -123,6 +130,90 @@ void UNF_MatchResultPresenterComponent::RefreshResultScreen()
 	LastPresentedResult = Result;
 	LastPresentedTeamId = LocalTeamId;
 	bHasPresentedResult = true;
+}
+
+bool UNF_MatchResultPresenterComponent::UpdateOutcomePopup(const FNF_MatchResult& Result, const int32 LocalTeamId)
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World)) return false;
+	const double Now = World->GetTimeSeconds();
+
+	if (!bOutcomePopupHandled)
+	{
+		const bool bPopupOutcome =
+			Result.Outcome == ENF_MatchOutcome::Victory || Result.Outcome == ENF_MatchOutcome::Aborted;
+		if (!OutcomePopupWidgetClass || !bPopupOutcome)
+		{
+			bOutcomePopupHandled = true;
+			return false;
+		}
+
+		if (FinishedDetectedTime < 0.0)
+		{
+			FinishedDetectedTime = Now;
+		}
+
+		// 팀 정보가 늦게 복제되는 경우 잠시 기다린다.
+		if (!UNF_MatchOutcomePopupWidget::CanPresent(Result, LocalTeamId))
+		{
+			if (Now - FinishedDetectedTime < OutcomePopupTeamWaitTime) return true;
+			bOutcomePopupHandled = true;
+			return false;
+		}
+
+		bOutcomePopupHandled = true;
+
+		APlayerController* Controller = Cast<APlayerController>(GetOwner());
+		ULocalPlayer* LocalPlayer = IsValid(Controller) ? Controller->GetLocalPlayer() : nullptr;
+		UNF_UIManagerSubsystem* UIManager = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+		if (!IsValid(UIManager) || OutcomePopupDuration <= 0.0f) return false;
+
+		// Overlay는 Lifetime이 지나면 UIManager가 자동으로 제거한다.
+		UNF_MatchOutcomePopupWidget* Popup = Cast<UNF_MatchOutcomePopupWidget>(
+			UIManager->AddOverlay(OutcomePopupWidgetClass, OutcomePopupDuration));
+		if (!IsValid(Popup)) return false;
+
+		if (!Popup->ApplyResult(Result, LocalTeamId))
+		{
+			UIManager->RemoveWidget(Popup);
+			return false;
+		}
+
+		OutcomePopupWidget = Popup;
+		// 팝업이 사라진 뒤 잠시 비워두고 결과 화면을 띄운다.
+		OutcomePopupEndTime = Now + OutcomePopupDuration + ResultScreenDelayAfterPopup;
+		return true;
+	}
+
+	if (IsValid(OutcomePopupWidget) && Now < OutcomePopupEndTime) return true;
+
+	ReleaseOutcomePopup();
+	return false;
+}
+
+void UNF_MatchResultPresenterComponent::ReleaseOutcomePopup()
+{
+	if (IsValid(OutcomePopupWidget))
+	{
+		if (APlayerController* Controller = Cast<APlayerController>(GetOwner()))
+		{
+			if (ULocalPlayer* LocalPlayer = Controller->GetLocalPlayer())
+			{
+				if (UNF_UIManagerSubsystem* UIManager = LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>())
+				{
+					UIManager->RemoveWidget(OutcomePopupWidget.Get());
+				}
+			}
+		}
+	}
+	OutcomePopupWidget = nullptr;
+}
+
+void UNF_MatchResultPresenterComponent::ResetOutcomePopupState()
+{
+	FinishedDetectedTime = -1.0;
+	OutcomePopupEndTime = 0.0;
+	bOutcomePopupHandled = false;
 }
 
 bool UNF_MatchResultPresenterComponent::HasResultChanged(const FNF_MatchResult& Result, const int32 LocalTeamId) const
