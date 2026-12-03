@@ -1,5 +1,10 @@
 ﻿#include "Core/NF_GameMode.h"
 
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
 #include "Core/NF_GameState.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -35,6 +40,55 @@
 #include "UObject/SoftObjectPath.h"
 namespace
 {
+	bool TryFindFieldShopSpawnLocation(UWorld& World, const AActor& Point, FVector& OutLocation)
+	{
+		constexpr int32 MaxMoves = 4;
+		constexpr float SeparationMargin = 0.5f;
+		// 바닥 중앙 피벗, 본체 100 x 100 x 200cm. 바닥 접촉을 제외하도록 하단을 1cm 띄운다.
+		const FCollisionShape Box = FCollisionShape::MakeBox(FVector(50.0, 50.0, 99.5));
+		const FQuat Rotation = Point.GetActorQuat();
+		const FVector CenterOffset = Rotation.RotateVector(FVector(0.0, 0.0, 100.5));
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(FieldShopPlacement), false, &Point);
+		Params.bIgnoreTouches = true;
+
+		FVector Location = Point.GetActorLocation();
+		TArray<FOverlapResult> Overlaps;
+		for (int32 Moves = 0; Moves <= MaxMoves; ++Moves)
+		{
+			const FVector Center = Location + CenterOffset;
+			Overlaps.Reset();
+			if (!World.OverlapMultiByChannel(Overlaps, Center, Rotation, ECC_Visibility, Box, Params))
+			{
+				OutLocation = Location;
+				return true;
+			}
+			if (Moves == MaxMoves) break;
+
+			FVector Adjustment = FVector::ZeroVector;
+			float DeepestPenetration = 0.0f;
+			for (const FOverlapResult& Overlap : Overlaps)
+			{
+				UPrimitiveComponent* Obstacle = Overlap.GetComponent();
+				FMTDResult MTD;
+				if (!IsValid(Obstacle) || !Obstacle->ComputePenetration(MTD, Box, Center, Rotation)
+					|| MTD.Distance <= DeepestPenetration) continue;
+
+				const FVector HorizontalNormal(MTD.Direction.X, MTD.Direction.Y, 0.0);
+				const double HorizontalSizeSquared = HorizontalNormal.SizeSquared();
+				if (HorizontalSizeSquared < KINDA_SMALL_NUMBER) continue;
+
+				// Z를 고정한 채 법선 방향으로 필요한 분리 거리를 확보한다.
+				Adjustment = HorizontalNormal * ((MTD.Distance + SeparationMargin) / HorizontalSizeSquared);
+				DeepestPenetration = MTD.Distance;
+			}
+
+			if (Adjustment.IsNearlyZero()) break;
+			
+			Location += Adjustment;
+		}
+		return false;
+	}
+
 	void LogBossAssetState(const TCHAR* Stage)
 	{
 		static const FSoftObjectPath Paths[] =
@@ -51,8 +105,7 @@ namespace
 		{
 			const bool bLoaded = IsValid(Path.ResolveObject());
 
-			UE_LOG(LogTemp, Display, TEXT("[BossLoadCheck] %s | %s | Loaded=%d"),
-				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
+			UE_LOG(LogTemp, Display, TEXT("[BossLoadCheck] %s | %s | Loaded=%d"),Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
 		}
 	}
 	
@@ -74,8 +127,7 @@ namespace
 		{
 			const bool bLoaded = IsValid(Path.ResolveObject());
 	
-			UE_LOG(LogTemp, Display, TEXT("[FarmingLoadCheck] %s | %s | Loaded=%d"),
-				Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
+			UE_LOG(LogTemp, Display, TEXT("[FarmingLoadCheck] %s | %s | Loaded=%d"),Stage, *Path.GetAssetName(), static_cast<int32>(bLoaded));
 		}
 	}
 }
@@ -701,28 +753,51 @@ bool ANF_GameMode::TrySpawnFieldShops(FString& OutError)
     FActorSpawnParameters SpawnParams;
     SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-    for (int32 Index = 0; Index < SpawnCount; ++Index)
+    TArray<ANF_BuildShopZone*> NewShops;
+    while (NewShops.Num() < SpawnCount && !Candidates.IsEmpty())
     {
         const int32 SelectedIndex = FMath::RandRange(0, Candidates.Num() - 1);
         AActor* Point = Candidates[SelectedIndex];
         Candidates.RemoveAtSwap(SelectedIndex);
 
+        FVector SpawnLocation;
+        if (!IsValid(Point) || !TryFindFieldShopSpawnLocation(*GetWorld(), *Point, SpawnLocation))
+        {
+            UE_LOG(LogTemp, Display, TEXT("[FieldShop] 배치 불가. Point=%s"), *GetNameSafe(Point));
+            continue;
+        }
+
         ANF_BuildShopZone* Shop = GetWorld()->SpawnActor<ANF_BuildShopZone>(
-            Settings->FieldShopClass,Point->GetActorLocation(),Point->GetActorRotation(),SpawnParams);
+            Settings->FieldShopClass, SpawnLocation, Point->GetActorRotation(), SpawnParams);
 
         if (!IsValid(Shop))
         {
-            OutError = FString::Printf(
-                TEXT("필드상점 생성 실패. 후보 위치=%s"), *GetNameSafe(Point));
-            return false;
+            UE_LOG(LogTemp, Warning, TEXT("[FieldShop] 생성 실패. Point=%s"), *GetNameSafe(Point));
+            continue;
         }
 
-        SpawnedFieldShops.Add(Shop);
+        NewShops.Add(Shop);
 
         UE_LOG(LogTemp, Display,
-            TEXT("[FieldShop] 생성 %d/%d Point=%s Shop=%s"),Index + 1, SpawnCount, *GetNameSafe(Point), *GetNameSafe(Shop));
+            TEXT("[FieldShop] 생성 %d/%d Point=%s Shop=%s 보정거리=%.1fcm"),
+            NewShops.Num(), SpawnCount, *GetNameSafe(Point), *GetNameSafe(Shop),
+            FVector::Dist(Point->GetActorLocation(), SpawnLocation));
     }
 
+    if (NewShops.Num() < SpawnCount)
+    {
+        OutError = FString::Printf(TEXT("필드상점 후보 소진. 목표=%d 생성 성공=%d"), SpawnCount, NewShops.Num());
+        for (ANF_BuildShopZone* Shop : NewShops)
+        {
+            if (IsValid(Shop)) {Shop->Destroy();}
+        }
+        return false;
+    }
+
+    for (ANF_BuildShopZone* Shop : NewShops)
+    {
+        SpawnedFieldShops.Add(Shop);
+    }
     return true;
 }
 
