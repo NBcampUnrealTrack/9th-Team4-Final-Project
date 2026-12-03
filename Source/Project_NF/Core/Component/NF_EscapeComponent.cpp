@@ -270,22 +270,19 @@ bool UNF_EscapeComponent::NotifyRequesterWithoutKey(ANF_PlayerState* Requester)
 	if (!IsValid(EscapeKeyComponent)) return false;
 	if (EscapeKeyComponent->GetKeyHolder() == Requester) return false;
 
-	const float NoticeDuration = NFGameState->GetUINotificationDurations().EscapeAnnouncement;
 	const double Now = GetWorld()->GetTimeSeconds();
 	const TWeakObjectPtr<ANF_PlayerState> RequesterKey(Requester);
 	if (const double* LastTime = LastKeyRequiredNoticeTimes.Find(RequesterKey))
 	{
 		// 이전 안내가 아직 표시 중이면 다시 보내지 않는다.
-		if (Now - *LastTime < NoticeDuration) return true;
+		if (Now - *LastTime < KeyRequiredNoticeCooldownSeconds) return true;
 	}
 
 	ANF_PlayerController* PlayerController = Cast<ANF_PlayerController>(Requester->GetPlayerController());
 	if (!IsValid(PlayerController)) return true;
 
 	LastKeyRequiredNoticeTimes.Add(RequesterKey, Now);
-	PlayerController->ClientRPC_ShowNotification(
-		NSLOCTEXT("NFGameFlow", "EscapeKeyRequired", "탈출 열쇠를 소지해야 탈출할 수 있습니다."),
-		NoticeDuration);
+	PlayerController->ClientRPC_ShowNotification(ENF_NotificationType::EscapeKeyRequired);
 	return true;
 }
 

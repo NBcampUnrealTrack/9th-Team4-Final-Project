@@ -74,6 +74,7 @@ private:
 	bool bEscaping = false;
 
 	// 상호작용 연타로 알림 큐가 쌓이지 않도록 플레이어별 마지막 안내 시각(서버 월드 시간)을 기록한다.
+	static constexpr double KeyRequiredNoticeCooldownSeconds = 3.0;
 	TMap<TWeakObjectPtr<ANF_PlayerState>, double> LastKeyRequiredNoticeTimes;
 
 	FTimerHandle MonitorTimerHandle;

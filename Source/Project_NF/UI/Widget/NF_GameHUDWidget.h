@@ -9,6 +9,7 @@ class UNF_ShotBlockedIndicator;
 class UNF_WeaponUIDataAsset;
 class UNF_ArmorUIDataAsset;
 class UNF_BossUIDataAsset;
+class UNF_NotificationDataAsset;
 
 class UNF_ViewModelSubsystem;
 class UMVVMViewModelBase;
@@ -169,4 +170,8 @@ private:
 	// 보스 아이콘 매핑. 비어 있으면 보스 아이콘을 숨긴다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Boss", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UNF_BossUIDataAsset> BossUIData;
+
+	// NotificationWidget 문구와 표시 시간. 비어 있으면 일반 알림이 표시되지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|UI|Notification", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNF_NotificationDataAsset> NotificationData;
 };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/Enum/NF_NotificationType.h"
 #include "Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
@@ -134,7 +135,7 @@ public:
 	void AuthorityNotifyTeamHit(APawn* TargetPawn);
 	
 	UFUNCTION(Client, Reliable)
-	void ClientRPC_ShowNotification(const FText& Message, float Duration);
+	void ClientRPC_ShowNotification(ENF_NotificationType Type);
 
 private:
 	UPROPERTY(Transient)

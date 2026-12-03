@@ -470,14 +470,14 @@ void ANF_PlayerController::AuthorityNotifyTeamHit(APawn* TargetPawn)
 	}
 }
 
-void ANF_PlayerController::ClientRPC_ShowNotification_Implementation(const FText& Message, float Duration)
+void ANF_PlayerController::ClientRPC_ShowNotification_Implementation(ENF_NotificationType Type)
 {
 	UWorld* World = GetWorld();
 	if (!IsValid(World)) return;
 
 	if (ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>())
 	{
-		NFGameState->LocalShowAnnouncement(Message, Duration);
+		NFGameState->LocalShowNotification(Type);
 	}
 }
 
