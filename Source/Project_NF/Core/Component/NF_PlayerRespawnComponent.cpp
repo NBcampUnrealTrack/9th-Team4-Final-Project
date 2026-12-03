@@ -270,7 +270,6 @@ void UNF_PlayerRespawnComponent::LockRespawnsAfterBossDefeat()
 	if (!HasServerAuthority() || bStopped)return;
 
 	bRespawnLockedByBossDefeat = true;
-	CancelAllPendingRespawns(true);
 }
 
 void UNF_PlayerRespawnComponent::Shutdown()
@@ -446,12 +445,12 @@ void UNF_PlayerRespawnComponent::HandlePlayerLifeStateChanged(
 	SchedulePlayerRespawn(DeadPlayerState);
 }
 
-bool UNF_PlayerRespawnComponent::CanRespawnPlayer(const ANF_PlayerState* PlayerState) const
+bool UNF_PlayerRespawnComponent::CanRespawnPlayer(const ANF_PlayerState* PlayerState, bool bAlreadyScheduled) const
 {
-	if (!HasServerAuthority() ||bStopped ||bRespawnLockedByBossDefeat 
-		||!IsValid(PlayerState) ||!EvaluateRespawnPermission.IsBound()){return false;}
+	if (!HasServerAuthority() || bStopped || !IsValid(PlayerState) || !EvaluateRespawnPermission.IsBound()) return false;
+	if (bRespawnLockedByBossDefeat && !bAlreadyScheduled) return false;
 
-	return EvaluateRespawnPermission.Execute(PlayerState);
+	return EvaluateRespawnPermission.Execute(PlayerState, bAlreadyScheduled);
 }
 
 void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(ANF_PlayerState* PlayerState)
@@ -462,7 +461,7 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(ANF_PlayerState* PlayerSt
 
 	if (RespawnTimerHandles.Contains(PlayerStateKey))return;
 
-	if (!CanRespawnPlayer(PlayerState))
+	if (!CanRespawnPlayer(PlayerState, false))
 	{
 		SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::Eliminated);
 		return;
@@ -488,8 +487,6 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(ANF_PlayerState* PlayerSt
 	const float ActualDelaySeconds = FMath::Max(0.1f, Settings->RespawnDelaySeconds);
 	const double RespawnEndServerTime =NFGameState->GetServerWorldTimeSeconds() + ActualDelaySeconds;
 
-	SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::RespawnPending, RespawnEndServerTime);
-
 	FTimerDelegate RespawnDelegate;
 	RespawnDelegate.BindUObject(this,&ThisClass::ExecutePlayerRespawn,PlayerStateKey);
 
@@ -501,13 +498,15 @@ void UNF_PlayerRespawnComponent::SchedulePlayerRespawn(ANF_PlayerState* PlayerSt
 		ActualDelaySeconds,
 		false);
 
+	SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::RespawnPending, RespawnEndServerTime);
+
 	UE_LOG(LogTemp,Log,TEXT(
 		"[PlayerRespawn] 리스폰 예약. PlayerId=%d, Delay=%.1f"),PlayerState->GetPlayerId(),ActualDelaySeconds);
 }
 
 void UNF_PlayerRespawnComponent::ExecutePlayerRespawn(TWeakObjectPtr<ANF_PlayerState> PlayerStateKey)
 {
-	RespawnTimerHandles.Remove(PlayerStateKey);
+	if (RespawnTimerHandles.Remove(PlayerStateKey) == 0) return;
 
 	ANF_PlayerState* PlayerState = PlayerStateKey.Get();
 
@@ -515,7 +514,7 @@ void UNF_PlayerRespawnComponent::ExecutePlayerRespawn(TWeakObjectPtr<ANF_PlayerS
 
 	if (GetPlayerPawnState(PlayerState) != ENF_PlayerPawnState::RespawnPending) return;
 
-	if (!CanRespawnPlayer(PlayerState))
+	if (!CanRespawnPlayer(PlayerState, true))
 	{
 		SetPlayerPawnState(PlayerState, ENF_PlayerPawnState::Eliminated);
 		return;

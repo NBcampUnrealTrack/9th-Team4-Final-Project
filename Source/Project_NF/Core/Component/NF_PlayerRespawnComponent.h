@@ -94,7 +94,7 @@ private:
 		UNF_PlayerLifeComponent* SourceLifeComponent,
 		ENFPlayerLifeState NewState);
 
-	bool CanRespawnPlayer(const ANF_PlayerState* PlayerState) const;
+	bool CanRespawnPlayer(const ANF_PlayerState* PlayerState, bool bAlreadyScheduled) const;
 	void SchedulePlayerRespawn(ANF_PlayerState* PlayerState);
 	void ExecutePlayerRespawn(TWeakObjectPtr<ANF_PlayerState> PlayerStateKey);
 
