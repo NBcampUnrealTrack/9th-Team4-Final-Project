@@ -140,7 +140,9 @@ bool UNF_MatchResultPresenterComponent::UpdateOutcomePopup(const FNF_MatchResult
 
 	if (!bOutcomePopupHandled)
 	{
-		if (!OutcomePopupWidgetClass || Result.Outcome != ENF_MatchOutcome::Victory)
+		const bool bPopupOutcome =
+			Result.Outcome == ENF_MatchOutcome::Victory || Result.Outcome == ENF_MatchOutcome::Aborted;
+		if (!OutcomePopupWidgetClass || !bPopupOutcome)
 		{
 			bOutcomePopupHandled = true;
 			return false;

@@ -31,7 +31,9 @@ void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const 
 
 	if (Result.Outcome == ENF_MatchOutcome::Aborted)
 	{
-		NewOutcomeText = NSLOCTEXT("NFMatchResult", "Aborted", "매치 취소");
+		// 팀 글자 자리(TXT_Team)에 회색으로 표시한다.
+		NewTeamText = NSLOCTEXT("NFMatchResult", "Aborted", "매치 종료");
+		NewTeamColor = FSlateColor(FLinearColor(0.6f, 0.6f, 0.6f, 1.0f));
 		bHasResult = true;
 	}
 	else if (Result.Outcome == ENF_MatchOutcome::Victory && Result.WinningTeamId > 0)
@@ -125,6 +127,7 @@ void UNF_MatchResultViewModel::RebuildBoards(const TArray<FNF_MatchPlayerResult>
 		Entry->BossRankText = MakeMatchRankText(Row.BossRank, BossRankCounts.FindRef(Row.BossRank));
 		Entry->BossDamageText = FText::AsNumber(Row.BossDamageHundredths / 100.0, &DamageFormat);
 		Entry->bIsLocalPlayer = LocalPlayerId != INDEX_NONE && Row.PlayerId == LocalPlayerId;
+		Entry->TeamColor = FSlateColor(FindTeamColor(Row.TeamId));
 
 		CombatEntries.Add(Entry);
 		BossEntries.Add(Entry);
