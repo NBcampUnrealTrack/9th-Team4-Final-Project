@@ -40,6 +40,7 @@ public:
     void SetBuildSource(UNF_BuildComponent* InBuild); 
     bool IsShopOpen() const { return bIsShopOpen; }
     const TArray<FNF_BuildShopSlotViewData>& GetLoadoutSlots() const { return LoadoutSlots; }
+    const TArray<FNF_BuildShopItemViewData>& GetCatalogItems() const { return CatalogItems; }
     bool CanApplyBuild() const { return bCanApplyBuild; }
     bool IsCostExceeded() const { return bIsCostExceeded; }
     int32 GetCurrentCost() const { return CurrentCost; }

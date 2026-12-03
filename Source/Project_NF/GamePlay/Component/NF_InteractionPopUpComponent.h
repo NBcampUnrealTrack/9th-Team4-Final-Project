@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/WidgetComponent.h"
+#include "UI/Component/NF_FadeWidgetComponent.h"
 #include "NF_InteractionPopUpComponent.generated.h"
 
 class APlayerController;
@@ -9,7 +9,7 @@ class UUserWidget;
 class UNF_InteractionPopUpDataAsset;
 
 UCLASS(ClassGroup = (UI),meta = (BlueprintSpawnableComponent))
-class PROJECT_NF_API UNF_InteractionPopUpComponent : public UWidgetComponent
+class PROJECT_NF_API UNF_InteractionPopUpComponent : public UNF_FadeWidgetComponent
 {
 	GENERATED_BODY()
 

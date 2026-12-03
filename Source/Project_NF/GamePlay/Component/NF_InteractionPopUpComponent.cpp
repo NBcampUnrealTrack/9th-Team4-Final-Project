@@ -63,7 +63,7 @@ void UNF_InteractionPopUpComponent::ShowPopUp(APlayerController* ViewingControll
 
     bPopUpRequested = true;
 
-    SetVisibility(true);
+    SetVisibleWithFade(true);
 }
 
 void UNF_InteractionPopUpComponent::HidePopUp(APlayerController* ViewingController)
@@ -74,7 +74,7 @@ void UNF_InteractionPopUpComponent::HidePopUp(APlayerController* ViewingControll
 
     bPopUpRequested = false;
 
-    SetVisibility(false);
+    SetVisibleWithFade(false);
 
     ViewingPlayer.Reset();
 }
@@ -94,7 +94,7 @@ void UNF_InteractionPopUpComponent::OnVisibilityChanged()
 void UNF_InteractionPopUpComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     bPopUpRequested = false;
-    SetVisibility(false);
+    SetVisibleImmediate(false);
     SetWidget(nullptr);
 
     PopUpWidget = nullptr;
