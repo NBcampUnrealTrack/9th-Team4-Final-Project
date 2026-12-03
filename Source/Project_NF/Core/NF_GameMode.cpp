@@ -370,7 +370,7 @@ ENF_PlayerPawnState ANF_GameMode::GetPlayerPawnState(const ANF_PlayerState* Play
 	return PlayerRespawnComponent->GetPlayerPawnState(PlayerState);
 }
 
-bool ANF_GameMode::CanRespawnPlayer(const ANF_PlayerState* PlayerState) const
+bool ANF_GameMode::CanRespawnPlayer(const ANF_PlayerState* PlayerState, bool bAlreadyScheduled) const
 {
 	if (!HasAuthority() ||bMatchAborting ||bMatchFinalized ||bMatchCleanupNotified ||!IsValid(PlayerState)) {return false;}
 
@@ -387,8 +387,10 @@ bool ANF_GameMode::CanRespawnPlayer(const ANF_PlayerState* PlayerState) const
 	case ENF_MatchPhase::Boss:
 		return true;
 
-	case ENF_MatchPhase::Waiting:
 	case ENF_MatchPhase::Escape:
+		return bAlreadyScheduled;
+
+	case ENF_MatchPhase::Waiting:
 	case ENF_MatchPhase::Finished:
 	default:
 		return false;
@@ -949,7 +951,7 @@ void ANF_GameMode::HandleBossDefeatResolved(const FNF_BossDefeatResult& DefeatRe
 		AnnouncementGameState->MulticastShowNotification(ENF_NotificationType::BossDefeated);
 	}
 
-	// 보스 처치가 확정된 시점부터 예약과 실제 리스폰을 모두 금지한다.
+	// 보스 처치 이후 새 예약을 막고, 기존 예약은 남은 시간이 끝나면 실행한다.
 	if (IsValid(PlayerRespawnComponent))
 	{
 		PlayerRespawnComponent->LockRespawnsAfterBossDefeat();
