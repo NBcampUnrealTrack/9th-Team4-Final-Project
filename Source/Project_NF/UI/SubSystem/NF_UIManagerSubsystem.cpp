@@ -14,6 +14,7 @@
 #include "GamePlay/BuildSystem/UI/NF_BuildShopScreenWidget.h"
 #include "UI/Widget/NF_GameHUDWidget.h"
 #include "UI/Widget/HUD/NF_SpectatorHUDWidget.h"
+#include "Data/Interface/NF_UIFadeInterface.h"
 
 void UNF_UIManagerSubsystem::Deinitialize()
 {
@@ -134,9 +135,10 @@ UUserWidget* UNF_UIManagerSubsystem::SetHUD(TSubclassOf<UUserWidget> WidgetClass
 	
 	if (IsValid(PreviousHUD))
 	{
-		PreviousHUD->RemoveFromParent();
+		FadeOutAndRemove(PreviousHUD);
 	}
 	AddToLayer(RootWidget->GetHUDLayer(), NewHUD);
+	FadeInWidget(NewHUD);
 	return NewHUD;
 }
 
@@ -189,14 +191,17 @@ UUserWidget* UNF_UIManagerSubsystem::AddOverlay(TSubclassOf<UUserWidget> WidgetC
 	Entry.Widget = Widget;
 	if (Lifetime > 0.0f)
 	{
+		// Lifetime 시점에 완전히 사라지도록 페이드아웃 시간만큼 먼저 제거를 시작한다.
+		const float RemoveDelay = FMath::Max(Lifetime - GetFadeDuration(Widget, false), KINDA_SMALL_NUMBER);
 		TWeakObjectPtr<UUserWidget> WeakWidget = Widget;
 		FTimerDelegate ExpireDelegate = FTimerDelegate::CreateWeakLambda(this, [this, WeakWidget]()
 		{
 			RemoveWidget(WeakWidget.Get());
 		});
-		TimerWorld->GetTimerManager().SetTimer(Entry.LifetimeTimer, ExpireDelegate, Lifetime, false);
+		TimerWorld->GetTimerManager().SetTimer(Entry.LifetimeTimer, ExpireDelegate, RemoveDelay, false);
 	}
 	AddToLayer(RootWidget->GetOverlayLayer(), Widget);
+	FadeInWidget(Widget);
 	return Widget;
 }
 
@@ -210,10 +215,11 @@ bool UNF_UIManagerSubsystem::RemoveWidget(UUserWidget* Widget)
 
 bool UNF_UIManagerSubsystem::RemoveWidgetInternal(UUserWidget* Widget)
 {
+	// 관리 목록에서는 즉시 빼서 입력/스택 상태가 바로 갱신되게 하고, 화면에서는 페이드아웃 후 제거한다.
 	if (HUDWidget.Get() == Widget)
 	{
 		HUDWidget = nullptr;
-		Widget->RemoveFromParent();
+		FadeOutAndRemove(Widget);
 		return true;
 	}
 	
@@ -223,7 +229,7 @@ bool UNF_UIManagerSubsystem::RemoveWidgetInternal(UUserWidget* Widget)
 	if (ScreenIndex != INDEX_NONE)
 	{
 		ScreenStack.RemoveAt(ScreenIndex);
-		Widget->RemoveFromParent();
+		FadeOutAndRemove(Widget);
 		RefreshPresentation();
 		return true;
 	}
@@ -234,7 +240,7 @@ bool UNF_UIManagerSubsystem::RemoveWidgetInternal(UUserWidget* Widget)
 	if (ModalIndex != INDEX_NONE)
 	{
 		ModalStack.RemoveAt(ModalIndex);
-		Widget->RemoveFromParent();
+		FadeOutAndRemove(Widget);
 		RefreshPresentation();
 		return true;
 	}
@@ -246,7 +252,7 @@ bool UNF_UIManagerSubsystem::RemoveWidgetInternal(UUserWidget* Widget)
 	{
 		ClearOverlayTimer(OverlayEntries[OverlayIndex]);
 		OverlayEntries.RemoveAt(OverlayIndex);
-		Widget->RemoveFromParent();
+		FadeOutAndRemove(Widget);
 		return true;
 	}
 	
@@ -330,7 +336,12 @@ void UNF_UIManagerSubsystem::RefreshPresentation()
 		{
 			Visibility = ESlateVisibility::SelfHitTestInvisible;
 		}
-		ScreenStack[Index].Widget->SetVisibility(Visibility);
+		UUserWidget* ScreenWidget = ScreenStack[Index].Widget.Get();
+		const bool bReveal = ScreenWidget->GetVisibility() == ESlateVisibility::Collapsed &&
+			Visibility != ESlateVisibility::Collapsed;
+		ScreenWidget->SetVisibility(Visibility);
+		// 새로 열리거나 위 화면이 닫혀 다시 드러날 때 페이드인
+		if (bReveal) {FadeInWidget(ScreenWidget);}
 	}
 	for (int32 Index = 0; Index < ModalStack.Num(); ++Index)
 	{
@@ -339,7 +350,11 @@ void UNF_UIManagerSubsystem::RefreshPresentation()
 		{
 			Visibility = ESlateVisibility::SelfHitTestInvisible;
 		}
-		ModalStack[Index]->SetVisibility(Visibility);
+		UUserWidget* ModalWidget = ModalStack[Index].Get();
+		const bool bReveal = ModalWidget->GetVisibility() == ESlateVisibility::Collapsed &&
+			Visibility != ESlateVisibility::Collapsed;
+		ModalWidget->SetVisibility(Visibility);
+		if (bReveal) {FadeInWidget(ModalWidget);}
 	}
 	ESlateVisibility ScreenVisibility = ESlateVisibility::SelfHitTestInvisible;
 	if (!ModalStack.IsEmpty())
@@ -460,16 +475,36 @@ void UNF_UIManagerSubsystem::ClearOverlayTimer(FNF_OverlayEntry& Entry)
 	Entry.LifetimeTimer.Invalidate();
 }
 
-void UNF_UIManagerSubsystem::ClearTransientUIInternal()
+void UNF_UIManagerSubsystem::ClearTransientUIInternal(const bool bAnimate)
 {
 	for (FNF_OverlayEntry& Entry : OverlayEntries)
 	{
 		ClearOverlayTimer(Entry);
 	}
+
+	TArray<UUserWidget*> Closing;
+	if (bAnimate)
+	{
+		for (const FNF_ScreenEntry& Entry : ScreenStack) {Closing.Add(Entry.Widget.Get());}
+		for (const TObjectPtr<UUserWidget>& Widget : ModalStack) {Closing.Add(Widget.Get());}
+		for (const FNF_OverlayEntry& Entry : OverlayEntries) {Closing.Add(Entry.Widget.Get());}
+	}
+
 	// 콜백이 발생하기 전에 관리 상태를 비운다. 실제 위젯은 Root가 소유한다.
 	ScreenStack.Reset();
 	ModalStack.Reset();
 	OverlayEntries.Reset();
+
+	if (bAnimate)
+	{
+		for (UUserWidget* Widget : Closing)
+		{
+			// 이미 Collapsed인 아래 화면은 보이지 않으므로 바로 제거된다.
+			FadeOutAndRemove(Widget);
+		}
+		return;
+	}
+
 	if (IsValid(RootWidget))
 	{
 		RootWidget->GetModalLayer()->ClearChildren();
@@ -483,7 +518,7 @@ void UNF_UIManagerSubsystem::ClearTransientUI()
 	if (bChangingUI)return;
 	
 	TGuardValue<bool> Guard(bChangingUI, true);
-	ClearTransientUIInternal();
+	ClearTransientUIInternal(true);
 	RefreshPresentation();
 }
 
@@ -491,7 +526,9 @@ void UNF_UIManagerSubsystem::ResetUI()
 {
 	StopMatchHUD();
 	const bool bHadInteractiveUI = IsGameplayInputBlocked();
-	ClearTransientUIInternal();
+	// Controller 교체/종료는 즉시 정리한다. 진행 중인 페이드도 함께 버린다.
+	CancelAllFades();
+	ClearTransientUIInternal(false);
 	// 이전 Controller의 UI 입력만 복구한다. HUD/Overlay만 있었다면 입력을 건드리지 않는다.
 	if (bHadInteractiveUI) {ApplyInputMode();}
 	HUDWidget = nullptr;
@@ -510,4 +547,144 @@ bool UNF_UIManagerSubsystem::DoesScreenBlockCrosshair(const UUserWidget* Widget)
 	if (!IsValid(Widget)){return false;}
 
 	return Widget->IsA<UNF_OptionsWidget>() ||Widget->IsA<UNF_BuildShopScreenWidget>();
+}
+
+float UNF_UIManagerSubsystem::GetFadeDuration(UUserWidget* Widget, const bool bFadeIn)
+{
+	float Duration = -1.0f;
+	if (IsValid(Widget) && Widget->Implements<UNF_UIFadeInterface>())
+	{
+		Duration = bFadeIn
+			? INF_UIFadeInterface::Execute_GetUIFadeInDuration(Widget)
+			: INF_UIFadeInterface::Execute_GetUIFadeOutDuration(Widget);
+	}
+	if (Duration < 0.0f)
+	{
+		Duration = bFadeIn ? DefaultFadeInDuration : DefaultFadeOutDuration;
+	}
+	return Duration;
+}
+
+void UNF_UIManagerSubsystem::FadeInWidget(UUserWidget* Widget)
+{
+	if (!IsValid(Widget)) return;
+
+	// 진행 중인 페이드가 없을 때만 투명에서 시작한다.
+	const bool bAlreadyFading = ActiveFades.ContainsByPredicate(
+		[Widget](const FNF_WidgetFade& Fade) { return Fade.Widget.Get() == Widget; });
+	if (!bAlreadyFading)
+	{
+		Widget->SetRenderOpacity(0.0f);
+	}
+	StartFade(Widget, 1.0f, GetFadeDuration(Widget, true), false);
+}
+
+void UNF_UIManagerSubsystem::FadeOutAndRemove(UUserWidget* Widget)
+{
+	if (!IsValid(Widget)) return;
+
+	// 이미 떨어진 위젯은 할 일이 없다.
+	if (Widget->GetParent() == nullptr) return;
+
+	// 보이지 않는 위젯은 기다릴 필요가 없다.
+	if (Widget->GetVisibility() == ESlateVisibility::Collapsed || Widget->GetVisibility() == ESlateVisibility::Hidden)
+	{
+		StartFade(Widget, 0.0f, 0.0f, true);
+		return;
+	}
+
+	// 사라지는 동안 클릭/포커스를 받지 않게 한다.
+	Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	StartFade(Widget, 0.0f, GetFadeDuration(Widget, false), true);
+}
+
+void UNF_UIManagerSubsystem::StartFade(UUserWidget* Widget, const float TargetOpacity, const float Duration,
+	const bool bRemoveWhenDone)
+{
+	ActiveFades.RemoveAll([Widget](const FNF_WidgetFade& Fade) { return Fade.Widget.Get() == Widget; });
+
+	UWorld* World = TimerWorld.Get();
+	if (Duration <= KINDA_SMALL_NUMBER || !IsValid(World))
+	{
+		Widget->SetRenderOpacity(TargetOpacity);
+		if (bRemoveWhenDone)
+		{
+			Widget->RemoveFromParent();
+		}
+		return;
+	}
+
+	FNF_WidgetFade& Fade = ActiveFades.AddDefaulted_GetRef();
+	Fade.Widget = Widget;
+	Fade.TargetOpacity = TargetOpacity;
+	Fade.Speed = 1.0f / Duration;
+	Fade.bRemoveWhenDone = bRemoveWhenDone;
+
+	FTimerManager& TimerManager = World->GetTimerManager();
+	if (!TimerManager.IsTimerActive(FadeTimer))
+	{
+		LastFadeTime = World->GetRealTimeSeconds();
+		TimerManager.SetTimer(FadeTimer, this, &ThisClass::TickFades, 1.0f / 60.0f, true);
+	}
+}
+
+void UNF_UIManagerSubsystem::TickFades()
+{
+	UWorld* World = TimerWorld.Get();
+	if (!IsValid(World))
+	{
+		ActiveFades.Reset();
+		return;
+	}
+
+	const double Now = World->GetRealTimeSeconds();
+	const float DeltaTime = static_cast<float>(Now - LastFadeTime);
+	LastFadeTime = Now;
+
+	TArray<UUserWidget*> FinishedRemovals;
+	for (int32 Index = ActiveFades.Num() - 1; Index >= 0; --Index)
+	{
+		FNF_WidgetFade& Fade = ActiveFades[Index];
+		UUserWidget* Widget = Fade.Widget.Get();
+		if (!IsValid(Widget))
+		{
+			ActiveFades.RemoveAtSwap(Index);
+			continue;
+		}
+
+		const float Opacity = FMath::FInterpConstantTo(Widget->GetRenderOpacity(), Fade.TargetOpacity, DeltaTime, Fade.Speed);
+		Widget->SetRenderOpacity(Opacity);
+		if (!FMath::IsNearlyEqual(Opacity, Fade.TargetOpacity)) continue;
+
+		if (Fade.bRemoveWhenDone)
+		{
+			FinishedRemovals.Add(Widget);
+		}
+		ActiveFades.RemoveAtSwap(Index);
+	}
+
+	if (!FinishedRemovals.IsEmpty())
+	{
+		// 제거 콜백에서 UIManager를 다시 호출해도 기존 제거 경로와 같게 막는다.
+		TGuardValue<bool> Guard(bChangingUI, true);
+		for (UUserWidget* Widget : FinishedRemovals)
+		{
+			Widget->RemoveFromParent();
+		}
+	}
+
+	if (ActiveFades.IsEmpty())
+	{
+		World->GetTimerManager().ClearTimer(FadeTimer);
+	}
+}
+
+void UNF_UIManagerSubsystem::CancelAllFades()
+{
+	if (UWorld* World = TimerWorld.Get())
+	{
+		World->GetTimerManager().ClearTimer(FadeTimer);
+	}
+	FadeTimer.Invalidate();
+	ActiveFades.Reset();
 }
