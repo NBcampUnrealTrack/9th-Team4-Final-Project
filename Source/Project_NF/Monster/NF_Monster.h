@@ -124,18 +124,19 @@ public:
 
 	const UWidgetComponent* GetMonsterStatusWidgetComponent() const { return MonsterStatusWidgetComponent.Get(); }
 	TSubclassOf<UUserWidget> GetMonsterStatusWidgetClass() const;
+	bool TryGetStatusOverride(FText& OutName, float& OutHealth, float& OutMaxHealth) const;
+	void RefreshLocalStatus();
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastRevealStatusToAttacker(APlayerState* Attacker);
 	
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-	void UpdateLocalStatusVisibility();
 
 	UFUNCTION()
 	void OnRep_MonsterDisplayName();
-
-	UFUNCTION(NetMulticast, Reliable)
-	void MulticastRevealStatusToAttacker(APlayerState* Attacker);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_MonsterDisplayName, Category = "NF|Monster|UI")
 	FText MonsterDisplayName;

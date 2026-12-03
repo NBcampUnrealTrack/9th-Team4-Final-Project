@@ -114,7 +114,7 @@ void ANF_Monster::BeginPlay()
 		}
 		MonsterStatusWidgetComponent->SetVisibility(false);
 		GetWorldTimerManager().SetTimer(StatusVisibilityTimerHandle, this,
-			&ThisClass::UpdateLocalStatusVisibility, 0.2f, true);
+			&ThisClass::RefreshLocalStatus, 0.2f, true);
 	}
 	
 	UE_LOG(
@@ -279,17 +279,42 @@ void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void ANF_Monster::UpdateLocalStatusVisibility()
+bool ANF_Monster::TryGetStatusOverride(FText& OutName, float& OutHealth, float& OutMaxHealth) const
 {
-	if (!IsValid(MonsterStatusWidgetComponent)) { return; }
-	APlayerController* LocalController = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!bIsDead) { return false; }
+
+	const auto* WaterPrison = FindComponentByClass<UNF_MonsterWaterPrisonComponent>();
+	if (!WaterPrison || !WaterPrison->TryGetActiveHealth(OutHealth, OutMaxHealth)) { return false; }
+
+	OutName = NSLOCTEXT("NF_Monster", "WaterPrisonStatusName", "물감옥");
+	return true;
+}
+
+void ANF_Monster::RefreshLocalStatus()
+{
+	const UWorld* World = GetWorld();
+	if (!World || GetNetMode() == NM_DedicatedServer || !IsValid(MonsterStatusWidgetComponent)) { return; }
+
+	FText StatusName;
+	float StatusHealth = 0.0f;
+	float StatusMaxHealth = 0.0f;
+	const bool bHasStatusOverride = TryGetStatusOverride(StatusName, StatusHealth, StatusMaxHealth);
+	if (bHasStatusOverride)
+	{
+		if (auto* Widget = Cast<UNF_MonsterStatusWidget>(MonsterStatusWidgetComponent->GetUserWidgetObject()))
+		{
+			Widget->SetStatusSnapshot(StatusName, StatusHealth, StatusMaxHealth);
+		}
+	}
+
+	const APlayerController* LocalController = World->GetFirstPlayerController();
 	const APawn* LocalPawn = IsValid(LocalController) && LocalController->IsLocalController()
 		? LocalController->GetPawn() : nullptr;
 	const bool bNearPlayer = IsValid(LocalPawn) &&
 		FVector::DistSquared(LocalPawn->GetActorLocation(), GetActorLocation()) <= FMath::Square(StatusVisibleDistance);
-	const bool bRecentlyAttacked = GetWorld()->GetTimeSeconds() < StatusRevealedUntil;
-	const bool bAlive = IsValid(MonsterAttributeSet) && MonsterAttributeSet->GetHealth() > 0.0f;
-	MonsterStatusWidgetComponent->SetVisibility(bAlive && (bNearPlayer || bRecentlyAttacked));
+	const bool bRecentlyAttacked = World->GetTimeSeconds() < StatusRevealedUntil;
+	const bool bAlive = !bIsDead && IsValid(MonsterAttributeSet) && MonsterAttributeSet->GetHealth() > 0.0f;
+	MonsterStatusWidgetComponent->SetVisibility((bAlive || bHasStatusOverride) && (bNearPlayer || bRecentlyAttacked));
 }
 
 void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* Attacker)
@@ -298,7 +323,7 @@ void ANF_Monster::MulticastRevealStatusToAttacker_Implementation(APlayerState* A
 	APlayerController* LocalController = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	if (!IsValid(LocalController) || !LocalController->IsLocalController() || LocalController->PlayerState != Attacker) { return; }
 	StatusRevealedUntil = GetWorld()->GetTimeSeconds() + StatusDamageVisibleDuration;
-	UpdateLocalStatusVisibility();
+	RefreshLocalStatus();
 }
 
 void ANF_Monster::ApplyBasicAttackHit(float DamageOverride)
@@ -665,11 +690,8 @@ void ANF_Monster::OnRep_IsDead()
 {
 	if (!bIsDead) { return; }
 
-	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
-	if (IsValid(MonsterStatusWidgetComponent))
-	{
-		MonsterStatusWidgetComponent->SetVisibility(false);
-	}
+	StatusRevealedUntil = 0.0f;
+	RefreshLocalStatus();
 
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -715,6 +737,7 @@ void ANF_Monster::BeginCorpseRemoval()
 	if (!bIsDead || bCorpseRemovalStarted) { return; }
 
 	bCorpseRemovalStarted = true;
+	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
 	if (HasAuthority())
 	{
 		SetLifeSpan(CorpseLifeSpan);
