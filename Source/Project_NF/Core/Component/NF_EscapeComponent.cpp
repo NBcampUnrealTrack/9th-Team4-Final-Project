@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GamePlay/EscapeZone/NF_EscapeZone.h"
+#include "Player/Controller/NF_PlayerController.h"
 #include "Player/State/NF_PlayerState.h"
 #include "TimerManager.h"
 
@@ -256,12 +257,49 @@ FNF_EscapeValidationResult UNF_EscapeComponent::EvaluateEscapeRequest(ANF_Escape
 	return EvaluateTeammateEscapeState(*Holder, *Teammate, *Zone);
 }
 
+bool UNF_EscapeComponent::NotifyRequesterWithoutKey(ANF_PlayerState* Requester)
+{
+	if (!HasServerAuthority() || !IsValid(Requester)) return false;
+
+	const ANF_GameMode* GameMode = Cast<ANF_GameMode>(GetOwner());
+	ANF_GameState* NFGameState = GetWorld()->GetGameState<ANF_GameState>();
+	if (!IsValid(GameMode) || !IsValid(NFGameState)) return false;
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Escape) return false;
+
+	const UNF_EscapeKeyComponent* EscapeKeyComponent = GameMode->GetEscapeKeyComponent();
+	if (!IsValid(EscapeKeyComponent)) return false;
+	if (EscapeKeyComponent->GetKeyHolder() == Requester) return false;
+
+	const float NoticeDuration = NFGameState->GetUINotificationDurations().EscapeAnnouncement;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const TWeakObjectPtr<ANF_PlayerState> RequesterKey(Requester);
+	if (const double* LastTime = LastKeyRequiredNoticeTimes.Find(RequesterKey))
+	{
+		// 이전 안내가 아직 표시 중이면 다시 보내지 않는다.
+		if (Now - *LastTime < NoticeDuration) return true;
+	}
+
+	ANF_PlayerController* PlayerController = Cast<ANF_PlayerController>(Requester->GetPlayerController());
+	if (!IsValid(PlayerController)) return true;
+
+	LastKeyRequiredNoticeTimes.Add(RequesterKey, Now);
+	PlayerController->ClientRPC_ShowNotification(
+		NSLOCTEXT("NFGameFlow", "EscapeKeyRequired", "탈출 열쇠를 소지해야 탈출할 수 있습니다."),
+		NoticeDuration);
+	return true;
+}
+
 bool UNF_EscapeComponent::TryStartEscape(ANF_EscapeZone* Zone, ANF_PlayerState* Requester)
 {
 	if (!HasServerAuthority() || bEscaping || !IsValid(Zone) || !IsValid(Requester))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] StartRejected Authority=%d AlreadyEscaping=%d Zone=%s Requester=%s"),
 			HasServerAuthority(), bEscaping, *GetNameSafe(Zone), *GetNameSafe(Requester));
+		return false;
+	}
+	if (NotifyRequesterWithoutKey(Requester))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Escape] StartRejected: RequesterHasNoKey Requester=%s"), *GetNameSafe(Requester));
 		return false;
 	}
 	const FNF_EscapeValidationResult Validation = EvaluateEscapeRequest(Zone, Requester);

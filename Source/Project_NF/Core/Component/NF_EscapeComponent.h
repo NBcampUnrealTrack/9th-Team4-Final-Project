@@ -36,6 +36,8 @@ protected:
 
 private:
 	FNF_EscapeValidationResult EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester) const;
+	// 열쇠 미소지자가 문에 상호작용하면 그 플레이어에게만 안내 알림을 보낸다. 보냈거나 쿨다운 중이면 true.
+	bool NotifyRequesterWithoutKey(ANF_PlayerState* Requester);
 	bool CanHolderContinueEscape(ANF_PlayerState& Holder, ANF_EscapeZone& Zone) const;
 	FNF_EscapeValidationResult EvaluateTeammateEscapeState(ANF_PlayerState& Holder, ANF_PlayerState& Teammate, ANF_EscapeZone& Zone) const;
 	bool HasServerAuthority() const;
@@ -70,6 +72,9 @@ private:
 	float TotalDuration = 0.0f;
 	float RemainingTime = 0.0f;
 	bool bEscaping = false;
+
+	// 상호작용 연타로 알림 큐가 쌓이지 않도록 플레이어별 마지막 안내 시각(서버 월드 시간)을 기록한다.
+	TMap<TWeakObjectPtr<ANF_PlayerState>, double> LastKeyRequiredNoticeTimes;
 
 	FTimerHandle MonitorTimerHandle;
 	FTimerHandle CompletionTimerHandle;

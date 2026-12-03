@@ -357,6 +357,11 @@ void ANF_GameState::OnRep_EscapeProgress()
 
 void ANF_GameState::MulticastShowAnnouncement_Implementation(const FText& Message, const float Duration)
 {
+	LocalShowAnnouncement(Message, Duration);
+}
+
+void ANF_GameState::LocalShowAnnouncement(const FText& Message, const float Duration)
+{
 	if (GetNetMode() == NM_DedicatedServer) return;
 
 	if (Message.IsEmpty()) return;

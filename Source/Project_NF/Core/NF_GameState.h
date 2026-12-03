@@ -95,6 +95,9 @@ public:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastShowAnnouncement(const FText& Message, float Duration = 3.0f);
 
+	// 클라이언트에서만 호출. 특정 플레이어에게만 보내는 알림(ClientRPC 수신 측)을 일반 알림으로 띄운다.
+	void LocalShowAnnouncement(const FText& Message, float Duration);
+
 	// 획득 당시의 팀 ID를 전달하여 각 로컬 ViewModel에서 문구를 선택한다.
 	FNF_OnKeyAcquiredAnnouncementReceived OnKeyAcquiredAnnouncementReceived;
 
