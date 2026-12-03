@@ -1,7 +1,14 @@
 #include "Core/NF_TestGameMode.h"
 
 #include "AbilitySystemComponent.h"
+#include "Core/Component/NF_BossEncounterComponent.h"
+#include "Core/Component/NF_BuildReadyComponent.h"
 #include "Core/Component/NF_EscapeKeyComponent.h"
+#include "Core/Component/NF_PlayerRespawnComponent.h"
+#include "Data/Struct/NF_BossDefeatResult.h"
+#include "Engine/World.h"
+#include "GamePlay/Combat/Boss/NF_BossBase.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
 #include "Core/NF_GameState.h"
 #include "GameFramework/Pawn.h"
@@ -21,7 +28,139 @@ bool ANF_TestGameMode::ShouldUseDedicatedMatchSubsystem() const
 
 bool ANF_TestGameMode::RequestEscapeTest(ANF_PlayerState* Requester, FString& OutMessage)
 {
-	return TryStartEscapeTest(Requester, OutMessage);
+	OutMessage.Empty();
+#if UE_BUILD_SHIPPING || UE_BUILD_TEST
+	OutMessage = TEXT("이 빌드에서는 테스트 치트를 사용할 수 없습니다.");
+	return false;
+#else
+	if (!HasAuthority() || GetWorld()->WorldType != EWorldType::PIE || ShouldUseDedicatedMatchSubsystem())
+	{
+		OutMessage = TEXT("PIE 테스트 게임모드의 서버에서만 실행할 수 있습니다.");
+		return false;
+	}
+
+	ANF_GameState* NFGameState = GetGameState<ANF_GameState>();
+	if (!IsValid(NFGameState) || IsMatchEnding())
+	{
+		OutMessage = TEXT("종료되었거나 준비되지 않은 매치에서는 실행할 수 없습니다.");
+		return false;
+	}
+
+	if (!AreTeamsReady())
+	{
+		OutMessage = TEXT("팀 배정, 최초 스폰 및 GAS 연결이 완료된 뒤 실행하세요.");
+		return false;
+	}
+
+	const ENF_MatchPhase Phase = NFGameState->GetMatchPhase();
+	if (Phase != ENF_MatchPhase::Build && Phase != ENF_MatchPhase::Farming)
+	{
+		OutMessage = TEXT("NF_TestEscape는 Build 또는 Farming에서 한 번 실행할 수 있습니다. 현재 상태는 NF_PrintMatchState로 확인하세요.");
+		return false;
+	}
+
+	if (!ValidateEscapeTestRequester(*NFGameState, Requester, OutMessage))
+	{
+		return false;
+	}
+
+	UNF_EscapeKeyComponent* KeyComponent = GetEscapeKeyComponent();
+	if (!IsValid(KeyComponent))
+	{
+		OutMessage = TEXT("탈출 테스트에 필요한 Core 컴포넌트가 없습니다.");
+		return false;
+	}
+	if (KeyComponent->GetInitState() != ENF_KeyInitState::NotStarted)
+	{
+		OutMessage = TEXT("이미 열쇠 초기 지급이 시작되었습니다. 새 PIE 세션에서 실행하세요.");
+		return false;
+	}
+	if (!KeyComponent->ValidateInitialAssignmentSettings(OutMessage))return false;
+	UNF_BossEncounterComponent* BossEncounter = GetBossEncounterComponent();
+	if (IsValid(BossEncounter) && IsValid(BossEncounter->GetActiveBoss()))
+	{
+		OutMessage = TEXT("보스가 활성화된 상태입니다. 보스 출현 전에 실행하세요.");
+		return false;
+	}
+
+	if (!TryEnterEscapeForTest())
+	{
+		OutMessage = TEXT("Escape 전환에 실패했습니다.");
+		return false;
+	}
+
+	// 보스 처치 이벤트와 보상은 만들지 않고, 기존 최초 열쇠 지급 절차만 재사용한다.
+	FNF_BossDefeatResult TestResult;
+	TestResult.LastHitPlayerState = Requester;
+	TestResult.LastHitPlayerID = Requester->GetPlayerId();
+	KeyComponent->BeginInitialAssignment(TestResult);
+	if (IsMatchEnding() || KeyComponent->GetInitState() == ENF_KeyInitState::Failed)
+	{
+		OutMessage = TEXT("열쇠 지급에 실패했습니다. Output Log의 EscapeKey 로그를 확인하세요.");
+		return false;
+	}
+	if (!KeyComponent->IsKeyHolder(Requester))
+	{
+		OutMessage = TEXT("Escape로 전환했습니다. 열쇠 지급은 재시도 중입니다. NF_PrintMatchState로 확인하세요.");
+		return true;
+	}
+
+	OutMessage = FString::Printf(TEXT("Escape 테스트 준비 완료. 열쇠 보유자 PlayerId=%d, TeamId=%d. 팀원과 탈출구로 이동하세요."),
+		Requester->GetPlayerId(), Requester->NF_TeamID);
+	return true;
+#endif
+}
+
+bool ANF_TestGameMode::ValidateEscapeTestRequester(
+	const ANF_GameState& NFGameState, ANF_PlayerState* Requester, FString& OutMessage) const
+{
+	if (!IsValid(Requester) || Requester->GetWorld() != GetWorld() ||
+		!NFGameState.PlayerArray.Contains(Requester) || Requester->NF_TeamID < 1 || Requester->NF_TeamID > 4)
+	{
+		OutMessage = TEXT("명령을 실행한 플레이어의 팀 배정 정보를 확인할 수 없습니다.");
+		return false;
+	}
+
+	int32 TeamMemberCount = 0;
+	for (APlayerState* BaseState : NFGameState.PlayerArray)
+	{
+		const ANF_PlayerState* Member = Cast<ANF_PlayerState>(BaseState);
+		if (IsValid(Member) && Member->NF_TeamID == Requester->NF_TeamID)++TeamMemberCount;
+	}
+	if (TeamMemberCount != 2)
+	{
+		OutMessage = TEXT("실제 탈출 판정에는 같은 팀 2명이 필요합니다. PIE 인원과 InitialRequiredPlayers를 2명 이상으로 맞추세요.");
+		return false;
+	}
+
+	APawn* Pawn = Requester->GetPawn();
+	UAbilitySystemComponent* ASC = Requester->GetAbilitySystemComponent();
+	if (!IsValid(Pawn) || !IsValid(ASC) || ASC->GetAvatarActor() != Pawn ||
+		ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) ||
+		ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
+	{
+		OutMessage = TEXT("명령을 실행한 플레이어가 생존 상태이고 GAS Avatar 연결이 완료되어야 합니다.");
+		return false;
+	}
+
+	return true;
+}
+
+bool ANF_TestGameMode::TryEnterEscapeForTest()
+{
+	const ANF_GameState* NFGameState = GetGameState<ANF_GameState>();
+	UNF_BuildReadyComponent* BuildReady = GetBuildReadyComponent();
+	UNF_PlayerRespawnComponent* Respawn = FindComponentByClass<UNF_PlayerRespawnComponent>();
+	if (!HasAuthority() || IsMatchEnding() || !IsValid(NFGameState) || !IsValid(BuildReady) || !IsValid(Respawn))
+	{
+		return false;
+	}
+
+	StopPhaseTimer();
+	BuildReady->CancelResolve();
+	Respawn->LockRespawnsAfterBossDefeat();
+	EnterEscape();
+	return !IsMatchEnding() && NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape;
 }
 
 FString ANF_TestGameMode::BuildMatchDebugState() const
