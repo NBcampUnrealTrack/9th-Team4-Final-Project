@@ -14,6 +14,8 @@ enum class ENF_WeaponType : uint8
 	SR		UMETA(DisplayName = "Sniper Rifle"),
 	Dagger	UMETA(DisplayName = "Dagger"),
 	Sword	UMETA(DisplayName = "Sword"),
-	Laser	UMETA(DisplayName = "Laser")
+	Laser	UMETA(DisplayName = "Laser"),
+	Grenade	UMETA(DisplayName = "Grenade"),
+	StickyBomb	UMETA(DisplayName = "StickyBomb")
 };
 
