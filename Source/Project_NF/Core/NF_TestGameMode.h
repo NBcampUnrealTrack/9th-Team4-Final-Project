@@ -25,6 +25,9 @@ protected:
 	virtual bool ShouldUseDedicatedMatchSubsystem() const override;
 
 private:
+	bool ValidateEscapeTestRequester(const ANF_GameState& NFGameState, ANF_PlayerState* Requester, FString& OutMessage) const;
+	bool TryEnterEscapeForTest();
+
 	TArray<TWeakObjectPtr<ANF_PlayerState>> LoginOrder;
 	FTimerHandle TeamAssignmentTimerHandle;
 	bool bTeamAssignmentStopped = false;

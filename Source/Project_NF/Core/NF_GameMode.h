@@ -28,6 +28,7 @@ class UNF_BossEncounterComponent;
 class UNF_BossResolutionComponent;
 class UNF_BossContributionRewardComponent;
 class UNF_PlayerRespawnComponent;
+class UNF_PlayerLifeComponent;
 
 struct FNFServerTeamIdAssignment;
 struct FNF_BossDefeatResult;
@@ -102,6 +103,8 @@ public:
 protected:
 	// 테스트 게임모드 등에서 온라인 매치 연동 여부를 선택한다.
 	virtual bool ShouldUseDedicatedMatchSubsystem() const;
+	bool IsMatchEnding() const { return bMatchFinalized || bMatchAborting || bMatchCleanupNotified; }
+	void StopPhaseTimer();
 	void NFAbortMatch(const FString& Reason, ENF_MatchEndReason EndReason = ENF_MatchEndReason::RuntimeFailure);
 	
 private:
@@ -135,6 +138,7 @@ private:
 	void StartWaiting();
 	void HandleWaitingPhaseExpired();	
 	void TryCompleteInitialTeamSpawns();
+	bool TryCollectInitialLifeComponents(TArray<UNF_PlayerLifeComponent*>& OutLifeComponents);
 	
 	bool bWaitingStarted = false;
 	bool bTeamsReady = false;
@@ -201,11 +205,10 @@ public:
 	void NotifyEscapeSucceeded(int32 WinningTeamId);
 	
 protected:
-	// PIE 테스트 게임모드 전용 진입점. 실제 상태 변경은 서버 Core에서만 처리한다.
-	bool TryStartEscapeTest(ANF_PlayerState* Requester, FString& OutMessage);
-	
-private:
 	void EnterEscape();
+
+private:
+	bool TrySpawnEscapeZone(FString& OutError);
 	FNF_EscapeValidationResult EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester);
 	bool CanPlayerUseEscape(const ANF_PlayerState* PlayerState) const;
 	
