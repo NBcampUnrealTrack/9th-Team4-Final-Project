@@ -552,7 +552,7 @@ void ANF_GameMode::EnterBuild()
 		return;
 	}
 
-	if (!MatchDepartureComponent->StartTracking(Participants))
+	if (!IsValid(NF_GameModeDataAsset) ||!MatchDepartureComponent->StartTracking(Participants, NF_GameModeDataAsset->DepartureLimit))
 	{
 		UE_LOG(LogTemp, Error, TEXT("Build 진입 실패: 참가자 이탈 추적 시작 실패"));
 		return;
