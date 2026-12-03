@@ -12,7 +12,7 @@
 
 
 class UNF_MatchResultComponent;
-class ANF_BuildShopZone;
+class UNF_FieldShopSpawnComponent;
 class UNF_GameModeDataAsset;
 class ANF_GameState;
 class APlayerController;
@@ -65,6 +65,9 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Build")
 	TObjectPtr<UNF_BuildReadyComponent> BuildReadyComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Farming")
+	TObjectPtr<UNF_FieldShopSpawnComponent> FieldShopSpawnComponent;
 
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Departure")
 	TObjectPtr<UNF_MatchDepartureComponent> MatchDepartureComponent;
@@ -168,11 +171,7 @@ private:
 	void HandleFarmingPhaseExpired();
 	void HandleFarmingAssetsLoaded(const FString& Error);
 	void TryEnterFarming();
-	bool TrySpawnFieldShops(FString& OutError);
-	
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<ANF_BuildShopZone>> SpawnedFieldShops;
-	
+
 	bool bBuildResolvedForFarming = false;
 	bool bFarmingAssetsReady = false;
 	bool bFarmingTimeExpired = false;
