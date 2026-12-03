@@ -286,6 +286,7 @@ void UNFGA_BossSlamBurst::FireProjectiles(const FVector& Center, const float Bas
 		if (!Projectile) continue;
 		Projectile->InitializeProjectile(Direction, ProjectileSpeed, ProjectileMaxDistance, ProjectileHitRadius, DamageSpec);
 		if (bProjectileFollowGround) Projectile->EnableGroundFollow(ProjectileHeight, ProjectileMaxStepHeight);
+		if (ProjectileHomingRadius > 0.0f) Projectile->EnableProximityHoming(ProjectileHomingRadius, ProjectileHomingTurnRate);
 		Projectile->FinishSpawning(Transform);
 		Projectiles.Add(Projectile);
 		++Spawned;

@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Net/UnrealNetwork.h"
@@ -47,6 +48,56 @@ void ANF_BossLinearProjectile::EnableGroundFollow(const float HeightAboveGround,
 	bFollowGround = true;
 	GroundHeight = FMath::Max(HeightAboveGround, 0.0f);
 	GroundMaxStepHeight = FMath::Max(MaxStepHeight, 0.0f);
+}
+
+void ANF_BossLinearProjectile::EnableProximityHoming(const float TriggerRadius, const float TurnRateDegPerSec)
+{
+	if (!HasAuthority()) return;
+	HomingTriggerRadius = FMath::Max(TriggerRadius, 0.0f);
+	HomingTurnRate = FMath::Max(TurnRateDegPerSec, 0.0f);
+}
+
+void ANF_BossLinearProjectile::UpdateHoming(const float DeltaSeconds)
+{
+	if (HomingTriggerRadius <= 0.0f || HomingTurnRate <= 0.0f) return;
+	const FVector CurrentVelocity = Velocity;
+	const float Speed2D = CurrentVelocity.Size2D();
+	if (Speed2D <= KINDA_SMALL_NUMBER) return;
+	const FVector Location = GetActorLocation();
+	const float RadiusSq = FMath::Square(HomingTriggerRadius);
+
+	if (HasAuthority())
+	{
+		ANF_Player* const Previous = HomingTarget;
+		// Keep the lock only while the target is alive, unhit and still inside the radius.
+		if (!IsLivingPlayer(HomingTarget) || HitPlayers.Contains(HomingTarget)
+			|| FVector::DistSquared2D(HomingTarget->GetActorLocation(), Location) > RadiusSq)
+		{
+			HomingTarget = nullptr;
+			const FVector Forward = CurrentVelocity.GetSafeNormal2D();
+			float BestDistSq = RadiusSq;
+			for (TActorIterator<ANF_Player> It(GetWorld()); It; ++It)
+			{
+				ANF_Player* Player = *It;
+				if (!IsLivingPlayer(Player) || HitPlayers.Contains(Player)) continue;
+				const FVector ToPlayer = Player->GetActorLocation() - Location;
+				const float DistSq = ToPlayer.SizeSquared2D();
+				// Only players ahead, so a player behind the spawn point does not pull the shot back.
+				if (DistSq > BestDistSq || FVector::DotProduct(ToPlayer.GetSafeNormal2D(), Forward) <= 0.0f) continue;
+				BestDistSq = DistSq;
+				HomingTarget = Player;
+			}
+		}
+		if (HomingTarget != Previous) ForceNetUpdate();
+	}
+
+	if (!IsValid(HomingTarget)) return;
+	const FVector ToTarget = (HomingTarget->GetActorLocation() - Location).GetSafeNormal2D();
+	if (ToTarget.IsNearlyZero()) return;
+	const FVector NewDirection = FMath::VInterpNormalRotationTo(CurrentVelocity.GetSafeNormal2D(), ToTarget,
+		DeltaSeconds, HomingTurnRate);
+	Velocity = NewDirection * Speed2D + FVector(0.0f, 0.0f, CurrentVelocity.Z);
+	SetActorRotation(FVector(Velocity).Rotation());
 }
 
 FVector ANF_BossLinearProjectile::FollowGround(const FVector& Start, const FVector& End) const
@@ -94,6 +145,7 @@ void ANF_BossLinearProjectile::Tick(const float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (bFinished) return;
+	UpdateHoming(DeltaSeconds);
 	if (HasAuthority())
 	{
 		ServerStep(DeltaSeconds);
@@ -206,4 +258,7 @@ void ANF_BossLinearProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, bFollowGround, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, GroundHeight, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, GroundMaxStepHeight, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, HomingTriggerRadius, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANF_BossLinearProjectile, HomingTurnRate, COND_InitialOnly);
+	DOREPLIFETIME(ANF_BossLinearProjectile, HomingTarget);
 }
