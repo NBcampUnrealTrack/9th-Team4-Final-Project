@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Components/NF_AreaDamageComponent.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
 #include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
 #include "Engine/World.h"
@@ -37,7 +38,13 @@ int32 UNF_AreaDamageComponent::FindAreaTargets(FTransform Transform, const FNF_A
 	Settings.Filter.RequiredTags = RequiredTargetTags; Settings.Filter.BlockedTags = BlockedTargetTags;
 	Settings.bRequireLineOfSight = bRequireLineOfSight; Settings.TraceChannel = OcclusionTraceChannel;
 	Settings.bDeduplicateAbilitySystems = true;
-	return UNF_TargetQueryComponent::Query(GetWorld(), GetOwner(), Source, Transform, Settings, Filter, Out);
+	UNF_TargetQueryComponent::Query(GetWorld(), GetOwner(), Source, Transform, Settings, Filter, Out);
+	Out.RemoveAll([&](const FNF_TargetQueryResult& Result)
+	{
+		return UNF_TeamBarrierComponent::IsAreaDamageBlocked(Source, Result.Target, Transform.GetLocation(),
+			Result.Hit.ImpactPoint, OcclusionTraceChannel);
+	});
+	return Out.Num();
 }
 int32 UNF_AreaDamageComponent::SubmitAreaDamage(FTransform Transform, const FNF_AreaDamageShape& Shape,
 	const FGameplayEffectSpecHandle& Spec, AActor* Source, const FNF_AreaDamageTargetFilter& Filter)

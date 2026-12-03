@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Components/NF_BeamTargetingComponent.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -16,8 +17,9 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GamePlay/Combat/Damage/NF_DamageLibrary.h"
+#include "GamePlay/Combat/Components/NF_SkillHitFeedbackComponent.h"
 #include "GameplayEffect.h"
-#include "Player/Character/NF_Player.h"
+#include "GameFramework/Pawn.h"
 #include "Player/Controller/NF_PlayerController.h"
 #include "Player/State/NF_PlayerState.h"
 
@@ -31,7 +33,8 @@ UNF_BeamTargetingComponent::UNF_BeamTargetingComponent()
 void UNF_BeamTargetingComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (GetOwner() && GetOwner()->HasAuthority())
+	// 공통 스킬 피드백이 있으면 단일 경로만 구독한다. 독립 빔 액터는 기존 경로 유지.
+	if (GetOwner() && GetOwner()->HasAuthority() && !GetOwner()->FindComponentByClass<UNF_SkillHitFeedbackComponent>())
 	{
 		DamageResolvedHandle = UNF_DamageLibrary::OnDamageResolved().AddUObject(this, &ThisClass::HandleDamageResolved);
 	}
@@ -43,14 +46,18 @@ void UNF_BeamTargetingComponent::HandleDamageResolved(AActor* Source, AActor* Ta
 	// GE 제출/접촉만으로는 표시하지 않는다. 이 빔 액터의 실제 HP·실드 피해만 사용한다.
 	if (!bEnableHitFeedback || !IsValid(GetOwner()) || !GetOwner()->HasAuthority() || !GetWorld()
 		|| Spec.GetContext().GetSourceObject() != GetOwner() || (HealthDamage <= 0.f && ShieldDamage <= 0.f)
+		|| !IsValid(Target) || Source == Target
 		|| GetWorld()->GetTimeSeconds() < NextHitFeedbackTime) { return; }
 	auto* SourcePawn = Cast<APawn>(Source);
-	const auto* TargetPlayer = Cast<ANF_Player>(Target);
+	const auto* TargetPawn = Cast<APawn>(Target);
 	const auto* SourceState = IsValid(SourcePawn) ? SourcePawn->GetPlayerState<ANF_PlayerState>() : nullptr;
-	const auto* TargetState = IsValid(TargetPlayer) ? TargetPlayer->GetPlayerState<ANF_PlayerState>() : nullptr;
+	const auto* TargetState = IsValid(TargetPawn) ? TargetPawn->GetPlayerState<ANF_PlayerState>() : nullptr;
 	auto* Controller = IsValid(SourcePawn) ? Cast<ANF_PlayerController>(SourcePawn->GetController()) : nullptr;
-	if (!IsValid(Controller) || !SourceState || !TargetState || SourcePawn == TargetPlayer
-		|| SourceState->NF_TeamID < 1 || TargetState->NF_TeamID < 1 || SourceState->NF_TeamID == TargetState->NF_TeamID) { return; }
+	if (!IsValid(Controller) || !SourceState) { return; }
+	// 몬스터/보스는 플레이어 상태가 없어도 실제 피해가 발생했다면 명중이다.
+	// 플레이어 상대의 기존 팀 검사는 유지한다.
+	if (TargetState && (SourceState->NF_TeamID < 1 || TargetState->NF_TeamID < 1
+		|| SourceState->NF_TeamID == TargetState->NF_TeamID)) { return; }
 	const float Interval = FMath::IsFinite(HitFeedbackInterval) ? FMath::Max(0.05f, HitFeedbackInterval) : 0.15f;
 	NextHitFeedbackTime = GetWorld()->GetTimeSeconds() + Interval;
 	Controller->NotifyWeaponHitConfirmed();
@@ -102,6 +109,7 @@ bool UNF_BeamTargetingComponent::CalculateBeamFromView(AActor* Avatar, FVector V
 	const FVector AimStart = ViewLocation + ViewDirection * FMath::Max(0., -Projection - Root);
 	const FVector AimEnd = ViewLocation + ViewDirection * FarDistance;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_BeamTarget), false, Avatar);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Avatar, Params);
 	Params.AddIgnoredActor(GetOwner());
 	TArray<AActor*> AttachedActors;
 	Avatar->GetAttachedActors(AttachedActors, true, true);

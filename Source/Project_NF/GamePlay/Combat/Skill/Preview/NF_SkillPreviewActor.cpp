@@ -120,11 +120,11 @@ void ANF_SkillPreviewActor::UpdateAutomaticPreview()
 	FNF_SkillPreviewData Data;
 	FHitResult Hit;
 	bool bHasTarget = false;
+	FVector Direction = FVector::ZeroVector;
 	if (GetPreviewData(Data))
 	{
 		if (auto* Ground = FindComponentByClass<UNF_GroundTargetingComponent>())
 		{
-			FVector Direction;
 			bHasTarget = Ground->FindGroundTarget(GetSourceAvatar(), Data.TargetRange, Data.GroundSearchDepth, Hit, Direction);
 		}
 		else if (auto* Path = FindComponentByClass<UNF_ProjectileTrajectoryComponent>())
@@ -132,6 +132,7 @@ void ANF_SkillPreviewActor::UpdateAutomaticPreview()
 			Path->StartPreview();
 			if (Data.bHasProjectilePath)
 			{
+				Direction = Data.LaunchVelocity;
 				Path->UpdatePreview(Data.LaunchLocation, Data.LaunchVelocity, Data.ProjectileRadius, Data.GravityZ, Data.FlightTime);
 				bHasTarget = Path->GetPredictedImpact(Hit);
 			}
@@ -144,7 +145,8 @@ void ANF_SkillPreviewActor::UpdateAutomaticPreview()
 	for (auto* Area : Areas)
 	{
 		Area->AddTickPrerequisiteActor(this);
-		if (bHasTarget) { Area->ShowArea(Hit.ImpactPoint, Data.DisplayRadius, bAlignAreaToSurface ? Hit.ImpactNormal : FVector::UpVector); }
+		if (bHasTarget) { Area->ShowAreaFacing(Hit.ImpactPoint, Data.DisplayRadius,
+			bAlignAreaToSurface ? Hit.ImpactNormal : FVector::UpVector, Direction); }
 		else { Area->HideArea(); }
 	}
 }

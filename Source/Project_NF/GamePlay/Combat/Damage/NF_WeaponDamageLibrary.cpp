@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "GAS/Attributes/NF_OffenseAttributeSet.h"
+#include "GamePlay/Combat/Skill/Passive/Attack/NFGA_ReservePower.h"
 
 bool UNF_WeaponDamageLibrary::EnsureOffenseAttributes(UAbilitySystemComponent* ASC)
 {
@@ -37,7 +38,7 @@ float UNF_WeaponDamageLibrary::CalculateShotDamage(AActor* Shooter, float BaseDa
 	};
 	Collect(Shooter);
 	if (APawn* Pawn = Cast<APawn>(Shooter)) { Collect(Pawn->GetPlayerState()); }
-	double Bonus = 0.0, Multiplier = 1.0;
+	double Bonus = 0.0, Multiplier = 1.0, ReserveBonusPercent = 0.0;
 	for (UAbilitySystemComponent* ASC : Candidates)
 	{
 		// The temporary skill test ASC can coexist with the production PlayerState ASC.
@@ -48,6 +49,18 @@ float UNF_WeaponDamageLibrary::CalculateShotDamage(AActor* Shooter, float BaseDa
 			Bonus += Stats->GetAttackDamageBonus();
 			Multiplier *= Stats->GetLastRoundDamageMultiplier();
 		}
+		// ReservePower는 GE 속성 대신 발사 시점의 확정 빌드를 조회하는 장착형 패시브다.
+		FScopedAbilityListLock AbilityLock(*ASC);
+		for (const auto& Spec : ASC->GetActivatableAbilities())
+		{
+			if (Spec.PendingRemove || Spec.RemoveAfterActivation) { continue; }
+			const auto* Reserve = Cast<UNFGA_ReservePower>(Spec.GetPrimaryInstance());
+			if (!Reserve) { continue; }
+			const float Percent = Reserve->GetDamageBonusPercent();
+			if (FMath::IsFinite(Percent) && Percent > 0.f) { ReserveBonusPercent += Percent; }
+		}
 	}
-	return EvaluateDamage(BaseDamage, Bonus, Multiplier, bLastRound);
+	const double Damage = static_cast<double>(EvaluateDamage(BaseDamage, Bonus, Multiplier, bLastRound))
+		* (1.0 + ReserveBonusPercent / 100.0);
+	return static_cast<float>(FMath::Clamp(Damage, 0.0, static_cast<double>(MAX_flt)));
 }

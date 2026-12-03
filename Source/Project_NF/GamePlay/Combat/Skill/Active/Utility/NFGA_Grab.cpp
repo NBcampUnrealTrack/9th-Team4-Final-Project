@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Utility/NFGA_Grab.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GamePlay/Combat/Skill/Tasks/NFAbilityTask_PullCharacter.h"
@@ -61,6 +62,7 @@ bool UNFGA_Grab::ValidateTarget(ACharacter* Target, bool bCheckInitialAim) const
 	if (!bCheckInitialAim) { return true; }
 	FVector Eyes; FRotator Aim; Source->GetActorEyesViewPoint(Eyes, Aim);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NFGrabVisibility), false, Source); Params.AddIgnoredActor(Target);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Source, Params);
 	return !GetWorld()->LineTraceTestByChannel(Eyes, Target->GetActorLocation(), ObstacleChannel, Params);
 }
 

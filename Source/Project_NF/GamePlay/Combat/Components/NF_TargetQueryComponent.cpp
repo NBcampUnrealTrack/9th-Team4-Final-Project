@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Components/NF_TargetQueryComponent.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -95,6 +96,7 @@ int32 UNF_TargetQueryComponent::Query(UWorld* World, AActor* Authority, AActor* 
 	const FCollisionObjectQueryParams Objects = BuildObjects(S);
 	if (!Objects.IsValid()) { return 0; }
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_TargetQuery), false);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Source, Params);
 	if (Authority != Source || !S.Filter.bIncludeSource) { Params.AddIgnoredActor(Authority); }
 	TArray<FOverlapResult> Overlaps;
 	World->OverlapMultiByObjectType(Overlaps, Center, Rotation, Objects, Shape, Params);

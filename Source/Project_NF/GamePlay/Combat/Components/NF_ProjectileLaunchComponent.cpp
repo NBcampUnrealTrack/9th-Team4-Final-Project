@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Components/NF_ProjectileLaunchComponent.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/ShapeComponent.h"
@@ -325,6 +326,7 @@ bool UNF_ProjectileLaunchComponent::CalculateLaunch(AActor* Avatar, FVector AimD
 	const FRotator Aim = AimDirection.GetSafeNormal().Rotation();
 	Location = Eyes + Aim.RotateVector(SpawnOffset);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_ComposedThrow), false, Avatar);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Avatar, Params);
 	if (GetOwner() && GetOwner() != Avatar) { Params.AddIgnoredActor(GetOwner()); }
 	FHitResult Hit;
 	const FVector AimEnd = Eyes + Aim.Vector() * AimDistance;
@@ -352,6 +354,7 @@ bool UNF_ProjectileLaunchComponent::Launch(AActor* Avatar)
 {
 	if (!bPrepared || !GetOwner() || !GetOwner()->HasAuthority() || !Collision.IsValid() || !Movement.IsValid()) { return false; }
 	if (IsValid(Avatar)) { Collision->IgnoreActorWhenMoving(Avatar, true); }
+	UNF_TeamBarrierComponent::RegisterProjectile(Collision.Get(), Avatar);
 	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Movement->SetUpdatedComponent(Collision.Get());
 	if (bUseLaunchRotationOffset) { Movement->bRotationFollowsVelocity = false; }

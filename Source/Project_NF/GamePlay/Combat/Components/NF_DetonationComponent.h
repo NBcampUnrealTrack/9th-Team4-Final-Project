@@ -6,6 +6,7 @@
 
 class UPrimitiveComponent;
 class UParticleSystem;
+class UNF_AbilitySystemComponent;
 UENUM(BlueprintType)
 enum class ENF_DetonationMode : uint8 { Fuse, Impact, FuseOrImpact };
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FNF_Detonated);
@@ -26,6 +27,7 @@ public:
 	// Ground travel reports obstacles explicitly; ordinary floor contacts must not detonate it.
 	bool Arm(UPrimitiveComponent* Collision, bool bListenForCollision = true);
 	void Disarm();
+	bool CanDetonateOnRepress() const { return bDetonateOnRepress && bArmed && !bDetonated; }
 	void PlayCosmetic(FVector Location, float Radius);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Detonation")
 	void Detonate();
@@ -36,6 +38,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation")
 	ENF_DetonationMode Mode = ENF_DetonationMode::Fuse;
+	// 같은 스킬 버튼을 다시 누르면 서버에서 즉시 폭발. 입력이 없으면 기존 타이머를 유지한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation")
+	bool bDetonateOnRepress = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation", meta = (ClampMin = "0.01", Units = "s"))
 	float FuseTime = 3.0f;
 	// 충돌하지 않는 Impact 투사체도 무한히 남지 않게 시간 만료 시 폭발한다.
@@ -60,6 +65,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Detonation|Visual")
 	bool bDrawDebugRadius = true;
 private:
+	friend class UNF_AbilitySystemComponent;
+	friend class FNF_RemoteDetonationTest;
+	TWeakObjectPtr<UNF_AbilitySystemComponent> RemoteDetonationASC;
 	friend class FNF_DetonationStickyTest;
 	bool TryStick(UPrimitiveComponent* OtherComponent, const FHitResult& Hit);
 	UFUNCTION()
