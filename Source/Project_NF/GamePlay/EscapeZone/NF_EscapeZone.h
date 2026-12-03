@@ -32,6 +32,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|Escape")
 	FNF_EscapeProgress GetEscapeProgress() const;
+	
+	//명현 추가
+	float GetZoneRadius() const { return ZoneRadius; }
 
 protected:
 	virtual void BeginPlay() override;
