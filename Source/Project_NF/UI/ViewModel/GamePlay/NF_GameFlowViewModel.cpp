@@ -5,7 +5,7 @@
 
 #include "Core/NF_GameState.h"
 #include "Data/Enum/NF_NotificationType.h"
-#include "UI/Data/NF_NotificationDataAsset.h"
+#include "Data/DataAsset/NF_NotificationDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 
 void UNF_GameFlowViewModel::OnInitializeViewModel()
