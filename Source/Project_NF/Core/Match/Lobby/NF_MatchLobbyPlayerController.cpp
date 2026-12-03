@@ -164,7 +164,7 @@ void ANF_MatchLobbyPlayerController::SetupInputComponent()
 	{
 		if (auto* UI = GetLocalPlayer()->GetSubsystem<UNF_UIManagerSubsystem>())
 		{
-			InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &ThisClass::OpenOptions);
+			InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::OpenOptions);
 		}
 	}
 
@@ -251,7 +251,7 @@ bool ANF_MatchLobbyPlayerController::CanOpenOptions() const
 void ANF_MatchLobbyPlayerController::OpenOptions()
 {
 	if (!IsLocalController() || !GetLocalPlayer()) return;
-	// 옵션창에 포커스가 없을 때 누른 F10도 닫기로 처리한다(토글).
+	// 옵션창에 포커스가 없을 때 누른 ESC도 닫기로 처리한다(토글).
 	if (CloseOptionsIfOpen()) return;
 	if (!CanOpenOptions()) return;
 	if (!OptionsWidgetClass || OptionsWidgetClass->HasAnyClassFlags(CLASS_Abstract))
