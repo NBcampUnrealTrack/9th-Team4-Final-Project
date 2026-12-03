@@ -21,7 +21,7 @@ public:
 	UNF_MatchDepartureComponent();
 
 	// Build 시작 시 플레이어 대상 추적
-	bool StartTracking(const TArray<ANF_PlayerState*>& Participants);
+	bool StartTracking(const TArray<ANF_PlayerState*>& Participants, int32 InDepartureLimit);
 	
 	void NotifyPlayerLeft(TWeakObjectPtr<ANF_PlayerState> PlayerState);
 
@@ -36,8 +36,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	UPROPERTY(EditDefaultsOnly,Category = "NF|Match|Departure",meta = (ClampMin = "1"))
-	int32 DepartureLimit = 2;
+	int32 DepartureLimit = 0;
 
 	TSet<TWeakObjectPtr<ANF_PlayerState>> RemainingPlayers;
 

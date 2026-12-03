@@ -1,5 +1,7 @@
 #include "UI/ViewModel/GamePlay/NF_MatchResultViewModel.h"
 #include "Algo/Sort.h"
+#include "Player/Data/NF_PlayerCosmeticDataAsset.h"
+#include "UI/Minimap/NF_MinimapSettings.h"
 
 namespace
 {
@@ -22,12 +24,14 @@ namespace
 
 void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const int32 LocalTeamId, const int32 LocalPlayerId)
 {
-	FText NewText;
+	FText NewTeamText;
+	FText NewOutcomeText;
+	FSlateColor NewTeamColor = FSlateColor(FLinearColor::White);
 	bHasResult = false;
 
 	if (Result.Outcome == ENF_MatchOutcome::Aborted)
 	{
-		NewText = NSLOCTEXT("NFMatchResult", "Aborted", "매치 취소");
+		NewOutcomeText = NSLOCTEXT("NFMatchResult", "Aborted", "매치 취소");
 		bHasResult = true;
 	}
 	else if (Result.Outcome == ENF_MatchOutcome::Victory && Result.WinningTeamId > 0)
@@ -35,22 +39,48 @@ void UNF_MatchResultViewModel::ApplyResult(const FNF_MatchResult& Result, const 
 		bHasResult = true;
 		if (LocalTeamId <= 0)
 		{
-			NewText = NSLOCTEXT("NFMatchResult", "WaitingTeam", "팀 결과 확인 중");
-		}
-		else if (LocalTeamId == Result.WinningTeamId)
-		{
-			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Victory", "<Team>{0}팀</> 승리"), FText::AsNumber(LocalTeamId));
+			NewOutcomeText = NSLOCTEXT("NFMatchResult", "WaitingTeam", "팀 결과 확인 중");
 		}
 		else
 		{
-			NewText = FText::Format(NSLOCTEXT("NFMatchResult", "Defeat", "<TeamDefeat>{0}팀</> 패배"), FText::AsNumber(LocalTeamId));
+			NewTeamText = FText::Format(NSLOCTEXT("NFMatchResult", "TeamName", "{0}팀"), FText::AsNumber(LocalTeamId));
+			NewTeamColor = FSlateColor(FindTeamColor(LocalTeamId));
+
+			if (LocalTeamId == Result.WinningTeamId)
+			{
+				NewOutcomeText = NSLOCTEXT("NFMatchResult", "VictoryWord", " 승리");
+			}
+			else
+			{
+				NewOutcomeText = NSLOCTEXT("NFMatchResult", "DefeatWord", " 패배");
+			}
 		}
 	}
 
 	// 팀 정보가 늦게 도착해 재적용되어도 진행 중인 복귀 요청은 유지한다.
-	UE_MVVM_SET_PROPERTY_VALUE(ResultText, NewText);
+	UE_MVVM_SET_PROPERTY_VALUE(TeamText, NewTeamText);
+	UE_MVVM_SET_PROPERTY_VALUE(OutcomeText, NewOutcomeText);
+	UE_MVVM_SET_PROPERTY_VALUE(TeamTextColor, NewTeamColor);
 	RebuildBoards(Result.PlayerResults, LocalPlayerId);
 	RefreshCanReturn();
+}
+
+FLinearColor UNF_MatchResultViewModel::FindTeamColor(const int32 TeamId)
+{
+	if (!IsValid(TeamColorDataAsset))
+	{
+		TeamColorDataAsset = GetDefault<UNF_MinimapSettings>()->TeamColorDataAsset.LoadSynchronous();
+	}
+
+	if (IsValid(TeamColorDataAsset))
+	{
+		if (const FLinearColor* Color = TeamColorDataAsset->TeamColorMap.Find(TeamId))
+		{
+			return *Color;
+		}
+	}
+
+	return FLinearColor::White;
 }
 
 void UNF_MatchResultViewModel::SetReturnPending(const bool bPending)

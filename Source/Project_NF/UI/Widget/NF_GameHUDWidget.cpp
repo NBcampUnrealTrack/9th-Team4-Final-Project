@@ -38,6 +38,7 @@
 #include "UI/Data/NF_WeaponUIDataAsset.h"
 #include "UI/Data/NF_ArmorUIDataAsset.h"
 #include "UI/Data/NF_BossUIDataAsset.h"
+#include "Data/DataAsset/NF_NotificationDataAsset.h"
 #include "UI/ViewModel/Slots/NF_ConsumableSlotViewModel.h"
 
 namespace
@@ -114,7 +115,15 @@ void UNF_GameHUDWidget::InitializeHUDViewModels()
 	RegisterOwnedViewModel(PassiveSkillTwoVM);
 
 	UNF_GameFlowViewModel* GameFlowVM = NewObject<UNF_GameFlowViewModel>(this);
+	// 등록(Initialize) 직후 도착하는 알림도 문구를 찾을 수 있도록 먼저 지정한다.
+	GameFlowVM->SetNotificationData(NotificationData.Get());
 	RegisterOwnedViewModel(GameFlowVM);
+	if (!IsValid(NotificationData))
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[NF HUD] %s: NotificationData가 지정되지 않아 일반 알림을 표시할 수 없습니다. HUD BP의 Class Defaults에서 NF_NotificationDataAsset을 지정하세요."),
+			*GetName());
+	}
 
 	// 킬로그 VM은 Subsystem 소유. HUD는 연결만 하고 해제하지 않는다.
 	UNF_KillFeedViewModel* KillFeedVM = Subsystem->GetKillFeedViewModel();

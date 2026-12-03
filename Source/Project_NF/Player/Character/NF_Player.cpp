@@ -1,6 +1,7 @@
 #include "NF_Player.h"
 
 #include "AbilitySystemComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Component/MotionMatchingComponent.h"
@@ -9,6 +10,8 @@
 #include "NFGA_SlayerAttack.h"
 #include "NF_PlayerLevelAttribute.h"
 #include "NF_PlayerStatusAttribute.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Data/HelperFunction/NF_GASFunctionLibrary.h"
 #include "Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
@@ -26,6 +29,7 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_WeaponTrinketComponent.h"
 #include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
+#include "GamePlay/TeamBaseVolume/NF_TeamBaseVolume.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
 #include "Player/Component/NF_DownedStatusComponent.h"
@@ -66,6 +70,7 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 		VisualMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 		VisualMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 		VisualMesh->SetCollisionObjectType(ECC_Pawn);
+		VisualMesh->SetReceivesDecals(false);
 	}
 	
 	
@@ -257,6 +262,11 @@ void ANF_Player::ConfigData()
 		NF_PlayerState->OnTeamIDChanged.AddUObject(NF_PlayerVisualMeshCustomizedComponent.Get(), &UNF_PlayerVisualMeshCustomizedComponent::ApplyTeamColor);
 		NF_PlayerVisualMeshCustomizedComponent->ApplyTeamColor();
 	}
+	
+	NF_PlayerState->OnTeamIDChanged.RemoveAll(this);
+	NF_PlayerState->OnTeamIDChanged.AddUObject(this, &ThisClass::ApplyTeamBaseBlockingIgnore);
+	ApplyTeamBaseBlockingIgnore();
+	
 	//민웅 추가
 	UNF_BuffStatusComponent::EnsureForActor(this);
 }
@@ -928,6 +938,31 @@ bool ANF_Player::IsSlayerMode()
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == false) return false;
 	
 	return true;
+}
+
+void ANF_Player::ApplyTeamBaseBlockingIgnore()
+{
+	auto* NF_PlayerState = Cast<ANF_PlayerState>(GetPlayerState());
+	if (IsValid(NF_PlayerState) == false) return;
+	
+	//변경: CapsuleComponent → PlayerCapsuleComponent (ACharacter::CapsuleComponent와 이름 충돌 회피)
+	UCapsuleComponent* PlayerCapsuleComponent = GetCapsuleComponent();
+	if (IsValid(PlayerCapsuleComponent) == false) return;
+	
+	for (TActorIterator<ANF_TeamBaseVolume> It(GetWorld()); It; ++It)
+	{
+		ANF_TeamBaseVolume* TeamBaseVolume = *It;
+		
+		if (TeamBaseVolume->TeamBaseID == NF_PlayerState->GetNFTeamID())
+		{
+			//변경: 변수 이름 교체
+			PlayerCapsuleComponent->IgnoreComponentWhenMoving(TeamBaseVolume->BlockingBoxComponent, true);
+			continue;
+		}
+		
+		//변경: 변수 이름 교체
+		PlayerCapsuleComponent->IgnoreComponentWhenMoving(TeamBaseVolume->BlockingBoxComponent, false);
+	}
 }
 
 
