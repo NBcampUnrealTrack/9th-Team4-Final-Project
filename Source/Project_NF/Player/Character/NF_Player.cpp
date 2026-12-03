@@ -159,12 +159,6 @@ void ANF_Player::BeginPlay()
 	Super::BeginPlay();
 	
 	ConfigBindDelegate();
-	
-	FTimerHandle TestSwitchSubWeaponTimerHandle;
-	GetWorldTimerManager().SetTimer(TestSwitchSubWeaponTimerHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
-	{
-		SwitchToSubWeapon(ENF_WeaponType::Laser);
-	}), 3.0f, false);
 }
 
 
