@@ -19,7 +19,7 @@ ANF_TeamBaseVolume::ANF_TeamBaseVolume()
 	
 	BlockingBoxComponent = CreateDefaultSubobject<UBoxComponent>(TEXT("BlockingBoxComponent"));
 	BlockingBoxComponent->SetupAttachment(TeamBaseVolumeBoxComponent);
-	BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	
 	SelectBillboardComponent = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("SelectBillboardComponent"));
 	if (IsValid(SelectBillboardComponent) == true)
@@ -70,11 +70,11 @@ bool ANF_TeamBaseVolume::IsMyTeamBase(ANF_Player* Player)
 
 	if (TeamBaseID == NF_PlayerState->GetNFTeamID())
 	{
-		BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);  
+		//BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);  
 		return true;
 	}
 	
-	BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); 
+	//BlockingBoxComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); 
 	return false;
 }
 

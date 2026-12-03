@@ -4,6 +4,8 @@
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Player/Character/NF_PlayerLevelAttribute.h"
 #include "Player/State/NF_PlayerState.h"
+#include "Player/Data/NF_PlayerCosmeticDataAsset.h"
+#include "UI/Minimap/NF_MinimapSettings.h"
 
 void UNF_ScoreboardEntryViewModel::BindPlayer(ANF_PlayerState* Player)
 {
@@ -12,6 +14,7 @@ void UNF_ScoreboardEntryViewModel::BindPlayer(ANF_PlayerState* Player)
 
     UE_MVVM_SET_PROPERTY_VALUE(TeamID, Player->GetNFTeamID());
     UE_MVVM_SET_PROPERTY_VALUE(PlayerName, Player->GetPlayerName());
+    RefreshTeamColor();
     
     BoundPlayer = Player;
     CombatStatsHandle = Player->OnScoreboardDataChanged.AddUObject(this, &ThisClass::RefreshCombatStats);
@@ -30,6 +33,27 @@ void UNF_ScoreboardEntryViewModel::BindPlayer(ANF_PlayerState* Player)
     
     LevelHandle = ASC->GetGameplayAttributeValueChangeDelegate(Attribute).AddUObject(this, &ThisClass::HandleLevelChanged);
     UE_MVVM_SET_PROPERTY_VALUE(Level, FMath::FloorToInt(ASC->GetNumericAttribute(Attribute)));
+}
+
+void UNF_ScoreboardEntryViewModel::RefreshTeamColor()
+{
+    // 기본 글자색. 팀이 없거나 맵에 색이 없으면 이 색을 유지한다.
+    FLinearColor NewColor(0.93f, 0.95f, 0.97f, 1.0f);
+
+    if (!IsValid(TeamColorDataAsset))
+    {
+        TeamColorDataAsset = GetDefault<UNF_MinimapSettings>()->TeamColorDataAsset.LoadSynchronous();
+    }
+
+    if (TeamID >= 1 && IsValid(TeamColorDataAsset))
+    {
+        if (const FLinearColor* Color = TeamColorDataAsset->TeamColorMap.Find(TeamID))
+        {
+            NewColor = *Color;
+        }
+    }
+
+    UE_MVVM_SET_PROPERTY_VALUE(TeamColor, FSlateColor(NewColor));
 }
 
 void UNF_ScoreboardEntryViewModel::HandleLevelChanged(const FOnAttributeChangeData& Change)

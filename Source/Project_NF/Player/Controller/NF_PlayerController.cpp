@@ -470,6 +470,17 @@ void ANF_PlayerController::AuthorityNotifyTeamHit(APawn* TargetPawn)
 	}
 }
 
+void ANF_PlayerController::ClientRPC_ShowNotification_Implementation(ENF_NotificationType Type)
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(World)) return;
+
+	if (ANF_GameState* NFGameState = World->GetGameState<ANF_GameState>())
+	{
+		NFGameState->LocalShowNotification(Type);
+	}
+}
+
 void ANF_PlayerController::ClientRPC_NotifyTeamHit_Implementation(APawn* TargetPawn,double HitServerTime)
 {
 	NF_EnemyStatusDisplayComponent->NotifyTeamHit(TargetPawn,HitServerTime);
