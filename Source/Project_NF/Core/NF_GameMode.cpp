@@ -1,9 +1,5 @@
 ﻿#include "Core/NF_GameMode.h"
 
-#include "CollisionQueryParams.h"
-#include "CollisionShape.h"
-#include "Components/PrimitiveComponent.h"
-#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "Core/NF_GameState.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
@@ -12,6 +8,7 @@
 #include "Component/NF_BossEncounterComponent.h"
 #include "Component/NF_BossResolutionComponent.h"
 #include "Component/NF_BuildReadyComponent.h"
+#include "Component/NF_FieldShopSpawnComponent.h"
 #include "Component/NF_MatchDepartureComponent.h"
 #include "Player/State/NF_PlayerState.h"
 #include "GameFramework/PlayerController.h"
@@ -29,66 +26,11 @@
 #include "Core/Spawn/NF_TeamPlayerStart.h"
 #include "Data/DataAsset/NF_GameModeDataAsset.h"
 #include "Engine/TargetPoint.h"
-#include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
-#include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
-#include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
-#include "GAS/Tags/NFTag_LifeState.h"
-#include "Kismet/GameplayStatics.h"
 #include "Loading/NF_AssetManager.h"
-#include "Spawn/NF_EscapeSpawnPoint.h"
 #include "UObject/SoftObjectPath.h"
 namespace
 {
-	bool TryFindFieldShopSpawnLocation(UWorld& World, const AActor& Point, FVector& OutLocation)
-	{
-		constexpr int32 MaxMoves = 4;
-		constexpr float SeparationMargin = 0.5f;
-		// 바닥 중앙 피벗, 본체 100 x 100 x 200cm. 바닥 접촉을 제외하도록 하단을 1cm 띄운다.
-		const FCollisionShape Box = FCollisionShape::MakeBox(FVector(50.0, 50.0, 99.5));
-		const FQuat Rotation = Point.GetActorQuat();
-		const FVector CenterOffset = Rotation.RotateVector(FVector(0.0, 0.0, 100.5));
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(FieldShopPlacement), false, &Point);
-		Params.bIgnoreTouches = true;
-
-		FVector Location = Point.GetActorLocation();
-		TArray<FOverlapResult> Overlaps;
-		for (int32 Moves = 0; Moves <= MaxMoves; ++Moves)
-		{
-			const FVector Center = Location + CenterOffset;
-			Overlaps.Reset();
-			if (!World.OverlapMultiByChannel(Overlaps, Center, Rotation, ECC_Visibility, Box, Params))
-			{
-				OutLocation = Location;
-				return true;
-			}
-			if (Moves == MaxMoves) break;
-
-			FVector Adjustment = FVector::ZeroVector;
-			float DeepestPenetration = 0.0f;
-			for (const FOverlapResult& Overlap : Overlaps)
-			{
-				UPrimitiveComponent* Obstacle = Overlap.GetComponent();
-				FMTDResult MTD;
-				if (!IsValid(Obstacle) || !Obstacle->ComputePenetration(MTD, Box, Center, Rotation)
-					|| MTD.Distance <= DeepestPenetration) continue;
-
-				const FVector HorizontalNormal(MTD.Direction.X, MTD.Direction.Y, 0.0);
-				const double HorizontalSizeSquared = HorizontalNormal.SizeSquared();
-				if (HorizontalSizeSquared < KINDA_SMALL_NUMBER) continue;
-
-				// Z를 고정한 채 법선 방향으로 필요한 분리 거리를 확보한다.
-				Adjustment = HorizontalNormal * ((MTD.Distance + SeparationMargin) / HorizontalSizeSquared);
-				DeepestPenetration = MTD.Distance;
-			}
-
-			if (Adjustment.IsNearlyZero()) break;
-			
-			Location += Adjustment;
-		}
-		return false;
-	}
-
 	void LogBossAssetState(const TCHAR* Stage)
 	{
 		static const FSoftObjectPath Paths[] =
@@ -131,88 +73,13 @@ namespace
 		}
 	}
 
-	bool CanHolderContinueEscape(ANF_PlayerState& Holder, ANF_EscapeZone& Zone)
-	{
-		// 열쇠 보유자는 탈출 진행 내내 생존, 행동 가능, 범위 안 상태여야 한다.
-		UAbilitySystemComponent* HolderASC = Holder.GetAbilitySystemComponent();
-		if (!IsValid(HolderASC))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingHolderASC"));
-			return false;
-		}
-		if (HolderASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderDead"));
-			return false;
-		}
-		if (HolderASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderDowned"));
-			return false;
-		}
-
-		APawn* HolderPawn = Holder.GetPawn();
-		if (!IsValid(HolderPawn) || HolderASC->GetAvatarActor() != HolderPawn || !Zone.ContainsPawn(HolderPawn))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: HolderPawnAvatarOrRange Pawn=%s Avatar=%s InRange=%d"),
-				*GetNameSafe(HolderPawn), *GetNameSafe(HolderASC->GetAvatarActor()), Zone.ContainsPawn(HolderPawn));
-			return false;
-		}
-
-		return true;
-	}
-
-	FNF_EscapeValidationResult EvaluateTeammateEscapeState(
-		ANF_PlayerState& Holder, ANF_PlayerState& Teammate, ANF_EscapeZone& Zone)
-	{
-		FNF_EscapeValidationResult Result;
-		Result.Holder = &Holder;
-		Result.Teammate = &Teammate;
-
-		UAbilitySystemComponent* TeammateASC = Teammate.GetAbilitySystemComponent();
-		if (!IsValid(TeammateASC))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammateASC"));
-			return FNF_EscapeValidationResult();
-		}
-
-		// 팀원이 사망했다면 Pawn과 범위 상태에 관계없이 20초 단독 탈출 규칙을 적용한다.
-		if (TeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead))
-		{
-			Result.State = ENF_EscapeValidationState::SoloReady;
-			return Result;
-		}
-
-		// 다운은 사망으로 보지 않으며, 회복하거나 사망할 때까지 진행을 멈춘다.
-		if (TeammateASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
-		{
-			Result.State = ENF_EscapeValidationState::WaitingForTeammate;
-			return Result;
-		}
-
-		APawn* TeammatePawn = Teammate.GetPawn();
-		if (!IsValid(TeammatePawn) || TeammateASC->GetAvatarActor() != TeammatePawn)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeammatePawnOrAvatar Pawn=%s Avatar=%s"),
-				*GetNameSafe(TeammatePawn), *GetNameSafe(TeammateASC->GetAvatarActor()));
-			return FNF_EscapeValidationResult();
-		}
-
-		if (!Zone.ContainsPawn(TeammatePawn))
-		{
-			Result.State = ENF_EscapeValidationState::WaitingForTeammate;
-			return Result;
-		}
-
-		Result.State = ENF_EscapeValidationState::TeamReady;
-		return Result;
-	}
 }
 
 ANF_GameMode::ANF_GameMode()
 {
 	GameStateClass = ANF_GameState::StaticClass();
 	PlayerStateClass = ANF_PlayerState::StaticClass();
+	FieldShopSpawnComponent = CreateDefaultSubobject<UNF_FieldShopSpawnComponent>(TEXT("FieldShopSpawnComponent"));
 	BuildReadyComponent = CreateDefaultSubobject<UNF_BuildReadyComponent>(TEXT("BuildReadyComponent"));
 	MatchDepartureComponent = CreateDefaultSubobject<UNF_MatchDepartureComponent>(TEXT("MatchDepartureComponent"));
 	BossEncounterComponent = CreateDefaultSubobject<UNF_BossEncounterComponent>(TEXT("BossEncounterComponent"));
@@ -248,6 +115,8 @@ void ANF_GameMode::BeginPlay()
 	LogFarmingAssetState(TEXT("ServerStart")); //파밍페이즈 비동기로딩 테스트용
 	if (IsValid(PlayerRespawnComponent))
 	{
+		PlayerRespawnComponent->OnInitialTeamSpawnsReady.BindUObject(this, &ThisClass::NotifyTeamsReady);
+		PlayerRespawnComponent->OnInitialTeamSpawnsFailed.BindUObject(this, &ThisClass::HandleInitialTeamSpawnsFailed);
 		PlayerRespawnComponent->EvaluateRespawnPermission.BindUObject(
 			this,
 			&ThisClass::CanRespawnPlayer);
@@ -301,14 +170,13 @@ void ANF_GameMode::BeginPlay()
 	
 	if (IsValid(EscapeComponent))
 	{
-		EscapeComponent->EvaluateEscapeRequest.BindUObject(this, &ThisClass::EvaluateEscapeRequest);
 		EscapeComponent->OnEscapeSucceeded.AddUObject(this, &ThisClass::NotifyEscapeSucceeded);
 		OnMatchCleanup.AddUObject(EscapeComponent.Get(), &UNF_EscapeComponent::CancelEscape);
 		OnMatchPlayerLeaving.AddUObject(EscapeComponent.Get(), &UNF_EscapeComponent::HandlePlayerLeaving);
 	}
 
 	ANF_GameState* NFGameState = GetNFGameState();
-	if (!NFGameState)return;
+	if (!NFGameState) return;
 
 	BuildReadyComponent->OnBuildResolveSucceeded.AddUObject(this, &ThisClass::HandleBuildResolveSucceeded);
 	BuildReadyComponent->OnBuildResolveFailed.AddUObject(this, &ThisClass::HandleBuildResolveFailed);
@@ -439,7 +307,6 @@ void ANF_GameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (IsValid(EscapeComponent))
 	{
 		EscapeComponent->CancelEscape();
-		EscapeComponent->EvaluateEscapeRequest.Unbind();
 		EscapeComponent->OnEscapeSucceeded.RemoveAll(this);
 		OnMatchCleanup.RemoveAll(EscapeComponent.Get());
 		OnMatchPlayerLeaving.RemoveAll(EscapeComponent.Get());
@@ -450,7 +317,7 @@ void ANF_GameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		if (UNF_DedicatedMatchSubsystem* MatchSubsystem = GameInstance->GetSubsystem<UNF_DedicatedMatchSubsystem>())
 		{
 			MatchSubsystem->OnServerTeamIdsAssigned.RemoveAll(this);
-				if (RequestMatchCompleted.IsBoundToObject(MatchSubsystem)) RequestMatchCompleted.Unbind();
+				if (RequestMatchCompleted.IsBoundToObject(MatchSubsystem)) {RequestMatchCompleted.Unbind();}
 		}
 	}
 	if (IsValid(BossEncounterComponent))
@@ -493,8 +360,7 @@ ANF_GameState* ANF_GameMode::GetNFGameState() const
 	return GetGameState<ANF_GameState>();
 }
 
-ENF_PlayerPawnState ANF_GameMode::GetPlayerPawnState(
-	const ANF_PlayerState* PlayerState) const
+ENF_PlayerPawnState ANF_GameMode::GetPlayerPawnState(const ANF_PlayerState* PlayerState) const
 {
 	if (!IsValid(PlayerRespawnComponent))
 	{
@@ -504,26 +370,15 @@ ENF_PlayerPawnState ANF_GameMode::GetPlayerPawnState(
 	return PlayerRespawnComponent->GetPlayerPawnState(PlayerState);
 }
 
-bool ANF_GameMode::CanRespawnPlayer(
-	const ANF_PlayerState* PlayerState) const
+bool ANF_GameMode::CanRespawnPlayer(const ANF_PlayerState* PlayerState) const
 {
-	if (!HasAuthority() ||
-		bMatchAborting ||
-		bMatchFinalized ||
-		bMatchCleanupNotified ||
-		!IsValid(PlayerState))
-	{
-		return false;
-	}
+	if (!HasAuthority() ||bMatchAborting ||bMatchFinalized ||bMatchCleanupNotified ||!IsValid(PlayerState)) {return false;}
 
-	if (PlayerState->NF_TeamID < 1 || PlayerState->NF_TeamID > 4)
-	{
-		return false;
-	}
+	if (PlayerState->NF_TeamID < 1 || PlayerState->NF_TeamID > 4) {return false;}
 
 	const ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!IsValid(NFGameState))return false;
+	if (!IsValid(NFGameState)) {return false;}
 
 	switch (NFGameState->GetMatchPhase())
 	{
@@ -631,33 +486,28 @@ void ANF_GameMode::NotifyTeamsReady()
 
 bool ANF_GameMode::NotifyBossDefeated(const FNF_BossDefeatResult& DefeatResult)
 {
-	if (!HasAuthority() || bMatchAborting){return false;}
+	if (!HasAuthority() || bMatchAborting) {return false;}
 
-	if  (!IsValid(BossResolutionComponent) ||!IsValid(BossEncounterComponent)){return false;}
+	if  (!IsValid(BossResolutionComponent) ||!IsValid(BossEncounterComponent)) {return false;}
 	
 	return BossResolutionComponent->ResolveBossDefeat(DefeatResult,BossEncounterComponent->GetActiveBoss());
 }
 
 void ANF_GameMode::NotifyEscapeSucceeded(int32 WinningTeamId)
 {
-	if (!HasAuthority() || bMatchFinalized)return;
+	if (!HasAuthority() || bMatchFinalized) return;
 
 	const ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!IsValid(NFGameState) ||NFGameState->GetMatchPhase() != ENF_MatchPhase::Escape)return;
+	if (!IsValid(NFGameState) ||NFGameState->GetMatchPhase() != ENF_MatchPhase::Escape) return;
 
-	if (!IsValid(EscapeKeyComponent))return;
+	if (!IsValid(EscapeKeyComponent)) return;
 
 	const ANF_PlayerState* Holder =EscapeKeyComponent->GetKeyHolder();
 
 	// 승리 팀은 현재 열쇠 보유자의 팀과 일치해야 한다.
-	if (!IsValid(Holder) ||
-		!NFGameState->PlayerArray.Contains(Holder) ||
-		WinningTeamId <= 0 ||
-		Holder->NF_TeamID != WinningTeamId)
-	{
-		return;
-	}
+	if (!IsValid(Holder) ||!NFGameState->PlayerArray.Contains(Holder) 
+		||WinningTeamId <= 0 ||Holder->NF_TeamID != WinningTeamId) return;
 
 	FNF_MatchResult Result;
 	Result.Outcome = ENF_MatchOutcome::Victory;
@@ -669,11 +519,11 @@ void ANF_GameMode::NotifyEscapeSucceeded(int32 WinningTeamId)
 
 void ANF_GameMode::TryStartBuild()
 {
-	if (!HasAuthority() ||!bWaitingStarted ||bMatchFinalized ||bMatchAborting)return;
+	if (!HasAuthority() ||!bWaitingStarted ||bMatchFinalized ||bMatchAborting) return;
 	
 	const ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!IsValid(NFGameState) ||NFGameState->GetMatchPhase() != ENF_MatchPhase::Waiting)return;
+	if (!IsValid(NFGameState) ||NFGameState->GetMatchPhase() != ENF_MatchPhase::Waiting) return;
 
 	// 타이머 콜백보다 접속·팀 배정 이벤트가 먼저 처리돼도 마감 시각 이후에는 시작시키지 않는다.
 	if (NFGameState->GetRemainingPhaseTime() <= 0.0)
@@ -702,7 +552,7 @@ void ANF_GameMode::EnterBuild()
 		return;
 	}
 
-	if (!MatchDepartureComponent->StartTracking(Participants))
+	if (!IsValid(NF_GameModeDataAsset) ||!MatchDepartureComponent->StartTracking(Participants, NF_GameModeDataAsset->DepartureLimit))
 	{
 		UE_LOG(LogTemp, Error, TEXT("Build 진입 실패: 참가자 이탈 추적 시작 실패"));
 		return;
@@ -716,7 +566,7 @@ void ANF_GameMode::EnterBuild()
 		return;
 	}
 	
-	if (bMatchFinalized)return;
+	if (bMatchFinalized) return;
 
 	GetWorldTimerManager().ClearTimer(PhaseTimerHandle);
 	GetWorldTimerManager().SetTimer(
@@ -761,7 +611,7 @@ void ANF_GameMode::EnterFarming()
 	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Build) return;
 	
 	FString FieldShopError;
-	if (!TrySpawnFieldShops(FieldShopError))
+	if (!FieldShopSpawnComponent->TrySpawnFieldShops(NF_GameModeDataAsset.Get(), FieldShopError))
 	{
 		NFAbortMatch(FieldShopError);
 		return;
@@ -790,101 +640,13 @@ void ANF_GameMode::EnterFarming()
 		ENF_MatchPhase::Boss,FNF_OnPhaseAssetsLoaded::CreateUObject(this,&ThisClass::HandleBossAssetsLoaded));
 }
 
-bool ANF_GameMode::TrySpawnFieldShops(FString& OutError)
-{
-    if (!IsValid(NF_GameModeDataAsset))
-    {
-        OutError = TEXT("필드상점 설정을 읽을 GameMode DA가 없습니다.");
-        return false;
-    }
-
-    const UNF_GameModeDataAsset* Settings = NF_GameModeDataAsset.Get();
-    const int32 MinCount = Settings->MinFieldShopCount;
-    const int32 MaxCount = Settings->MaxFieldShopCount;
-
-    if (MinCount < 0 || MaxCount < MinCount)
-    {
-        OutError = FString::Printf(TEXT("필드상점 생성 수량 설정 오류. 최소=%d 최대=%d"),MinCount, MaxCount);
-        return false;
-    }
-
-    if (MaxCount == 0){return true;}
-
-    if (!Settings->FieldShopClass || !Settings->FieldShopSpawnPointClass)
-    {
-        OutError = TEXT("GameMode DA에 필드상점 클래스와 후보 포인트 클래스를 지정하세요.");
-        return false;
-    }
-
-    TArray<AActor*> Candidates;
-    UGameplayStatics::GetAllActorsOfClass(this, Settings->FieldShopSpawnPointClass, Candidates);
-
-    if (Candidates.Num() < MaxCount)
-    {
-        OutError = FString::Printf(TEXT("필드상점 후보가 부족합니다. 맵의 후보=%d 설정된 최대 수량=%d"),Candidates.Num(), MaxCount);
-        return false;
-    }
-
-    const int32 SpawnCount = FMath::RandRange(MinCount, MaxCount);
-
-    FActorSpawnParameters SpawnParams;
-    SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-    TArray<ANF_BuildShopZone*> NewShops;
-    while (NewShops.Num() < SpawnCount && !Candidates.IsEmpty())
-    {
-        const int32 SelectedIndex = FMath::RandRange(0, Candidates.Num() - 1);
-        AActor* Point = Candidates[SelectedIndex];
-        Candidates.RemoveAtSwap(SelectedIndex);
-
-        FVector SpawnLocation;
-        if (!IsValid(Point) || !TryFindFieldShopSpawnLocation(*GetWorld(), *Point, SpawnLocation))
-        {
-            UE_LOG(LogTemp, Display, TEXT("[FieldShop] 배치 불가. Point=%s"), *GetNameSafe(Point));
-            continue;
-        }
-
-        ANF_BuildShopZone* Shop = GetWorld()->SpawnActor<ANF_BuildShopZone>(
-            Settings->FieldShopClass, SpawnLocation, Point->GetActorRotation(), SpawnParams);
-
-        if (!IsValid(Shop))
-        {
-            UE_LOG(LogTemp, Warning, TEXT("[FieldShop] 생성 실패. Point=%s"), *GetNameSafe(Point));
-            continue;
-        }
-
-        NewShops.Add(Shop);
-
-        UE_LOG(LogTemp, Display,
-            TEXT("[FieldShop] 생성 %d/%d Point=%s Shop=%s 보정거리=%.1fcm"),
-            NewShops.Num(), SpawnCount, *GetNameSafe(Point), *GetNameSafe(Shop),
-            FVector::Dist(Point->GetActorLocation(), SpawnLocation));
-    }
-
-    if (NewShops.Num() < SpawnCount)
-    {
-        OutError = FString::Printf(TEXT("필드상점 후보 소진. 목표=%d 생성 성공=%d"), SpawnCount, NewShops.Num());
-        for (ANF_BuildShopZone* Shop : NewShops)
-        {
-            if (IsValid(Shop)) {Shop->Destroy();}
-        }
-        return false;
-    }
-
-    for (ANF_BuildShopZone* Shop : NewShops)
-    {
-        SpawnedFieldShops.Add(Shop);
-    }
-    return true;
-}
-
 void ANF_GameMode::EnterBoss()
 {
 	ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!HasAuthority() ||bMatchAborting ||!IsValid(NFGameState))return;
+	if (!HasAuthority() ||bMatchAborting ||!IsValid(NFGameState)) return;
 
-	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming)return;
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming) return;
 
 	if (!NFGameState->AuthoritySetUntimedMatchPhase(ENF_MatchPhase::Boss))
 	{
@@ -905,7 +667,7 @@ void ANF_GameMode::EnterEscape()
 	if (!IsValid(NFGameState) || NFGameState->GetMatchPhase() == ENF_MatchPhase::Escape) return;
 
 	FString SpawnError;
-	if (!TrySpawnEscapeZone(SpawnError))
+	if (!EscapeComponent->TrySpawnEscapeZone(NF_GameModeDataAsset.Get(), SpawnError))
 	{
 		NFAbortMatch(SpawnError);
 		return;
@@ -917,52 +679,13 @@ void ANF_GameMode::EnterEscape()
 	}
 }
 
-bool ANF_GameMode::TrySpawnEscapeZone(FString& OutError)
-{
-	OutError.Reset();
-	if (!IsValid(NF_GameModeDataAsset) || !NF_GameModeDataAsset->EscapeZoneClass)
-	{
-		OutError = TEXT("탈출문 생성 DA 또는 탈출문 클래스가 지정되지 않았습니다.");
-		return false;
-	}
-
-	TArray<AActor*> SpawnPoints;
-	UGameplayStatics::GetAllActorsOfClass(this, ANF_EscapeSpawnPoint::StaticClass(), SpawnPoints);
-
-	const int32 RequiredCount = NF_GameModeDataAsset->RequiredSpawnPointCount;
-	if (RequiredCount < 1 || SpawnPoints.Num() != RequiredCount)
-	{
-		OutError = FString::Printf(
-			TEXT("탈출문 후보 수가 설정과 일치하지 않습니다. 설정=%d, 맵=%d"), RequiredCount, SpawnPoints.Num());
-		return false;
-	}
-
-	const int32 SelectedIndex = FMath::RandRange(0, SpawnPoints.Num() - 1);
-	const AActor* SelectedPoint = SpawnPoints[SelectedIndex];
-
-	const FTransform ZoneTransform(SelectedPoint->GetActorRotation(), SelectedPoint->GetActorLocation());
-	SpawnedEscapeZone = GetWorld()->SpawnActorDeferred<ANF_EscapeZone>(
-		NF_GameModeDataAsset->EscapeZoneClass, ZoneTransform, nullptr, nullptr,
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-
-	if (!IsValid(SpawnedEscapeZone))
-	{
-		OutError = FString::Printf(TEXT("탈출문 생성 실패. Point=%s"), *GetNameSafe(SelectedPoint));
-		return false;
-	}
-
-	SpawnedEscapeZone->AuthoritySetZoneRadius(NF_GameModeDataAsset->EscapeZoneRadius);
-	SpawnedEscapeZone->FinishSpawning(ZoneTransform);
-	return true;
-}
-
 bool ANF_GameMode::FinishMatch(const FNF_MatchResult& Result)
 {
-	if (!HasAuthority() || bMatchFinalized){return false;}
+	if (!HasAuthority() || bMatchFinalized) {return false;}
 
 	ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!IsValid(NFGameState)){return false;}
+	if (!IsValid(NFGameState)) {return false;}
 
 	// 결과 변경 이벤트 내부의 재진입을 먼저 차단.
 	bMatchFinalized = true;
@@ -1066,19 +789,7 @@ void ANF_GameMode::NFAbortMatch(const FString& Reason, ENF_MatchEndReason EndRea
 
 void ANF_GameMode::HandleServerTeamIdsAssigned(const TArray<FNFServerTeamIdAssignment>& Assignments)
 {
-	if (!HasAuthority() || bTeamsReady || bInitialTeamSpawnsStarted || bMatchFinalized)return;
-
-	if (Assignments.Num() != InitialRequiredPlayers)
-	{
-		UE_LOG(
-			LogTemp,
-			Error,
-			TEXT("[GameMode] 팀 배정 인원 불일치. Expected=%d, Actual=%d"),
-			InitialRequiredPlayers,
-			Assignments.Num());
-
-		return;
-	}
+	if (!HasAuthority() || bTeamsReady || IsMatchEnding()) return;
 
 	if (!IsValid(PlayerRespawnComponent))
 	{
@@ -1086,181 +797,12 @@ void ANF_GameMode::HandleServerTeamIdsAssigned(const TArray<FNFServerTeamIdAssig
 		return;
 	}
 
-	// Pawn을 만들기 전에 전원의 배정과 서로 다른 팀 스폰 지점을 검증한다.
-	TSet<ANF_PlayerState*> AssignedPlayers;
-	for (const FNFServerTeamIdAssignment& Assignment : Assignments)
-	{
-		ANF_PlayerState* PlayerState = Assignment.PlayerState.Get();
-		if (!IsValid(PlayerState) || AssignedPlayers.Contains(PlayerState) ||
-			PlayerState->GetWorld() != GetWorld() || !IsValid(PlayerState->GetPlayerController()) ||
-			Assignment.TeamId != PlayerState->NF_TeamID || Assignment.TeamId < 1 || Assignment.TeamId > 4)
-		{
-			NFAbortMatch(TEXT("최초 스폰을 위한 팀 배정 정보가 유효하지 않습니다."), ENF_MatchEndReason::RuntimeFailure);
-			return;
-		}
-
-		AssignedPlayers.Add(PlayerState);
-		if (!IsValid(PlayerRespawnComponent->FindTeamPlayerStart(PlayerState)))
-		{
-			NFAbortMatch(FString::Printf(
-				TEXT("최초 팀 스폰 지점이 부족합니다. 팀원 수만큼 NF_TeamPlayerStart를 배치하세요. TeamId=%d"),
-				Assignment.TeamId), ENF_MatchEndReason::RuntimeFailure);
-			return;
-		}
-	}
-
-	bInitialTeamSpawnsStarted = true;
-	for (const FNFServerTeamIdAssignment& Assignment : Assignments)
-	{
-		PendingInitialSpawnPlayers.Add(Assignment.PlayerState);
-	}
-
-	for (const TWeakObjectPtr<ANF_PlayerState>& Entry : PendingInitialSpawnPlayers)
-	{
-		ANF_PlayerState* PlayerState = Entry.Get();
-		if (!IsValid(PlayerState->GetPawn()))
-		{
-			RestartPlayer(PlayerState->GetPlayerController());
-		}
-
-		if (bMatchFinalized)return;
-	}
-
-	// 배정은 한 번만 수행하고, GAS 준비만 별도로 재확인한다.
-	GetWorldTimerManager().SetTimer(InitialSpawnReadyTimerHandle, this,
-		&ThisClass::TryCompleteInitialTeamSpawns, 0.2f, true);
-	TryCompleteInitialTeamSpawns();
+	PlayerRespawnComponent->BeginInitialTeamSpawns(Assignments, InitialRequiredPlayers);
 }
 
-bool ANF_GameMode::TryCollectInitialLifeComponents(TArray<UNF_PlayerLifeComponent*>& OutLifeComponents)
+void ANF_GameMode::HandleInitialTeamSpawnsFailed(const FString& Reason)
 {
-	OutLifeComponents.Reset(PendingInitialSpawnPlayers.Num());
-	for (const TWeakObjectPtr<ANF_PlayerState>& Entry : PendingInitialSpawnPlayers)
-	{
-		ANF_PlayerState* PlayerState = Entry.Get();
-		if (!IsValid(PlayerState) || !IsValid(PlayerState->GetPlayerController()))
-		{
-			NFAbortMatch(TEXT("최초 팀 스폰 준비 중 플레이어가 이탈했습니다."), ENF_MatchEndReason::RuntimeFailure);
-			return false;
-		}
-
-		APawn* PlayerPawn = PlayerState->GetPawn();
-		if (!IsValid(PlayerPawn) || PlayerPawn->GetPlayerState<ANF_PlayerState>() != PlayerState)
-		{
-			return false;
-		}
-
-		UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
-		if (!IsValid(ASC) || ASC->GetAvatarActor() != PlayerPawn)
-		{
-			return false;
-		}
-		
-		UNF_PlayerLifeComponent* LifeComponent =
-			PlayerPawn->FindComponentByClass<UNF_PlayerLifeComponent>();
-
-		if (!IsValid(LifeComponent))
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT(
-					"[GameMode] 팀 배정 완료 처리 실패: LifeComponent가 없습니다. "
-					"PlayerId=%d, Pawn=%s"),
-				PlayerState->GetPlayerId(),
-				*GetNameSafe(PlayerPawn));
-
-			return false;
-		}
-
-		if (OutLifeComponents.Contains(LifeComponent))
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT(
-					"[GameMode] 팀 배정 완료 처리 실패: "
-					"동일한 LifeComponent가 중복되었습니다. Pawn=%s"),
-				*GetNameSafe(PlayerPawn));
-
-			return false;
-		}
-
-		OutLifeComponents.Add(LifeComponent);
-	}
-
-	return true;
-}
-
-void ANF_GameMode::TryCompleteInitialTeamSpawns()
-{
-	if (!HasAuthority() || bMatchFinalized || bMatchCleanupNotified || bTeamsReady)
-	{
-		GetWorldTimerManager().ClearTimer(InitialSpawnReadyTimerHandle);
-		return;
-	}
-
-	const ANF_GameState* NFGameState = GetNFGameState();
-	if (!IsValid(NFGameState) || NFGameState->GetMatchPhase() != ENF_MatchPhase::Waiting)return;
-	if (NFGameState->GetRemainingPhaseTime() <= 0.0)return;
-
-	TArray<UNF_PlayerLifeComponent*> LifeComponents;
-	if (!TryCollectInitialLifeComponents(LifeComponents))
-	{
-		return;
-	}
-
-	// 팀 배정이 완료된 현재 Pawn의 서버 생존 상태 변경을 구독한다.
-	if (IsValid(PlayerRespawnComponent))
-	{
-		PlayerRespawnComponent->BindAssignedLifeComponents(LifeComponents);
-	}
-
-	// 1단계: 모든 LifeComponent의 팀 배정 확인 상태를 먼저 완료한다.
-	for (UNF_PlayerLifeComponent* LifeComponent : LifeComponents)
-	{
-		if (!IsValid(LifeComponent))
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT("[GameMode] 팀 배정 확인 도중 LifeComponent가 유효하지 않게 됐습니다."));
-
-			return;
-		}
-
-		if (!LifeComponent->ConfirmTeamAssignment())
-		{
-			UE_LOG(
-				LogTemp,
-				Error,
-				TEXT(
-					"[GameMode] LifeComponent 팀 배정 확인에 실패했습니다. "
-					"Owner=%s"),
-				*GetNameSafe(LifeComponent->GetOwner()));
-
-			return;
-		}
-	}
-
-	// 2단계: 전원의 확인이 끝난 후 보류된 Health 0 판정을 다시 실행한다.
-	for (UNF_PlayerLifeComponent* LifeComponent : LifeComponents)
-	{
-		if (!IsValid(LifeComponent))continue;
-
-		// 보류 중인 판정이 없는 경우도 false를 반환하므로 반환값은 실패로 처리하지 않는다.
-		LifeComponent->RetryPendingHealthZeroCheck();
-	}
-
-	GetWorldTimerManager().ClearTimer(InitialSpawnReadyTimerHandle);
-	PendingInitialSpawnPlayers.Empty();
-	NotifyTeamsReady();
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("[GameMode] 전체 플레이어의 팀 배정과 LifeComponent 확인을 완료했습니다. Count=%d"),
-		LifeComponents.Num());
+	NFAbortMatch(Reason, ENF_MatchEndReason::RuntimeFailure);
 }
 
 UNF_BossEncounterComponent* ANF_GameMode::GetBossEncounterComponent() const
@@ -1377,7 +919,6 @@ void ANF_GameMode::HandleBossSpawnSucceeded(ANF_BossBase* Boss)
 		return;
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossLoadCheck] SpawnSucceeded %s"), *GetNameSafe(Boss));//보스페이즈 비동기로딩 테스트용
-	// Boss 페이즈 변경을 통해 ViewModel에서 출현 알림을 생성한다.
 	EnterBoss();
 }
 
@@ -1385,9 +926,9 @@ void ANF_GameMode::HandleBossSpawnFailed(const FString& Reason)
 {
 	const ANF_GameState* NFGameState = GetNFGameState();
 
-	if (!HasAuthority() ||bMatchAborting ||!IsValid(NFGameState))return;
+	if (!HasAuthority() ||bMatchAborting ||!IsValid(NFGameState)) return;
 
-	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming)return;
+	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Farming) return;
 
 	NFAbortMatch(Reason, ENF_MatchEndReason::RuntimeFailure);
 }
@@ -1395,12 +936,12 @@ void ANF_GameMode::HandleBossSpawnFailed(const FString& Reason)
 void ANF_GameMode::HandleBossDefeatResolved(const FNF_BossDefeatResult& DefeatResult)
 {
 
-	if (!HasAuthority() || bMatchAborting || bMatchFinalized)return;
+	if (!HasAuthority() || bMatchAborting || bMatchFinalized) return;
 
 	const ANF_GameState* NFGameState =GetNFGameState();
 	
-	if (!IsValid(NFGameState))return;
-	if (NFGameState->GetMatchPhase()!= ENF_MatchPhase::Boss)return;
+	if (!IsValid(NFGameState)) return;
+	if (NFGameState->GetMatchPhase()!= ENF_MatchPhase::Boss) return;
 
 	UE_LOG(LogTemp,Log,TEXT("[GameMode] 보스 처치 확정. ""PlayerID=%d"),DefeatResult.LastHitPlayerID);
 	if (ANF_GameState* AnnouncementGameState = GetNFGameState())
@@ -1454,7 +995,6 @@ void ANF_GameMode::HandleBossDefeatResolved(const FNF_BossDefeatResult& DefeatRe
 
 	if (bMatchFinalized)return;
 
-	// 회복 보상의 성공 여부와 독립적으로 팀 페널티를 적용한다.
 	if (IsValid(BossContributionRewardComponent))
 	{
 		if (!BossContributionRewardComponent->ApplyTeamPenalty())
@@ -1478,14 +1018,6 @@ bool ANF_GameMode::RequestEscape(ANF_EscapeZone* Zone, ANF_PlayerState* Requeste
 			HasAuthority(), bMatchFinalized, bMatchAborting, bMatchCleanupNotified, *GetNameSafe(EscapeComponent.Get()));
 		return false;
 	}
-	if (!IsValid(Zone) || Zone != SpawnedEscapeZone.Get())
-	{
-		UE_LOG(LogTemp, Warning,
-			TEXT("[Escape] 이번 매치의 탈출문과 일치하지 않습니다. 요청=%s 활성=%s"),
-			*GetNameSafe(Zone),
-			*GetNameSafe(SpawnedEscapeZone.Get()));
-		return false;
-	}
 	return EscapeComponent->TryStartEscape(Zone, Requester);
 }
 
@@ -1495,131 +1027,17 @@ void ANF_GameMode::NotifyEscapeRangeExited(ANF_EscapeZone* Zone, ANF_PlayerState
 	EscapeComponent->HandleRangeExited(Zone, PlayerState);
 }
 
-FNF_EscapeValidationResult ANF_GameMode::EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester)
-{
-	FNF_EscapeValidationResult Result;
-
-	if (!HasAuthority() || bMatchFinalized || bMatchAborting || bMatchCleanupNotified)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: AuthorityOrMatchEnding"));
-		return Result;
-	}
-	if (!IsValid(Zone) || Zone->GetWorld() != GetWorld() || !IsValid(Requester) || Requester->GetWorld() != GetWorld())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: InvalidZoneOrRequesterWorld"));
-		return Result;
-	}
-
-	const ANF_GameState* NFGameState = GetNFGameState();
-	if (!IsValid(NFGameState))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingGameState"));
-		return Result;
-	}
-	if (NFGameState->GetMatchPhase() != ENF_MatchPhase::Escape)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: NotEscapePhase Phase=%d"), static_cast<int32>(NFGameState->GetMatchPhase()));
-		return Result;
-	}
-	if (!IsValid(EscapeKeyComponent))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingKeyComponent"));
-		return Result;
-	}
-
-	ANF_PlayerState* Holder = EscapeKeyComponent->GetKeyHolder();
-	if (!IsValid(Holder) || Holder->GetWorld() != GetWorld() || !NFGameState->PlayerArray.Contains(Holder))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: InvalidKeyHolder Holder=%s"), *GetNameSafe(Holder));
-		return Result;
-	}
-
-	// 탈출 상호작용은 같은 팀원이 대신할 수 없으며 열쇠 보유자가 직접 요청해야 한다.
-	if (Requester != Holder || Holder->NF_TeamID <= 0)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: RequesterNotHolderOrInvalidTeam Requester=%s Holder=%s TeamId=%d"),
-			*GetNameSafe(Requester), *GetNameSafe(Holder), Holder->NF_TeamID);
-		return Result;
-	}
-
-	TArray<ANF_PlayerState*> TeamMembers;
-	for (APlayerState* BasePlayerState : NFGameState->PlayerArray)
-	{
-		ANF_PlayerState* Member = Cast<ANF_PlayerState>(BasePlayerState);
-		if (!IsValid(Member) || Member->NF_TeamID != Holder->NF_TeamID) continue;
-
-		TeamMembers.Add(Member);
-	}
-
-	// 현재 매치 규칙은 2인 1팀이다.
-	if (TeamMembers.Num() != 2)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeamMemberCount Count=%d TeamId=%d"), TeamMembers.Num(), Holder->NF_TeamID);
-		return Result;
-	}
-
-	ANF_PlayerState* Teammate = nullptr;
-	for (ANF_PlayerState* Member : TeamMembers)
-	{
-		if (Member != Holder)
-		{
-			Teammate = Member;
-			break;
-		}
-	}
-
-	if (!IsValid(Teammate))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammate"));
-		return Result;
-	}
-
-	if (!CanHolderContinueEscape(*Holder, *Zone))
-	{
-		return Result;
-	}
-
-	return EvaluateTeammateEscapeState(*Holder, *Teammate, *Zone);
-}
-
-bool ANF_GameMode::CanPlayerUseEscape(const ANF_PlayerState* PlayerState) const
-{
-	if (!HasAuthority()) {return false;}
-
-	const ANF_GameState* NFGameState =GetNFGameState();
-	if (!IsValid(NFGameState)) {return false;}
-
-	if (NFGameState->GetMatchPhase() !=ENF_MatchPhase::Escape) {return false;}
-
-	if (!IsValid(EscapeKeyComponent)) {return false;}
-
-	return EscapeKeyComponent->IsKeyHolder(PlayerState);
-}
-
 void ANF_GameMode::NotifyMatchCleanup()
 {
 	if (!HasAuthority() || bMatchCleanupNotified){return;}
 
 	bMatchCleanupNotified = true;
-	GetWorldTimerManager().ClearTimer(InitialSpawnReadyTimerHandle);
-	PendingInitialSpawnPlayers.Empty();
 
 	OnMatchCleanup.Broadcast();
 	
-	for (ANF_BuildShopZone* Shop : SpawnedFieldShops)
-	{
-		if (IsValid(Shop))
-		{
-			Shop->Destroy();
-		}
-	}
-	SpawnedFieldShops.Reset();
-	
-	if (IsValid(SpawnedEscapeZone))
-	{
-		SpawnedEscapeZone->Destroy();
-	}
-	SpawnedEscapeZone = nullptr;
+	FieldShopSpawnComponent->DestroyFieldShops();
+
+	EscapeComponent->DestroyEscapeZone();
 }
 
 void ANF_GameMode::HandleInitialKeyAssignmentFailed(const FString& Reason)

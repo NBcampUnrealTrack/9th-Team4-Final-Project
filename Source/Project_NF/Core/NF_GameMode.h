@@ -12,7 +12,7 @@
 
 
 class UNF_MatchResultComponent;
-class ANF_BuildShopZone;
+class UNF_FieldShopSpawnComponent;
 class UNF_GameModeDataAsset;
 class ANF_GameState;
 class APlayerController;
@@ -28,7 +28,6 @@ class UNF_BossEncounterComponent;
 class UNF_BossResolutionComponent;
 class UNF_BossContributionRewardComponent;
 class UNF_PlayerRespawnComponent;
-class UNF_PlayerLifeComponent;
 
 struct FNFServerTeamIdAssignment;
 struct FNF_BossDefeatResult;
@@ -66,6 +65,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Build")
 	TObjectPtr<UNF_BuildReadyComponent> BuildReadyComponent;
 
+	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Farming")
+	TObjectPtr<UNF_FieldShopSpawnComponent> FieldShopSpawnComponent;
+
 	UPROPERTY(VisibleAnywhere, Category = "NF|Match|Departure")
 	TObjectPtr<UNF_MatchDepartureComponent> MatchDepartureComponent;
 
@@ -96,6 +98,8 @@ public:
 	// LifeComponent가 Pawn 부재 이유를 서버에서 조회할 때 사용한다.
 	ENF_PlayerPawnState GetPlayerPawnState(const ANF_PlayerState* PlayerState) const;
 	
+	bool IsMatchEnding() const { return bMatchFinalized || bMatchAborting || bMatchCleanupNotified; }
+
 	FNF_RequestMatchAbort RequestMatchAbort;
 	FNF_OnMatchPlayerLeaving OnMatchPlayerLeaving;
 	FNF_OnMatchCleanup OnMatchCleanup;
@@ -103,7 +107,6 @@ public:
 protected:
 	// 테스트 게임모드 등에서 온라인 매치 연동 여부를 선택한다.
 	virtual bool ShouldUseDedicatedMatchSubsystem() const;
-	bool IsMatchEnding() const { return bMatchFinalized || bMatchAborting || bMatchCleanupNotified; }
 	void StopPhaseTimer();
 	void NFAbortMatch(const FString& Reason, ENF_MatchEndReason EndReason = ENF_MatchEndReason::RuntimeFailure);
 	
@@ -137,14 +140,10 @@ protected:
 private:
 	void StartWaiting();
 	void HandleWaitingPhaseExpired();	
-	void TryCompleteInitialTeamSpawns();
-	bool TryCollectInitialLifeComponents(TArray<UNF_PlayerLifeComponent*>& OutLifeComponents);
+	void HandleInitialTeamSpawnsFailed(const FString& Reason);
 	
 	bool bWaitingStarted = false;
 	bool bTeamsReady = false;
-	bool bInitialTeamSpawnsStarted = false;
-	TArray<TWeakObjectPtr<ANF_PlayerState>> PendingInitialSpawnPlayers;
-	FTimerHandle InitialSpawnReadyTimerHandle;
 #pragma endregion
 	
 #pragma region BuildPhase
@@ -168,11 +167,7 @@ private:
 	void HandleFarmingPhaseExpired();
 	void HandleFarmingAssetsLoaded(const FString& Error);
 	void TryEnterFarming();
-	bool TrySpawnFieldShops(FString& OutError);
-	
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<ANF_BuildShopZone>> SpawnedFieldShops;
-	
+
 	bool bBuildResolvedForFarming = false;
 	bool bFarmingAssetsReady = false;
 	bool bFarmingTimeExpired = false;
@@ -208,18 +203,12 @@ protected:
 	void EnterEscape();
 
 private:
-	bool TrySpawnEscapeZone(FString& OutError);
-	FNF_EscapeValidationResult EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester);
-	bool CanPlayerUseEscape(const ANF_PlayerState* PlayerState) const;
 	
 	void HandleInitialKeyAssignmentFailed(const FString& Reason);
 	void HandleKeyOperationFailed(const FString& Reason);
 	void HandleKeyStateChanged(const FNF_KeyPublicState& NewState);
 	void SyncKeyMinimapForPlayer(ANF_PlayerController* PlayerController);
 
-	// 이번 매치에서 서버가 생성한 탈출문.
-	UPROPERTY(Transient)
-	TObjectPtr<ANF_EscapeZone> SpawnedEscapeZone;
 	
 	FGuid KeyRevealSourceId;
 #pragma endregion

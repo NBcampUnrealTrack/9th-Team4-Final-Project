@@ -6,12 +6,12 @@
 #include "Data/Struct/NF_EscapeState.h"
 #include "NF_EscapeComponent.generated.h"
 
+class UNF_GameModeDataAsset;
 class ANF_EscapeZone;
 class ANF_PlayerState;
 class APawn;
 class UAbilitySystemComponent;
 
-DECLARE_DELEGATE_RetVal_TwoParams(FNF_EscapeValidationResult, FNF_EvaluateEscapeRequest, ANF_EscapeZone*, ANF_PlayerState*);
 DECLARE_MULTICAST_DELEGATE_OneParam(FNF_OnEscapeSucceeded, int32);
 
 UCLASS(ClassGroup = (NF))
@@ -22,19 +22,22 @@ class PROJECT_NF_API UNF_EscapeComponent : public UActorComponent
 public:
 	UNF_EscapeComponent();
 
+	bool TrySpawnEscapeZone(const UNF_GameModeDataAsset* Settings, FString& OutError);
+	void DestroyEscapeZone();
 	bool TryStartEscape(ANF_EscapeZone* Zone, ANF_PlayerState* Requester);
 	void CancelEscape();
 	void HandlePlayerLeaving(ANF_PlayerState* PlayerState, APawn* LastPawn);
 	void HandleRangeExited(ANF_EscapeZone* Zone, ANF_PlayerState* PlayerState);
 
-	// GameMode가 열쇠, 팀원 생존 상태와 범위 정보를 판정한다. 열쇠 컴포넌트를 직접 참조하지 않는다.
-	FNF_EvaluateEscapeRequest EvaluateEscapeRequest;
 	FNF_OnEscapeSucceeded OnEscapeSucceeded;
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	FNF_EscapeValidationResult EvaluateEscapeRequest(ANF_EscapeZone* Zone, ANF_PlayerState* Requester) const;
+	bool CanHolderContinueEscape(ANF_PlayerState& Holder, ANF_EscapeZone& Zone) const;
+	FNF_EscapeValidationResult EvaluateTeammateEscapeState(ANF_PlayerState& Holder, ANF_PlayerState& Teammate, ANF_EscapeZone& Zone) const;
 	bool HasServerAuthority() const;
 	double GetServerTime() const;
 	void EvaluateActiveEscape();
@@ -49,6 +52,10 @@ private:
 	void BindTeammateDeathEvent();
 	void UnbindTeammateDeathEvent();
 	void HandleTeammateDeathTagChanged(const FGameplayTag Tag, int32 NewCount);
+
+	// 이번 매치에서 서버가 생성한 탈출문.
+	UPROPERTY(Transient)
+	TObjectPtr<ANF_EscapeZone> SpawnedEscapeZone;
 
 	TWeakObjectPtr<ANF_EscapeZone> ActiveZone;
 	TWeakObjectPtr<ANF_PlayerState> ActiveRequester;

@@ -13,6 +13,10 @@ class ANF_TeamPlayerStart;
 class UNF_PlayerLifeComponent;
 
 enum class ENFPlayerLifeState : uint8;
+struct FNFServerTeamIdAssignment;
+
+DECLARE_DELEGATE(FNF_OnInitialTeamSpawnsReady);
+DECLARE_DELEGATE_OneParam(FNF_OnInitialTeamSpawnsFailed, const FString&);
 
 /**
  * @owner : 조민웅 | 2026-10-27
@@ -26,6 +30,10 @@ class PROJECT_NF_API UNF_PlayerRespawnComponent : public UActorComponent
 
 public:
 	UNF_PlayerRespawnComponent();
+
+	void BeginInitialTeamSpawns(const TArray<FNFServerTeamIdAssignment>& Assignments, int32 ExpectedPlayers);
+	FNF_OnInitialTeamSpawnsReady OnInitialTeamSpawnsReady;
+	FNF_OnInitialTeamSpawnsFailed OnInitialTeamSpawnsFailed;
 
 	void RegisterPlayer(ANF_PlayerState* PlayerState);
 	void HandlePlayerRestarted(AController* Controller);
@@ -50,6 +58,14 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void TryCompleteInitialTeamSpawns();
+	bool TryCollectInitialLifeComponents(TArray<UNF_PlayerLifeComponent*>& OutLifeComponents);
+	void StopInitialTeamSpawns();
+
+	bool bInitialTeamSpawnsStarted = false;
+	TArray<TWeakObjectPtr<ANF_PlayerState>> PendingInitialSpawnPlayers;
+	FTimerHandle InitialSpawnReadyTimerHandle;
+
 	TMap<TWeakObjectPtr<ANF_PlayerState>, ENF_PlayerPawnState> PlayerPawnStates;
 
 	TMap<

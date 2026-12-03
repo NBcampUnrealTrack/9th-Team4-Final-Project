@@ -15,11 +15,11 @@ bool UNF_MatchDepartureComponent::HasServerAuthority() const
 	return IsValid(Owner) && Owner->HasAuthority();
 }
 
-bool UNF_MatchDepartureComponent::StartTracking(const TArray<ANF_PlayerState*>& Participants)
+bool UNF_MatchDepartureComponent::StartTracking(const TArray<ANF_PlayerState*>& Participants, int32 InDepartureLimit)
 {
 	if (!HasServerAuthority()) { return false; }
 	if (bTracking || Participants.IsEmpty()) { return false; }
-	if (DepartureLimit <= 0) { return false; }
+	if (InDepartureLimit <= 0) { return false; }
 
 	TSet<TWeakObjectPtr<ANF_PlayerState>> NewParticipants;
 
@@ -37,6 +37,7 @@ bool UNF_MatchDepartureComponent::StartTracking(const TArray<ANF_PlayerState*>& 
 	}
 
 	RemainingPlayers = MoveTemp(NewParticipants);
+	DepartureLimit = InDepartureLimit;
 	DepartedPlayerCount = 0;
 	bTracking = true;
 
