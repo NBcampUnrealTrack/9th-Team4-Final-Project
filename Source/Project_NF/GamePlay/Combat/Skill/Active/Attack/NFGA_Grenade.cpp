@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Attack/NFGA_Grenade.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "GamePlay/Combat/Skill/Preview/NF_SkillViewPoint.h"
 
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
@@ -129,6 +130,7 @@ bool UNFGA_Grenade::CalculateThrowParametersForDirection(AActor* Avatar, const F
 
 	UWorld* World = Avatar->GetWorld();
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(NF_GrenadeThrow), false, Avatar);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Avatar, QueryParams);
 	const FVector AimEnd = ViewLocation + ViewRotation.Vector() * FMath::Max(AimDistance, 1.0f);
 	FHitResult AimHit;
 	World->LineTraceSingleByChannel(AimHit, ViewLocation, AimEnd, ECC_Visibility, QueryParams);

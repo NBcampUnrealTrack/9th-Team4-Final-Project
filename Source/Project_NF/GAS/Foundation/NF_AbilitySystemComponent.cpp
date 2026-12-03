@@ -7,6 +7,8 @@
 #include "GAS/Attributes/NF_KeyHolderAttributeSet.h"
 #include "GameplayEffectTypes.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
+#include "GamePlay/Combat/Components/NF_DetonationComponent.h"
 
 UNF_AbilitySystemComponent::UNF_AbilitySystemComponent()
 {
@@ -26,6 +28,88 @@ void UNF_AbilitySystemComponent::BeginPlay()
 	OnActiveGameplayEffectAddedDelegateToSelf.AddUObject(this, &UNF_AbilitySystemComponent::OnGameplayEffectAdded);
 	
 	GetGameplayAttributeValueChangeDelegate(UNF_KeyHolderAttributeSet::GetCooldownReductionRateAttribute()).AddUObject(this, &UNF_AbilitySystemComponent::OnCooldownReductionRateChanged);
+}
+
+void UNF_AbilitySystemComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UNF_AbilitySystemComponent, RemoteDetonationHandles, COND_OwnerOnly);
+}
+
+void UNF_AbilitySystemComponent::RefreshRemoteDetonationHandles()
+{
+	if (!IsOwnerActorAuthoritative()) { return; }
+	RemoteDetonations.RemoveAll([this](const FRemoteDetonationEntry& Entry)
+	{
+		const auto* Detonation = Entry.Detonation.Get();
+		return !Detonation || !Detonation->CanDetonateOnRepress() || !Entry.Avatar.IsValid()
+			|| Entry.Avatar.Get() != GetAvatarActor() || !IsValid(Detonation->GetOwner())
+			|| Detonation->GetOwner()->IsActorBeingDestroyed()
+			|| Detonation->GetOwner()->GetOwner() != Entry.Avatar.Get()
+			|| !FindAbilitySpecFromHandle(Entry.Handle);
+	});
+	TArray<FGameplayAbilitySpecHandle> Handles;
+	for (const auto& Entry : RemoteDetonations) { Handles.AddUnique(Entry.Handle); }
+	if (Handles != RemoteDetonationHandles)
+	{
+		RemoteDetonationHandles = MoveTemp(Handles);
+		if (GetOwner()) { GetOwner()->ForceNetUpdate(); }
+	}
+}
+
+void UNF_AbilitySystemComponent::RegisterRemoteDetonation(FGameplayAbilitySpecHandle Handle,
+	UNF_DetonationComponent* Detonation)
+{
+	if (!IsOwnerActorAuthoritative() || !FindAbilitySpecFromHandle(Handle) || !IsValid(Detonation)
+		|| !Detonation->CanDetonateOnRepress() || !IsValid(GetAvatarActor())
+		|| !IsValid(Detonation->GetOwner()) || Detonation->GetOwner()->GetOwner() != GetAvatarActor()) { return; }
+	UnregisterRemoteDetonation(Detonation);
+	FRemoteDetonationEntry Entry;
+	Entry.Handle = Handle;
+	Entry.Detonation = Detonation;
+	Entry.Avatar = GetAvatarActor();
+	RemoteDetonations.Add(Entry);
+	Detonation->RemoteDetonationASC = this;
+	RefreshRemoteDetonationHandles();
+}
+
+void UNF_AbilitySystemComponent::UnregisterRemoteDetonation(UNF_DetonationComponent* Detonation)
+{
+	if (!IsOwnerActorAuthoritative()) { return; }
+	RemoteDetonations.RemoveAll([Detonation](const auto& Entry) { return Entry.Detonation.Get() == Detonation; });
+	if (Detonation && Detonation->RemoteDetonationASC.Get() == this) { Detonation->RemoteDetonationASC.Reset(); }
+	RefreshRemoteDetonationHandles();
+}
+
+bool UNF_AbilitySystemComponent::TryRemoteDetonation(FGameplayAbilitySpecHandle Handle)
+{
+	if (!IsOwnerActorAuthoritative()) { return false; }
+	RefreshRemoteDetonationHandles();
+	const auto* Spec = FindAbilitySpecFromHandle(Handle);
+	const auto* Ability = Spec ? Spec->Ability.Get() : nullptr;
+	if (!Ability || Ability->GetNetSecurityPolicy() == EGameplayAbilityNetSecurityPolicy::ServerOnly
+		|| Ability->GetNetSecurityPolicy() == EGameplayAbilityNetSecurityPolicy::ServerOnlyExecution) { return false; }
+	// Detonate -> Disarm에서 등록 목록을 제거하므로 복사본을 순회한다.
+	const auto Pending = RemoteDetonations;
+	bool bHandled = false;
+	for (const auto& Entry : Pending)
+	{
+		if (Entry.Handle != Handle || Entry.Avatar.Get() != GetAvatarActor()) { continue; }
+		if (auto* Detonation = Entry.Detonation.Get(); Detonation && Detonation->CanDetonateOnRepress()
+			&& IsValid(Detonation->GetOwner()) && !Detonation->GetOwner()->IsActorBeingDestroyed()
+			&& Detonation->GetOwner()->GetOwner() == GetAvatarActor())
+		{
+			bHandled = true;
+			Detonation->Detonate();
+		}
+	}
+	RefreshRemoteDetonationHandles();
+	return bHandled;
+}
+
+void UNF_AbilitySystemComponent::ServerRemoteDetonate_Implementation(FGameplayAbilitySpecHandle Handle)
+{
+	TryRemoteDetonation(Handle);
 }
 
 void UNF_AbilitySystemComponent::OnGameplayEffectAdded(UAbilitySystemComponent* TargetASC, const FGameplayEffectSpec& EffectSpec, FActiveGameplayEffectHandle ActiveHandle)
@@ -203,6 +287,16 @@ bool UNF_AbilitySystemComponent::PressSkillInput(int32 InputID)
 	const auto* Spec = FindAbilitySpecFromHandle(Handle);
 	auto* Ability = Spec ? Cast<UNFGA_ActiveSkillBase>(Spec->GetPrimaryInstance()) : nullptr;
 	if (!Ability) { return false; }
+	// 새 조준/쿨타임 검사보다 먼저 처리한다. 폭발 입력에는 재시전 비용이 들지 않는다.
+	if (IsOwnerActorAuthoritative())
+	{
+		if (TryRemoteDetonation(Handle)) { return true; }
+	}
+	else if (RemoteDetonationHandles.Contains(Handle))
+	{
+		ServerRemoteDetonate(Handle);
+		return true;
+	}
 	if (const auto* Existing = SkillInputs.Find(InputID); Existing && Existing->Handle != Handle) { CancelSkillInput(InputID); }
 	FSkillInputState State;
 	State.Handle = Handle; State.Ability = Ability; State.Avatar = GetAvatarActor();
@@ -276,18 +370,27 @@ bool UNF_AbilitySystemComponent::CancelPendingSkillInput()
 
 void UNF_AbilitySystemComponent::InitAbilityActorInfo(AActor* InOwnerActor, AActor* InAvatarActor)
 {
-	if (GetAvatarActor() != InAvatarActor || GetOwnerActor() != InOwnerActor) { CancelAllSkillInputs(); }
+	if (GetAvatarActor() != InAvatarActor || GetOwnerActor() != InOwnerActor)
+	{
+		CancelAllSkillInputs();
+		RemoteDetonations.Reset();
+		RemoteDetonationHandles.Reset();
+	}
 	Super::InitAbilityActorInfo(InOwnerActor, InAvatarActor);
 }
 
 void UNF_AbilitySystemComponent::ClearActorInfo()
 {
 	CancelAllSkillInputs();
+	RemoteDetonations.Reset();
+	RemoteDetonationHandles.Reset();
 	Super::ClearActorInfo();
 }
 
 void UNF_AbilitySystemComponent::OnRemoveAbility(FGameplayAbilitySpec& AbilitySpec)
 {
+	RemoteDetonations.RemoveAll([&](const auto& Entry) { return Entry.Handle == AbilitySpec.Handle; });
+	RefreshRemoteDetonationHandles();
 	TArray<int32> Keys;
 	for (const auto& Pair : SkillInputs) { if (Pair.Value.Handle == AbilitySpec.Handle) { Keys.Add(Pair.Key); } }
 	for (int32 Key : Keys) { CancelSkillInput(Key); }
@@ -336,6 +439,7 @@ void UNF_AbilitySystemComponent::ServerActivateSkillWithTarget_Implementation(FG
 bool UNF_AbilitySystemComponent::ActivateSkillWithTarget(FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityTargetDataHandle& TargetData)
 {
+	if (IsOwnerActorAuthoritative() && TryRemoteDetonation(Handle)) { return true; }
 	FGameplayAbilitySpec* Spec = FindAbilitySpecFromHandle(Handle);
 	UNFGA_SkillBase* Skill = Spec ? Cast<UNFGA_SkillBase>(Spec->GetPrimaryInstance()) : nullptr;
 	if (!IsOwnerActorAuthoritative() || !Skill || Spec->IsActive()

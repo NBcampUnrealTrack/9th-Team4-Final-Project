@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "Project_NF.h"
 #include "UI/Buff/NF_BuffStatusComponent.h"
+#include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "GAS/Tags/NFTag_LifeState.h"
 
 bool UNFGA_PassiveSkillBase::GetBuffStatus(FNF_BuffStatusEntry& Status) const
 {
@@ -55,6 +57,8 @@ void UNFGA_PassiveSkillBase::InitializePassive()
 		PassiveEventDelegate = ASC->AddGameplayEventTagContainerDelegate(RegisteredPassiveEventTags,
 			FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &UNFGA_PassiveSkillBase::HandlePassiveGameplayEvent));
 	}
+	const auto* BeforeStats = ASC->GetSet<UNF_PlayerStatusAttribute>();
+	const float PreviousMaxHealth = BeforeStats ? BeforeStats->GetMaxHealth() : 0.f;
 	const auto Effects = GetPassiveEffectClasses();
 	for (const TSubclassOf<UGameplayEffect>& Effect : Effects)
 	{
@@ -72,6 +76,21 @@ void UNFGA_PassiveSkillBase::InitializePassive()
 			const FActiveGameplayEffectHandle Applied = ASC->ApplyGameplayEffectSpecToSelf(*EffectSpec.Data.Get());
 			if (bPassiveInitialized) { TrackPassiveEffect(Applied); }
 			else { ASC->RemoveActiveGameplayEffect(Applied); }
+		}
+	}
+	// 장착 효과로 최대 체력이 실제 증가한 경우에만 한 번 완전히 회복한다.
+	// 일반 최대 체력 변경/패시브 해제/중복 초기화는 회복을 발생시키지 않는다.
+	if (bPassiveInitialized && PassiveASC.Get() == ASC && PassiveAvatar.Get() == Avatar
+		&& IsValid(Avatar) && !Avatar->IsActorBeingDestroyed() && FMath::IsFinite(PreviousMaxHealth)
+		&& PreviousMaxHealth > 0.f && !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead)
+		&& !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed))
+	{
+		const auto* Stats = ASC->GetSet<UNF_PlayerStatusAttribute>();
+		if (Stats && FMath::IsFinite(Stats->GetMaxHealth()) && FMath::IsFinite(Stats->GetHealth())
+			&& Stats->GetMaxHealth() > PreviousMaxHealth && Stats->GetHealth() > 0.f
+			&& Stats->GetHealth() < Stats->GetMaxHealth())
+		{
+			ASC->SetNumericAttributeBase(UNF_PlayerStatusAttribute::GetHealthAttribute(), Stats->GetMaxHealth());
 		}
 	}
 	if (bPassiveInitialized) { PassiveEquipped(); }

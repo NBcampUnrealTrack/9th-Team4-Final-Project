@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Weapons/NF_WeaponBase.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -277,6 +278,7 @@ bool ANF_WeaponBase::ResolveAimPoint(FVector& AimPoint, FHitResult& AimHit, bool
 	constexpr float DebugDuration = 3.f;
 
 	TArray<AActor*> ActorsToIgnore;
+	ActorsToIgnore.Append(UNF_TeamBarrierComponent::GetFriendlyBarriers(this));
 	ActorsToIgnore.AddUnique(GetOwner());
 	ActorsToIgnore.AddUnique(GetInstigator());
 
@@ -347,6 +349,7 @@ bool ANF_WeaponBase::QueryShotObstruction(FVector& BlockedLocation) const
 	const FCollisionShape Shape = FCollisionShape::MakeCapsule(
 		Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight());
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WeaponShotObstruction), false, this);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(this, Params);
 	Params.AddIgnoredActor(GetOwner());
 	Params.AddIgnoredActor(GetInstigator());
 	Params.bFindInitialOverlaps = true;

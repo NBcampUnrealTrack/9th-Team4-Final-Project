@@ -4,9 +4,21 @@
 #include "Components/ActorComponent.h"
 #include "GamePlay/ConsumableItems/NF_ConsumableSlot.h"
 #include "GamePlay/ConsumableItems/NF_UseItemInterface.h"
+#include "GamePlay/ConsumableItems/NF_ConsumableUseVisual.h"
 #include "NF_ConsumableComponent.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FNF_OnConsumableSlotsChanged);
+class UNiagaraComponent;
+
+USTRUCT()
+struct FNF_ConsumableCooldown
+{
+	GENERATED_BODY()
+	UPROPERTY()
+	TObjectPtr<UNF_ConsumableItemDataAsset> ItemData = nullptr;
+	UPROPERTY()
+	double EndServerTime = 0.;
+};
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-26
 // 5칸 소모품 보관 및 서버 사용 요청. 키 입력은 외부에서 연결한다.
@@ -23,6 +35,11 @@ public:
 	// 서버에서 즉시 사용하고 성공 시 1개 차감한다. 입력 측은 NF_UseItem 인터페이스로 요청한다.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Consumable|Use")
 	bool TryUseItem(int32 SlotIndex);
+
+	UFUNCTION(BlueprintPure, Category = "NF|Consumable|Cooldown")
+	float GetItemCooldownRemaining(const UNF_ConsumableItemDataAsset* ItemData) const;
+	UFUNCTION(BlueprintPure, Category = "NF|Consumable|Cooldown")
+	float GetSlotCooldownRemaining(int32 SlotIndex) const;
 
 	UFUNCTION(BlueprintPure, Category = "NF|Consumable|Slots")
 	int32 GetSlotCount() const { return SlotCount; }
@@ -53,7 +70,17 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "NF|Consumable|Slots")
 	FNF_OnConsumableSlotsChanged OnSlotsChanged;
 
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayUseVisual(const FNF_ConsumableUseVisual& Visual);
+	TArray<TWeakObjectPtr<UNiagaraComponent>> ActiveUseVisuals;
+	UPROPERTY(Transient, ReplicatedUsing = OnRep_Cooldowns)
+	TArray<FNF_ConsumableCooldown> Cooldowns;
+	UFUNCTION()
+	void OnRep_Cooldowns();
+	double GetCooldownServerTime() const;
 	static constexpr int32 SlotCount = 5;
 	UPROPERTY(Transient, ReplicatedUsing = OnRep_Slots)
 	TArray<FNF_ConsumableSlot> Slots;

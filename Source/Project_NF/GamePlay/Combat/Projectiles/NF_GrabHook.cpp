@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Projectiles/NF_GrabHook.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "Components/SphereComponent.h"
 #include "GamePlay/Combat/Projectiles/NF_GrabHookVisual.h"
 #include "GameFramework/Character.h"
@@ -46,6 +47,7 @@ bool ANF_GrabHook::StartFlight(AActor* Source, FVector Direction, float Range, f
 	FlightOrigin = GetActorLocation(); FlightDirection = Direction; FlightRange = Range;
 	SetOwner(Source); Collision->SetSphereRadius(Radius);
 	Collision->IgnoreActorWhenMoving(Source, true);
+	UNF_TeamBarrierComponent::RegisterProjectile(Collision, Source);
 	TArray<AActor*> Attached; Source->GetAttachedActors(Attached, true, true);
 	for (AActor* Actor : Attached) { Collision->IgnoreActorWhenMoving(Actor, true); }
 	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);

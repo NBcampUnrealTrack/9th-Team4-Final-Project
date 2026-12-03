@@ -12,6 +12,8 @@ struct FNF_JumpCountFrame
 	TObjectPtr<ACharacter> Target = nullptr;
 	UPROPERTY()
 	int32 RequiredCount = 0;
+	UPROPERTY()
+	float AirJumpZVelocity = 0.f;
 };
 
 // @Owner: 이정준 (구현: Codex) | 2026-10-21
@@ -23,7 +25,7 @@ class PROJECT_NF_API ANF_JumpCountEffect : public AActor
 public:
 	ANF_JumpCountEffect();
 	static ANF_JumpCountEffect* FindOrCreate(ACharacter* Character);
-	FGuid AddRequest(int32 Count);
+	FGuid AddRequest(int32 Count, float AirJumpZVelocity = 0.f);
 	void RemoveRequest(FGuid Id);
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -37,9 +39,16 @@ private:
 	void RefreshRequests();
 	void ApplyLocal();
 	void RemoveLocal();
-	TMap<FGuid, int32> Requests;
+	struct FJumpRequest
+	{
+		int32 Count;
+		float AirJumpZVelocity;
+	};
+	TMap<FGuid, FJumpRequest> Requests;
 	TWeakObjectPtr<ACharacter> AppliedCharacter;
 	int32 OriginalCount = 1;
 	int32 AppliedCount = 1;
+	float OriginalAirJumpZVelocity = 0.f;
+	float AppliedAirJumpZVelocity = 0.f;
 	bool bClosing = false;
 };

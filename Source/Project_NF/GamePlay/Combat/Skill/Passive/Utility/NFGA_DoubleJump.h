@@ -24,6 +24,9 @@ protected:
 	virtual TArray<TSubclassOf<UGameplayEffect>> GetPassiveEffectClasses() const override;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Double Jump", meta = (ClampMin = "2", ClampMax = "32"))
 	int32 MaxJumpCount = 2;
+	// Upward speed for the second and subsequent jumps, in cm/s. 0 preserves Character Movement's Jump Z Velocity.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Double Jump", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float DoubleJumpZVelocity = 0.f;
 private:
 	void RefreshJumpRequest();
 	void RemoveJumpRequest();
