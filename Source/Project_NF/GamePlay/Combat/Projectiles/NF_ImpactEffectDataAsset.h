@@ -11,13 +11,13 @@ struct PROJECT_NF_API FNF_ImpactEffectData
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TObjectPtr<class UParticleSystem> Particle = nullptr;
+	TObjectPtr<class UNiagaraSystem> Niagara = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<class USoundBase> Sound = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	FVector ParticleScale = FVector::OneVector;
+	FVector NiagaraScale = FVector::OneVector;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	TObjectPtr<class UMaterialInterface> DecalMaterial = nullptr;

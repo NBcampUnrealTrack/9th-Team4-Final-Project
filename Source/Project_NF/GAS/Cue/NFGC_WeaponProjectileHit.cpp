@@ -7,7 +7,8 @@
 #include "GamePlay/Combat/Projectiles/NF_ImpactEffectDataAsset.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Kismet/GameplayStatics.h"
-#include "Particles/ParticleSystem.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
 
 UNFGC_WeaponProjectileHit::UNFGC_WeaponProjectileHit(const FObjectInitializer& ObjectInitializer)
@@ -32,17 +33,17 @@ bool UNFGC_WeaponProjectileHit::OnExecute_Implementation(AActor* MyTarget, const
 
 	const EPhysicalSurface SurfaceType = UPhysicalMaterial::DetermineSurfaceType(Parameters.PhysicalMaterial.Get());
 	const FNF_ImpactEffectData& ImpactEffect = Data->ImpactEffectData->GetEffect(SurfaceType);
-	UParticleSystem* Particle = ImpactEffect.Particle;
+	UNiagaraSystem* Niagara = ImpactEffect.Niagara;
 	USoundBase* Sound = ImpactEffect.Sound;
-	const FVector ParticleScale = ImpactEffect.ParticleScale;
+	const FVector NiagaraScale = ImpactEffect.NiagaraScale;
 
 	bool bPlayedEffect = false;
 	
-	if (IsValid(Particle))
+	if (IsValid(Niagara))
 	{
-		// 파티클의 +X 축을 표면 법선에 맞춘다. 투사체 제거 후에도 독립적으로 재생한다.
-		UGameplayStatics::SpawnEmitterAtLocation(World, Particle, Parameters.Location,
-			Parameters.Normal.Rotation(), ParticleScale, true);
+		// 나이아가라 시스템의 +X 축을 표면 법선에 맞춘다. 투사체 제거 후에도 독립적으로 재생한다.
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Niagara, Parameters.Location,
+			Parameters.Normal.Rotation(), NiagaraScale, true);
 		bPlayedEffect = true;
 	}
 	
