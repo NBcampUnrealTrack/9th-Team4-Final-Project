@@ -61,6 +61,8 @@ void UNF_InteractionPopUpComponent::ShowPopUp(APlayerController* ViewingControll
 
     ViewingPlayer = ViewingController;
 
+    bPopUpRequested = true;
+
     SetVisibility(true);
 }
 
@@ -70,13 +72,28 @@ void UNF_InteractionPopUpComponent::HidePopUp(APlayerController* ViewingControll
 
     if (ViewingPlayer.Get() != ViewingController) return;
 
+    bPopUpRequested = false;
+
     SetVisibility(false);
 
     ViewingPlayer.Reset();
 }
 
+void UNF_InteractionPopUpComponent::OnVisibilityChanged()
+{
+    Super::OnVisibilityChanged();
+
+    // 부모 메시의 SetVisibility(..., true) 전파로 켜진 경우 되돌린다.
+    // (예: ANS_HideWeapon이 무기 메시를 다시 켤 때 재장전 팝업까지 켜지는 문제)
+    if (IsVisible() && !bPopUpRequested)
+    {
+        SetVisibility(false);
+    }
+}
+
 void UNF_InteractionPopUpComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    bPopUpRequested = false;
     SetVisibility(false);
     SetWidget(nullptr);
 
