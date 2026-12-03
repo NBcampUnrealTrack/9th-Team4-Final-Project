@@ -14,7 +14,6 @@ void ANF_GameState::AuthoritySetUINotificationDurations(const FNF_UINotification
 	if (!HasAuthority()) return;
 	UINotificationDurations.KillFeed = FMath::Max(0.1f, Durations.KillFeed);
 	UINotificationDurations.PhaseNotification = FMath::Max(0.1f, Durations.PhaseNotification);
-	UINotificationDurations.EscapeAnnouncement = FMath::Max(0.1f, Durations.EscapeAnnouncement);
 }
 
 void ANF_GameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -278,7 +277,7 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 
 	// Delegate 호출 중 상태 변경이 재진입해도 획득 팀과 문구를 유지하도록 미리 확정한다.
 	int32 AcquiredTeamId = INDEX_NONE;
-	FText AnnouncementMessage;
+	ENF_NotificationType NotificationType = ENF_NotificationType::None;
 	if (GetMatchPhase() == ENF_MatchPhase::Escape)
 	{
 		switch (NewState.State)
@@ -288,7 +287,7 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 			break;
 			
 		case ENF_KeyState::Dropped:
-			AnnouncementMessage = NSLOCTEXT("NFGameFlow", "KeyDropped", "탈출 열쇠가 바닥에 떨어졌습니다.");
+			NotificationType = ENF_NotificationType::KeyDropped;
 			break;
 			
 		case ENF_KeyState::Unassigned:
@@ -306,9 +305,9 @@ bool ANF_GameState::AuthoritySetKeyPublicState(const FNF_KeyPublicState& NewStat
 	{
 		MulticastShowKeyAcquiredAnnouncement(AcquiredTeamId);
 	}
-	if (!AnnouncementMessage.IsEmpty())
+	if (NotificationType != ENF_NotificationType::None)
 	{
-		MulticastShowAnnouncement(AnnouncementMessage, UINotificationDurations.EscapeAnnouncement);
+		MulticastShowNotification(NotificationType);
 	}
 
 	OnKeyPublicStateChanged.Broadcast(PublishedState);
@@ -355,13 +354,18 @@ void ANF_GameState::OnRep_EscapeProgress()
 	OnEscapeProgressChanged.Broadcast(EscapeProgress);
 }
 
-void ANF_GameState::MulticastShowAnnouncement_Implementation(const FText& Message, const float Duration)
+void ANF_GameState::MulticastShowNotification_Implementation(const ENF_NotificationType Type)
+{
+	LocalShowNotification(Type);
+}
+
+void ANF_GameState::LocalShowNotification(const ENF_NotificationType Type)
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
 
-	if (Message.IsEmpty()) return;
+	if (Type == ENF_NotificationType::None) return;
 
-	OnAnnouncementReceived.Broadcast(Message, FMath::Max(0.1f, Duration));
+	OnNotificationReceived.Broadcast(Type);
 }
 
 void ANF_GameState::MulticastShowKeyAcquiredAnnouncement_Implementation(int32 AcquiredTeamId)

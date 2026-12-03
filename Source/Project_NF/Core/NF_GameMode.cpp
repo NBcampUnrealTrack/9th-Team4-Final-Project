@@ -946,9 +946,7 @@ void ANF_GameMode::HandleBossDefeatResolved(const FNF_BossDefeatResult& DefeatRe
 	UE_LOG(LogTemp,Log,TEXT("[GameMode] 보스 처치 확정. ""PlayerID=%d"),DefeatResult.LastHitPlayerID);
 	if (ANF_GameState* AnnouncementGameState = GetNFGameState())
 	{
-		AnnouncementGameState->MulticastShowAnnouncement(
-			NSLOCTEXT("NFGameFlow", "BossDefeated", "보스를 처치했습니다! 이제 부활과 소생이 불가능합니다."),
-			AnnouncementGameState->GetUINotificationDurations().EscapeAnnouncement);
+		AnnouncementGameState->MulticastShowNotification(ENF_NotificationType::BossDefeated);
 	}
 
 	// 보스 처치가 확정된 시점부터 예약과 실제 리스폰을 모두 금지한다.
