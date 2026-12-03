@@ -14,6 +14,8 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
+#include "GamePlay/BuildSystem/UI/NF_BuildShopScreenWidget.h"
+#include "Engine/Texture2D.h"
 
 namespace
 {
@@ -136,6 +138,8 @@ void UNF_BuildLoadoutPanelWidget::ArrangeSlotsInGrid(int32 Columns, const FMargi
 	if (Columns <= 0 || !WidgetTree) return;
 	// WBP에 이미 격자로 배치돼 있으면(디자이너에서 구워 둔 경우) 할 일이 없다.
 	if (Slot_Weapon && Cast<UUniformGridPanel>(Slot_Weapon->GetParent())) return;
+	// @Owner: 황준현 | 2026-12-03. 칸 묶음(SlotsContainerName)이 없으면 WBP 디자이너가 줄 배치를 직접 정한 것이므로 그대로 둔다.
+	if (!WidgetTree->FindWidget(SlotsContainerName)) return;
 
 	TArray<UWidget*> NewWidgets;
 	if (!ArrangeSlotsInTree(*WidgetTree, SlotsContainerName, Columns, CellPadding, NewWidgets))
@@ -330,10 +334,69 @@ void UNF_BuildLoadoutPanelWidget::Refresh()
 	{
 		if (Slots[Index])
 		{
-			Slots[Index]->SetSlotData(Data.IsValidIndex(Index) ? Data[Index] : FNF_BuildShopSlotViewData(), bAnimate);
+			FNF_BuildShopSlotViewData SlotData = Data.IsValidIndex(Index) ? Data[Index] : FNF_BuildShopSlotViewData();
+			if (!SlotData.Icon)
+			{
+				SlotData.Icon = FindCatalogIcon(SlotData);
+			}
+			Slots[Index]->SetSlotData(SlotData, bAnimate);
 		}
 	}
 	bHasShownOnce = Data.Num() > 0;
+}
+
+void UNF_BuildLoadoutPanelWidget::SetCatalogIcons(const TArray<FNF_BuildCatalogGroupLayout>& Layouts)
+{
+	WeaponTypeIcons.Reset();
+	ArmorSlotIcons.Reset();
+	for (const FNF_BuildCatalogGroupLayout& Layout : Layouts)
+	{
+		for (const FNF_BuildCatalogGroup& Group : Layout.Groups)
+		{
+			UTexture2D* Texture = Cast<UTexture2D>(Group.Icon.GetResourceObject());
+			if (!Texture) continue;
+			for (const ENF_WeaponType Type : Group.WeaponTypes)
+			{
+				WeaponTypeIcons.FindOrAdd(Type, Texture);
+			}
+			for (const ENF_ArmorSlot ArmorSlot : Group.ArmorSlots)
+			{
+				ArmorSlotIcons.FindOrAdd(ArmorSlot, Texture);
+			}
+		}
+	}
+	Refresh();
+}
+
+UTexture2D* UNF_BuildLoadoutPanelWidget::FindCatalogIcon(const FNF_BuildShopSlotViewData& SlotData) const
+{
+	const FNF_BuildShopItemViewData* Item = nullptr;
+	if (IsValid(ViewModel) && !SlotData.ItemId.IsNone())
+	{
+		Item = ViewModel->GetCatalogItems().FindByPredicate(
+			[&SlotData](const FNF_BuildShopItemViewData& Row) { return Row.ItemId == SlotData.ItemId; });
+	}
+
+	if (SlotData.ItemType == ENF_ItemType::Weapon)
+	{
+		// 무기 칸은 장착한 총의 종류에 맞는 실루엣을 쓴다. 비어 있으면 종류를 알 수 없어 그림이 없다.
+		const TObjectPtr<UTexture2D>* Found = Item ? WeaponTypeIcons.Find(Item->WeaponType) : nullptr;
+		return Found ? Found->Get() : nullptr;
+	}
+	if (SlotData.ItemType == ENF_ItemType::Armor)
+	{
+		// 방어구 칸은 부위가 정해져 있어 빈 칸에도 부위 그림을 흐리게 띄운다. (0=머리, 1=상의, 2=하의)
+		static const ENF_ArmorSlot ArmorBySlotIndex[] = {
+			ENF_ArmorSlot::HeadArmor, ENF_ArmorSlot::BodyArmor, ENF_ArmorSlot::LegArmor};
+		ENF_ArmorSlot ArmorSlot = Item ? Item->ArmorSlot : ENF_ArmorSlot::None;
+		if (ArmorSlot == ENF_ArmorSlot::None && SlotData.SlotIndex >= 0 && SlotData.SlotIndex < UE_ARRAY_COUNT(ArmorBySlotIndex))
+		{
+			ArmorSlot = ArmorBySlotIndex[SlotData.SlotIndex];
+		}
+		const TObjectPtr<UTexture2D>* Found = ArmorSlotIcons.Find(ArmorSlot);
+		return Found ? Found->Get() : nullptr;
+	}
+	return nullptr;
 }
 
 void UNF_BuildLoadoutPanelWidget::HandleSlotClicked(UNF_BuildLoadoutSlotWidget* ClickedSlot)
