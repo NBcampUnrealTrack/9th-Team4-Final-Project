@@ -2,6 +2,7 @@
 
 #include "Core/NF_GameState.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
+#include "Core/Match/NF_MatchGameSession.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
 #include "Component/NF_BossEncounterComponent.h"
@@ -84,6 +85,8 @@ ANF_GameMode::ANF_GameMode()
 {
 	GameStateClass = ANF_GameState::StaticClass();
 	PlayerStateClass = ANF_PlayerState::StaticClass();
+	// 데디 서버 한 프로세스가 한 매치 그룹만 받도록 접속을 승인한다(서버 2개 운영).
+	GameSessionClass = ANF_MatchGameSession::StaticClass();
 	BuildReadyComponent = CreateDefaultSubobject<UNF_BuildReadyComponent>(TEXT("BuildReadyComponent"));
 	MatchDepartureComponent = CreateDefaultSubobject<UNF_MatchDepartureComponent>(TEXT("MatchDepartureComponent"));
 	BossEncounterComponent = CreateDefaultSubobject<UNF_BossEncounterComponent>(TEXT("BossEncounterComponent"));

@@ -3,6 +3,7 @@
 #include "NF_MatchmakingSubsystem.h"
 #include "Core/Match/NF_LocalMatchRules.h"
 #include "Core/Match/NF_LocalMatchLobbyGameMode.h"
+#include "Core/Match/NF_MatchGameSession.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
@@ -15,6 +16,9 @@
 
 #include "Engine/LocalPlayer.h"
 #include "Engine/Engine.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PendingNetGame.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "UObject/UObjectGlobals.h"
@@ -43,6 +47,12 @@ namespace
 	const ANSICHAR* LobbyMatchStateKey = "NF_MATCH_STATE";
 	const ANSICHAR* LobbyMatchTeamsKey = "NF_MATCH_TEAMS";
 	const ANSICHAR* LobbyServerAddressKey = "NF_SERVER_ADDRESS";
+	// 방장이 몇 번째 서버 시도를 게시했는지. 같은 주소를 다시 시도할 때도 새 시도로 구분한다.
+	const ANSICHAR* LobbyServerAttemptKey = "NF_SERVER_ATTEMPT";
+	// 모든 서버가 사용 중이면 처음 주소부터 다시 시도하기 전에 쉬는 시간.
+	constexpr double AllServersBusyRetrySeconds = 5.0;
+	// 접속을 시도한 서버에서 패킷이 하나도 오지 않으면 이 시간 뒤 다음 서버로 넘어간다(꺼짐·재시작 중).
+	constexpr double ServerNoResponseSeconds = 20.0;
 
 	// Only an endpoint is accepted, never map URLs, travel options or console commands.
 	bool IsServerEndpoint(const FString& Address)
@@ -54,6 +64,16 @@ namespace
 			if (!FChar::IsAlnum(C) && C != TEXT('.') && C != TEXT('-')) return false;
 		}
 		return Port.Len() <= 5 && FCString::Atoi(*Port) > 0 && FCString::Atoi(*Port) <= 65535;
+	}
+
+	// -NFServerAddress= 는 이 클라이언트가 서버 PC에 닿는 IP만 바꾼다. 포트는 로비가 고른 서버(7777/7778 등)를 따른다.
+	FString ApplyLocalServerHost(const FString& PublishedAddress, const FString& LocalOverride)
+	{
+		FString LocalHost = LocalOverride;
+		LocalOverride.Split(TEXT(":"), &LocalHost, nullptr);
+		FString PublishedHost, PublishedPort;
+		if (LocalHost.IsEmpty() || !PublishedAddress.Split(TEXT(":"), &PublishedHost, &PublishedPort)) return PublishedAddress;
+		return LocalHost + TEXT(":") + PublishedPort;
 	}
 	const ANSICHAR* LobbyQueueIdKey = "NF_QUEUE_ID";
 
@@ -169,21 +189,27 @@ void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		// No shared address packaged: fall back to publishing the explicit one, as before.
 		ConfiguredServerAddress = LocalOverrideServerAddress;
 	}
+	// 서버 여러 개(같은 PC의 7777/7778 등)를 순서대로 시도한다. 목록이 없으면 기존 단일 주소를 쓴다.
+	GConfig->GetArray(TEXT("NF.Matchmaking"), TEXT("DedicatedServerAddresses"), ConfiguredServerAddresses, GGameIni);
+	ConfiguredServerAddresses.RemoveAll([](const FString& Address) { return !IsServerEndpoint(Address); });
+	if (ConfiguredServerAddresses.IsEmpty() && IsServerEndpoint(ConfiguredServerAddress))
+	{
+		ConfiguredServerAddresses.Add(ConfiguredServerAddress);
+	}
 	ServerHandoffTicker = FTSTicker::GetCoreTicker().AddTicker(
 		FTickerDelegate::CreateUObject(this, &ThisClass::TickServerHandoff), 0.5f);
 	if (GEngine)
 	{
 		HandoffNetworkFailureHandle = GEngine->OnNetworkFailure().AddWeakLambda(this,
-			[this](UWorld* FailedWorld, UNetDriver*, ENetworkFailure::Type, const FString& Error)
+			[this](UWorld* FailedWorld, UNetDriver*, ENetworkFailure::Type FailureType, const FString& Error)
 			{
-				if (FailedWorld == GetWorld() && MatchState == ENFMatchState::ServerConnecting)
-					FailServerHandoff(Error);
+				HandleServerConnectFailure(FailedWorld, Error,
+					FailureType == ENetworkFailure::PendingConnectionFailure || FailureType == ENetworkFailure::ConnectionTimeout);
 			});
 		HandoffTravelFailureHandle = GEngine->OnTravelFailure().AddWeakLambda(this,
-			[this](UWorld* FailedWorld, ETravelFailure::Type, const FString& Error)
+			[this](UWorld* FailedWorld, ETravelFailure::Type FailureType, const FString& Error)
 			{
-				if (FailedWorld == GetWorld() && MatchState == ENFMatchState::ServerConnecting)
-					FailServerHandoff(Error);
+				HandleServerConnectFailure(FailedWorld, Error, FailureType == ETravelFailure::PendingNetGameCreateFailure);
 			});
 	}
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(
@@ -658,6 +684,9 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	{
 		ServerHandoffDeadline = 0.0;
 		bServerTravelRequested = false;
+		// 새 매치 로비는 시도 번호가 0부터 다시 시작하므로 이전 거절 기록을 지운다.
+		FailedServerAttempt = INDEX_NONE;
+		NextServerAttemptTime = 0.0;
 		return true;
 	}
 	if (ServerHandoffDeadline == 0.0) ServerHandoffDeadline = FPlatformTime::Seconds() + 360.0;
@@ -668,6 +697,26 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	}
 	if (bServerTravelRequested)
 	{
+		// 꺼져 있거나 재시작 중인 서버는 아무 응답도 주지 않는다. InitialConnectTimeout(300초)까지 기다리지 않고,
+		// 서버에서 패킷이 한 번도 오지 않은 채 일정 시간이 지나면 이 접속을 실패로 돌려 다음 서버로 넘어간다.
+		// 서버가 한 번이라도 응답했다면(맵 로딩 중 등) 건드리지 않는다.
+		if (MatchState == ENFMatchState::ServerConnecting && GEngine)
+		{
+			FWorldContext* Context = GEngine->GetWorldContextFromWorld(World);
+			UPendingNetGame* Pending = Context ? Context->PendingNetGame.Get() : nullptr;
+			if (Pending && Pending->ConnectionError.IsEmpty())
+			{
+				const UNetConnection* ServerConnection = Pending->NetDriver ? Pending->NetDriver->ServerConnection.Get() : nullptr;
+				const bool bServerResponded = Pending->bSuccessfullyConnected || (ServerConnection && ServerConnection->InTotalPackets > 0);
+				if (!bServerResponded && FPlatformTime::Seconds() - ServerConnectStartTime >= ServerNoResponseSeconds)
+				{
+					UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] No response from %s for %.0f seconds."),
+						*PendingDedicatedServerAddress, ServerNoResponseSeconds);
+					// 엔진이 다음 Tick에 PendingConnectionFailure로 알리고 접속을 정리한다 → HandleServerConnectFailure.
+					Pending->ConnectionError = TEXT("NF_SERVER_NO_RESPONSE");
+				}
+			}
+		}
 		const ANF_GameState* State = World->GetGameState<ANF_GameState>();
 		if (World->GetNetMode() == NM_Client && State &&
 			State->GetMatchPhase() != ENF_MatchPhase::Waiting && State->GetMatchPhase() != ENF_MatchPhase::Finished)
@@ -678,43 +727,127 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	}
 	if (!bTeamsAssigned) return true;
 	const uint64 LobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
+	// 서버 고르기 도중 방장이 나가도 새 방장이 다음 시도를 이어서 게시한다.
+	SyncMatchLobbyOwner(LobbyId);
 	FString Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
-	if (Address.IsEmpty() && bIsLobbyLeader && !ConfiguredServerAddress.IsEmpty())
+	int32 Attempt = FCString::Atoi(*GetSteamLobbyData(LobbyId, LobbyServerAttemptKey));
+	if (bIsLobbyLeader && !ConfiguredServerAddresses.IsEmpty())
 	{
-		if (!HandleDedicatedServerReady(ConfiguredServerAddress))
+		// 첫 시도는 첫 번째 서버, 방장이 거절당하면 다음 서버를 게시한다.
+		const bool bFirstAttempt = Address.IsEmpty();
+		const bool bAdvance = !bFirstAttempt && FailedServerAttempt == Attempt && FPlatformTime::Seconds() >= NextServerAttemptTime;
+		if (bFirstAttempt || bAdvance)
 		{
-			FailServerHandoff(TEXT("서버 주소 게시에 실패했습니다. NFServerAddress 설정을 확인하세요."));
-			return true;
+			if (!PublishServerAttempt(LobbyId, bFirstAttempt ? 0 : Attempt + 1))
+			{
+				FailServerHandoff(TEXT("서버 주소 게시에 실패했습니다. DedicatedServerAddresses 설정을 확인하세요."));
+				return true;
+			}
+			Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
+			Attempt = FCString::Atoi(*GetSteamLobbyData(LobbyId, LobbyServerAttemptKey));
 		}
-		Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
 	}
 	if (Address.IsEmpty()) return true;
+	// 거절당한 시도라면 방장이 다음 서버를 게시할 때까지 기다린다.
+	if (FailedServerAttempt == Attempt) return true;
 	if (!IsServerEndpoint(Address))
 	{
 		FailServerHandoff(TEXT("로비에서 전달된 서버 주소가 유효하지 않습니다."));
 		return true;
 	}
-	// The lobby address proves the server is ready; a client launched with an explicit
-	// -NFServerAddress= reaches that same server through its own route instead.
+	// The lobby address proves which server was chosen; a client launched with an explicit
+	// -NFServerAddress= reaches that same server through its own route (its host, the lobby's port).
 	if (!LocalOverrideServerAddress.IsEmpty())
 	{
-		if (!IsServerEndpoint(LocalOverrideServerAddress))
+		const FString LocalAddress = ApplyLocalServerHost(Address, LocalOverrideServerAddress);
+		if (!IsServerEndpoint(LocalAddress))
 		{
-			FailServerHandoff(TEXT("-NFServerAddress 값이 유효하지 않습니다. 형식: IP:포트"));
+			FailServerHandoff(TEXT("-NFServerAddress 값이 유효하지 않습니다. 형식: IP 또는 IP:포트"));
 			return true;
 		}
-		UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Lobby published %s; using command-line address %s for this client."),
-			*Address, *LocalOverrideServerAddress);
-		Address = LocalOverrideServerAddress;
+		UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Lobby published %s; using %s for this client."),
+			*Address, *LocalAddress);
+		Address = LocalAddress;
 	}
 	APlayerController* PC = GetGameInstance()->GetFirstLocalPlayerController();
 	if (!PC || !PC->IsLocalController()) return true;
 	PendingDedicatedServerAddress = Address;
 	bServerTravelRequested = true;
+	ServerConnectStartTime = FPlatformTime::Seconds();
 	SetMatchState(ENFMatchState::ServerConnecting);
-	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Connecting to %s with %d teams"), *Address, PendingMatchTeams.Num());
-	PC->ClientTravel(Address, TRAVEL_Absolute);
+	// 같은 로비 8명은 같은 토큰을 보내므로 서버가 이 그룹으로 잠기고 다른 그룹은 거절된다.
+	const FString TravelUrl = FString::Printf(TEXT("%s?%s=%llu"), *Address, ANF_MatchGameSession::MatchTokenOption, LobbyId);
+	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Connecting to %s (attempt %d) with %d teams"),
+		*TravelUrl, Attempt, PendingMatchTeams.Num());
+	PC->ClientTravel(TravelUrl, TRAVEL_Absolute);
 	return true;
+}
+
+bool UNF_MatchmakingSubsystem::PublishServerAttempt(const uint64 LobbyId, const int32 Attempt)
+{
+	if (ConfiguredServerAddresses.IsEmpty() || LobbyId == 0 || !SteamMatchmaking() || !SteamUser()
+		|| SteamMatchmaking()->GetLobbyOwner(CSteamID(LobbyId)) != SteamUser()->GetSteamID())
+	{
+		return false;
+	}
+	const FString& Address = ConfiguredServerAddresses[Attempt % ConfiguredServerAddresses.Num()];
+	// 주소를 먼저 바꾸고 시도 번호를 나중에 바꾼다. 반대로 하면 클라이언트가 새 번호와 옛 주소를 함께 읽어
+	// 이미 거절된 서버로 다시 접속한다.
+	if (!SetSteamLobbyData(LobbyId, LobbyServerAddressKey, Address)
+		|| !SetSteamLobbyData(LobbyId, LobbyServerAttemptKey, FString::FromInt(Attempt)))
+	{
+		return false;
+	}
+	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Published server attempt %d: %s"), Attempt, *Address);
+	return true;
+}
+
+void UNF_MatchmakingSubsystem::HandleServerConnectFailure(UWorld* FailedWorld, const FString& Error, const bool bPendingConnection)
+{
+	// 접속 승인 단계(PendingNetGame)의 실패는 엔진이 월드 없이(nullptr) 알린다(UEngine::TickWorldTravel).
+	// 서버의 "사용 중" 거절도 이 경로로 오므로 nullptr도 받아야 한다.
+	if ((FailedWorld && FailedWorld != GetWorld()) || MatchState != ENFMatchState::ServerConnecting) return;
+
+	// 서버 월드에 들어가기 전에 "사용 중"으로 거절되었거나 응답이 없으면(재시작 중 등) 다음 서버로 넘어간다.
+	// 이미 서버 월드에 들어간 뒤의 끊김은 기존처럼 매치 실패로 처리한다.
+	const bool bNotJoinedYet = !IsValid(FailedWorld) || FailedWorld->GetNetMode() != NM_Client;
+	const bool bServerBusy = Error.Contains(ANF_MatchGameSession::BusyErrorCode);
+	const uint64 LobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
+	if (!bNotJoinedYet || (!bServerBusy && !bPendingConnection) || LobbyId == 0)
+	{
+		FailServerHandoff(Error);
+		return;
+	}
+
+	// 엔진은 접속 실패 직후 기본 맵(L_Title)으로 돌려보내는 "?closed" 이동을 예약한다.
+	// 다음 서버로 바로 다시 접속하려고 그 이동만 취소한다. 코어 티커는 같은 프레임의 엔진 Tick 뒤에 돌고,
+	// 예약된 이동은 다음 프레임에 처리되므로 여기서 지우면 로비 화면에 그대로 남는다.
+	TWeakObjectPtr<UWorld> WeakFailedWorld = IsValid(FailedWorld) ? FailedWorld : GetWorld();
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [WeakFailedWorld](float)
+	{
+		if (UWorld* World = WeakFailedWorld.Get(); World && GEngine)
+		{
+			if (FWorldContext* Context = GEngine->GetWorldContextFromWorld(World); Context && Context->TravelURL.Contains(TEXT("closed")))
+			{
+				Context->TravelURL.Empty();
+			}
+		}
+		return false;
+	}), 0.0f);
+
+	FailedServerAttempt = FCString::Atoi(*GetSteamLobbyData(LobbyId, LobbyServerAttemptKey));
+	// 한 바퀴를 다 돌았으면(모든 서버가 사용 중) 잠시 쉬었다가 처음 서버부터 다시 시도한다.
+	const bool bWrapsAround = !ConfiguredServerAddresses.IsEmpty()
+		&& (FailedServerAttempt + 1) % ConfiguredServerAddresses.Num() == 0;
+	NextServerAttemptTime = FPlatformTime::Seconds() + (bWrapsAround ? AllServersBusyRetrySeconds : 0.0);
+	bServerTravelRequested = false;
+	PendingDedicatedServerAddress.Reset();
+	// 대기 상태로 돌아가도 전체 제한시간은 처음 정한 값을 유지한다.
+	const double HandoffDeadline = ServerHandoffDeadline;
+	SetMatchState(ENFMatchState::ServerPreparing);
+	ServerHandoffDeadline = HandoffDeadline;
+	UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Server attempt %d unavailable (%s). Waiting for the next server."),
+		FailedServerAttempt, *Error);
 }
 
 void UNF_MatchmakingSubsystem::FailServerHandoff(const FString& Reason)
@@ -1166,12 +1299,9 @@ void UNF_MatchmakingSubsystem::HandleLobbyMemberLeft(FName SessionName, const FU
 		return;
 	}
 	const FString LeavingPlayerId = MemberId.ToString();
-	if (LeavingPlayerId == LobbyOwnerId)
-	{
-		OnMatchmakingFailed.Broadcast(TEXT("Steam Lobby 소유자가 이탈하여 매칭을 취소했습니다."));
-		CancelMatchmaking(MakeLocalPlayerId());
-		return;
-	}
+	// 소유자가 나가도 매칭을 취소하지 않는다. Steam이 남은 멤버에게 소유권을 넘기므로 새 소유자를 반영한다.
+	// 아직 소유권이 넘어오지 않았으면 1초 주기의 RefreshLobbyPlayerCount에서 다시 반영된다.
+	SyncMatchLobbyOwner(GetSteamLobbyId(SessionInterface, MatchSessionName));
 	if (const FString* DepartingPartyId = MatchMemberPartyIds.Find(LeavingPlayerId))
 	{
 		const uint64 CurrentLobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
@@ -1577,6 +1707,31 @@ void UNF_MatchmakingSubsystem::RefreshPartyRoster()
 	Party->Members = MoveTemp(CurrentMembers);
 }
 
+void UNF_MatchmakingSubsystem::SyncMatchLobbyOwner(const uint64 LobbyId)
+{
+	if (LobbyId == 0 || !SteamMatchmaking() || !SteamUser()) return;
+	const CSteamID OwnerSteamId = SteamMatchmaking()->GetLobbyOwner(CSteamID(LobbyId));
+	if (!OwnerSteamId.IsValid()) return;
+	const FString CurrentOwnerId = LexToString(OwnerSteamId.ConvertToUint64());
+	if (CurrentOwnerId == LobbyOwnerId) return;
+
+	const bool bWasLobbyLeader = bIsLobbyLeader;
+	LobbyOwnerId = CurrentOwnerId;
+	bIsLobbyLeader = OwnerSteamId == SteamUser()->GetSteamID();
+	UE_LOG(LogProject_NF, Display, TEXT("[Matchmaking] Match lobby owner changed to %s (local is owner: %s)."),
+		*LobbyOwnerId, bIsLobbyLeader ? TEXT("true") : TEXT("false"));
+
+	if (bIsLobbyLeader && !bWasLobbyLeader)
+	{
+		// 이전 소유자가 대기 상태를 게시하기 전에 나갔을 수 있으므로 대기 상태를 다시 게시한다.
+		// 8인 확정·팀 편성·서버 주소 게시는 bIsLobbyLeader 기준으로 동작하므로 이후 갱신에서 자연스럽게 이어받는다.
+		if (GetSteamLobbyData(LobbyId, LobbyMatchStateKey).IsEmpty())
+		{
+			SetSteamLobbyData(LobbyId, LobbyMatchStateKey, TEXT("LobbyWaiting"));
+		}
+	}
+}
+
 void UNF_MatchmakingSubsystem::RefreshLobbyPlayerCount()
 {
 	if (bCompletionHandled) return;
@@ -1611,12 +1766,10 @@ void UNF_MatchmakingSubsystem::RefreshLobbyPlayerCount()
 			World->GetTimerManager().SetTimer(QueueTimeoutTimerHandle, this, &ThisClass::HandleQueueTimeout, static_cast<float>(RemainingSeconds), false);
 		}
 	}
-	const FString CurrentLobbyOwnerId = LexToString(SteamMatchmaking()->GetLobbyOwner(CSteamID(LobbyId)).ConvertToUint64());
-	if (!LobbyOwnerId.IsEmpty() && CurrentLobbyOwnerId != LobbyOwnerId && (MatchState == ENFMatchState::Queueing || MatchState == ENFMatchState::LobbyWaiting))
+	// 소유자가 바뀌었으면 취소하지 않고 승계한다. 아래 이탈 파티 처리와 8인 확정은 새 소유자가 이어서 맡는다.
+	if (MatchState == ENFMatchState::Queueing || MatchState == ENFMatchState::LobbyWaiting)
 	{
-		OnMatchmakingFailed.Broadcast(TEXT("매칭 Lobby 소유자가 이탈하여 대기열을 취소했습니다."));
-		CancelMatchmaking(MakeLocalPlayerId());
-		return;
+		SyncMatchLobbyOwner(LobbyId);
 	}
 	TSet<FString> CurrentMatchMembers;
 	for (int32 MemberIndex = 0; MemberIndex < SteamMatchmaking()->GetNumLobbyMembers(CSteamID(LobbyId)); ++MemberIndex)

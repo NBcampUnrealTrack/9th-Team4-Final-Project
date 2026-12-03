@@ -4,6 +4,7 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossPatternBase.h"
 #include "NFGA_BossBurrowBomber.generated.h"
 
+class ANF_BossHomingProjectile;
 class ANF_BossLineTelegraph;
 class ANF_Player;
 class UAnimMontage;
@@ -21,6 +22,10 @@ class UNiagaraSystem;
  * LeapTrajectory: actor-space samples baked in the editor from the leap animation.
  * After the last repetition the boss turns back to its starting yaw. Montages already playing on clients are
  * never stopped. Damage key: Boss.Damage.BurrowBomber.Bomb (DamageDataTag).
+ * Arena missiles: at the start of every repetition, each living player inside the arena rectangle (centred on the
+ * boss's location when the pattern started) gets MissilesPerPlayer homing missiles, MissileShotInterval apart.
+ * They track for MissileLifetime, then explode in place. Damage key: Boss.Damage.BurrowBomber.Missile.
+ * Missiles outlive a normally finished pattern; a cancelled pattern (e.g. boss defeated) destroys them.
  */
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_BossBurrowBomber : public UNFGA_BossPatternBase
@@ -29,6 +34,7 @@ class PROJECT_NF_API UNFGA_BossBurrowBomber : public UNFGA_BossPatternBase
 
 public:
 	UNFGA_BossBurrowBomber();
+	virtual void GetDamageDataTags(TArray<FGameplayTag>& OutTags) const override;
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -154,6 +160,66 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Sound", meta = (Categories = "GameplayCue"))
 	FGameplayTag EmergeCueTag;
 
+	// ---- Arena homing missiles (fired at the start of every repetition)
+	/** Every repetition, each living player inside the arena rectangle gets MissilesPerPlayer homing missiles. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile")
+	bool bFireArenaMissiles = true;
+
+	/** Arena centre = the boss location when the pattern starts + this world-space XY offset. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (Units = "cm", EditCondition = "bFireArenaMissiles"))
+	FVector2D ArenaCenterOffset = FVector2D::ZeroVector;
+
+	/** Half size of the world-axis-aligned arena rectangle (X, Y). Height is not checked. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (Units = "cm", EditCondition = "bFireArenaMissiles"))
+	FVector2D ArenaHalfExtent = FVector2D(4000.0f, 4000.0f);
+
+	/** Draws the arena rectangle for a few seconds when the pattern starts (PIE/dev builds only). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (EditCondition = "bFireArenaMissiles"))
+	bool bDrawArenaDebug = false;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (EditCondition = "bFireArenaMissiles"))
+	TSubclassOf<ANF_BossHomingProjectile> MissileClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "1", ClampMax = "10", EditCondition = "bFireArenaMissiles"))
+	int32 MissilesPerPlayer = 3;
+
+	/** Time between a player's missiles. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "0.0", Units = "s", EditCondition = "bFireArenaMissiles"))
+	float MissileShotInterval = 0.2f;
+
+	/** Tracking time; afterwards the missile explodes where it is (in the air), still damaging players in range. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "0.1", Units = "s", EditCondition = "bFireArenaMissiles"))
+	float MissileLifetime = 5.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "1.0", Units = "cm/s", EditCondition = "bFireArenaMissiles"))
+	float MissileSpeed = 600.0f;
+
+	/** A player this close makes the missile explode. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bFireArenaMissiles"))
+	float MissileDetectionRadius = 120.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bFireArenaMissiles"))
+	float MissileExplosionRadius = 300.0f;
+
+	/** Upward launch applied to players caught in an explosion (with the boss airborne GE). 0 = no airborne. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (ClampMin = "0.0", EditCondition = "bFireArenaMissiles"))
+	float MissileAirborneLaunchVelocity = 650.0f;
+
+	/** Fallback when DT_BossCombat has no Boss.Damage.BurrowBomber.Missile entry. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (EditCondition = "bFireArenaMissiles"))
+	float MissileDamage = 20.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (Categories = "Boss.Damage", EditCondition = "bFireArenaMissiles"))
+	FGameplayTag MissileDamageDataTag;
+
+	/** Boss mesh socket the missiles launch from. Empty/missing = boss location + MissileLaunchOffset. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (EditCondition = "bFireArenaMissiles"))
+	FName MissileLaunchSocket;
+
+	/** World-space offset added to the launch point. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Burrow Bomber|Missile", meta = (Units = "cm", EditCondition = "bFireArenaMissiles"))
+	FVector MissileLaunchOffset = FVector(0.0f, 0.0f, 300.0f);
+
 	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
@@ -163,6 +229,9 @@ protected:
 
 private:
 	void BeginRepetition();
+	void StartArenaMissiles();
+	void FireArenaMissileWave();
+	bool IsInArena(const FVector& Location) const;
 	void ShowPathWarning();
 	void StartLeap();
 	void PlayEmerge();
@@ -200,4 +269,10 @@ private:
 	FTimerHandle TurnTimer;
 	FTimerHandle EmergeTimer;
 	FTimerHandle StrikeTimer;
+	FTimerHandle MissileTimer;
+
+	FVector ArenaCenter = FVector::ZeroVector;
+	TArray<TWeakObjectPtr<ANF_Player>> MissileTargets;
+	int32 MissileWavesFired = 0;
+	TArray<TWeakObjectPtr<ANF_BossHomingProjectile>> Missiles;
 };

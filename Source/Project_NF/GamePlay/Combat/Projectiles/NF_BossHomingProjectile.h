@@ -24,6 +24,8 @@ public:
 		float LaunchVelocity, const FGameplayEffectSpecHandle& Damage, const FGameplayEffectSpecHandle& Airborne);
 	static FVector CalculateTrackingLocation(const FVector& Current, const FVector& Target, float Speed, float DeltaSeconds);
 	static constexpr float TrackingLifetime = 4.0f;
+	/** Call before FinishSpawning. Seconds of tracking before the missile explodes in place. <= 0 keeps TrackingLifetime. */
+	void SetTrackingLifetime(float Seconds) { LifetimeSeconds = Seconds > 0.f ? Seconds : TrackingLifetime; }
 	virtual void Tick(float DeltaSeconds) override;
 protected:
 	/** Server event: use Spawn Replicated Boss Niagara for custom BP effects. Actor is destroyed after this callback. */
@@ -36,6 +38,19 @@ protected:
 	FVector ExplosionNiagaraScale = FVector::OneVector;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	/** true = explode on touching world geometry (walls, floor, blocking volumes) instead of passing through. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile")
+	bool bExplodeOnWorldHit = false;
+
+	/** Sphere radius used for the world-geometry check. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bExplodeOnWorldHit"))
+	float WorldCollisionRadius = 40.f;
+
+	/** Server only: where the missile moves this frame. Default flies straight at the target at MoveSpeed. */
+	virtual FVector CalculateNextLocation(const FVector& Start, float DeltaSeconds);
+	/** The target while it is alive, else null. */
+	ANF_Player* GetLivingTarget() const;
+	float GetMoveSpeed() const { return MoveSpeed; }
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|BossProjectile")
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
@@ -76,6 +91,7 @@ private:
 	float DetectionRadius = 120.f;
 	float ExplosionRadius = 300.f;
 	float AirborneLaunchVelocity = 650.f;
+	float LifetimeSeconds = TrackingLifetime;
 	bool bExploded = false;
 	FTimerHandle LifetimeTimer;
 };

@@ -156,8 +156,18 @@ private:
 	double ServerHandoffDeadline = 0.0;
 	bool bServerTravelRequested = false;
 	FString ConfiguredServerAddress;
-	/** Explicit -NFServerAddress= for this client only (not published to the lobby). */
+	/** 공유 서버 주소 목록([NF.Matchmaking] DedicatedServerAddresses). 거절되면 다음 주소로 넘어간다. */
+	TArray<FString> ConfiguredServerAddresses;
+	/** Explicit -NFServerAddress= for this client only (not published to the lobby). Only its host is used. */
 	FString LocalOverrideServerAddress;
+	/** 이 클라이언트가 거절당한 서버 시도 번호. 방장이 다음 번호를 게시할 때까지 재접속하지 않는다. */
+	int32 FailedServerAttempt = INDEX_NONE;
+	/** 방장이 다음 서버 시도를 게시할 수 있는 시각(모든 서버가 사용 중이면 잠시 쉰다). */
+	double NextServerAttemptTime = 0.0;
+	/** 현재 서버로 접속을 시작한 시각. 응답 없는 서버를 감지하는 데 쓴다. */
+	double ServerConnectStartTime = 0.0;
+	void HandleServerConnectFailure(UWorld* FailedWorld, const FString& Error, bool bPendingConnection);
+	bool PublishServerAttempt(uint64 LobbyId, int32 Attempt);
 	void ResetStateForMatchReturn();
 	bool TickCompletedMatchCleanup(float DeltaTime);
 	FTSTicker::FDelegateHandle CompletionCleanupTicker;
@@ -187,6 +197,8 @@ private:
 	void HandleLobbyMemberLeft(FName SessionName, const FUniqueNetId& MemberId, EOnSessionParticipantLeftReason Reason);
 	void BeginLobbySearchOrCreate();
 	void RefreshLobbyPlayerCount();
+	// Steam이 넘겨준 현재 로비 소유자를 반영한다. 로컬이 새 소유자가 되면 방장 역할을 이어받는다.
+	void SyncMatchLobbyOwner(uint64 LobbyId);
 	void InvitePartyMembersToMatchLobby();
 	void RefreshPartyRoster();
 	void HandleSessionFailure(const FUniqueNetId& PlayerId, ESessionFailure::Type FailureType);
