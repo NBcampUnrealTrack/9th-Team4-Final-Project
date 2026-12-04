@@ -525,13 +525,19 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryStopFire()
 	{
-		if (IsReadyToFire() == false) return;
+		if (IsValid(NF_WeaponComponent) == true)
+		{
+			NF_WeaponComponent->StopFire();
+		}
+		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
+	
+		/*if (IsReadyToFire() == false) return;
 		if (IsEquippedToMainWeapon() == false) return;
 	
 		if (IsValid(NF_WeaponComponent) == false) return;
 		NF_WeaponComponent->StopFire();
 	
-		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);
+		UUpperBodyLayerLibrary::SetUpperBodyCombatStanceByFire(this, false);*/
 	}
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
@@ -541,6 +547,16 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 		if (IsEquippedToMainWeapon() == false) return;
 
 		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
+	
+		if (ActionType == ENF_PlayerActionType::OpenOption)
+		{
+			const FName Pending = NF_BuildComponent->GetPendingSkill();
+			if (Pending.IsNone() || !NF_BuildComponent->RevertDraftItem(Pending))
+			{
+				NF_BuildComponent->CloseBuildSession();
+			}
+			return;
+		}
 	
 		if (IsValid(NF_WeaponComponent) == false) return;
 	
