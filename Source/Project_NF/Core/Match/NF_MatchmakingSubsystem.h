@@ -157,10 +157,10 @@ private:
 	bool bServerTravelRequested = false;
 	FString ConfiguredServerAddress;
 	/**
-	 * 큐별 서버 주소 목록. 거절되면 같은 큐의 다음 주소로 넘어간다.
-	 * 기본은 모든 큐가 [NF.Matchmaking] DedicatedServerAddresses(없으면 DedicatedServerAddress / -NFServerAddress=)를
-	 * 함께 쓴다. 서버는 첫 그룹의 큐 규칙으로 전환된다(ANF_MatchGameSession).
-	 * 특정 큐만 전용 서버로 보내려면 [NF.Matchmaking] ServerAddresses_<QueueId>(예: ServerAddresses_duo_4)를 적는다.
+	 * 큐별 서버 주소 목록. 각 서버는 해당 큐의 BP GameMode로 미리 실행되어 있어야 한다(Scripts/RunDedicatedServers.ps1).
+	 * 거절되면 같은 큐의 다음 주소로 넘어간다.
+	 * standard_8은 [NF.Matchmaking] DedicatedServerAddresses(없으면 DedicatedServerAddress / -NFServerAddress=),
+	 * 그 밖의 큐는 [NF.Matchmaking] ServerAddresses_<QueueId>(예: ServerAddresses_duo_4)에서 읽는다.
 	 */
 	TMap<FName, TArray<FString>> ServerAddressesByQueue;
 	/** 지금 매칭 중인 큐(ActiveQueueDefinition)의 서버 주소 목록. 없으면 빈 배열. */

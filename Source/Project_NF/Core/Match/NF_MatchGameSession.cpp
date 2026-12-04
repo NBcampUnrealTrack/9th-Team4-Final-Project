@@ -43,34 +43,27 @@ FString ANF_MatchGameSession::ApproveLogin(const FString& Options)
 	{
 		return FString::Printf(TEXT("%s: match in progress"), BusyErrorCode);
 	}
-	// 다른 그룹이 잡아 둔 서버는 규칙을 건드리기 전에 거절한다. 첫 그룹은 접속 승인 뒤 맵 로딩 동안
-	// 아직 플레이어 수에 잡히지 않으므로, 이 잠금이 그 사이 다른 큐가 규칙을 바꾸는 것을 막는다.
+	// 모드는 서버를 띄울 때 정한 GameMode(?game=BP_NF_GameMode2v2_C 등)로 고정된다.
+	// 다른 모드의 그룹은 같은 큐의 다음 서버로 넘어가도록 거절한다. 큐 ID 없는 접속(로컬 플레이테스트 등)은 검사하지 않는다.
+	const ANF_GameMode* GameMode = World->GetAuthGameMode<ANF_GameMode>();
+	const FNFMatchQueueDefinition Rules = GameMode ? GameMode->GetMatchDefinition() : FNFMatchQueueDefinition();
+	const FString QueueId = UGameplayStatics::ParseOption(Options, MatchQueueOption);
+	if (!QueueId.IsEmpty() && FName(*QueueId) != Rules.QueueId)
+	{
+		UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Rejected queue %s; this server runs %s."),
+			*QueueId, *Rules.QueueId.ToString());
+		return FString::Printf(TEXT("%s: queue mismatch"), BusyErrorCode);
+	}
+	if (ConnectedPlayers >= Rules.PlayerCount)
+	{
+		return FString::Printf(TEXT("%s: server full"), BusyErrorCode);
+	}
+
 	if (!LockedMatchToken.IsEmpty() && Token != LockedMatchToken)
 	{
 		UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Rejected match %s; server is locked to %s."),
 			*Token, *LockedMatchToken);
 		return FString::Printf(TEXT("%s: reserved by another match"), BusyErrorCode);
-	}
-
-	// 모드 공용 서버: 비어 있는 서버는 첫 그룹의 큐(8인/2v2/1v1) 규칙으로 전환한다.
-	// 큐 ID 없는 접속(로컬 플레이테스트 등)은 서버의 현재 규칙을 그대로 쓴다.
-	ANF_GameMode* GameMode = World->GetAuthGameMode<ANF_GameMode>();
-	const FString QueueId = UGameplayStatics::ParseOption(Options, MatchQueueOption);
-	if (GameMode && !QueueId.IsEmpty())
-	{
-		FNFMatchQueueDefinition Requested;
-		if (!NF_MatchRules::FindQueueDefinition(FName(*QueueId), Requested) || !GameMode->TryApplyMatchDefinition(Requested))
-		{
-			UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Rejected queue %s; this server runs %s."),
-				*QueueId, *GameMode->GetMatchDefinition().QueueId.ToString());
-			return FString::Printf(TEXT("%s: queue mismatch"), BusyErrorCode);
-		}
-	}
-
-	const int32 PlayerLimit = GameMode ? GameMode->GetMatchDefinition().PlayerCount : NF_MatchRules::PlayerCount;
-	if (ConnectedPlayers >= PlayerLimit)
-	{
-		return FString::Printf(TEXT("%s: server full"), BusyErrorCode);
 	}
 
 	// 토큰 없는 접속(로컬 플레이테스트 등)은 잠그지 않고 기존처럼 받는다.
@@ -79,7 +72,7 @@ FString ANF_MatchGameSession::ApproveLogin(const FString& Options)
 		LockedMatchToken = Token;
 		LockedTime = FPlatformTime::Seconds();
 		UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Server locked to match %s (queue %s)."),
-			*Token, GameMode ? *GameMode->GetMatchDefinition().QueueId.ToString() : TEXT("?"));
+			*Token, *Rules.QueueId.ToString());
 	}
 	return FString();
 }

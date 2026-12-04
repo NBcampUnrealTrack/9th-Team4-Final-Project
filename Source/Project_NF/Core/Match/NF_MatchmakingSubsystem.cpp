@@ -812,22 +812,19 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 void UNF_MatchmakingSubsystem::LoadServerAddressesByQueue()
 {
 	ServerAddressesByQueue.Reset();
-	// 공용 서버 풀(같은 PC의 7777/7778 등). 서버는 첫 그룹의 큐 규칙으로 전환되므로 모든 모드가 함께 쓴다.
-	// 목록이 없으면 단일 주소(DedicatedServerAddress / -NFServerAddress=)를 쓴다.
-	TArray<FString> SharedAddresses;
-	ReadServerAddressList(TEXT("DedicatedServerAddresses"), SharedAddresses);
-	if (SharedAddresses.IsEmpty() && IsServerEndpoint(ConfiguredServerAddress))
-	{
-		SharedAddresses.Add(ConfiguredServerAddress);
-	}
+	// 서버는 모드별 GameMode로 미리 실행된다. 각 큐는 자기 모드로 뜬 서버 목록만 쓴다.
 	for (const TPair<FName, FNFMatchQueueDefinition>& Queue : MatchQueueDefinitions)
 	{
-		// 특정 큐만 전용 서버로 보내고 싶을 때만 ServerAddresses_<QueueId>를 적는다.
 		TArray<FString> Addresses;
 		ReadServerAddressList(*FString::Printf(TEXT("ServerAddresses_%s"), *Queue.Key.ToString()), Addresses);
-		if (Addresses.IsEmpty())
+		if (Queue.Key == NF_MatchRules::DefaultQueueId && Addresses.IsEmpty())
 		{
-			Addresses = SharedAddresses;
+			// 기존 8인 경로: 서버 여러 개(같은 PC의 7777/7778 등)를 순서대로 시도한다. 목록이 없으면 단일 주소를 쓴다.
+			ReadServerAddressList(TEXT("DedicatedServerAddresses"), Addresses);
+			if (Addresses.IsEmpty() && IsServerEndpoint(ConfiguredServerAddress))
+			{
+				Addresses.Add(ConfiguredServerAddress);
+			}
 		}
 		if (!Addresses.IsEmpty())
 		{

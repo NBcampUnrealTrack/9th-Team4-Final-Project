@@ -121,15 +121,6 @@ namespace NF_MatchRules
 		Definition.MaxPartySize = 1;
 		return Definition;
 	}
-
-	/** 서버가 접속 URL의 큐 ID로 규칙을 찾는다. 모르는 ID면 false. */
-	inline bool FindQueueDefinition(const FName QueueId, FNFMatchQueueDefinition& OutDefinition)
-	{
-		if (QueueId == DefaultQueueId)                  { OutDefinition = FNFMatchQueueDefinition(); return true; }
-		if (QueueId == MakeDuo2v2Definition().QueueId)  { OutDefinition = MakeDuo2v2Definition();    return true; }
-		if (QueueId == MakeDuel1v1Definition().QueueId) { OutDefinition = MakeDuel1v1Definition();   return true; }
-		return false;
-	}
 }
 
 inline bool NF_IsValidMatchQueueDefinition(const FNFMatchQueueDefinition& Definition)
