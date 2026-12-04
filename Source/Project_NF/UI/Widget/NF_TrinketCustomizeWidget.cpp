@@ -19,6 +19,8 @@
 #include "Core/Lobby/NF_LobbyCameraDirector.h"
 #include "Core/Lobby/NF_LobbyCharacterPreview.h"
 #include "Core/Lobby/NF_TrinketPreviewStage.h"
+#include "Core/Match/NF_MatchSettings.h"
+#include "Core/Match/Lobby/NF_MatchLobbyPlayerController.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -30,13 +32,12 @@
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketLoadoutSubsystem.h"
 #include "GamePlay/Combat/Weapons/Trinket/NF_TrinketSettings.h"
 #include "Kismet/GameplayStatics.h"
+#include "Project_NF.h"
 #include "TimerManager.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 
 namespace
 {
-	const FLinearColor NormalButtonColor(0.08f, 0.12f, 0.2f, 0.85f);
-	const FLinearColor SelectedButtonColor(0.08f, 0.38f, 0.75f, 1.0f);
 	const FLinearColor ExitButtonColor(0.25f, 0.25f, 0.25f, 0.9f);
 	const FName LobbyCharacterTag(TEXT("LobbyCharacter"));
 
@@ -61,13 +62,40 @@ void UNF_TrinketCustomizeButtonProxy::HandleClicked()
 	}
 }
 
+void UNF_TrinketCustomizeEntryWidget::SetLabel(const FText& Text)
+{
+	if (EntryLabel)
+	{
+		EntryLabel->SetText(Text);
+	}
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Lifecycle
+
+TSubclassOf<UNF_TrinketCustomizeWidget> UNF_TrinketCustomizeWidget::ResolveWidgetClass()
+{
+	const UNF_MatchSettings* Settings = GetDefault<UNF_MatchSettings>();
+	if (Settings && !Settings->CustomizeWidgetClass.IsNull())
+	{
+		if (UClass* Loaded = Settings->CustomizeWidgetClass.LoadSynchronous())
+		{
+			return Loaded;
+		}
+		UE_LOG(LogProject_NF, Warning, TEXT("[Customize] CustomizeWidgetClass '%s' could not be loaded. Using the native widget."),
+			*Settings->CustomizeWidgetClass.ToString());
+	}
+	return StaticClass();
+}
 
 void UNF_TrinketCustomizeWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	BuildWidgetTree();
+	// WBP 자식 클래스는 디자이너 트리가 이미 있다. 순수 C++ 클래스일 때만 코드로 만든다.
+	if (!WidgetTree || !WidgetTree->RootWidget)
+	{
+		BuildWidgetTree();
+	}
 	CharacterCategoryButton->OnClicked.AddDynamic(this, &ThisClass::HandleCharacterCategoryClicked);
 	WeaponCategoryButton->OnClicked.AddDynamic(this, &ThisClass::HandleWeaponCategoryClicked);
 	PrevPresetButton->OnClicked.AddDynamic(this, &ThisClass::HandlePrevPresetClicked);
@@ -75,6 +103,22 @@ void UNF_TrinketCustomizeWidget::NativeOnInitialized()
 	ConfirmPresetButton->OnClicked.AddDynamic(this, &ThisClass::HandleConfirmPresetClicked);
 	ApplyAllButton->OnClicked.AddDynamic(this, &ThisClass::HandleApplyAllClicked);
 	ExitButton->OnClicked.AddDynamic(this, &ThisClass::HandleExitClicked);
+	if (SettingsButton)
+	{
+		SettingsButton->OnClicked.AddDynamic(this, &ThisClass::HandleSettingsClicked);
+		if (!Cast<ANF_MatchLobbyPlayerController>(GetOwningPlayer()))
+		{
+			SettingsButton->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+}
+
+void UNF_TrinketCustomizeWidget::HandleSettingsClicked()
+{
+	if (ANF_MatchLobbyPlayerController* LobbyController = Cast<ANF_MatchLobbyPlayerController>(GetOwningPlayer()))
+	{
+		LobbyController->OpenOptions();
+	}
 }
 
 void UNF_TrinketCustomizeWidget::NativeConstruct()
@@ -106,7 +150,9 @@ void UNF_TrinketCustomizeWidget::NativeConstruct()
 			if (GetPreviewWeaponType(PreviewWeapon) == ENF_WeaponType::None)
 				continue;
 
-			UButton* Button = AddTextButton(WeaponList, PreviewWeapon.DisplayName, NAME_None, 280.0f, 56.0f, FMargin(24.0f, 5.0f, 0.0f, 5.0f));
+			UButton* Button = AddListButton(WeaponList, PreviewWeapon.DisplayName, FMargin(24.0f, 5.0f, 0.0f, 5.0f));
+			if (Button == nullptr)
+				continue;
 			UNF_TrinketCustomizeButtonProxy* Proxy = NewObject<UNF_TrinketCustomizeButtonProxy>(this);
 			Proxy->Owner = this;
 			Proxy->bWeapon = true;
@@ -158,7 +204,11 @@ void UNF_TrinketCustomizeWidget::SetReturnWidget(UUserWidget* Widget)
 	ReturnWidget = Widget;
 	if (IsValid(Widget))
 	{
-		ReturnWidgetVisibility = Widget->GetVisibility();
+		// UI 매니저는 새 화면을 올리면서 아래 화면을 이미 Collapsed로 바꿔 둔다. 그 값을 기억했다가 닫을 때 되돌리면
+		// (NativeDestruct가 매니저의 RefreshPresentation 뒤에 불리는 경우) 로비 시작 화면이 숨은 채로 남는다.
+		const ESlateVisibility Current = Widget->GetVisibility();
+		ReturnWidgetVisibility = Current == ESlateVisibility::Collapsed || Current == ESlateVisibility::Hidden
+			? ESlateVisibility::SelfHitTestInvisible : Current;
 		Widget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
@@ -608,6 +658,14 @@ void UNF_TrinketCustomizeWidget::RefreshModeWidgets()
 	const bool bWeapon = Mode == EMode::Weapon;
 
 	WeaponList->SetVisibility(bWeapon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (WeaponSection)
+	{
+		WeaponSection->SetVisibility(bWeapon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (PresetSection)
+	{
+		PresetSection->SetVisibility(bCharacter ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
 	TrinketPanel->SetVisibility(bWeapon && Stage.IsValid() ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
 	SetButtonShown(PrevPresetButton, bCharacter);
@@ -622,14 +680,14 @@ void UNF_TrinketCustomizeWidget::RefreshModeWidgets()
 
 void UNF_TrinketCustomizeWidget::RefreshHighlights()
 {
-	CharacterCategoryButton->SetBackgroundColor(Mode == EMode::Character ? SelectedButtonColor : NormalButtonColor);
-	WeaponCategoryButton->SetBackgroundColor(Mode == EMode::Weapon ? SelectedButtonColor : NormalButtonColor);
+	CharacterCategoryButton->SetBackgroundColor(Mode == EMode::Character ? SelectedButtonTint : NormalButtonTint);
+	WeaponCategoryButton->SetBackgroundColor(Mode == EMode::Weapon ? SelectedButtonTint : NormalButtonTint);
 
 	for (int32 Index = 0; Index < WeaponButtons.Num(); ++Index)
 	{
 		if (UButton* Button = WeaponButtons[Index])
 		{
-			Button->SetBackgroundColor(Index == SelectedWeaponIndex ? SelectedButtonColor : NormalButtonColor);
+			Button->SetBackgroundColor(Index == SelectedWeaponIndex ? SelectedButtonTint : NormalButtonTint);
 		}
 	}
 
@@ -639,7 +697,7 @@ void UNF_TrinketCustomizeWidget::RefreshHighlights()
 		if (UButton* Button = TrinketButtons[Index])
 		{
 			const bool bSelected = TrinketOptions.IsValidIndex(Index) && TrinketOptions[Index] == Selected;
-			Button->SetBackgroundColor(bSelected ? SelectedButtonColor : NormalButtonColor);
+			Button->SetBackgroundColor(bSelected ? SelectedButtonTint : NormalButtonTint);
 		}
 	}
 }
@@ -676,7 +734,12 @@ void UNF_TrinketCustomizeWidget::RebuildTrinketList()
 			Label = Trinket->DisplayName.IsEmpty() ? FText::FromString(Trinket->GetName()) : Trinket->DisplayName;
 		}
 
-		UButton* Button = AddTextButton(TrinketList, Label, NAME_None, 280.0f, 56.0f, FMargin(0.0f, 5.0f));
+		UButton* Button = AddListButton(TrinketList, Label, FMargin(0.0f, 5.0f));
+		if (Button == nullptr)
+		{
+			TrinketButtons.Add(nullptr);
+			continue;
+		}
 		UNF_TrinketCustomizeButtonProxy* Proxy = NewObject<UNF_TrinketCustomizeButtonProxy>(this);
 		Proxy->Owner = this;
 		Proxy->bWeapon = false;
@@ -753,9 +816,9 @@ void UNF_TrinketCustomizeWidget::BuildWidgetTree()
 	PrevPresetButton = AddTextButton(BottomRow, PrevPresetText, TEXT("PrevPresetButton"), 240.0f, 72.0f, FMargin());
 	NextPresetButton = AddTextButton(BottomRow, NextPresetText, TEXT("NextPresetButton"), 240.0f, 72.0f, Gap);
 	ConfirmPresetButton = AddTextButton(BottomRow, ConfirmPresetText, TEXT("ConfirmPresetButton"), 240.0f, 72.0f, Gap);
-	ConfirmPresetButton->SetBackgroundColor(SelectedButtonColor);
+	ConfirmPresetButton->SetBackgroundColor(SelectedButtonTint);
 	ApplyAllButton = AddTextButton(BottomRow, ApplyAllText, TEXT("ApplyAllButton"), 300.0f, 72.0f, FMargin());
-	ApplyAllButton->SetBackgroundColor(SelectedButtonColor);
+	ApplyAllButton->SetBackgroundColor(SelectedButtonTint);
 	ExitButton = AddTextButton(BottomRow, ExitText, TEXT("ExitButton"), 240.0f, 72.0f, Gap);
 	ExitButton->SetBackgroundColor(ExitButtonColor);
 }
@@ -787,7 +850,7 @@ UButton* UNF_TrinketCustomizeWidget::AddTextButton(UPanelWidget* Parent, const F
 	}
 
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
-	Button->SetBackgroundColor(NormalButtonColor);
+	Button->SetBackgroundColor(NormalButtonTint);
 	SizeBox->SetContent(Button);
 
 	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -805,6 +868,27 @@ UButton* UNF_TrinketCustomizeWidget::AddTextButton(UPanelWidget* Parent, const F
 		LabelSlot->SetVerticalAlignment(VAlign_Center);
 	}
 	return Button;
+}
+
+UButton* UNF_TrinketCustomizeWidget::AddListButton(UPanelWidget* Parent, const FText& Text, const FMargin SlotPadding)
+{
+	if (EntryWidgetClass == nullptr)
+	{
+		return AddTextButton(Parent, Text, NAME_None, 280.0f, 56.0f, SlotPadding);
+	}
+
+	UNF_TrinketCustomizeEntryWidget* Entry = CreateWidget<UNF_TrinketCustomizeEntryWidget>(this, EntryWidgetClass);
+	if (Entry == nullptr || Entry->GetButton() == nullptr)
+	{
+		return nullptr;
+	}
+	Entry->SetLabel(Text);
+	if (UVerticalBoxSlot* BoxSlot = Cast<UVerticalBoxSlot>(Parent->AddChild(Entry)))
+	{
+		BoxSlot->SetPadding(SlotPadding);
+		BoxSlot->SetHorizontalAlignment(HAlign_Left);
+	}
+	return Entry->GetButton();
 }
 
 UTextBlock* UNF_TrinketCustomizeWidget::AddLabel(UPanelWidget* Parent, const FText& Text, const int32 FontSize, const FMargin SlotPadding)

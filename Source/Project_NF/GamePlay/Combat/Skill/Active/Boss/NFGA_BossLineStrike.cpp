@@ -71,7 +71,7 @@ ANF_Player* UNFGA_BossLineStrike::PickRandomTargetInRange() const
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (IsLivingPlayer(Player) && FVector::DistSquared2D(Player->GetActorLocation(), BossLocation) <= RangeSquared)
+		if (IsLivingPlayer(Player) && IsInBossArena(Player) && FVector::DistSquared2D(Player->GetActorLocation(), BossLocation) <= RangeSquared)
 			Candidates.Add(Player);
 	}
 	return Candidates.IsEmpty() ? nullptr : Candidates[FMath::RandRange(0, Candidates.Num() - 1)];

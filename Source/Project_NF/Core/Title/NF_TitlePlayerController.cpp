@@ -1,6 +1,7 @@
 #include "Core/Title/NF_TitlePlayerController.h"
 
 #include "Components/AudioComponent.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Kismet/GameplayStatics.h"
 #include "Project_NF.h"
@@ -47,7 +48,9 @@ void ANF_TitlePlayerController::BeginPlay()
 
 	if (IsValid(TitleMusic))
 	{
-		MusicComponent = UGameplayStatics::SpawnSound2D(this, TitleMusic);
+		// BGM·마스터 볼륨이 적용되도록 오디오 서브시스템으로 재생한다.
+		UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
+		MusicComponent = Audio ? Audio->PlayMusic(TitleMusic, 1.0f, true) : nullptr;
 	}
 }
 

@@ -47,6 +47,23 @@ public:
 	UFUNCTION(BlueprintPure, FieldNotify, Category = "Matchmaking|UI")
 	bool GetCanCancelMatchmaking() const;
 
+	/** 매칭 모드(standard_8 / duo_4 / duel_2)를 고른다. 대기열에 들어가 있는 동안에는 바꿀 수 없다. */
+	UFUNCTION(BlueprintCallable, Category = "Matchmaking|Queue")
+	bool SelectMatchQueue(FName QueueId);
+
+	/** 현재 모드 이름("8인", "2 vs 2", "1 vs 1"). */
+	UFUNCTION(BlueprintPure, FieldNotify, Category = "Matchmaking|UI")
+	FText GetCurrentQueueText() const;
+
+	UFUNCTION(BlueprintPure, FieldNotify, Category = "Matchmaking|UI")
+	bool GetCanSelectQueue() const;
+
+	UFUNCTION(BlueprintPure, Category = "Matchmaking|UI")
+	FName GetCurrentQueueId() const { return CurrentQueueId; }
+
+	/** 큐 ID를 화면에 보일 모드 이름으로 바꾼다. */
+	static FText GetQueueDisplayText(FName QueueId);
+
 protected:
 	virtual void OnInitializeViewModel() override;
 	virtual void OnViewModelContextChanged() override;
@@ -89,6 +106,12 @@ private:
 
 	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "Matchmaking|UI",meta = (AllowPrivateAccess = "true"))
 	int32 RequiredPlayerCount = NF_MatchRules::PlayerCount;
+
+	/** 지금 고른(또는 파티장이 고른) 매칭 모드. */
+	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "Matchmaking|UI",meta = (AllowPrivateAccess = "true"))
+	FName CurrentQueueId = NF_MatchRules::DefaultQueueId;
+
+	void UpdateCurrentQueue(FName NewQueueId);
 
 	UPROPERTY(BlueprintReadOnly,FieldNotify,Category = "Matchmaking|UI",meta = (AllowPrivateAccess = "true"))
 	int32 ElapsedSeconds = 0;

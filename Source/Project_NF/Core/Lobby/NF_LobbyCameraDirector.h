@@ -47,7 +47,10 @@ public:
 	/** 연출 카메라와 같은 정면 방향(대상 Yaw + FrontYawOffset). */
 	FRotator GetFocusFrontRotation() const;
 
-	/** 매칭 UI가 열렸을 때 호출한다. 매칭 배경음으로 바꾸고, 매칭 UI의 시작/취소 버튼에 배경음 전환을 연결한다. */
+	/**
+	 * 매칭 UI가 열렸을 때 호출한다. 매칭 배경음으로 바꾸고, 매칭 UI의 시작/취소 버튼에 배경음 전환을 연결한다.
+	 * 매칭을 취소하면 매칭 화면을 닫고 모드 선택이 있는 시작 화면으로 돌아간다.
+	 */
 	void HandleMatchmakingOpened(UNF_MatchmakingWidget* MatchmakingWidget);
 
 	/** 지금 배경음을 멈추고 MusicSwitchDelay 뒤 매칭 배경음을 반복 재생한다. 이미 매칭 배경음이면 무시한다. */
@@ -167,6 +170,13 @@ private:
 	void TakeViewTarget(bool bApplyInputMode);
 	void ApplyCameraTransform(float Alpha);
 	void HandleIntroFinished();
+	/** IntroFinishedWidgetClass(매칭 시작·모드 선택 화면)를 띄운다. */
+	void ShowIntroFinishedScreen();
+
+	/** 매칭 취소: 로비 배경음으로 바꾸고, 다음 틱에 매칭 화면을 닫아 모드 선택 화면으로 돌아간다. */
+	void HandleMatchmakingCanceled();
+	void ReturnToLobbyStartScreen();
+	FTimerHandle ReturnToStartScreenTimer;
 
 	float ElapsedTime = 0.0f;
 	bool bIntroFinishedHandled = false;

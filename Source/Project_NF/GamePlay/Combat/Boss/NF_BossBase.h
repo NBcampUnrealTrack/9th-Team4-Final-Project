@@ -93,6 +93,15 @@ class PROJECT_NF_API ANF_BossBase : public AActor, public IAbilitySystemInterfac
 public:
 	TSubclassOf<UGameplayAbility> GetLineStrikeAbilityClass() const;
 	TSubclassOf<UGameplayAbility> GetLastGaspAbilityClass() const { return LastGaspAbility; }
+
+	/** True when Location (XY) is inside the boss arena box, or when the arena limit is off. */
+	UFUNCTION(BlueprintPure, Category = "NF|Boss|Arena")
+	bool IsInBossArena(const FVector& Location) const;
+
+	/** World centre of the arena box: the boss's BeginPlay location + ArenaCenterOffset. */
+	UFUNCTION(BlueprintPure, Category = "NF|Boss|Arena")
+	FVector GetBossArenaCenter() const { return ArenaOrigin + FVector(ArenaCenterOffset.X, ArenaCenterOffset.Y, 0.0); }
+
 	ANF_BossBase();
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	USkeletalMeshComponent* GetBossSkeletalMesh() const;
@@ -244,6 +253,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Abilities", meta = (DisplayName = "Activate Initial Pattern When Woken"))
 	bool bActivateInitialPatternOnBeginPlay = true;
 
+	/** Patterns only pick players standing inside the arena box (XY), so players outside the walls are ignored. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Arena")
+	bool bLimitTargetsToArena = true;
+
+	/** Arena box centre relative to where the boss starts (its BeginPlay location). MainLevel: spawner -> crater centre. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Arena", meta = (EditCondition = "bLimitTargetsToArena"))
+	FVector2D ArenaCenterOffset = FVector2D(-139.0, -57.0);
+
+	/** Half size of the arena box (inside of the four walls). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Arena", meta = (EditCondition = "bLimitTargetsToArena"))
+	FVector2D ArenaHalfExtent = FVector2D(4900.0, 4900.0);
+
+	/** Draw the arena box for a few seconds when the boss starts (debug). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Arena", meta = (EditCondition = "bLimitTargetsToArena"))
+	bool bDrawArenaDebug = false;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Telegraph")
 	TSubclassOf<ANF_BossTelegraphMarker> TelegraphMarkerClass;
 
@@ -311,6 +336,9 @@ protected:
 	bool bIsAwake = false;
 
 private:
+	/** Boss location at BeginPlay; the arena box follows the spawn point, not the boss's later movement. */
+	FVector ArenaOrigin = FVector::ZeroVector;
+
 	bool GrantPatternAbilities();
 	void ValidatePatternDamageData() const;
 	bool bPatternAbilitiesReady = false;

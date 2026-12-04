@@ -2,6 +2,7 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/AudioComponent.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
 #include "Components/Border.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
@@ -323,8 +324,9 @@ void UNF_TitleWidget::StartCueSound(const TSoftObjectPtr<USoundBase>& Sound)
 		return;
 	}
 
-	// 위젯이 직접 정리하므로 자동 파괴하지 않는다.
-	CueAudio = UGameplayStatics::SpawnSound2D(this, SoundAsset, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+	// 오디오 서브시스템(SFX·마스터 볼륨 적용)으로 재생한다. 위젯이 직접 정리하므로 자동 파괴하지 않는다.
+	UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
+	CueAudio = Audio ? Audio->PlaySFX(SoundAsset, 1.0f, 1.0f, 0.0f, false) : nullptr;
 	if (!IsValid(CueAudio))
 	{
 		return;
@@ -378,7 +380,8 @@ void UNF_TitleWidget::StartAmbientSound()
 	{
 		return;
 	}
-	AmbientAudio = UGameplayStatics::SpawnSound2D(this, SoundAsset, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+	UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
+	AmbientAudio = Audio ? Audio->PlayMusic(SoundAsset, 1.0f, false) : nullptr;
 	if (IsValid(AmbientAudio))
 	{
 		// 사운드 에셋에 루프가 꺼져 있어도 끝날 때마다 다시 재생한다.
