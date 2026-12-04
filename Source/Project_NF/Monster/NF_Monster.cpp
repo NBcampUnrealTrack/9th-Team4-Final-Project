@@ -12,8 +12,10 @@
 #include "GAS/Tags/NFTag_Monster.h"
 #include "AIController.h"
 #include "BrainComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SphereComponent.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "CollisionQueryParams.h"
 #include "Engine/OverlapResult.h"
@@ -45,9 +47,15 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
+	constexpr float WheelAudioUpdateInterval = 0.1f;
+	constexpr float WheelAudioStartSpeed = 12.0f;
+	constexpr float WheelAudioStopSpeed = 5.0f;
+	constexpr float WheelAudioFadeDuration = 0.15f;
+
 	bool IsAtMaxLevel(const UAbilitySystemComponent* ASC)
 	{
 		if (!IsValid(ASC)) { return false; }
@@ -65,6 +73,8 @@ ANF_Monster::ANF_Monster()
 		"/Game/ProjectNF/Dev/Resource/VFX/VFX_Trail/Niagara/Basic/NS_AuraFX_Basic.NS_AuraFX_Basic")));
 	EliteKillMaxLevelBuffEffectClass = TSoftClassPtr<UGameplayEffect>(FSoftObjectPath(TEXT(
 		"/Game/ProjectNF/Dev/Monster/GAS/GE/GE_NF_EliteKillMaxLevelBuff.GE_NF_EliteKillMaxLevelBuff_C")));
+	WheelMovementSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT(
+		"/Game/ProjectNF/Dev/Resource/Sound/Monster/MonsterCommon/WheelMove_Loop.WheelMove_Loop")));
 	bReplicates = true;
 	SetReplicateMovement(true);
 	
@@ -139,6 +149,20 @@ void ANF_Monster::BeginPlay()
 		MonsterStatusWidgetComponent->SetVisibility(false);
 		GetWorldTimerManager().SetTimer(StatusVisibilityTimerHandle, this,
 			&ThisClass::RefreshLocalStatus, 0.2f, true);
+
+		if (AttributeProfile == ENF_MonsterAttributeProfile::WheelDrone && !bIsDead)
+		{
+			if (USoundBase* Sound = WheelMovementSound.LoadSynchronous())
+			{
+				WheelMovementAudio = NewObject<UAudioComponent>(this);
+				WheelMovementAudio->bAutoActivate = false;
+				WheelMovementAudio->SetupAttachment(GetRootComponent());
+				WheelMovementAudio->SetSound(Sound);
+				WheelMovementAudio->RegisterComponent();
+				GetWorldTimerManager().SetTimer(WheelMovementAudioTimerHandle, this,
+					&ThisClass::UpdateLocalWheelMovementAudio, WheelAudioUpdateInterval, true);
+			}
+		}
 	}
 	
 	UE_LOG(
@@ -293,6 +317,11 @@ void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(StatusVisibilityTimerHandle);
 	GetWorldTimerManager().ClearTimer(HalfHealthStaggerTimerHandle);
+	GetWorldTimerManager().ClearTimer(WheelMovementAudioTimerHandle);
+	if (IsValid(WheelMovementAudio))
+	{
+		WheelMovementAudio->Stop();
+	}
 	RemoveLocalEliteAura();
 	if (IsValid(MonsterStatusWidgetComponent))
 	{
@@ -302,6 +331,32 @@ void ANF_Monster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 	}
 	Super::EndPlay(EndPlayReason);
+}
+
+void ANF_Monster::UpdateLocalWheelMovementAudio()
+{
+	const UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
+	if (!IsValid(WheelMovementAudio) || !IsValid(Audio) || bIsDead) { return; }
+
+	float MovementThreshold = WheelAudioStartSpeed;
+	if (bWheelMovementAudioActive)
+	{
+		MovementThreshold = WheelAudioStopSpeed;
+	}
+
+	const bool bMoving = GetCharacterMovement()->IsMovingOnGround()
+		&& GetVelocity().SizeSquared2D() > FMath::Square(MovementThreshold);
+	const float Volume = Audio->GetMasterVolume() * Audio->GetSFXVolume();
+	WheelMovementAudio->SetVolumeMultiplier(Volume);
+	if (bMoving && (!bWheelMovementAudioActive || !WheelMovementAudio->IsPlaying()) && Volume > 0.0f)
+	{
+		WheelMovementAudio->FadeIn(WheelAudioFadeDuration);
+	}
+	else if (!bMoving && bWheelMovementAudioActive)
+	{
+		WheelMovementAudio->FadeOut(WheelAudioFadeDuration, 0.0f);
+	}
+	bWheelMovementAudioActive = bMoving;
 }
 
 bool ANF_Monster::TryGetStatusOverride(FText& OutName, float& OutHealth, float& OutMaxHealth) const
@@ -795,6 +850,12 @@ void ANF_Monster::HandleMonsterOutOfHealth()
 void ANF_Monster::OnRep_IsDead()
 {
 	if (!bIsDead) { return; }
+
+	if (IsValid(WheelMovementAudio))
+	{
+		GetWorldTimerManager().ClearTimer(WheelMovementAudioTimerHandle);
+		WheelMovementAudio->FadeOut(WheelAudioFadeDuration, 0.0f);
+	}
 
 	StatusRevealedUntil = 0.0f;
 	RefreshLocalStatus();
