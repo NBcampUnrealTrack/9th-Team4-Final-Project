@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameMode.h"
 #include "Core/NF_CoreIntegrationTypes.h"
+#include "Core/Match/NF_MatchRules.h"
 #include "Data/Enum/NF_PlayerPawnState.h"
 #include "Data/Struct/NF_EscapeState.h"
 #include "Data/Struct/NF_MatchResult.h"
@@ -40,6 +41,7 @@ class PROJECT_NF_API ANF_GameMode : public AGameMode
 
 public:
 	ANF_GameMode();
+	const FNFMatchQueueDefinition& GetMatchDefinition() const { return MatchDefinition; }
 
 	const UNF_GameModeDataAsset* GetGameModeDataAsset() const { return NF_GameModeDataAsset.Get(); }
 
@@ -134,8 +136,8 @@ protected:
 	// 팀 배정 이후의 생존 상태 초기화와 매치 시작 처리를 공통으로 사용
 	void HandleServerTeamIdsAssigned(const TArray<FNFServerTeamIdAssignment>& Assignments);
 	
-	UPROPERTY(EditDefaultsOnly, Category = "NF|Match")
-	int32 InitialRequiredPlayers = 8;
+	FNFMatchQueueDefinition MatchDefinition;
+	virtual int32 GetRequiredPlayerCount() const { return MatchDefinition.PlayerCount; }
 
 private:
 	void StartWaiting();
