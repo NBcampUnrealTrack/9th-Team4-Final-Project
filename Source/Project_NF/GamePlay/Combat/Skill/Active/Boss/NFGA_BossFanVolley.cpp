@@ -281,6 +281,7 @@ void UNFGA_BossFanVolley::Fire()
 		if (!Projectile) continue;
 		Projectile->InitializeProjectile(Direction, ProjectileSpeed, ProjectileMaxDistance, ProjectileHitRadius, DamageSpec);
 		if (bProjectileFollowGround) Projectile->EnableGroundFollow(ProjectileHeight, ProjectileMaxStepHeight);
+		if (ProjectileHomingRadius > 0.0f) Projectile->EnableProximityHoming(ProjectileHomingRadius, ProjectileHomingTurnRate);
 		Projectile->FinishSpawning(Transform);
 		Projectiles.Add(Projectile);
 		++Spawned;

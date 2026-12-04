@@ -139,6 +139,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile", meta = (ClampMin = "0.0"))
 	float Damage = 25.0f;
 
+	/** Projectiles fly straight until a living player comes within this distance (ahead of them), then turn toward
+	 * that player. 0 = never home. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
+	float ProjectileHomingRadius = 300.0f;
+
+	/** Horizontal turn speed while homing, in degrees per second. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile", meta = (ClampMin = "0.0"))
+	float ProjectileHomingTurnRate = 360.0f;
+
 	/** Visual/behaviour BP of ANF_BossLinearProjectile (mesh, hit Niagara, pierce). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Projectile")
 	TSubclassOf<ANF_BossLinearProjectile> ProjectileClass;
