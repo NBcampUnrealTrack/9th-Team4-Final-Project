@@ -89,31 +89,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FireEffects", meta=(ClampMin="0.0"))
 	float RecoilYawLimit = 1.f;
 
-	// 환경 명중 및 대상별 파티클이 None일 때 사용할 일회성 Cascade 파티클.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
-	TObjectPtr<class UParticleSystem> DefaultImpactParticle = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
-	TObjectPtr<class UParticleSystem> BossImpactParticle = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
-	TObjectPtr<class UParticleSystem> MonsterImpactParticle = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Particle")
-	TObjectPtr<class UParticleSystem> PlayerImpactParticle = nullptr;
-
-	// 환경 명중 및 대상별 사운드가 None일 때 사용할 명중 사운드.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
-	TObjectPtr<class USoundBase> DefaultImpactSound = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
-	TObjectPtr<class USoundBase> BossImpactSound = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
-	TObjectPtr<class USoundBase> MonsterImpactSound = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects|Sound")
-	TObjectPtr<class USoundBase> PlayerImpactSound = nullptr;
+	// 표면별 명중 효과. 미지정 시 충돌 지점의 파티클, 사운드, 데칼을 재생하지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ProjectileHitEffects")
+	TObjectPtr<class UNF_ImpactEffectDataAsset> ImpactEffectData = nullptr;
 
 	// 무기별 명중 로컬 사운드.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ValidHitEffects")
