@@ -156,6 +156,26 @@ private:
 	double ServerHandoffDeadline = 0.0;
 	bool bServerTravelRequested = false;
 	FString ConfiguredServerAddress;
+	/**
+	 * 큐별 서버 주소 목록. 각 서버는 해당 큐의 BP GameMode로 미리 실행되어 있어야 한다(Scripts/RunDedicatedServers.ps1).
+	 * 거절되면 같은 큐의 다음 주소로 넘어간다.
+	 * standard_8은 [NF.Matchmaking] DedicatedServerAddresses(없으면 DedicatedServerAddress / -NFServerAddress=),
+	 * 그 밖의 큐는 [NF.Matchmaking] ServerAddresses_<QueueId>(예: ServerAddresses_duo_4)에서 읽는다.
+	 */
+	TMap<FName, TArray<FString>> ServerAddressesByQueue;
+	/** 지금 매칭 중인 큐(ActiveQueueDefinition)의 서버 주소 목록. 없으면 빈 배열. */
+	const TArray<FString>& GetActiveQueueServerAddresses() const;
+	void LoadServerAddressesByQueue();
+	/** Explicit -NFServerAddress= for this client only (not published to the lobby). Only its host is used. */
+	FString LocalOverrideServerAddress;
+	/** 이 클라이언트가 거절당한 서버 시도 번호. 방장이 다음 번호를 게시할 때까지 재접속하지 않는다. */
+	int32 FailedServerAttempt = INDEX_NONE;
+	/** 방장이 다음 서버 시도를 게시할 수 있는 시각(모든 서버가 사용 중이면 잠시 쉰다). */
+	double NextServerAttemptTime = 0.0;
+	/** 현재 서버로 접속을 시작한 시각. 응답 없는 서버를 감지하는 데 쓴다. */
+	double ServerConnectStartTime = 0.0;
+	void HandleServerConnectFailure(UWorld* FailedWorld, const FString& Error, bool bPendingConnection);
+	bool PublishServerAttempt(uint64 LobbyId, int32 Attempt);
 	void ResetStateForMatchReturn();
 	bool TickCompletedMatchCleanup(float DeltaTime);
 	FTSTicker::FDelegateHandle CompletionCleanupTicker;
@@ -185,6 +205,8 @@ private:
 	void HandleLobbyMemberLeft(FName SessionName, const FUniqueNetId& MemberId, EOnSessionParticipantLeftReason Reason);
 	void BeginLobbySearchOrCreate();
 	void RefreshLobbyPlayerCount();
+	// Steam이 넘겨준 현재 로비 소유자를 반영한다. 로컬이 새 소유자가 되면 방장 역할을 이어받는다.
+	void SyncMatchLobbyOwner(uint64 LobbyId);
 	void InvitePartyMembersToMatchLobby();
 	void RefreshPartyRoster();
 	void HandleSessionFailure(const FUniqueNetId& PlayerId, ESessionFailure::Type FailureType);

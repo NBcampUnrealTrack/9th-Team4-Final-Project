@@ -15,15 +15,9 @@
 #include "Player/State/NF_PlayerState.h"
 #include "Player/Controller/NF_PlayerController.h"
 #include "TimerManager.h"
-#include "AbilitySystemComponent.h"
-#include "GameFramework/Pawn.h"
-#include "GamePlay/Combat/Components/NF_PlayerLifeComponent.h"
 
 namespace
 {
-	constexpr int32 ExpectedPlayerCount = NF_MatchRules::PlayerCount;
-	constexpr int32 ExpectedTeamCount = NF_MatchRules::TeamCount;
-	constexpr int32 PlayersPerTeam = NF_MatchRules::PlayersPerTeam;
 	constexpr float ServerExitDelaySeconds = 3.0f;
 	const FName DedicatedMatchSessionName = NAME_GameSession;
 }
@@ -79,10 +73,13 @@ bool UNF_DedicatedMatchSubsystem::SubmitTeamAssignments(
 		return false;
 	}
 
+	// 팀 배정은 이 서버를 연 GameMode의 매치 규칙(8인/2v2/1v1)으로 검증한다.
+	const FNFMatchQueueDefinition& Rules = GameMode->GetMatchDefinition();
 	FString ValidationError;
-	if (!ValidateTeamAssignments(Teams, ValidationError))
+	if (!ValidateTeamAssignments(Teams, Rules, ValidationError))
 	{
-		UE_LOG(LogProject_NF, Warning, TEXT("Rejected lobby team assignment: %s"), *ValidationError);
+		UE_LOG(LogProject_NF, Warning, TEXT("팀 배정 거절. Queue=%s Reason=%s"),
+			*Rules.QueueId.ToString(), *ValidationError);
 		return false;
 	}
 
@@ -145,11 +142,11 @@ bool UNF_DedicatedMatchSubsystem::SubmitTeamAssignments(
 }
 
 bool UNF_DedicatedMatchSubsystem::ValidateTeamAssignments(
-	const TArray<FNFMatchTeamAssignment>& Teams, FString& OutError) const
+	const TArray<FNFMatchTeamAssignment>& Teams, const FNFMatchQueueDefinition& Rules, FString& OutError) const
 {
-	if (Teams.Num() != ExpectedTeamCount)
+	if (Teams.Num() != Rules.TeamCount)
 	{
-		OutError = FString::Printf(TEXT("expected %d teams, received %d"), ExpectedTeamCount, Teams.Num());
+		OutError = FString::Printf(TEXT("expected %d teams, received %d"), Rules.TeamCount, Teams.Num());
 		return false;
 	}
 
@@ -159,9 +156,9 @@ bool UNF_DedicatedMatchSubsystem::ValidateTeamAssignments(
 	for (int32 TeamIndex = 0; TeamIndex < Teams.Num(); ++TeamIndex)
 	{
 		const FNFMatchTeamAssignment& Team = Teams[TeamIndex];
-		if (Team.Players.Num() != PlayersPerTeam)
+		if (Team.Players.Num() != Rules.PlayersPerTeam)
 		{
-			OutError = FString::Printf(TEXT("team %d must have exactly %d players"), TeamIndex + 1, PlayersPerTeam);
+			OutError = FString::Printf(TEXT("team %d must have exactly %d players"), TeamIndex + 1, Rules.PlayersPerTeam);
 			return false;
 		}
 
@@ -191,16 +188,16 @@ bool UNF_DedicatedMatchSubsystem::ValidateTeamAssignments(
 		}
 	}
 
-	if (PlayerIds.Num() != ExpectedPlayerCount)
+	if (PlayerIds.Num() != Rules.PlayerCount)
 	{
-		OutError = FString::Printf(TEXT("expected %d unique players, received %d"), ExpectedPlayerCount, PlayerIds.Num());
+		OutError = FString::Printf(TEXT("expected %d unique players, received %d"), Rules.PlayerCount, PlayerIds.Num());
 		return false;
 	}
 	for (const TPair<FString, TArray<FNFQueuedPlayer>>& Party : Parties)
 	{
-		if (Party.Value.Num() > 2)
+		if (Party.Value.Num() > Rules.MaxPartySize)
 		{
-			OutError = FString::Printf(TEXT("party %s exceeds the two-player limit"), *Party.Key);
+			OutError = FString::Printf(TEXT("party %s exceeds the %d-player limit"), *Party.Key, Rules.MaxPartySize);
 			return false;
 		}
 		const FString& LeaderId = Party.Value[0].PartyLeaderId;
@@ -241,15 +238,21 @@ FString UNF_DedicatedMatchSubsystem::MakeAssignmentSignature(const TArray<FNFMat
 
 void UNF_DedicatedMatchSubsystem::TryApplyTeamAssignments()
 {
-	if (bTeamAssignmentsApplied || SubmittedPlayerIds.Num() != ExpectedPlayerCount)
+	if (bTeamAssignmentsApplied)
 	{
 		return;
 	}
 
+	// 인원 검사보다 먼저 서버 GameMode의 규칙을 읽어야 1v1·2v2에서도 팀 배정이 시작된다.
 	UWorld* World = GetWorld();
+	const ANF_GameMode* GameMode = World ? World->GetAuthGameMode<ANF_GameMode>() : nullptr;
 	ANF_GameState* GameState = World ? World->GetGameState<ANF_GameState>() : nullptr;
-	if (!World || World->GetNetMode() == NM_Client || !GameState
-		|| GameState->PlayerArray.Num() != ExpectedPlayerCount)
+	if (!World || World->GetNetMode() == NM_Client || !GameMode || !GameState)
+	{
+		return;
+	}
+	const int32 ExpectedPlayerCount = GameMode->GetMatchDefinition().PlayerCount;
+	if (SubmittedPlayerIds.Num() != ExpectedPlayerCount || GameState->PlayerArray.Num() != ExpectedPlayerCount)
 	{
 		return;
 	}
@@ -264,11 +267,9 @@ void UNF_DedicatedMatchSubsystem::TryApplyTeamAssignments()
 			return;
 		}
 		ConnectedStates.Add(PlayerState);
-		APawn* Pawn = PlayerState->GetPawn();
-		UAbilitySystemComponent* ASC = PlayerState->GetAbilitySystemComponent();
-		// Clients retry submission while Waiting. Do not consume the one-shot event before GAS/Pawns are ready.
-		if (!IsValid(Pawn) || !IsValid(ASC) || ASC->GetAvatarActor() != Pawn ||
-			!Pawn->FindComponentByClass<UNF_PlayerLifeComponent>()) return;
+		// Do not wait for Pawns/GAS here: ANF_GameMode::RestartPlayer only spawns Pawns after a TeamId is
+		// assigned, so requiring a Pawn first deadlocked the match in Waiting. The GameMode spawns the
+		// initial Pawns in HandleServerTeamIdsAssigned and waits for GAS in TryCompleteInitialTeamSpawns.
 	}
 	if (ConnectedStates.Num() != ExpectedPlayerCount)
 	{

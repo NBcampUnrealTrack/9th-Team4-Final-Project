@@ -1,0 +1,76 @@
+﻿<#
+  같은 PC에서 모드별 데디 서버를 띄우고, 매치가 끝나 꺼지거나 크래시가 나면 같은 모드로 다시 띄운다.
+  서버는 한 판이 끝나면 스스로 종료하므로(한 프로세스 = 한 매치) 이 스크립트가 항상 켜져 있어야 한다.
+
+  모드는 실행 인자의 ?game= 으로 고정된다. 서버는 다른 모드의 그룹을 거절하고(NF_SERVER_BUSY),
+  그 그룹은 같은 모드의 다음 서버로 넘어간다. 같은 모드에 서버가 두 개면 하나가 재시작하는 동안 다른 하나가 받는다.
+
+  사용 (서버 패키지 폴더, Project_NFServer.exe 옆에 두고):
+    powershell -ExecutionPolicy Bypass -File .\RunDedicatedServers.ps1
+    powershell -ExecutionPolicy Bypass -File .\RunDedicatedServers.ps1 -Only standard_8
+  종료: 이 창에서 Ctrl+C (실행 중인 서버는 그대로 남으니 작업 관리자에서 닫는다)
+
+  포트포워딩/방화벽: UDP 게임 포트(7777~)와 Steam 조회 포트(27015~)를 연다.
+  포트는 클라이언트 Config/DefaultGame.ini [NF.Matchmaking] 의 주소 목록과 맞춘다.
+    standard_8 -> DedicatedServerAddresses, duo_4 -> ServerAddresses_duo_4, duel_2 -> ServerAddresses_duel_2
+#>
+param(
+    # 이 큐들만 띄운다(예: -Only standard_8,duo_4). 비우면 전부.
+    [string[]]$Only = @(),
+    [int]$QueryPortBase = 27015,
+    [string]$ServerExe = "",
+    [string]$Map = "/Game/ProjectNF/Dev/Level/MainLevel/MainLevel",
+    [string]$ExtraArgs = "",
+    [int]$RestartDelaySeconds = 2
+)
+
+# 서버 PC 사양에 맞게 줄이거나 늘린다. 같은 큐에 포트를 두 개 두면 재시작 중에도 그 모드를 받을 수 있다.
+$GameModeRoot = "/Game/ProjectNF/Dev/Core"
+$Servers = @(
+    @{ Queue = "standard_8"; Port = 7777; Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
+    @{ Queue = "standard_8"; Port = 7778; Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
+    @{ Queue = "duo_4";      Port = 7779; Game = "$GameModeRoot/BP_NF_GameMode2v2.BP_NF_GameMode2v2_C" },
+    @{ Queue = "duel_2";     Port = 7780; Game = "$GameModeRoot/BP_NF_GameMode1v1.BP_NF_GameMode1v1_C" }
+)
+
+$ErrorActionPreference = "Stop"
+if (-not $ServerExe) { $ServerExe = Join-Path $PSScriptRoot "Project_NFServer.exe" }
+if (-not (Test-Path $ServerExe)) {
+    Write-Host "서버 실행 파일이 없습니다: $ServerExe" -ForegroundColor Red
+    exit 1
+}
+if ($Only.Count -gt 0) { $Servers = @($Servers | Where-Object { $Only -contains $_.Queue }) }
+if ($Servers.Count -eq 0) {
+    Write-Host "띄울 서버가 없습니다. -Only 값을 확인하세요." -ForegroundColor Red
+    exit 1
+}
+
+# 서버마다 프로세스 하나. 인덱스로 조회 포트를 나눈다.
+$procs = @{}
+
+function Start-NFServer([int]$Index) {
+    $server = $Servers[$Index]
+    $queryPort = $QueryPortBase + $Index
+    $argLine = "$Map`?game=$($server.Game) -port=$($server.Port) -QueryPort=$queryPort $ExtraArgs".Trim()
+    $proc = Start-Process -FilePath $ServerExe -ArgumentList $argLine -PassThru
+    Write-Host ("[{0:HH:mm:ss}] 서버 시작  queue={1} port={2} queryport={3} pid={4}" -f (Get-Date), $server.Queue, $server.Port, $queryPort, $proc.Id)
+    return $proc
+}
+
+for ($i = 0; $i -lt $Servers.Count; $i++) {
+    $procs[$i] = Start-NFServer $i
+}
+
+Write-Host "서버 $($Servers.Count)개 감시 중. Ctrl+C로 감시를 멈춥니다."
+while ($true) {
+    Start-Sleep -Seconds 1
+    for ($i = 0; $i -lt $Servers.Count; $i++) {
+        $proc = $procs[$i]
+        if ($proc.HasExited) {
+            $server = $Servers[$i]
+            Write-Host ("[{0:HH:mm:ss}] 서버 종료  queue={1} port={2} exit={3} -> {4}초 뒤 재시작" -f (Get-Date), $server.Queue, $server.Port, $proc.ExitCode, $RestartDelaySeconds)
+            Start-Sleep -Seconds $RestartDelaySeconds
+            $procs[$i] = Start-NFServer $i
+        }
+    }
+}
