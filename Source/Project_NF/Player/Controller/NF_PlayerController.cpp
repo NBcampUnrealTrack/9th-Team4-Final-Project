@@ -195,10 +195,10 @@ void ANF_PlayerController::BindInputButton()
 	EIC->BindAction(NF_PlayerControllerDataAsset->ZoomToggleSettingButton, ETriggerEvent::Started, this, 
 		&ThisClass::TryAction, ENF_PlayerActionType::ToggleSettingButton);
 	
-	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Next_Button, ETriggerEvent::Started, this,
+	/*EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Next_Button, ETriggerEvent::Started, this,
 	&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Next);
 	EIC->BindAction(NF_PlayerControllerDataAsset->TestVisualMesh_Pre_Button, ETriggerEvent::Started, this,
-		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Pre);
+		&ThisClass::TryAction, ENF_PlayerActionType::TestMeshSwap_Pre);*/
 	
 	
 	//Attack
@@ -279,13 +279,13 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 		if (IsFromScoreboardButton(PlayerActionType) == true) return;
 		
 	
-		//Toggle 옵션 키 (test용도)
+		/*Toggle 옵션 키 (test용도)
 		if (PlayerActionType == ENF_PlayerActionType::ToggleSettingButton)
 		{
 			bIsToggleZoom_PC = !bIsToggleZoom_PC;
 			UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("토글 실행 %d"), bIsToggleZoom_PC));
 			return;
-		}
+		}*/
 		
 		if (PlayerActionType == ENF_PlayerActionType::ZoomIn || PlayerActionType == ENF_PlayerActionType::ZoomOut)
 		{
