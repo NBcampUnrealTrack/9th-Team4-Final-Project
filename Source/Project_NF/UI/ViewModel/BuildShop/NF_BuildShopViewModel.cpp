@@ -432,6 +432,9 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			ItemData.bIsEquipped = EquippedItemIds.Contains(ItemData.ItemId);
 			ItemData.bIsSelected = DraftItemIds.Contains(ItemData.ItemId) && PickedItemIds.Contains(ItemData.ItemId);
 			
+			// ItemData.RequiredPlayerLevel = Row.RequiredPlayerLevel;
+			// ItemData.bLevelLocked = Row.bLevelLocked;
+			// ItemData.bCanSelect = bCanEdit && !Row.bLevelLocked;
 			ItemData.bCanSelect = bCanEdit;
 			if (!bCanEdit)
 			{
@@ -443,6 +446,13 @@ void UNF_BuildShopViewModel::RefreshFromModel()
 			{
 				ItemData.CannotSelectReason = FText::FromString(TEXT("코스트가 부족합니다."));
 			}
+			
+			// if (bCanEdit && Row.bLevelLocked)
+			// {
+			// 	ItemData.CannotSelectReason = FText::Format(
+			// 		FText::FromString(TEXT("플레이어 레벨 {0}에 해금됩니다.")),
+			// 		FText::AsNumber(Row.RequiredPlayerLevel));
+			// }
 			
 			ItemData.TargetSlotIndex = Row.SlotIndex;
 			ItemData.CostAfterSelection = Row.CostAfterSelection;
