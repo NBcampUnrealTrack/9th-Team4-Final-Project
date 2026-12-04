@@ -156,8 +156,16 @@ private:
 	double ServerHandoffDeadline = 0.0;
 	bool bServerTravelRequested = false;
 	FString ConfiguredServerAddress;
-	/** 공유 서버 주소 목록([NF.Matchmaking] DedicatedServerAddresses). 거절되면 다음 주소로 넘어간다. */
-	TArray<FString> ConfiguredServerAddresses;
+	/**
+	 * 큐별 서버 주소 목록. 각 서버는 해당 큐의 BP GameMode로 미리 실행되어 있어야 한다(Scripts/RunDedicatedServers.ps1).
+	 * 거절되면 같은 큐의 다음 주소로 넘어간다.
+	 * standard_8은 [NF.Matchmaking] DedicatedServerAddresses(없으면 DedicatedServerAddress / -NFServerAddress=),
+	 * 그 밖의 큐는 [NF.Matchmaking] ServerAddresses_<QueueId>(예: ServerAddresses_duo_4)에서 읽는다.
+	 */
+	TMap<FName, TArray<FString>> ServerAddressesByQueue;
+	/** 지금 매칭 중인 큐(ActiveQueueDefinition)의 서버 주소 목록. 없으면 빈 배열. */
+	const TArray<FString>& GetActiveQueueServerAddresses() const;
+	void LoadServerAddressesByQueue();
 	/** Explicit -NFServerAddress= for this client only (not published to the lobby). Only its host is used. */
 	FString LocalOverrideServerAddress;
 	/** 이 클라이언트가 거절당한 서버 시도 번호. 방장이 다음 번호를 게시할 때까지 재접속하지 않는다. */

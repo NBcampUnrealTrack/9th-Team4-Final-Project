@@ -39,7 +39,8 @@ public:
 	FNFOnServerTeamIdsAssigned OnServerTeamIdsAssigned;
 
 private:
-	bool ValidateTeamAssignments(const TArray<FNFMatchTeamAssignment>& Teams, FString& OutError) const;
+	bool ValidateTeamAssignments(const TArray<FNFMatchTeamAssignment>& Teams,
+		const FNFMatchQueueDefinition& Rules, FString& OutError) const;
 	FString MakeAssignmentSignature(const TArray<FNFMatchTeamAssignment>& Teams) const;
 	void TryApplyTeamAssignments();
 	void ScheduleDedicatedServerExit();

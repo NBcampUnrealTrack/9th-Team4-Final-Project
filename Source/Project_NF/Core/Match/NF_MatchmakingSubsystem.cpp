@@ -75,6 +75,26 @@ namespace
 		if (LocalHost.IsEmpty() || !PublishedAddress.Split(TEXT(":"), &PublishedHost, &PublishedPort)) return PublishedAddress;
 		return LocalHost + TEXT(":") + PublishedPort;
 	}
+
+	// -NFLocalMatchAddress= / 로컬 로비 테스트용 4인 개인전 규칙. 정식 큐와 섞이지 않도록 QueueId를 따로 둔다.
+	FNFMatchQueueDefinition MakeLocalTestQueueDefinition()
+	{
+		FNFMatchQueueDefinition Definition;
+		Definition.QueueId = FName(TEXT("local_test"));
+		Definition.DisplayName = FText::FromString(TEXT("Local Test"));
+		Definition.PlayersPerTeam = 1;
+		Definition.TeamCount = NF_LocalMatchRules::PlayerCount;
+		Definition.PlayerCount = NF_LocalMatchRules::PlayerCount;
+		Definition.MaxPartySize = 1;
+		return Definition;
+	}
+
+	void ReadServerAddressList(const TCHAR* Key, TArray<FString>& OutAddresses)
+	{
+		OutAddresses.Reset();
+		GConfig->GetArray(TEXT("NF.Matchmaking"), Key, OutAddresses, GGameIni);
+		OutAddresses.RemoveAll([](const FString& Address) { return !IsServerEndpoint(Address); });
+	}
 	const ANSICHAR* LobbyQueueIdKey = "NF_QUEUE_ID";
 
 	uint64 GetSteamLobbyId(IOnlineSessionPtr Sessions, FName SessionName)
@@ -189,13 +209,6 @@ void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		// No shared address packaged: fall back to publishing the explicit one, as before.
 		ConfiguredServerAddress = LocalOverrideServerAddress;
 	}
-	// 서버 여러 개(같은 PC의 7777/7778 등)를 순서대로 시도한다. 목록이 없으면 기존 단일 주소를 쓴다.
-	GConfig->GetArray(TEXT("NF.Matchmaking"), TEXT("DedicatedServerAddresses"), ConfiguredServerAddresses, GGameIni);
-	ConfiguredServerAddresses.RemoveAll([](const FString& Address) { return !IsServerEndpoint(Address); });
-	if (ConfiguredServerAddresses.IsEmpty() && IsServerEndpoint(ConfiguredServerAddress))
-	{
-		ConfiguredServerAddresses.Add(ConfiguredServerAddress);
-	}
 	ServerHandoffTicker = FTSTicker::GetCoreTicker().AddTicker(
 		FTickerDelegate::CreateUObject(this, &ThisClass::TickServerHandoff), 0.5f);
 	if (GEngine)
@@ -215,16 +228,20 @@ void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(
 		this, &ThisClass::HandlePostLoadMap);
 
-	FNFMatchQueueDefinition DefaultQueue;
+	// 로비와 서버 GameMode가 같은 QueueId·정원·팀 구성·파티 제한을 읽도록 공용 규칙으로 등록한다. 기본 선택은 standard_8.
+	const FNFMatchQueueDefinition StandardDefinition;
+	RegisterMatchQueueDefinition(StandardDefinition);
+	RegisterMatchQueueDefinition(NF_MatchRules::MakeDuo2v2Definition());
+	RegisterMatchQueueDefinition(NF_MatchRules::MakeDuel1v1Definition());
+	ActiveQueueDefinition = StandardDefinition;
 	FString LocalMatchAddress;
 	if (FParse::Value(FCommandLine::Get(), TEXT("NFLocalMatchAddress="), LocalMatchAddress))
 	{
-		DefaultQueue.PlayerCount = NF_LocalMatchRules::PlayerCount;
-		DefaultQueue.PlayersPerTeam = 1;
-		DefaultQueue.MaxPartySize = 1;
+		// 로컬 테스트는 별도 큐로 선택만 바꾼다. 정식 큐(standard_8)의 규칙은 덮어쓰지 않는다.
+		ActiveQueueDefinition = MakeLocalTestQueueDefinition();
+		RegisterMatchQueueDefinition(ActiveQueueDefinition);
 	}
-	RegisterMatchQueueDefinition(DefaultQueue);
-	ActiveQueueDefinition = DefaultQueue;
+	LoadServerAddressesByQueue();
 	if (IOnlineSubsystem* OnlineSubsystem = Online::GetSubsystem(GetWorld()))
 	{
 		SessionInterface = OnlineSubsystem->GetSessionInterface();
@@ -634,9 +651,8 @@ void UNF_MatchmakingSubsystem::UpdateLocalLobbyState(bool bQueued, int32 PlayerC
 	{
 		LocalMatchMapPackageName = MatchMapPackageName;
 	}
-	ActiveQueueDefinition.PlayerCount = NF_LocalMatchRules::PlayerCount;
-	ActiveQueueDefinition.PlayersPerTeam = 1;
-	ActiveQueueDefinition.MaxPartySize = 1;
+	// 로컬 로비는 별도 큐로 선택만 바꾼다. 현재 선택된 정식 큐의 규칙을 덮어쓰지 않는다.
+	ActiveQueueDefinition = MakeLocalTestQueueDefinition();
 	RegisterMatchQueueDefinition(ActiveQueueDefinition);
 	QueuedPlayerCount = FMath::Clamp(PlayerCount, 0, NF_LocalMatchRules::PlayerCount);
 	OnQueueCountChanged.Broadcast(QueuedPlayerCount, NF_LocalMatchRules::PlayerCount);
@@ -731,7 +747,15 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	SyncMatchLobbyOwner(LobbyId);
 	FString Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
 	int32 Attempt = FCString::Atoi(*GetSteamLobbyData(LobbyId, LobbyServerAttemptKey));
-	if (bIsLobbyLeader && !ConfiguredServerAddresses.IsEmpty())
+	if (bIsLobbyLeader && Address.IsEmpty() && GetActiveQueueServerAddresses().IsEmpty())
+	{
+		// 로비에 모은 인원과 다른 모드의 서버로 가지 않도록, 선택한 큐 전용 서버가 없으면 바로 실패시킨다.
+		UE_LOG(LogProject_NF, Error, TEXT("[MatchHandoff] No server address configured for queue %s."),
+			*ActiveQueueDefinition.QueueId.ToString());
+		FailServerHandoff(TEXT("선택한 매치 모드의 서버 주소가 유효하지 않습니다."));
+		return true;
+	}
+	if (bIsLobbyLeader)
 	{
 		// 첫 시도는 첫 번째 서버, 방장이 거절당하면 다음 서버를 게시한다.
 		const bool bFirstAttempt = Address.IsEmpty();
@@ -740,7 +764,7 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 		{
 			if (!PublishServerAttempt(LobbyId, bFirstAttempt ? 0 : Attempt + 1))
 			{
-				FailServerHandoff(TEXT("서버 주소 게시에 실패했습니다. DedicatedServerAddresses 설정을 확인하세요."));
+				FailServerHandoff(TEXT("매치 서버 주소를 로비에 게시하지 못했습니다."));
 				return true;
 			}
 			Address = GetSteamLobbyData(LobbyId, LobbyServerAddressKey);
@@ -775,22 +799,58 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	bServerTravelRequested = true;
 	ServerConnectStartTime = FPlatformTime::Seconds();
 	SetMatchState(ENFMatchState::ServerConnecting);
-	// 같은 로비 8명은 같은 토큰을 보내므로 서버가 이 그룹으로 잠기고 다른 그룹은 거절된다.
-	const FString TravelUrl = FString::Printf(TEXT("%s?%s=%llu"), *Address, ANF_MatchGameSession::MatchTokenOption, LobbyId);
+	// 같은 로비 인원은 같은 토큰을 보내므로 서버가 이 그룹으로 잠기고 다른 그룹은 거절된다.
+	// 큐 ID도 함께 보내 서버의 GameMode 모드와 다르면 거절(다음 서버로 이동)되게 한다.
+	const FString TravelUrl = FString::Printf(TEXT("%s?%s=%llu?%s=%s"), *Address, ANF_MatchGameSession::MatchTokenOption, LobbyId,
+		ANF_MatchGameSession::MatchQueueOption, *ActiveQueueDefinition.QueueId.ToString());
 	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Connecting to %s (attempt %d) with %d teams"),
 		*TravelUrl, Attempt, PendingMatchTeams.Num());
 	PC->ClientTravel(TravelUrl, TRAVEL_Absolute);
 	return true;
 }
 
+void UNF_MatchmakingSubsystem::LoadServerAddressesByQueue()
+{
+	ServerAddressesByQueue.Reset();
+	// 서버는 모드별 GameMode로 미리 실행된다. 각 큐는 자기 모드로 뜬 서버 목록만 쓴다.
+	for (const TPair<FName, FNFMatchQueueDefinition>& Queue : MatchQueueDefinitions)
+	{
+		TArray<FString> Addresses;
+		ReadServerAddressList(*FString::Printf(TEXT("ServerAddresses_%s"), *Queue.Key.ToString()), Addresses);
+		if (Queue.Key == NF_MatchRules::DefaultQueueId && Addresses.IsEmpty())
+		{
+			// 기존 8인 경로: 서버 여러 개(같은 PC의 7777/7778 등)를 순서대로 시도한다. 목록이 없으면 단일 주소를 쓴다.
+			ReadServerAddressList(TEXT("DedicatedServerAddresses"), Addresses);
+			if (Addresses.IsEmpty() && IsServerEndpoint(ConfiguredServerAddress))
+			{
+				Addresses.Add(ConfiguredServerAddress);
+			}
+		}
+		if (!Addresses.IsEmpty())
+		{
+			UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Queue %s servers: %s"),
+				*Queue.Key.ToString(), *FString::Join(Addresses, TEXT(", ")));
+			ServerAddressesByQueue.Add(Queue.Key, MoveTemp(Addresses));
+		}
+	}
+}
+
+const TArray<FString>& UNF_MatchmakingSubsystem::GetActiveQueueServerAddresses() const
+{
+	static const TArray<FString> Empty;
+	const TArray<FString>* Addresses = ServerAddressesByQueue.Find(ActiveQueueDefinition.QueueId);
+	return Addresses ? *Addresses : Empty;
+}
+
 bool UNF_MatchmakingSubsystem::PublishServerAttempt(const uint64 LobbyId, const int32 Attempt)
 {
-	if (ConfiguredServerAddresses.IsEmpty() || LobbyId == 0 || !SteamMatchmaking() || !SteamUser()
+	const TArray<FString>& ServerAddresses = GetActiveQueueServerAddresses();
+	if (ServerAddresses.IsEmpty() || LobbyId == 0 || !SteamMatchmaking() || !SteamUser()
 		|| SteamMatchmaking()->GetLobbyOwner(CSteamID(LobbyId)) != SteamUser()->GetSteamID())
 	{
 		return false;
 	}
-	const FString& Address = ConfiguredServerAddresses[Attempt % ConfiguredServerAddresses.Num()];
+	const FString& Address = ServerAddresses[Attempt % ServerAddresses.Num()];
 	// 주소를 먼저 바꾸고 시도 번호를 나중에 바꾼다. 반대로 하면 클라이언트가 새 번호와 옛 주소를 함께 읽어
 	// 이미 거절된 서버로 다시 접속한다.
 	if (!SetSteamLobbyData(LobbyId, LobbyServerAddressKey, Address)
@@ -837,8 +897,8 @@ void UNF_MatchmakingSubsystem::HandleServerConnectFailure(UWorld* FailedWorld, c
 
 	FailedServerAttempt = FCString::Atoi(*GetSteamLobbyData(LobbyId, LobbyServerAttemptKey));
 	// 한 바퀴를 다 돌았으면(모든 서버가 사용 중) 잠시 쉬었다가 처음 서버부터 다시 시도한다.
-	const bool bWrapsAround = !ConfiguredServerAddresses.IsEmpty()
-		&& (FailedServerAttempt + 1) % ConfiguredServerAddresses.Num() == 0;
+	const int32 ServerCount = GetActiveQueueServerAddresses().Num();
+	const bool bWrapsAround = ServerCount > 0 && (FailedServerAttempt + 1) % ServerCount == 0;
 	NextServerAttemptTime = FPlatformTime::Seconds() + (bWrapsAround ? AllServersBusyRetrySeconds : 0.0);
 	bServerTravelRequested = false;
 	PendingDedicatedServerAddress.Reset();

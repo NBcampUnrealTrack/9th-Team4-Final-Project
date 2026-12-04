@@ -226,10 +226,23 @@ FNF_EscapeValidationResult UNF_EscapeComponent::EvaluateEscapeRequest(ANF_Escape
 		TeamMembers.Add(Member);
 	}
 
-	// 현재 매치 규칙은 2인 1팀이다.
-	if (TeamMembers.Num() != 2)
+	const int32 PlayersPerTeam = GameMode->GetMatchDefinition().PlayersPerTeam;
+	if (TeamMembers.Num() != PlayersPerTeam)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeamMemberCount Count=%d TeamId=%d"), TeamMembers.Num(), Holder->NF_TeamID);
+		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: TeamMemberCount Expected=%d Count=%d TeamId=%d"),
+			PlayersPerTeam, TeamMembers.Num(), Holder->NF_TeamID);
+		return Result;
+	}
+
+	if (!CanHolderContinueEscape(*Holder, *Zone))
+	{
+		return Result;
+	}
+
+	if (PlayersPerTeam == 1)
+	{
+		Result.Holder = Holder;
+		Result.State = ENF_EscapeValidationState::SoloReady;
 		return Result;
 	}
 
@@ -246,11 +259,6 @@ FNF_EscapeValidationResult UNF_EscapeComponent::EvaluateEscapeRequest(ANF_Escape
 	if (!IsValid(Teammate))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Escape] ValidationRejected: MissingTeammate"));
-		return Result;
-	}
-
-	if (!CanHolderContinueEscape(*Holder, *Zone))
-	{
 		return Result;
 	}
 
@@ -314,9 +322,10 @@ bool UNF_EscapeComponent::TryStartEscape(ANF_EscapeZone* Zone, ANF_PlayerState* 
 				ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed));
 		}
 	}
-	if (!IsValid(Validation.Holder) || !IsValid(Validation.Teammate)) return false;
+	if (!IsValid(Validation.Holder)) return false;
+	if (Validation.State == ENF_EscapeValidationState::TeamReady && !IsValid(Validation.Teammate)) return false;
 
-	// 최초 상호작용은 팀원이 범위 안에 있거나 이미 사망한 경우에만 허용한다.
+	// 팀원 대기 상태에서는 최초 카운트다운을 시작할 수 없다.
 	if (Validation.State != ENF_EscapeValidationState::TeamReady &&
 		Validation.State != ENF_EscapeValidationState::SoloReady)
 	{

@@ -20,6 +20,8 @@ public:
 	static const TCHAR* BusyErrorCode;
 	/** 접속 URL 옵션 이름. */
 	static const TCHAR* MatchTokenOption;
+	/** 로비에서 매칭된 큐 ID를 담는 접속 URL 옵션 이름. 서버 GameMode의 QueueId와 다르면 거절한다. */
+	static const TCHAR* MatchQueueOption;
 
 	virtual FString ApproveLogin(const FString& Options) override;
 

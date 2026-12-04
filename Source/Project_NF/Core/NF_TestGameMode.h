@@ -23,6 +23,10 @@ public:
 
 protected:
 	virtual bool ShouldUseDedicatedMatchSubsystem() const override;
+	virtual int32 GetRequiredPlayerCount() const override { return InitialRequiredPlayers; }
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Match")
+	int32 InitialRequiredPlayers;
 
 private:
 	bool ValidateEscapeTestRequester(const ANF_GameState& NFGameState, ANF_PlayerState* Requester, FString& OutMessage) const;
