@@ -2,10 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Templates/SharedPointer.h"
 #include "TimerManager.h"
 #include "NF_MonsterLightningStrike.generated.h"
 
 class ANF_Monster;
+class UAbilitySystemComponent;
 class UGameplayEffect;
 class UNiagaraSystem;
 class UNiagaraComponent;
@@ -16,9 +18,11 @@ class PROJECT_NF_API ANF_MonsterLightningStrike : public AActor
 {
 	GENERATED_BODY()
 public:
+	using FDamageTargets = TSet<TWeakObjectPtr<UAbilitySystemComponent>>;
+
 	ANF_MonsterLightningStrike();
 	void InitializeStrike(float InDelay, float InRadius, float InMultiplier,
-		TSubclassOf<UGameplayEffect> InDamageEffect);
+		TSubclassOf<UGameplayEffect> InDamageEffect, const TSharedRef<FDamageTargets>& InDamagedTargets);
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -44,6 +48,7 @@ private:
 	TObjectPtr<UNiagaraComponent> StrikeComponent;
 	UPROPERTY(Transient)
 	TSubclassOf<UGameplayEffect> DamageEffect;
+	TSharedPtr<FDamageTargets> DamagedTargets;
 	float StrikeDelay = 0.7f;
 	float DamageRadius = 180.0f;
 	float DamageMultiplier = 1.5f;

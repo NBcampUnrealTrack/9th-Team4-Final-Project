@@ -21,12 +21,14 @@ ANF_MonsterLightningStrike::ANF_MonsterLightningStrike()
 }
 
 void ANF_MonsterLightningStrike::InitializeStrike(float InDelay, float InRadius,
-	float InMultiplier, TSubclassOf<UGameplayEffect> InDamageEffect)
+	float InMultiplier, TSubclassOf<UGameplayEffect> InDamageEffect,
+	const TSharedRef<FDamageTargets>& InDamagedTargets)
 {
 	StrikeDelay = InDelay;
 	DamageRadius = InRadius;
 	DamageMultiplier = InMultiplier;
 	DamageEffect = InDamageEffect;
+	DamagedTargets = InDamagedTargets;
 }
 
 void ANF_MonsterLightningStrike::BeginPlay()
@@ -50,9 +52,11 @@ void ANF_MonsterLightningStrike::BeginPlay()
 
 void ANF_MonsterLightningStrike::Strike()
 {
+	if (!HasAuthority() || bStruck) { return; }
+
 	const ANF_Monster* Monster = Cast<ANF_Monster>(GetOwner());
 	UAbilitySystemComponent* SourceASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
-	if (!IsValid(Monster) || Monster->IsDead() || !IsValid(SourceASC) || !DamageEffect
+	if (!IsValid(Monster) || Monster->IsDead() || !IsValid(SourceASC) || !DamageEffect || !DamagedTargets
 		|| SourceASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_Stunned)
 		|| SourceASC->HasMatchingGameplayTag(NFTag_Monster::State_Monster_HitReact))
 	{
@@ -70,13 +74,14 @@ void ANF_MonsterLightningStrike::Strike()
 	TArray<FOverlapResult> Hits;
 	GetWorld()->OverlapMultiByObjectType(Hits, GetActorLocation(), FQuat::Identity, Objects,
 		FCollisionShape::MakeSphere(DamageRadius), Query);
-	TSet<UAbilitySystemComponent*> DamagedTargets;
 	for (const FOverlapResult& Hit : Hits)
 	{
 		AActor* TargetActor = Hit.GetActor();
 		if (!ANF_MonsterAIController::IsValidPlayerTarget(TargetActor)) { continue; }
 		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetActor);
-		if (!IsValid(TargetASC) || DamagedTargets.Contains(TargetASC)) { continue; }
+		if (!IsValid(TargetASC)) { continue; }
+		const TWeakObjectPtr<UAbilitySystemComponent> TargetKey(TargetASC);
+		if (DamagedTargets->Contains(TargetKey)) { continue; }
 		FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
 		Context.AddSourceObject(this);
 		Context.AddOrigin(GetActorLocation());
@@ -84,8 +89,8 @@ void ANF_MonsterLightningStrike::Strike()
 		if (Spec.IsValid())
 		{
 			Spec.Data->SetSetByCallerMagnitude(NFTag_BossCombat::Data_Damage, Damage);
+			DamagedTargets->Add(TargetKey);
 			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
-			DamagedTargets.Add(TargetASC);
 		}
 	}
 	SetLifeSpan(2.0f);
