@@ -23,8 +23,9 @@ bool UNF_ArmorDataAsset::GetBuildItemData_Implementation(FNF_BuildItemData& OutD
 void UNF_ArmorDataAsset::GetBuildItemStatLines(TArray<FText>& OutLines) const
 {
 	const float TotalDefence = BaseDefence + AdditionalDefence;
-	if (!FMath::IsNearlyZero(TotalDefence))
+	if (!FMath::IsNearlyZero(BaseDefence) || !FMath::IsNearlyZero(AdditionalDefence))
 	{
-		OutLines.Add(FText::Format(FText::FromString(TEXT("방어력 {0}")), FText::AsNumber(TotalDefence)));
+		OutLines.Add(FText::Format(FText::FromString(TEXT("기본 방어력 {0}")), FText::AsNumber(BaseDefence)));
+		OutLines.Add(FText::Format(FText::FromString(TEXT("추가 방어력 {0}")), FText::AsNumber(AdditionalDefence)));
 	}
 }
