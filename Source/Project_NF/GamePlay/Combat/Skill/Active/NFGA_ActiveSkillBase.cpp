@@ -24,12 +24,62 @@
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillSoundActor.h"
+#include "Player/Character/NF_Player.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCameraActor.h"
 
 UNFGA_ActiveSkillBase::UNFGA_ActiveSkillBase()
 {
 	ActivationBlockedTags.AddTag(NFTag_BossCombat::State_Stunned);
 	InitializeNativeSkillDefaults(CreateDefaultSubobject<UNF_ActiveSkillDataAsset>(TEXT("NativeActiveSkillDefaults"), true));
+}
+
+void UNFGA_ActiveSkillBase::PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate,
+	const FGameplayEventData* TriggerEventData)
+{
+	Super::PreActivate(Handle, ActorInfo, ActivationInfo, OnGameplayAbilityEndedDelegate, TriggerEventData);
+	if (IsActive() && ActorInfo && ActorInfo->IsNetAuthority()) { EquipSkillWeapon(); }
+}
+
+void UNFGA_ActiveSkillBase::EquipSkillWeapon()
+{
+	if (SkillWeaponPlayer.IsValid() || (SkillWeaponType != ENF_WeaponType::Sword && SkillWeaponType != ENF_WeaponType::Laser
+		&& SkillWeaponType != ENF_WeaponType::Grenade && SkillWeaponType != ENF_WeaponType::StickyBomb)) { return; }
+	auto* Player = Cast<ANF_Player>(GetAvatarActorFromActorInfo());
+	if (!IsValid(Player) || !Player->HasAuthority() || Player->IsActorBeingDestroyed()) { return; }
+	const ENF_WeaponType PreviousType = Player->GetNF_WeaponType();
+	if (PreviousType < ENF_WeaponType::AR || PreviousType > ENF_WeaponType::SR) { return; }
+	Player->SwitchToSubWeapon(SkillWeaponType);
+	// SwitchToSubWeapon은 무기/메시가 없으면 아무 작업 없이 반환하므로 성공을 확인한다.
+	if (Player->GetNF_WeaponType() != SkillWeaponType) { return; }
+	SkillWeaponPlayer = Player;
+	EquippedSkillWeaponType = SkillWeaponType;
+	Player->ForceNetUpdate();
+	if (!IsActive()) { RestoreSkillWeapon(); }
+}
+
+void UNFGA_ActiveSkillBase::RestoreSkillWeapon()
+{
+	auto* Player = SkillWeaponPlayer.Get();
+	const ENF_WeaponType Type = EquippedSkillWeaponType;
+	SkillWeaponPlayer.Reset();
+	EquippedSkillWeaponType = ENF_WeaponType::None;
+	// 자신이 실제로 교체한 플레이어/무기만 복구한다. 다른 스킬의 교체는 건드리지 않는다.
+	if (IsValid(Player) && Player->HasAuthority() && !Player->IsActorBeingDestroyed()
+		&& Player->GetNF_WeaponType() == Type)
+	{
+		Player->RestorePreviousWeapon();
+		Player->ForceNetUpdate();
+	}
+}
+
+void UNFGA_ActiveSkillBase::OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
+{
+	if (SkillWeaponPlayer.IsValid() && (!ActorInfo || SkillWeaponPlayer.Get() != ActorInfo->AvatarActor.Get()))
+	{
+		RestoreSkillWeapon();
+	}
+	Super::OnAvatarSet(ActorInfo, Spec);
 }
 
 bool UNFGA_ActiveSkillBase::BeginLocalPreview()
@@ -413,6 +463,7 @@ void UNFGA_ActiveSkillBase::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 		bEndAfterCastRecovery = true;
 		return;
 	}
+	RestoreSkillWeapon();
 	if (bWasCancelled || !bSkillVisualInstant) { StopSkillVisual(); }
 	else { ActiveSkillVisual = nullptr; } // Instant 연출은 자체 타이머로 종료한다.
 	bSkillVisualRequested = false;
@@ -822,6 +873,7 @@ bool UNFGA_ActiveSkillBase::CanActivateAbility(FGameplayAbilitySpecHandle Handle
 }
 void UNFGA_ActiveSkillBase::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	RestoreSkillWeapon();
 	if (IsValid(ActiveActivationSound)) { ActiveActivationSound->Destroy(); }
 	ActiveActivationSound = nullptr;
 	CancelCastMontageWait();
