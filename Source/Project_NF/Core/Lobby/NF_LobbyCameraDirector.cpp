@@ -2,6 +2,8 @@
 
 #include "Camera/CameraComponent.h"
 #include "Core/Customization/NF_CharacterPresetSubsystem.h"
+#include "Core/Match/NF_MatchmakingSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Core/Lobby/NF_LobbyCharacterPreview.h"
 #include "Components/AudioComponent.h"
 #include "Core/Audio/NF_AudioSubsystem.h"
@@ -75,10 +77,47 @@ void ANF_LobbyCameraDirector::HandleMatchmakingOpened(UNF_MatchmakingWidget* Mat
 			Previous->OnCancelRequested.RemoveAll(this);
 		}
 		MatchmakingWidget->OnStartRequested.AddUObject(this, &ThisClass::SwitchToMatchingMusic);
-		MatchmakingWidget->OnCancelRequested.AddUObject(this, &ThisClass::SwitchToLobbyMusic);
+		MatchmakingWidget->OnCancelRequested.AddUObject(this, &ThisClass::HandleMatchmakingCanceled);
 		BoundMatchmakingWidget = MatchmakingWidget;
 	}
 	SwitchToMatchingMusic();
+}
+
+void ANF_LobbyCameraDirector::HandleMatchmakingCanceled()
+{
+	SwitchToLobbyMusic();
+	// 취소 버튼의 클릭 처리 도중에 그 버튼이 있는 화면을 지우지 않도록 다음 틱으로 미룬다.
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimerForNextTick(this, &ThisClass::ReturnToLobbyStartScreen);
+	}
+}
+
+void ANF_LobbyCameraDirector::ReturnToLobbyStartScreen()
+{
+	// 취소가 실제로 반영됐을 때만 돌아간다(이미 팀이 확정돼 서버로 넘어가는 중이면 그대로 둔다).
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UNF_MatchmakingSubsystem* Matchmaking = GameInstance ? GameInstance->GetSubsystem<UNF_MatchmakingSubsystem>() : nullptr;
+	if (Matchmaking && Matchmaking->GetMatchState() != ENFMatchState::Canceled && Matchmaking->GetMatchState() != ENFMatchState::Ended)
+	{
+		return;
+	}
+
+	APlayerController* Controller = GetLocalController();
+	ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;
+	UNF_UIManagerSubsystem* UIManager = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (!IsValid(UIManager))
+	{
+		return;
+	}
+	if (UNF_MatchmakingWidget* Widget = BoundMatchmakingWidget.Get())
+	{
+		Widget->OnStartRequested.RemoveAll(this);
+		Widget->OnCancelRequested.RemoveAll(this);
+		UIManager->RemoveWidget(Widget);
+	}
+	BoundMatchmakingWidget.Reset();
+	ShowIntroFinishedScreen();
 }
 
 void ANF_LobbyCameraDirector::SwitchToMatchingMusic()
@@ -258,6 +297,11 @@ void ANF_LobbyCameraDirector::Tick(const float DeltaSeconds)
 }
 
 void ANF_LobbyCameraDirector::HandleIntroFinished()
+{
+	ShowIntroFinishedScreen();
+}
+
+void ANF_LobbyCameraDirector::ShowIntroFinishedScreen()
 {
 	APlayerController* Controller = GetLocalController();
 	ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;

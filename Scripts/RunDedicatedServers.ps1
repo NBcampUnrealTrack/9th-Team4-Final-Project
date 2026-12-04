@@ -2,7 +2,9 @@
   같은 PC에서 모드별 데디 서버를 띄우고, 매치가 끝나 꺼지거나 크래시가 나면 같은 모드로 다시 띄운다.
   서버는 한 판이 끝나면 스스로 종료하므로(한 프로세스 = 한 매치) 이 스크립트가 항상 켜져 있어야 한다.
 
-  모드는 실행 인자의 ?game= 으로 고정된다. 서버는 다른 모드의 그룹을 거절하고(NF_SERVER_BUSY),
+  모드마다 자기 레벨을 연다(8인 MainLevel, 2v2 2v2Level, 1v1 1v1Level).
+  GameMode는 각 레벨 World Settings에도 지정돼 있지만, 실행 인자의 ?game= 으로 한 번 더 고정한다(?game= 이 우선).
+  서버는 다른 모드의 그룹을 거절하고(NF_SERVER_BUSY),
   그 그룹은 같은 모드의 다음 서버로 넘어간다. 같은 모드에 서버가 두 개면 하나가 재시작하는 동안 다른 하나가 받는다.
 
   사용 (서버 패키지 폴더, Project_NFServer.exe 옆에 두고):
@@ -19,6 +21,7 @@ param(
     [string[]]$Only = @(),
     [int]$QueryPortBase = 27015,
     [string]$ServerExe = "",
+    # 8인(standard_8) 서버가 여는 레벨. 2v2/1v1은 아래 $Servers의 Map을 쓴다.
     [string]$Map = "/Game/ProjectNF/Dev/Level/MainLevel/MainLevel",
     [string]$ExtraArgs = "",
     [int]$RestartDelaySeconds = 2
@@ -26,11 +29,12 @@ param(
 
 # 서버 PC 사양에 맞게 줄이거나 늘린다. 같은 큐에 포트를 두 개 두면 재시작 중에도 그 모드를 받을 수 있다.
 $GameModeRoot = "/Game/ProjectNF/Dev/Core"
+$LevelRoot = "/Game/ProjectNF/Dev/Level/MainLevel"
 $Servers = @(
-    @{ Queue = "standard_8"; Port = 7777; Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
-    @{ Queue = "standard_8"; Port = 7778; Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
-    @{ Queue = "duo_4";      Port = 7779; Game = "$GameModeRoot/BP_NF_GameMode2v2.BP_NF_GameMode2v2_C" },
-    @{ Queue = "duel_2";     Port = 7780; Game = "$GameModeRoot/BP_NF_GameMode1v1.BP_NF_GameMode1v1_C" }
+    @{ Queue = "standard_8"; Port = 7777; Map = $Map;                  Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
+    @{ Queue = "standard_8"; Port = 7778; Map = $Map;                  Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
+    @{ Queue = "duo_4";      Port = 7779; Map = "$LevelRoot/2v2Level"; Game = "$GameModeRoot/BP_NF_GameMode2v2.BP_NF_GameMode2v2_C" },
+    @{ Queue = "duel_2";     Port = 7780; Map = "$LevelRoot/1v1Level"; Game = "$GameModeRoot/BP_NF_GameMode1v1.BP_NF_GameMode1v1_C" }
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,9 +55,11 @@ $procs = @{}
 function Start-NFServer([int]$Index) {
     $server = $Servers[$Index]
     $queryPort = $QueryPortBase + $Index
-    $argLine = "$Map`?game=$($server.Game) -port=$($server.Port) -QueryPort=$queryPort $ExtraArgs".Trim()
+    $mapUrl = $server.Map
+    if ($server.Game) { $mapUrl += "?game=$($server.Game)" }
+    $argLine = "$mapUrl -port=$($server.Port) -QueryPort=$queryPort $ExtraArgs".Trim()
     $proc = Start-Process -FilePath $ServerExe -ArgumentList $argLine -PassThru
-    Write-Host ("[{0:HH:mm:ss}] 서버 시작  queue={1} port={2} queryport={3} pid={4}" -f (Get-Date), $server.Queue, $server.Port, $queryPort, $proc.Id)
+    Write-Host ("[{0:HH:mm:ss}] 서버 시작  queue={1} port={2} queryport={3} map={4} pid={5}" -f (Get-Date), $server.Queue, $server.Port, $queryPort, $server.Map, $proc.Id)
     return $proc
 }
 
