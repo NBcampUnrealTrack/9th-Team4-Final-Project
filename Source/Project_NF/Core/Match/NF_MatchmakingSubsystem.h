@@ -77,6 +77,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Matchmaking|Queue")
 	FName GetCurrentQueueId() const { return ActiveQueueDefinition.QueueId; }
 
+	/**
+	 * 매칭 UI에서 고른 큐(standard_8 / duo_4 / duel_2). StartLocalMatchmaking()이 이 큐로 매칭을 시작한다.
+	 * 대기열에 들어가 있지 않을 때만 바꿀 수 있다. GameInstance에 남으므로 경기 후 로비로 돌아와도 유지된다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Matchmaking|Queue")
+	bool SetSelectedMatchQueue(FName QueueId);
+
+	UFUNCTION(BlueprintPure, Category = "Matchmaking|Queue")
+	FName GetSelectedMatchQueueId() const { return SelectedQueueId; }
+
 	UFUNCTION(BlueprintCallable, Category = "Matchmaking|Queue")
 	void CancelMatchmaking(const FString& PlayerId);
 
@@ -222,6 +232,8 @@ private:
 	TArray<FNFMatchQueueEntry> QueueEntries;
 	TMap<FName, FNFMatchQueueDefinition> MatchQueueDefinitions;
 	FNFMatchQueueDefinition ActiveQueueDefinition;
+	/** 매칭 UI에서 고른 큐. */
+	FName SelectedQueueId = NF_MatchRules::DefaultQueueId;
 	TMap<FString, FString> PlayerPartyId;
 	TMap<FString, FString> PlayerPartyLeaderId;
 	TMap<FString, FDateTime> PlayerQueueJoinTime;

@@ -37,6 +37,8 @@ UNF_CrosshairSettingsSubsystem::UNF_CrosshairSettingsSubsystem()
 			TEXT("/Game/ProjectNF/Dev/UI/HUD/Crosshair/WBP_NF_ArcCrosshairWidget.WBP_NF_ArcCrosshairWidget_C")),
 		MakePreset(TEXT("Circle"), TEXT("원형"),
 			TEXT("/Game/ProjectNF/Dev/UI/HUD/Crosshair/WBP_NF_CircleCrosshairWidget.WBP_NF_CircleCrosshairWidget_C")),
+		MakePreset(TEXT("Dot"), TEXT("점"),
+			TEXT("/Game/ProjectNF/Dev/UI/HUD/Crosshair/WBP_NF_DotCrosshairWidget.WBP_NF_DotCrosshairWidget_C")),
 	};
 }
 

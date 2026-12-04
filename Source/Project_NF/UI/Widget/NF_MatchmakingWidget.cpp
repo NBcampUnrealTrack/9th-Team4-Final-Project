@@ -268,6 +268,7 @@ void UNF_MatchmakingWidget::BuildWidgetTree()
 	Panel->SetContent(Content);
 	TitleText = AddLabel(WidgetTree, Content, TEXT(""), 22);
 	SteamStatusText = AddLabel(WidgetTree, Content, TEXT("Steam 상태 확인 중..."), 14);
+	QueueModeText = AddLabel(WidgetTree, Content, TEXT(""), 16);
 	StateText = AddLabel(WidgetTree, Content, TEXT("대기열에 참가하지 않음"), 16);
 	PlayerCountText = AddLabel(WidgetTree, Content, TEXT("인원 0 / 8"), 28);
 	ElapsedTimeText = AddLabel(WidgetTree, Content, TEXT("대기 시간 00:00"), 18);
@@ -300,6 +301,12 @@ void UNF_MatchmakingWidget::RefreshDisplay()
 		: FText::FromString(TEXT("매치메이킹 서비스를 사용할 수 없음")));
 	if (PlayerCountText) PlayerCountText->SetText(bReady ? MatchmakingViewModel->GetPlayerCountText() : FText::GetEmpty());
 	if (ElapsedTimeText) ElapsedTimeText->SetText(bReady ? MatchmakingViewModel->GetElapsedTimeText() : FText::GetEmpty());
+	if (QueueModeText)
+	{
+		QueueModeText->SetText(bReady
+			? FText::FromString(FString::Printf(TEXT("· %s"), *MatchmakingViewModel->GetCurrentQueueText().ToString()))
+			: FText::GetEmpty());
+	}
 	if (PlayerCountValueText)
 	{
 		PlayerCountValueText->SetText(bReady

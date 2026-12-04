@@ -104,6 +104,10 @@ private:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> FeedbackText;
 
+	/** 현재 매칭 모드("· 2 vs 2"). "매칭 대기" 제목 옆에 둔다. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> QueueModeText;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_MatchmakingViewModel> MatchmakingViewModel;
 

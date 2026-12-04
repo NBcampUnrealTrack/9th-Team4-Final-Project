@@ -476,7 +476,18 @@ bool UNF_MatchmakingSubsystem::StartMatchmakingInQueue(const FString& PlayerId, 
 	if (const FString* PartyId = PlayerToParty.Find(PlayerId))
 	{
 		FPartyRecord* Party = Parties.Find(*PartyId);
-		if (!Party || Party->LeaderId != PlayerId || Party->Members.Num() > ActiveQueueDefinition.MaxPartySize || !SessionInterface->GetNamedSession(PartySessionName))
+		if (Party && Party->LeaderId != PlayerId)
+		{
+			OnMatchmakingFailed.Broadcast(TEXT("파티장만 매칭을 시작할 수 있습니다."));
+			return false;
+		}
+		if (Party && Party->Members.Num() > ActiveQueueDefinition.MaxPartySize)
+		{
+			OnMatchmakingFailed.Broadcast(FString::Printf(TEXT("%s 모드는 최대 %d인 파티까지 참가할 수 있습니다."),
+				*ActiveQueueDefinition.DisplayName.ToString(), ActiveQueueDefinition.MaxPartySize));
+			return false;
+		}
+		if (!Party || !SessionInterface->GetNamedSession(PartySessionName))
 		{
 			return false;
 		}
@@ -603,7 +614,22 @@ bool UNF_MatchmakingSubsystem::StartLocalMatchmaking()
 		return true;
 	}
 	const FString LocalPlayerId = MakeLocalPlayerId();
-	return !LocalPlayerId.IsEmpty() && StartMatchmaking(LocalPlayerId);
+	// 매칭 UI에서 고른 모드(8인/2v2/1v1)로 시작한다.
+	return !LocalPlayerId.IsEmpty() && StartMatchmakingInQueue(LocalPlayerId, SelectedQueueId);
+}
+
+bool UNF_MatchmakingSubsystem::SetSelectedMatchQueue(const FName QueueId)
+{
+	const FNFMatchQueueDefinition* QueueDefinition = MatchQueueDefinitions.Find(QueueId);
+	if (!QueueDefinition || (MatchState != ENFMatchState::Ended && MatchState != ENFMatchState::Canceled))
+	{
+		return false;
+	}
+	SelectedQueueId = QueueId;
+	// 시작 전에도 인원 표시(0 / 4 등)가 고른 모드를 따르도록 현재 큐도 맞춘다. 시작할 때 다시 같은 값으로 정해진다.
+	ActiveQueueDefinition = *QueueDefinition;
+	OnQueueCountChanged.Broadcast(0, ActiveQueueDefinition.PlayerCount);
+	return true;
 }
 
 bool UNF_MatchmakingSubsystem::StartLocalMatchmakingInQueue(FName QueueId)
