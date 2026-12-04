@@ -542,6 +542,16 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 		if (GetAbilitySystemComponent()->HasMatchingGameplayTag(FGameplayTag(NFTag_Player::Player_State_Reload))) return;
 	
+		if (ActionType == ENF_PlayerActionType::OpenOption)
+		{
+			const FName Pending = NF_BuildComponent->GetPendingSkill();
+			if (Pending.IsNone() || !NF_BuildComponent->RevertDraftItem(Pending))
+			{
+				NF_BuildComponent->CloseBuildSession();
+			}
+			return;
+		}
+	
 		if (IsValid(NF_WeaponComponent) == false) return;
 	
 		if (ActionType == ENF_PlayerActionType::ZoomIn)

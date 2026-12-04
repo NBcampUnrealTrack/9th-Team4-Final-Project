@@ -332,6 +332,8 @@ void ANF_PlayerController::TryAction(ENF_PlayerActionType PlayerActionType)
 		if (PlayerActionType == ENF_PlayerActionType::OpenOption)
 		{
 			if (IsValid(NF_PlayerControllerDataAsset) == false) return;
+			
+			if (CurrentBuildShopType == ENF_BuildShopUIState::BuildOpened) return;
 	
 			if (IsLocalController() == false || GetLocalPlayer() == nullptr) return;
 
