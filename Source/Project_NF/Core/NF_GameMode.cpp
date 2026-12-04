@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "Core/NF_GameState.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
+#include "Core/Match/NF_MatchGameSession.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
 #include "Component/NF_BossEncounterComponent.h"
@@ -79,6 +80,8 @@ ANF_GameMode::ANF_GameMode()
 {
 	GameStateClass = ANF_GameState::StaticClass();
 	PlayerStateClass = ANF_PlayerState::StaticClass();
+	// 데디 서버 한 프로세스가 한 매치 그룹만 받도록 접속을 승인한다(서버 2개 운영).
+	GameSessionClass = ANF_MatchGameSession::StaticClass();
 	FieldShopSpawnComponent = CreateDefaultSubobject<UNF_FieldShopSpawnComponent>(TEXT("FieldShopSpawnComponent"));
 	BuildReadyComponent = CreateDefaultSubobject<UNF_BuildReadyComponent>(TEXT("BuildReadyComponent"));
 	MatchDepartureComponent = CreateDefaultSubobject<UNF_MatchDepartureComponent>(TEXT("MatchDepartureComponent"));
@@ -415,7 +418,7 @@ bool ANF_GameMode::CollectMatchParticipants(TArray<ANF_PlayerState*>& OutPartici
 		OutParticipants.AddUnique(PlayerState);
 	}
 
-	return OutParticipants.Num() == InitialRequiredPlayers;
+	return OutParticipants.Num() == GetRequiredPlayerCount();
 }
 
 UNF_BuildReadyComponent* ANF_GameMode::GetBuildReadyComponent() const
@@ -534,7 +537,7 @@ void ANF_GameMode::TryStartBuild()
 		return;
 	}
 
-	if (GetNumPlayers() != InitialRequiredPlayers || !bTeamsReady)return;
+	if (GetNumPlayers() != GetRequiredPlayerCount() || !bTeamsReady)return;
 
 	EnterBuild();
 }
@@ -799,7 +802,7 @@ void ANF_GameMode::HandleServerTeamIdsAssigned(const TArray<FNFServerTeamIdAssig
 		return;
 	}
 
-	PlayerRespawnComponent->BeginInitialTeamSpawns(Assignments, InitialRequiredPlayers);
+	PlayerRespawnComponent->BeginInitialTeamSpawns(Assignments, GetRequiredPlayerCount());
 }
 
 void ANF_GameMode::HandleInitialTeamSpawnsFailed(const FString& Reason)
@@ -1147,7 +1150,7 @@ void ANF_GameMode::HandleWaitingPhaseExpired()
 
 	if (!IsValid(NFGameState) ||NFGameState->GetMatchPhase() != ENF_MatchPhase::Waiting)return;
 
-	if (GetNumPlayers() != InitialRequiredPlayers)
+	if (GetNumPlayers() != GetRequiredPlayerCount())
 	{
 		NFAbortMatch(TEXT("제한시간 안에 필요한 참가자가 접속하지 않았습니다."),ENF_MatchEndReason::WaitingPlayersTimeout);
 		return;
