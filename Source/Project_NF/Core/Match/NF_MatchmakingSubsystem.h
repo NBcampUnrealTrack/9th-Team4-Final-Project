@@ -273,4 +273,19 @@ private:
 	bool bTeamsAssigned = false;
 	bool bJoiningPartyMatchInvite = false;
 	int32 SearchRetryCount = 0;
+
+	/**
+	 * 로비 합치기. 거의 동시에 매칭을 누르면 서로의 로비가 검색되기 전에 각자 로비를 만들어 2/8, 6/8처럼 갈린다.
+	 * 대기 중인 솔로 플레이어는 몇 초마다 같은 큐의 다른 로비를 검색해, 더 큰 로비(같으면 로비 ID가 작은 쪽)로 옮겨 간다.
+	 * Steam 파티로 들어온 플레이어는 파티원이 같이 움직여야 하므로 옮기지 않고, 다른 솔로들이 모여 오기를 기다린다.
+	 */
+	void TryStartLobbyMergeSearch();
+	void HandleLobbyMergeSearchComplete(bool bWasSuccessful);
+	void ResetLobbyMergeState();
+	TSharedPtr<FOnlineSessionSearch> MergeSearch;
+	FDelegateHandle MergeFindSessionsCompleteHandle;
+	/** 옮겨 갈 로비. 지금 로비를 나간 뒤(DestroySession 완료) 여기에 참가한다. */
+	TSharedPtr<FOnlineSessionSearchResult> PendingMergeTarget;
+	double NextLobbyMergeSearchTime = 0.0;
+	bool bMovingToMergeLobby = false;
 };

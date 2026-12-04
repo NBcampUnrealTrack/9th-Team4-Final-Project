@@ -53,6 +53,14 @@ namespace
 	constexpr double AllServersBusyRetrySeconds = 5.0;
 	// 접속을 시도한 서버에서 패킷이 하나도 오지 않으면 이 시간 뒤 다음 서버로 넘어간다(꺼짐·재시작 중).
 	constexpr double ServerNoResponseSeconds = 20.0;
+	// 로비를 새로 만들기 전에 다시 검색하는 횟수와 간격. Steam은 새 로비가 검색에 잡히기까지 몇 초 걸리므로
+	// 거의 동시에 누른 사람끼리 각자 로비를 만들지 않도록 몇 초 동안 더 찾아본다.
+	constexpr int32 MaxLobbySearchRetries = 4;
+	constexpr float LobbySearchRetryMinSeconds = 0.8f;
+	constexpr float LobbySearchRetryMaxSeconds = 1.8f;
+	// 대기 중 다른 로비로 합칠 수 있는지 검색하는 간격(초). 모두 같은 순간에 검색하지 않도록 범위 안에서 랜덤.
+	constexpr double LobbyMergeSearchMinSeconds = 2.5;
+	constexpr double LobbyMergeSearchMaxSeconds = 4.0;
 
 	// Only an endpoint is accepted, never map URLs, travel options or console commands.
 	bool IsServerEndpoint(const FString& Address)
@@ -281,6 +289,7 @@ void UNF_MatchmakingSubsystem::Deinitialize()
 		World->GetTimerManager().ClearTimer(PartyRefreshTimerHandle);
 		World->GetTimerManager().ClearTimer(LobbySearchRetryTimerHandle);
 	}
+	ResetLobbyMergeState();
 	CleanupSession();
 	Super::Deinitialize();
 }
@@ -559,6 +568,7 @@ bool UNF_MatchmakingSubsystem::StartMatchmakingInQueue(const FString& PlayerId, 
 
 void UNF_MatchmakingSubsystem::CancelMatchmaking(const FString& PlayerId)
 {
+	ResetLobbyMergeState();
 	const FString CancelingPartyId = PlayerPartyId.FindRef(PlayerId).IsEmpty() ? LocalPartyId : PlayerPartyId.FindRef(PlayerId);
 	const uint64 MatchLobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
 	if (MatchLobbyId != 0 && !CancelingPartyId.IsEmpty() && SteamMatchmaking())
@@ -1075,6 +1085,7 @@ void UNF_MatchmakingSubsystem::ResetStateForMatchReturn()
 	JoinSessionCompleteHandle.Reset();
 	DestroySessionCompleteHandle.Reset();
 	SearchRetryCount = 0;
+	ResetLobbyMergeState();
 }
 
 void UNF_MatchmakingSubsystem::RetryCompletedMatchCleanup()
@@ -1240,6 +1251,7 @@ void UNF_MatchmakingSubsystem::HandleCreateSessionComplete(FName SessionName, bo
 	}
 	bIsLobbyLeader = true;
 	LobbyOwnerId = MakeLocalPlayerId();
+	NextLobbyMergeSearchTime = FPlatformTime::Seconds() + FMath::FRandRange(LobbyMergeSearchMinSeconds, LobbyMergeSearchMaxSeconds);
 	SetSteamLobbyData(GetSteamLobbyId(SessionInterface, MatchSessionName), LobbyMatchStateKey, TEXT("LobbyWaiting"));
 	PublishCurrentLobbyMemberData(MatchSessionName, MatchQueueStartUtc);
 	InvitePartyMembersToMatchLobby();
@@ -1272,6 +1284,13 @@ void UNF_MatchmakingSubsystem::HandleJoinSessionComplete(FName SessionName, EOnJ
 		}
 		else
 		{
+			if (bMovingToMergeLobby)
+			{
+				// 옮겨 가려던 로비가 그사이 찼거나 사라졌다. 아래 재검색이 다른 로비에 넣거나 새로 만든다.
+				UE_LOG(LogProject_NF, Display, TEXT("[Matchmaking] Lobby merge join failed. Searching again."));
+				bMovingToMergeLobby = false;
+				PendingMergeTarget.Reset();
+			}
 			if (bJoiningPartyMatchInvite)
 			{
 				bJoiningPartyMatchInvite = false;
@@ -1316,6 +1335,13 @@ void UNF_MatchmakingSubsystem::HandleJoinSessionComplete(FName SessionName, EOnJ
 		const bool bJoinedThroughPartyInvite = bJoiningPartyMatchInvite;
 		bJoiningPartyMatchInvite = false;
 		bIsLobbyLeader = false;
+		if (bMovingToMergeLobby)
+		{
+			UE_LOG(LogProject_NF, Display, TEXT("[Matchmaking] Moved into a larger match lobby."));
+		}
+		bMovingToMergeLobby = false;
+		PendingMergeTarget.Reset();
+		NextLobbyMergeSearchTime = FPlatformTime::Seconds() + FMath::FRandRange(LobbyMergeSearchMinSeconds, LobbyMergeSearchMaxSeconds);
 		const uint64 JoinedMatchLobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
 		LobbyOwnerId = SteamMatchmaking() && JoinedMatchLobbyId != 0 ? LexToString(SteamMatchmaking()->GetLobbyOwner(CSteamID(JoinedMatchLobbyId)).ConvertToUint64()) : FString();
 		const FString LocalId = MakeLocalPlayerId();
@@ -1342,6 +1368,31 @@ void UNF_MatchmakingSubsystem::HandleDestroySessionComplete(FName SessionName, b
 	{
 		SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(DestroySessionCompleteHandle);
 	}
+	if (SessionName != MatchSessionName || !bMovingToMergeLobby)
+	{
+		return;
+	}
+	// 로비 합치기: 지금 로비를 나왔으니 더 큰 로비에 참가한다.
+	if (!SessionInterface.IsValid() || !PendingMergeTarget.IsValid() || MatchState != ENFMatchState::LobbyWaiting || bCompletionHandled)
+	{
+		bMovingToMergeLobby = false;
+		PendingMergeTarget.Reset();
+		return;
+	}
+	const FOnlineSessionSearchResult Target = *PendingMergeTarget;
+	JoinSessionCompleteHandle = SessionInterface->AddOnJoinSessionCompleteDelegate_Handle(
+		FOnJoinSessionCompleteDelegate::CreateUObject(this, &ThisClass::HandleJoinSessionComplete));
+	if (SessionInterface->JoinSession(0, MatchSessionName, Target))
+	{
+		LobbyOwnerId = Target.Session.OwningUserId.IsValid() ? Target.Session.OwningUserId->ToString() : FString();
+		return;
+	}
+	SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(JoinSessionCompleteHandle);
+	UE_LOG(LogProject_NF, Warning, TEXT("[Matchmaking] Could not start joining the merge lobby. Searching again."));
+	bMovingToMergeLobby = false;
+	PendingMergeTarget.Reset();
+	SearchRetryCount = 0;
+	BeginLobbySearchOrCreate();
 }
 
 void UNF_MatchmakingSubsystem::HandleLobbyMemberJoined(FName SessionName, const FUniqueNetId& MemberId)
@@ -1381,6 +1432,11 @@ void UNF_MatchmakingSubsystem::HandleLobbyMemberLeft(FName SessionName, const FU
 		return;
 	}
 	if (SessionName != MatchSessionName || (MatchState != ENFMatchState::Queueing && MatchState != ENFMatchState::LobbyWaiting))
+	{
+		return;
+	}
+	// 로비 합치기로 스스로 나가는 중이면 취소로 보지 않는다.
+	if (bMovingToMergeLobby)
 	{
 		return;
 	}
@@ -1428,12 +1484,12 @@ void UNF_MatchmakingSubsystem::BeginLobbySearchOrCreate()
 	{
 		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteHandle);
 		SessionSearch.Reset();
-		if (SearchRetryCount < 3)
+		if (SearchRetryCount < MaxLobbySearchRetries)
 		{
 			++SearchRetryCount;
 			if (UWorld* World = GetWorld())
 			{
-				World->GetTimerManager().SetTimer(LobbySearchRetryTimerHandle, this, &ThisClass::BeginLobbySearchOrCreate, FMath::FRandRange(0.35f, 1.1f), false);
+				World->GetTimerManager().SetTimer(LobbySearchRetryTimerHandle, this, &ThisClass::BeginLobbySearchOrCreate, FMath::FRandRange(LobbySearchRetryMinSeconds, LobbySearchRetryMaxSeconds), false);
 				return;
 			}
 		}
@@ -1505,7 +1561,7 @@ void UNF_MatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 				return;
 			}
 			SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(JoinSessionCompleteHandle);
-			if (SearchRetryCount < 3)
+			if (SearchRetryCount < MaxLobbySearchRetries)
 			{
 				++SearchRetryCount;
 				SessionSearch.Reset();
@@ -1515,12 +1571,12 @@ void UNF_MatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 		}
 	}
 	SessionSearch.Reset();
-	if (SearchRetryCount < 3)
+	if (SearchRetryCount < MaxLobbySearchRetries)
 	{
 		++SearchRetryCount;
 		if (UWorld* World = GetWorld())
 		{
-			World->GetTimerManager().SetTimer(LobbySearchRetryTimerHandle, this, &ThisClass::BeginLobbySearchOrCreate, FMath::FRandRange(0.35f, 1.1f), false);
+			World->GetTimerManager().SetTimer(LobbySearchRetryTimerHandle, this, &ThisClass::BeginLobbySearchOrCreate, FMath::FRandRange(LobbySearchRetryMinSeconds, LobbySearchRetryMaxSeconds), false);
 			return;
 		}
 	}
@@ -2019,10 +2075,176 @@ void UNF_MatchmakingSubsystem::RefreshLobbyPlayerCount()
 			PublishMatchTeamsAssigned(PublishedTeams);
 		}
 	}
+
+	if (MatchState == ENFMatchState::LobbyWaiting && !bTeamsAssigned && QueuedPlayerCount < ActiveQueueDefinition.PlayerCount)
+	{
+		TryStartLobbyMergeSearch();
+	}
+}
+
+void UNF_MatchmakingSubsystem::TryStartLobbyMergeSearch()
+{
+	if (bMovingToMergeLobby || MergeSearch.IsValid() || !SessionInterface.IsValid() || bCompletionHandled)
+	{
+		return;
+	}
+	// 파티원은 같이 움직여야 하므로 혼자 옮기지 않는다. 다른 솔로들이 이 로비로 모여 온다.
+	if (PlayerToParty.Contains(MakeLocalPlayerId()))
+	{
+		return;
+	}
+	// 로비 검색(참가 대기 중 재검색 포함)이 진행 중이면 Steam이 두 번째 검색을 거절하므로 기다린다.
+	if (FindSessionsCompleteHandle.IsValid() || bCreateSessionInFlight)
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Now < NextLobbyMergeSearchTime)
+	{
+		return;
+	}
+	NextLobbyMergeSearchTime = Now + FMath::FRandRange(LobbyMergeSearchMinSeconds, LobbyMergeSearchMaxSeconds);
+
+	MergeSearch = MakeShared<FOnlineSessionSearch>();
+	MergeSearch->bIsLanQuery = false;
+	MergeSearch->MaxSearchResults = 100;
+	MergeSearch->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
+	MergeSearch->QuerySettings.Set(MatchmakingSessionKey, true, EOnlineComparisonOp::Equals);
+	MergeSearch->QuerySettings.Set(MatchQueueIdKey, ActiveQueueDefinition.QueueId.ToString(), EOnlineComparisonOp::Equals);
+	MergeSearch->QuerySettings.Set(MatchRulesVersionKey, LexToString(ActiveQueueDefinition.RulesVersion), EOnlineComparisonOp::Equals);
+	MergeFindSessionsCompleteHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(
+		FOnFindSessionsCompleteDelegate::CreateUObject(this, &ThisClass::HandleLobbyMergeSearchComplete));
+	if (!SessionInterface->FindSessions(0, MergeSearch.ToSharedRef()))
+	{
+		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(MergeFindSessionsCompleteHandle);
+		MergeSearch.Reset();
+	}
+}
+
+void UNF_MatchmakingSubsystem::HandleLobbyMergeSearchComplete(bool bWasSuccessful)
+{
+	if (!SessionInterface.IsValid())
+	{
+		return;
+	}
+	SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(MergeFindSessionsCompleteHandle);
+	const TSharedPtr<FOnlineSessionSearch> CompletedSearch = MergeSearch;
+	MergeSearch.Reset();
+	if (!bWasSuccessful || !CompletedSearch.IsValid() || bCompletionHandled || bMovingToMergeLobby || bTeamsAssigned
+		|| MatchState != ENFMatchState::LobbyWaiting || PlayerToParty.Contains(MakeLocalPlayerId()) || !SteamMatchmaking())
+	{
+		return;
+	}
+
+	const uint64 CurrentLobbyId = GetSteamLobbyId(SessionInterface, MatchSessionName);
+	if (CurrentLobbyId == 0 || GetSteamLobbyData(CurrentLobbyId, LobbyMatchStateKey) != TEXT("LobbyWaiting"))
+	{
+		return;
+	}
+	const int32 CurrentMembers = SteamMatchmaking()->GetNumLobbyMembers(CSteamID(CurrentLobbyId));
+	if (CurrentMembers <= 0 || CurrentMembers >= ActiveQueueDefinition.PlayerCount)
+	{
+		return;
+	}
+
+	// 더 큰 로비로만 옮긴다. 크기가 같으면 로비 ID가 작은 쪽으로 모아 두 로비가 서로 엇갈려 옮기지 않게 한다.
+	const FOnlineSessionSearchResult* BestTarget = nullptr;
+	int32 BestMembers = CurrentMembers;
+	uint64 BestLobbyId = CurrentLobbyId;
+	for (const FOnlineSessionSearchResult& Result : CompletedSearch->SearchResults)
+	{
+		const uint64 FoundLobbyId = FCString::Strtoui64(*Result.GetSessionIdStr(), nullptr, 10);
+		if (FoundLobbyId == 0 || FoundLobbyId == CurrentLobbyId || Result.Session.NumOpenPublicConnections < 1)
+		{
+			continue;
+		}
+		bool bIsMatchmakingLobby = false;
+		FString FoundMatchState;
+		FString FoundQueueId;
+		FString FoundRulesVersion;
+		Result.Session.SessionSettings.Get(MatchmakingSessionKey, bIsMatchmakingLobby);
+		Result.Session.SessionSettings.Get(LobbyMatchStateKey, FoundMatchState);
+		Result.Session.SessionSettings.Get(MatchQueueIdKey, FoundQueueId);
+		Result.Session.SessionSettings.Get(MatchRulesVersionKey, FoundRulesVersion);
+		if (!bIsMatchmakingLobby || FoundQueueId != ActiveQueueDefinition.QueueId.ToString()
+			|| FoundRulesVersion != LexToString(ActiveQueueDefinition.RulesVersion) || FoundMatchState != TEXT("LobbyWaiting"))
+		{
+			continue;
+		}
+		const int32 FoundMembers = Result.Session.SessionSettings.NumPublicConnections - Result.Session.NumOpenPublicConnections;
+		if (FoundMembers <= 0)
+		{
+			continue;
+		}
+		const bool bLarger = FoundMembers > BestMembers;
+		const bool bSameSizeLowerId = FoundMembers == BestMembers && FoundLobbyId < BestLobbyId;
+		if (bLarger || bSameSizeLowerId)
+		{
+			BestTarget = &Result;
+			BestMembers = FoundMembers;
+			BestLobbyId = FoundLobbyId;
+		}
+	}
+	if (!BestTarget)
+	{
+		return;
+	}
+
+	UE_LOG(LogProject_NF, Display, TEXT("[Matchmaking] Merging lobby %llu (%d players) into lobby %llu (%d players)."),
+		CurrentLobbyId, CurrentMembers, BestLobbyId, BestMembers);
+	PendingMergeTarget = MakeShared<FOnlineSessionSearchResult>(*BestTarget);
+	bMovingToMergeLobby = true;
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LobbyRefreshTimerHandle);
+	}
+	// 새 로비 기준으로 다시 센다. 방장 역할은 남은 멤버에게 Steam이 넘긴다.
+	const bool bWasLobbyLeader = bIsLobbyLeader;
+	bIsLobbyLeader = false;
+	bMatchLobbyAdmissionClosed = false;
+	PreviousMatchMembers.Reset();
+	MatchMemberPartyIds.Reset();
+	SearchRetryCount = 0;
+	if (DestroySessionCompleteHandle.IsValid())
+	{
+		SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(DestroySessionCompleteHandle);
+	}
+	DestroySessionCompleteHandle = SessionInterface->AddOnDestroySessionCompleteDelegate_Handle(
+		FOnDestroySessionCompleteDelegate::CreateUObject(this, &ThisClass::HandleDestroySessionComplete));
+	if (!SessionInterface->DestroySession(MatchSessionName))
+	{
+		SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(DestroySessionCompleteHandle);
+		bMovingToMergeLobby = false;
+		PendingMergeTarget.Reset();
+		bIsLobbyLeader = bWasLobbyLeader;
+		RefreshLobbyPlayerCount();
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimer(LobbyRefreshTimerHandle, this, &ThisClass::RefreshLobbyPlayerCount, 1.0f, true);
+		}
+	}
+}
+
+void UNF_MatchmakingSubsystem::ResetLobbyMergeState()
+{
+	if (SessionInterface.IsValid() && MergeSearch.IsValid())
+	{
+		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(MergeFindSessionsCompleteHandle);
+		SessionInterface->CancelFindSessions();
+	}
+	MergeSearch.Reset();
+	MergeFindSessionsCompleteHandle.Reset();
+	PendingMergeTarget.Reset();
+	bMovingToMergeLobby = false;
+	NextLobbyMergeSearchTime = 0.0;
 }
 
 void UNF_MatchmakingSubsystem::HandleSessionFailure(const FUniqueNetId& PlayerId, ESessionFailure::Type FailureType)
 {
+	if (bMovingToMergeLobby)
+	{
+		return;
+	}
 	if (MatchState == ENFMatchState::Queueing || MatchState == ENFMatchState::LobbyWaiting)
 	{
 		OnMatchmakingFailed.Broadcast(TEXT("Steam Lobby 연결이 끊겨 대기열에서 제거되었습니다."));
