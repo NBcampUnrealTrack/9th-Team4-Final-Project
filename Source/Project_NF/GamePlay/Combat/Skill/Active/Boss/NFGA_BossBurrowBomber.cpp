@@ -200,7 +200,7 @@ ANF_Player* UNFGA_BossBurrowBomber::PickRandomTarget() const
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (IsLivingPlayer(Player) && FVector::DistSquared(Player->GetActorLocation(), Boss->GetActorLocation()) <= RangeSquared)
+		if (IsLivingPlayer(Player) && IsInBossArena(Player) && FVector::DistSquared(Player->GetActorLocation(), Boss->GetActorLocation()) <= RangeSquared)
 		{
 			Candidates.Add(Player);
 		}

@@ -167,7 +167,10 @@ void ANF_BossHomingProjectile::Explode()
 		Cue.Instigator = GetOwner();
 		Cue.EffectCauser = this;
 		Cue.RawMagnitude = ExplosionRadius;
-		ASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Boss_ProjectileImpact, Cue);
+		if (bExecuteGroundImpactCue)
+		{
+			ASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Boss_ProjectileImpact, Cue);
+		}
 		// Dedicated explosion sound cue. Runs through the boss ASC at a location, so it is not cut off when
 		// this actor is destroyed right below.
 		if (ExplodeCueTag.IsValid())

@@ -37,6 +37,8 @@ protected:
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 	ANF_BossBase* GetBoss() const;
+	/** Target filter: true when Actor stands inside the boss arena box (or the boss has no arena limit). */
+	bool IsInBossArena(const AActor* Actor) const;
 	/** Returns Override when set; otherwise the GE registered in DA_NF_BossGE through the GE Manager.
 	 * Logs an error when neither is available. Call at runtime only (the GE Manager needs a GameInstance). */
 	TSubclassOf<UGameplayEffect> ResolveBossEffect(TSubclassOf<UGameplayEffect> Override,

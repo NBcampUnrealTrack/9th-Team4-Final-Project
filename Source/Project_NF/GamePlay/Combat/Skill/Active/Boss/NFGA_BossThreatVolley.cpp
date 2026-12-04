@@ -119,7 +119,7 @@ void UNFGA_BossThreatVolley::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (IsValid(Player)
+		if (IsValid(Player) && IsInBossArena(Player)
 			&& FVector::DistSquared(Boss->GetActorLocation(), Player->GetActorLocation()) <= TargetRangeSquared)
 		{
 			EligibleTargets.Add(Player);

@@ -108,7 +108,7 @@ ANF_Player* UNFGA_BossGravityWell::FindNearestLivingPlayer() const
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (!IsLivingPlayer(Player)) continue;
+		if (!IsLivingPlayer(Player) || !IsInBossArena(Player)) continue;
 		const double DistSq = FVector::DistSquared2D(Player->GetActorLocation(), Origin);
 		if (DistSq <= BestDistSq)
 		{

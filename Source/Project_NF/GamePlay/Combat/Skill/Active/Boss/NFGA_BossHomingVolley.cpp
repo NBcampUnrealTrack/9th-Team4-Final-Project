@@ -70,7 +70,7 @@ void UNFGA_BossHomingVolley::BeginRound()
 	{
 		ANF_Player* Player = *It;
 		++RawTargetCount;
-		if (IsValid(Player) && FVector::DistSquared(Player->GetActorLocation(), Boss->GetActorLocation()) <= RangeSquared)
+		if (IsValid(Player) && IsInBossArena(Player) && FVector::DistSquared(Player->GetActorLocation(), Boss->GetActorLocation()) <= RangeSquared)
 			Targets.Add(Player);
 	}
 	// Nearest eligible players, with stable tie breaking; never select one player twice.

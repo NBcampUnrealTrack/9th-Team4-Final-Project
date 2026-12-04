@@ -36,6 +36,10 @@ protected:
 	TObjectPtr<UNiagaraSystem> ExplosionNiagaraSystem;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|VFX")
 	FVector ExplosionNiagaraScale = FVector::OneVector;
+	/** Also execute the shared ground impact cue (GameplayCue.Boss.ProjectileImpact) on explosion.
+	 * Turn off when ExplosionNiagaraSystem already covers the visual (e.g. projectiles that burst mid-air). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BossProjectile|VFX")
+	bool bExecuteGroundImpactCue = true;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	/** true = explode on touching world geometry (walls, floor, blocking volumes) instead of passing through. */
