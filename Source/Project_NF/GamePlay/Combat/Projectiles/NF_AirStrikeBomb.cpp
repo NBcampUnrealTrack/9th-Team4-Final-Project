@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Projectiles/NF_AirStrikeBomb.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -7,6 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GamePlay/Combat/Components/NF_AreaDamageComponent.h"
+#include "GamePlay/Combat/Components/NF_SkillHitFeedbackComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 ANF_AirStrikeBomb::ANF_AirStrikeBomb()
@@ -42,6 +44,7 @@ ANF_AirStrikeBomb::ANF_AirStrikeBomb()
 	ProjectileMovement->ProjectileGravityScale = 0.0f;
 	ProjectileMovement->bRotationFollowsVelocity = true;
 	AreaDamage = CreateDefaultSubobject<UNF_AreaDamageComponent>(TEXT("AreaDamage"));
+	SkillHitFeedback = CreateDefaultSubobject<UNF_SkillHitFeedbackComponent>(TEXT("SkillHitFeedback"));
 }
 
 void ANF_AirStrikeBomb::InitializeBomb(FVector InitialVelocity, const FGameplayEffectSpecHandle& InDamageSpec, float InFallDuration)
@@ -55,7 +58,7 @@ void ANF_AirStrikeBomb::InitializeBomb(FVector InitialVelocity, const FGameplayE
 		ProjectileMovement->ProjectileGravityScale = 0.0f;
 		ProjectileMovement->bRotationFollowsVelocity = true;
 		RequiredLifetime = FMath::Max(InFallDuration, 0.1f) + 1.0f;
-		DamageSpec = InDamageSpec;
+		DamageSpec = UNF_SkillHitFeedbackComponent::MakeOwnedDamageSpec(this, InDamageSpec);
 	}
 }
 
@@ -69,6 +72,7 @@ void ANF_AirStrikeBomb::BeginPlay()
 	Super::BeginPlay();
 	Collision->IgnoreActorWhenMoving(GetOwner(), true);
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+	UNF_TeamBarrierComponent::RegisterProjectile(Collision, this);
 	if (HasAuthority())
 	{
 		SetLifeSpan(FMath::Max(FMath::Max(MaxLifetime, 1.0f), RequiredLifetime));

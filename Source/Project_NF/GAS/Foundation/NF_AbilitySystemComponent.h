@@ -6,6 +6,7 @@
 
 struct FOnAttributeChangeData;
 class UNFGA_ActiveSkillBase;
+class UNF_DetonationComponent;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class PROJECT_NF_API UNF_AbilitySystemComponent : public UAbilitySystemComponent
@@ -14,6 +15,10 @@ class PROJECT_NF_API UNF_AbilitySystemComponent : public UAbilitySystemComponent
 
 public:
 	UNF_AbilitySystemComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	// 발사가 끝난 Instant GA도 투사체가 살아 있는 동안 재입력을 받을 수 있다.
+	void RegisterRemoteDetonation(FGameplayAbilitySpecHandle Handle, UNF_DetonationComponent* Detonation);
+	void UnregisterRemoteDetonation(UNF_DetonationComponent* Detonation);
 	virtual void AbilityLocalInputPressed(int32 InputID) override;
 	virtual void AbilityLocalInputReleased(int32 InputID) override;
 	// Input routing only: callers do not need to know whether a skill needs targeting.
@@ -43,6 +48,20 @@ public:
 	void ReleaseSkillInput(FGameplayAbilitySpecHandle Handle);
 
 private:
+	friend class FNF_RemoteDetonationTest;
+	struct FRemoteDetonationEntry
+	{
+		FGameplayAbilitySpecHandle Handle;
+		TWeakObjectPtr<UNF_DetonationComponent> Detonation;
+		TWeakObjectPtr<AActor> Avatar;
+	};
+	TArray<FRemoteDetonationEntry> RemoteDetonations;
+	UPROPERTY(Replicated)
+	TArray<FGameplayAbilitySpecHandle> RemoteDetonationHandles;
+	void RefreshRemoteDetonationHandles();
+	bool TryRemoteDetonation(FGameplayAbilitySpecHandle Handle);
+	UFUNCTION(Server, Reliable)
+	void ServerRemoteDetonate(FGameplayAbilitySpecHandle Handle);
 	struct FSkillInputState
 	{
 		FGameplayAbilitySpecHandle Handle;

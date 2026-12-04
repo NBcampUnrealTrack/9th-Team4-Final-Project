@@ -32,4 +32,8 @@ public:
 	// @Owner: 이정준 (구현: Codex) | 2026-10-27
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Consumable", meta = (ToolTip = "사용 효과를 구현한 NF_ConsumableItem 자식 클래스입니다. 체력 물약은 NF_HealthPotion 또는 그 자식 BP를 지정합니다. 슬롯 사용 시 서버에서 잠시 생성해 효과를 실행합니다."))
 	TSubclassOf<AActor> ItemClass;
+
+	// 같은 원본 DA의 소모품은 슬롯과 관계없이 쿨타임을 공유한다. 0이면 제한 없음.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Consumable|Cooldown", meta = (ClampMin = "0.0", Units = "s", ToolTip = "사용 성공 후 재사용 대기시간(초). 실패 시 시작하지 않습니다."))
+	float CooldownDuration = 0.0f;
 };

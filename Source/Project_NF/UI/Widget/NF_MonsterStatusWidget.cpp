@@ -94,9 +94,18 @@ void UNF_MonsterStatusWidget::ObserveMonster(ANF_Monster* Monster)
 
 void UNF_MonsterStatusWidget::RefreshMonsterName()
 {
-	if (IsValid(ViewModel) && ObservedMonster.IsValid())
+	const ANF_Monster* Monster = ObservedMonster.Get();
+	if (IsValid(ViewModel) && IsValid(Monster) && !Monster->IsDead())
 	{
-		ViewModel->SetUnitName(ObservedMonster->GetMonsterDisplayName());
+		ViewModel->SetUnitName(Monster->GetMonsterDisplayName());
+	}
+}
+
+void UNF_MonsterStatusWidget::SetStatusSnapshot(const FText& Name, float Health, float MaxHealth)
+{
+	if (IsValid(ViewModel))
+	{
+		ViewModel->SetStatusSnapshot(Name, Health, MaxHealth);
 	}
 }
 
@@ -106,7 +115,17 @@ void UNF_MonsterStatusWidget::BindObservedMonster()
 	if (!IsValid(Monster)) return;
 
 	ViewModel = NewObject<UNF_MonsterStatusViewModel>(this);
-	ViewModel->SetObservedUnit(Monster->GetAbilitySystemComponent(), Monster->GetMonsterDisplayName());
+	FText StatusName;
+	float StatusHealth = 0.0f;
+	float StatusMaxHealth = 0.0f;
+	if (Monster->TryGetStatusOverride(StatusName, StatusHealth, StatusMaxHealth))
+	{
+		SetStatusSnapshot(StatusName, StatusHealth, StatusMaxHealth);
+	}
+	else if (!Monster->IsDead())
+	{
+		ViewModel->SetObservedUnit(Monster->GetAbilitySystemComponent(), Monster->GetMonsterDisplayName());
+	}
 	const auto& Descriptor = ViewModel->GetFieldNotificationDescriptor();
 	HealthFieldId = Descriptor.GetField(ViewModel->GetClass(), TEXT("GetHealthPercent"));
 	NameFieldId = Descriptor.GetField(ViewModel->GetClass(), TEXT("UnitName"));

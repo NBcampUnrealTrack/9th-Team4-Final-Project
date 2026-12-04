@@ -108,34 +108,3 @@ const UNF_MatchOutcomeTextDataAsset* UNF_MatchOutcomePopupWidget::GetOutcomeText
 	UE_LOG(LogTemp, Warning, TEXT("[NF OutcomePopup] %s에 OutcomeTextData가 없어 기본 문구를 사용합니다."), *GetName());
 	return GetDefault<UNF_MatchOutcomeTextDataAsset>();
 }
-
-void UNF_MatchOutcomePopupWidget::SetDisplayDuration(float InDuration)
-{
-	DisplayDuration = FMath::Max(0.0f, InDuration);
-	ElapsedTime = 0.0f;
-}
-
-void UNF_MatchOutcomePopupWidget::NativeConstruct()
-{
-	Super::NativeConstruct();
-	ElapsedTime = 0.0f;
-	SetRenderOpacity(FadeInTime > 0.0f ? 0.0f : 1.0f);
-}
-
-void UNF_MatchOutcomePopupWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
-{
-	Super::NativeTick(MyGeometry, InDeltaTime);
-
-	ElapsedTime += InDeltaTime;
-
-	float Opacity = 1.0f;
-	if (FadeInTime > 0.0f)
-	{
-		Opacity = FMath::Min(Opacity, ElapsedTime / FadeInTime);
-	}
-	if (DisplayDuration > 0.0f && FadeOutTime > 0.0f)
-	{
-		Opacity = FMath::Min(Opacity, (DisplayDuration - ElapsedTime) / FadeOutTime);
-	}
-	SetRenderOpacity(FMath::Clamp(Opacity, 0.0f, 1.0f));
-}

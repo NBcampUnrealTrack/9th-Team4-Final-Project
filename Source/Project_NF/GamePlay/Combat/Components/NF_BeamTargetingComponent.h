@@ -31,6 +31,8 @@ public:
 	void UpdateImpactDecal(bool bSurfaceHit, FVector Location, FVector Normal, UPrimitiveComponent* HitComponent, FName BoneName, FVector BeamDirection);
 	void HideBeam();
 	float GetHalfWidth() const { return HalfWidth; }
+	bool IsHitFeedbackEnabled() const { return bEnableHitFeedback; }
+	float GetHitFeedbackInterval() const { return HitFeedbackInterval; }
 	bool HasValidSettings() const { return FMath::IsFinite(Range) && Range > 0.0f && FMath::IsFinite(HalfWidth) && HalfWidth > 0.0f && !ViewOffset.ContainsNaN(); }
 protected:
 	virtual void BeginPlay() override;
@@ -155,6 +157,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Beam|Impact Decal", meta = (ClampMin = "1"))
 	int32 MaxImpactDecals = 128;
 private:
+	friend class FNF_BeamHitFeedbackTest;
 	void SpawnImpactNiagara(FVector Location, FVector Normal);
 	double LastImpactNiagaraTime = -1.;
 	void HandleDamageResolved(AActor* Source, AActor* Target, float HealthDamage, float ShieldDamage, const FGameplayEffectSpec& Spec);

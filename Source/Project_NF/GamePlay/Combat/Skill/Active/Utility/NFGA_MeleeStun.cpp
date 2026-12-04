@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Utility/NFGA_MeleeStun.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "Project_NF.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "AbilitySystemComponent.h"
@@ -133,6 +134,7 @@ void UNFGA_MeleeStun::ExecuteSkill()
   }
   {
    FHitResult Obstacle; FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(NF_MeleeStun), false, Avatar);
+   UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Avatar, TraceParams);
    if (GetWorld()->LineTraceSingleByChannel(Obstacle, Eyes, Target->GetActorLocation(), ECC_Visibility, TraceParams)
     && Obstacle.GetActor() != Target)
    {

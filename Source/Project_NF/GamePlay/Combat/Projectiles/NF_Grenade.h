@@ -53,6 +53,8 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Grenade|Components")
 	TObjectPtr<UNF_AreaDamageComponent> AreaDamage;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Grenade|Components")
+	TObjectPtr<class UNF_SkillHitFeedbackComponent> SkillHitFeedback;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Grenade|Explosion", meta = (ClampMin = "0.1", Units = "s"))
 	float FuseTime = 3.0f;

@@ -21,9 +21,13 @@
 
 1. NF_HealthPotion을 부모로 BP_HealthPotion을 만들고 Heal Amount를 설정한다.
    기본값 30을 사용할 경우 DA의 ItemClass에 네이티브 NF_HealthPotion을 직접 지정해도 된다.
+   회복 이펙트는 BP 클래스 디폴트의 NF > Consumable > Visual > Use Visual에서 Niagara System을 지정한다.
+   Mesh Name 기본값 VisualMesh, Socket Name 기본값 None. Location Offset / Rotation Offset / Scale로 부착 위치와 크기를 조절한다.
+   Once 이펙트는 완료되면 자동 삭제하며, Max Lifetime(기본 5초)이 지나면 반복형도 강제로 정리한다.
 2. NF_ConsumableItemDataAsset으로 DA_HealthPotion 생성.
    ItemId=HealthPotion, DisplayName=체력 물약, Description=체력을 회복합니다,
    Icon=사용할 Texture2D, ItemClass=BP_HealthPotion으로 지정한다.
+   재사용 제한이 필요하면 DA의 NF > Consumable > Cooldown > Cooldown Duration을 초 단위로 설정한다(예: 5.0). 기본 0은 제한 없음.
 3. 캐릭터 BP에 NF Consumable Component 추가.
 4. 서버에서 SetSlot(0, DA_HealthPotion, 3)으로 테스트 수량 설정.
 5. 입력 담당이 캐릭터의 이 컴포넌트를 찾아 NF_UseItem 인터페이스를 호출한다.
@@ -47,6 +51,16 @@ SlotIndex는 0~4이며, 기본값 0은 첫 칸이다. 선택 슬롯을 저장하
 서버 코드에서 즉시 결과가 필요하면 TryUseItem(SlotIndex)의 bool을 사용한다.
 
 ## 회복/차감 규칙
+
+- Use Visual은 수량 차감까지 성공한 뒤 플레이어 소모품 컴포넌트의 Multicast로 재생한다.
+  임시 물약 액터가 아닌 사용자 메시(없으면 캐릭터 메시/루트)에 부착한다. 전용 서버에서는 생성하지 않는다.
+  사용 실패/쿨타임 중에는 재생하지 않으며, 시각 에셋 미지정이나 잘못된 설정은 사용 효과 성공 여부에 영향을 주지 않는다.
+
+- 사용에 성공할 때만 수량 차감과 함께 쿨타임을 시작한다. 동일한 원본 DA를 사용하는 모든 슬롯이 공유한다.
+- 슬롯 이동/삭제/재획득으로 쿨타임이 초기화되지 않는다. 다른 원본 DA의 소모품은 독립적이다.
+- 쿨타임은 서버에서 검사하며, 소유 클라이언트에 종료 시간을 복제한다.
+- UI는 GetSlotCooldownRemaining(SlotIndex) 또는 GetItemCooldownRemaining(ItemData)로 남은 초를 조회할 수 있다.
+  OnSlotsChanged는 슬롯/쿨타임 복제 시 갱신 알림이며, 초 단위 카운트다운 표시는 UI 타이머에서 조회한다.
 
 - 서버가 보관 중인 슬롯 DA의 ItemClass를 읽는다. 클라이언트가 회복량/클래스/수량을 전달하지 않는다.
 - NF_ConsumableItem 자식 클래스만 허용하며 서버에서 일시적 액터를 생성한다.

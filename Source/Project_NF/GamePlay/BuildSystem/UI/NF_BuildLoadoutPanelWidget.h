@@ -5,8 +5,13 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "FieldNotificationId.h"
+#include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "NF_BuildLoadoutPanelWidget.generated.h"
 
+struct FNF_BuildCatalogGroupLayout;
+struct FNF_BuildShopSlotViewData;
+class UTexture2D;
 class UNF_BuildShopViewModel;
 class UNF_BuildLoadoutSlotWidget;
 class UTextBlock;
@@ -26,6 +31,10 @@ class PROJECT_NF_API UNF_BuildLoadoutPanelWidget : public UUserWidget
 
 public:
 	void SetShopViewModel(UNF_BuildShopViewModel* InViewModel);
+
+	// @Owner: 황준현 | 2026-12-03. 카탈로그 줄 머리글 그림(무기 종류·방어구 부위 실루엣)을 장착 칸 아이콘으로 쓴다.
+	// 원본 DA를 건드리지 않고 상점 WBP의 CatalogGroupLayouts에 넣은 그림을 그대로 받아온다.
+	void SetCatalogIcons(const TArray<FNF_BuildCatalogGroupLayout>& Layouts);
 
 	// @Owner: 황준현 | 2026-11-19. 가로 한 줄(SlotsContainerName)로 놓인 칸들을 Columns열 격자로 다시 놓는다.
 	// 상점 오른쪽 세로 영역에 패널을 넣을 때 쓴다.
@@ -122,4 +131,13 @@ private:
 	TObjectPtr<UNF_BuildShopViewModel> ViewModel;
 
 	bool bHasShownOnce = false;
+
+	// SetCatalogIcons가 채운다. 스킬처럼 원본 아이콘이 없는 무기·방어구 칸에만 쓴다.
+	UPROPERTY(Transient)
+	TMap<ENF_WeaponType, TObjectPtr<UTexture2D>> WeaponTypeIcons;
+
+	UPROPERTY(Transient)
+	TMap<ENF_ArmorSlot, TObjectPtr<UTexture2D>> ArmorSlotIcons;
+
+	UTexture2D* FindCatalogIcon(const FNF_BuildShopSlotViewData& SlotData) const;
 };
