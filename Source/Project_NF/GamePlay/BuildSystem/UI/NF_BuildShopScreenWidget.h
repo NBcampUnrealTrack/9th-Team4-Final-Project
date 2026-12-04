@@ -227,6 +227,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Sound")
 	TObjectPtr<USoundBase> ApplySuccessSound;
 
+	// 적용 효과음 볼륨 배율. 오디오 설정의 SFX/마스터 볼륨이 여기에 곱해진다.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Sound", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "2.0"))
+	float ApplySuccessVolume = 1.f;
+
+	// 적용 효과음 피치. 1이 원래 음높이.
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|Sound", meta = (ClampMin = "0.1", UIMin = "0.5", UIMax = "2.0"))
+	float ApplySuccessPitch = 1.f;
+
 	// 코스트 초과 팝업. 디자이너에 직접 배치했다면 그 위젯을 쓰고, 없으면 CostWarningPopupClass로 만든다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|Build|UI", meta = (BindWidgetOptional))
 	TObjectPtr<UNF_BuildCostWarningPopupWidget> CostWarningPopup;

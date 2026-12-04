@@ -34,7 +34,7 @@
 #include "Components/WidgetSwitcherSlot.h"
 #include "Components/ButtonSlot.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildActiveSlotSelectWidget.h"
-#include "Kismet/GameplayStatics.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
 #include "Sound/SoundBase.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 
@@ -199,9 +199,14 @@ void UNF_BuildShopScreenWidget::UpdateApplyButton()
 
 void UNF_BuildShopScreenWidget::HandleBuildApplied()
 {
-	if (ApplySuccessSound)
+	if (!ApplySuccessSound)
 	{
-		UGameplayStatics::PlaySound2D(this, ApplySuccessSound);
+		return;
+	}
+	// 오디오 서브시스템을 거쳐야 옵션의 SFX/마스터 볼륨이 적용된다.
+	if (UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this))
+	{
+		Audio->PlaySFX(ApplySuccessSound, ApplySuccessVolume, ApplySuccessPitch);
 	}
 }
 
