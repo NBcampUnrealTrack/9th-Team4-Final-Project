@@ -102,7 +102,7 @@ protected:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category="Weapon")
 	bool bIsReloading = false;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|UI|Reload", meta = (NoEditInline))
 	TObjectPtr<UNF_InteractionPopUpComponent> ReloadPopUpComponent;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Recoil", Replicated)

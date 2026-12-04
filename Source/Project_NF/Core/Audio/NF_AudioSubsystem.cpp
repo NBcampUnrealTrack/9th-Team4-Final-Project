@@ -1,27 +1,16 @@
 #include "Core/Audio/NF_AudioSubsystem.h"
 
+#include "AudioDeviceManager.h"
 #include "Components/AudioComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
-#include "Sound/SoundBase.h"
 #include "Misc/ConfigCacheIni.h"
-
-void UNF_AudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
-{
-	Super::Initialize(Collection);
-	float Value = 1.0f;
-	if (GConfig->GetFloat(TEXT("NF.Audio"), TEXT("Master"), Value, GGameUserSettingsIni)) SetMasterVolume(Value);
-	if (GConfig->GetFloat(TEXT("NF.Audio"), TEXT("SFX"), Value, GGameUserSettingsIni)) SetSFXVolume(Value);
-	if (GConfig->GetFloat(TEXT("NF.Audio"), TEXT("BGM"), Value, GGameUserSettingsIni)) SetBGMVolume(Value);
-}
-
-void UNF_AudioSubsystem::SaveVolumeSettings()
-{
-	GConfig->SetFloat(TEXT("NF.Audio"), TEXT("Master"), MasterVolume, GGameUserSettingsIni);
-	GConfig->SetFloat(TEXT("NF.Audio"), TEXT("SFX"), SFXVolume, GGameUserSettingsIni);
-	GConfig->SetFloat(TEXT("NF.Audio"), TEXT("BGM"), BGMVolume, GGameUserSettingsIni);
-	GConfig->Flush(false, GGameUserSettingsIni);
-}
+#include "Sound/AudioSettings.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace
 {
@@ -39,10 +28,46 @@ namespace
 	{
 		return FMath::IsFinite(Pitch) ? FMath::Max(0.01f, Pitch) : 1.0f;
 	}
+
+	float SanitizeVolumeSetting(const float Value)
+	{
+		return FMath::IsFinite(Value) ? FMath::Clamp(Value, 0.0f, 1.0f) : 1.0f;
+	}
+}
+
+void UNF_AudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	float Value = 1.0f;
+	if (GConfig->GetFloat(TEXT("NF.Audio"), TEXT("Master"), Value, GGameUserSettingsIni)) MasterVolume = SanitizeVolumeSetting(Value);
+	if (GConfig->GetFloat(TEXT("NF.Audio"), TEXT("SFX"), Value, GGameUserSettingsIni)) SFXVolume = SanitizeVolumeSetting(Value);
+	if (GConfig->GetFloat(TEXT("NF.Audio"), TEXT("BGM"), Value, GGameUserSettingsIni)) BGMVolume = SanitizeVolumeSetting(Value);
+
+	// Every map gets the saved volumes as soon as it is loaded (title, lobby, match server travel).
+	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &ThisClass::HandlePostLoadMap);
+}
+
+void UNF_AudioSubsystem::SaveVolumeSettings()
+{
+	GConfig->SetFloat(TEXT("NF.Audio"), TEXT("Master"), MasterVolume, GGameUserSettingsIni);
+	GConfig->SetFloat(TEXT("NF.Audio"), TEXT("SFX"), SFXVolume, GGameUserSettingsIni);
+	GConfig->SetFloat(TEXT("NF.Audio"), TEXT("BGM"), BGMVolume, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
 void UNF_AudioSubsystem::Deinitialize()
 {
+	if (PostLoadMapHandle.IsValid())
+	{
+		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+		PostLoadMapHandle.Reset();
+	}
+	if (UWorld* PushedWorld = MixPushedWorld.Get(); IsValid(PushedWorld) && IsValid(VolumeMix))
+	{
+		UGameplayStatics::PopSoundMixModifier(PushedWorld, VolumeMix);
+	}
+	MixPushedWorld.Reset();
+
 	if (IsValid(CurrentBGMComponent))
 	{
 		CurrentBGMComponent->Stop();
@@ -69,24 +94,129 @@ UNF_AudioSubsystem* UNF_AudioSubsystem::Get(const UObject* WorldContextObject)
 	return IsValid(GameInstance) ? GameInstance->GetSubsystem<UNF_AudioSubsystem>() : nullptr;
 }
 
-void UNF_AudioSubsystem::PlaySFX(
-	USoundBase* Sound,
-	const float Volume,
-	const float Pitch,
-	const float StartTime)
+// ---------------------------------------------------------------------------------------------------------------------
+// Volume mix
+
+void UNF_AudioSubsystem::EnsureVolumeMix()
+{
+	if (!IsValid(VolumeMix))
+	{
+		VolumeMix = NewObject<USoundMix>(this, TEXT("NF_VolumeMix"));
+		// Option sliders must react immediately; the per-class override below supplies its own short fade.
+		VolumeMix->FadeInTime = 0.0f;
+		VolumeMix->FadeOutTime = 0.0f;
+	}
+	if (!IsValid(BGMSoundClass))
+	{
+		// Root class (no parent) so the Master-class override below never scales music a second time.
+		BGMSoundClass = NewObject<USoundClass>(this, TEXT("NF_BGM"));
+		// Runtime-created classes are not registered by PostLoad, so register them with the audio devices manually.
+		if (FAudioDeviceManager* DeviceManager = GEngine ? GEngine->GetAudioDeviceManager() : nullptr)
+		{
+			DeviceManager->RegisterSoundClass(BGMSoundClass);
+		}
+	}
+	if (!IsValid(DefaultSoundClass))
+	{
+		// Sounds with no explicit class (and engine/plugin sounds) use the project's default class: Master.
+		if (const UAudioSettings* AudioSettings = GetDefault<UAudioSettings>())
+		{
+			DefaultSoundClass = AudioSettings->GetDefaultSoundClass();
+		}
+	}
+}
+
+void UNF_AudioSubsystem::ApplyVolumeMix(const float FadeTime)
 {
 	UWorld* World = GetWorld();
-	if (!IsValid(Sound) || !CanPlayAudio(World))
+	if (!CanPlayAudio(World))
+	{
+		return;
+	}
+	EnsureVolumeMix();
+	if (!IsValid(VolumeMix))
 	{
 		return;
 	}
 
-	UGameplayStatics::PlaySound2D(
+	const float SafeFade = SanitizeNonNegative(FadeTime, 0.1f);
+	if (IsValid(DefaultSoundClass))
+	{
+		// bApplyToChildren: sound classes parented under Master follow the SFX slider as well.
+		UGameplayStatics::SetSoundMixClassOverride(World, VolumeMix, DefaultSoundClass,
+			MasterVolume * SFXVolume, 1.0f, SafeFade, true);
+	}
+	if (IsValid(BGMSoundClass))
+	{
+		UGameplayStatics::SetSoundMixClassOverride(World, VolumeMix, BGMSoundClass,
+			MasterVolume * BGMVolume, 1.0f, SafeFade, false);
+	}
+
+	if (MixPushedWorld.Get() != World)
+	{
+		// Pop first so the modifier is never stacked twice on the same audio device.
+		UGameplayStatics::PopSoundMixModifier(World, VolumeMix);
+		UGameplayStatics::PushSoundMixModifier(World, VolumeMix);
+		MixPushedWorld = World;
+	}
+}
+
+void UNF_AudioSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
+{
+	if (IsValid(LoadedWorld) && LoadedWorld->GetGameInstance() == GetGameInstance())
+	{
+		ApplyVolumeMix(0.0f);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Playback
+
+UAudioComponent* UNF_AudioSubsystem::PlaySFX(
+	USoundBase* Sound,
+	const float Volume,
+	const float Pitch,
+	const float StartTime,
+	const bool bAutoDestroy)
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(Sound) || !CanPlayAudio(World))
+	{
+		return nullptr;
+	}
+	ApplyVolumeMix();
+
+	// Master/SFX volume is applied by the SoundMix, so only the caller's own volume is used here.
+	return UGameplayStatics::SpawnSound2D(
 		World,
 		Sound,
-		SanitizeNonNegative(Volume, 1.0f) * SFXVolume * MasterVolume,
+		SanitizeNonNegative(Volume, 1.0f),
 		SanitizePitch(Pitch),
-		SanitizeNonNegative(StartTime, 0.0f));
+		SanitizeNonNegative(StartTime, 0.0f),
+		nullptr,
+		false,
+		bAutoDestroy);
+}
+
+UAudioComponent* UNF_AudioSubsystem::PlayMusic(USoundBase* Sound, const float Volume, const bool bAutoDestroy)
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(Sound) || !CanPlayAudio(World))
+	{
+		return nullptr;
+	}
+	ApplyVolumeMix();
+
+	UAudioComponent* Component = UGameplayStatics::CreateSound2D(
+		World, Sound, SanitizeNonNegative(Volume, 1.0f), 1.0f, 0.0f, nullptr, false, bAutoDestroy);
+	if (!IsValid(Component))
+	{
+		return nullptr;
+	}
+	// The class must be set before Play: an active sound keeps the class it started with.
+	Component->SoundClassOverride = BGMSoundClass;
+	Component->Play(0.0f);
+	return Component;
 }
 
 void UNF_AudioSubsystem::PlaySFXAtLocation(
@@ -104,13 +234,14 @@ void UNF_AudioSubsystem::PlaySFXAtLocation(
 	{
 		return;
 	}
+	ApplyVolumeMix();
 
 	UGameplayStatics::PlaySoundAtLocation(
 		World,
 		Sound,
 		Location,
 		Rotation,
-		SanitizeNonNegative(Volume, 1.0f) * SFXVolume * MasterVolume,
+		SanitizeNonNegative(Volume, 1.0f),
 		SanitizePitch(Pitch),
 		SanitizeNonNegative(StartTime, 0.0f),
 		AttenuationSettings,
@@ -124,6 +255,7 @@ void UNF_AudioSubsystem::PlayBGM(USoundBase* Sound, const float FadeDuration, co
 	{
 		return;
 	}
+	ApplyVolumeMix();
 
 	const float SafeFadeDuration = SanitizeNonNegative(FadeDuration, 1.0f);
 	CurrentBGMBaseVolume = SanitizeNonNegative(Volume, 1.0f);
@@ -144,6 +276,7 @@ void UNF_AudioSubsystem::PlayBGM(USoundBase* Sound, const float FadeDuration, co
 		return;
 	}
 
+	NewComponent->SoundClassOverride = BGMSoundClass;
 	CurrentBGMComponent = NewComponent;
 	NewComponent->FadeIn(SafeFadeDuration, BGMDuckMultiplier);
 
@@ -172,6 +305,7 @@ void UNF_AudioSubsystem::PlayAmbient(USoundBase* Sound, const float FadeDuration
 	{
 		return;
 	}
+	ApplyVolumeMix();
 
 	const float SafeFadeDuration = SanitizeNonNegative(FadeDuration, 1.0f);
 	CurrentAmbientBaseVolume = SanitizeNonNegative(Volume, 1.0f);
@@ -213,36 +347,30 @@ void UNF_AudioSubsystem::StopAmbient(const float FadeOutDuration)
 	ComponentToStop->FadeOut(SanitizeNonNegative(FadeOutDuration, 1.0f), 0.0f);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Volume settings
+
 void UNF_AudioSubsystem::SetMasterVolume(const float InVolume)
 {
-	MasterVolume = FMath::IsFinite(InVolume) ? FMath::Clamp(InVolume, 0.0f, 1.0f) : 1.0f;
-	if (IsValid(CurrentBGMComponent))
-	{
-		CurrentBGMComponent->SetVolumeMultiplier(GetBGMVolumeMultiplier());
-	}
-	if (IsValid(CurrentAmbientComponent))
-	{
-		CurrentAmbientComponent->SetVolumeMultiplier(GetEffectiveAmbientVolume());
-	}
+	MasterVolume = SanitizeVolumeSetting(InVolume);
+	ApplyVolumeMix();
 }
 
 void UNF_AudioSubsystem::SetSFXVolume(const float InVolume)
 {
-	SFXVolume = FMath::IsFinite(InVolume) ? FMath::Clamp(InVolume, 0.0f, 1.0f) : 1.0f;
+	SFXVolume = SanitizeVolumeSetting(InVolume);
+	ApplyVolumeMix();
 }
 
 void UNF_AudioSubsystem::SetBGMVolume(const float InVolume)
 {
-	BGMVolume = FMath::IsFinite(InVolume) ? FMath::Clamp(InVolume, 0.0f, 1.0f) : 1.0f;
-	if (IsValid(CurrentBGMComponent))
-	{
-		CurrentBGMComponent->SetVolumeMultiplier(GetBGMVolumeMultiplier());
-	}
+	BGMVolume = SanitizeVolumeSetting(InVolume);
+	ApplyVolumeMix();
 }
 
 void UNF_AudioSubsystem::SetAmbientVolume(const float InVolume)
 {
-	AmbientVolume = FMath::IsFinite(InVolume) ? FMath::Clamp(InVolume, 0.0f, 1.0f) : 1.0f;
+	AmbientVolume = SanitizeVolumeSetting(InVolume);
 	if (IsValid(CurrentAmbientComponent))
 	{
 		CurrentAmbientComponent->SetVolumeMultiplier(GetEffectiveAmbientVolume());
@@ -262,10 +390,12 @@ void UNF_AudioSubsystem::SetBGMDuckMultiplier(const float InMultiplier, const fl
 
 float UNF_AudioSubsystem::GetBGMVolumeMultiplier() const
 {
-	return CurrentBGMBaseVolume * BGMVolume * MasterVolume;
+	// Master/BGM volume comes from the SoundMix (BGM class); this is only the caller's per-track volume.
+	return CurrentBGMBaseVolume;
 }
 
 float UNF_AudioSubsystem::GetEffectiveAmbientVolume() const
 {
-	return CurrentAmbientBaseVolume * AmbientVolume * MasterVolume;
+	// Master/SFX volume comes from the SoundMix (default class); AmbientVolume is an extra per-ambient scale.
+	return CurrentAmbientBaseVolume * AmbientVolume;
 }

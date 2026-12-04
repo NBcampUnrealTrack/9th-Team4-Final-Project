@@ -4,6 +4,12 @@
 #include "NF_OptionsWidget.generated.h"
 
 class UNF_OptionsViewModel;
+class UButton;
+class UTextBlock;
+class UWidget;
+class UPanelWidget;
+class UContentWidget;
+class UNF_OptionsCrosshairPresetClickHandler;
 
 /** Parent of the designer-authored WBP. Does not construct a widget tree. */
 UCLASS(Abstract, Blueprintable)
@@ -21,6 +27,73 @@ protected:
 	/** Called after the manual MVVM source is assigned. Populate combo options here if needed. */
 	UFUNCTION(BlueprintImplementableEvent, Category="NF|Options") void OnOptionsViewModelReady();
 	UPROPERTY(EditDefaultsOnly, Category="NF|Options") FName ViewModelName = TEXT("OptionsViewModel");
+
+	/** 선택된 탭 글자색 / 선택되지 않은 탭 글자색 */
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Tab") FLinearColor SelectedTabTextColor = FLinearColor(0.02f, 0.62f, 0.85f, 1.0f);
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Tab") FLinearColor NormalTabTextColor = FLinearColor(0.85f, 0.9f, 0.95f, 1.0f);
+
+	// 상단 탭(0: 화면, 1: 키 설정, 2: 소리). WBP의 같은 이름 위젯과 자동으로 연결된다.
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> MonitorText;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> KeyBindingText;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_SoundTab;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UWidget> Img_TabAccent_Display;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UWidget> Img_TabAccent_Key;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UWidget> Img_TabAccent_Sound;
+	/** 소리 탭 버튼과 닫기 버튼은 View 이벤트가 없어 C++에서 클릭을 연결한다. */
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_SoundTab;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_CloseOption;
+
+#pragma region Crosshair
+	// 3: 크로스헤어 탭
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_CrosshairTab;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_CrosshairTab;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UWidget> Img_TabAccent_Crosshair;
+	/** 프리셋 버튼을 채울 패널. UniformGridPanel이면 CrosshairPresetColumns 열로 나눠 배치한다. */
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UPanelWidget> CrosshairPresetList;
+	/** 선택한 크로스헤어를 크게 보여 줄 칸 (SizeBox/Border 등 자식 하나짜리 위젯) */
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UContentWidget> CrosshairPreview;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_CrosshairPresetName;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_CrosshairReset;
+	/** 숨겨 둔 버튼. 있으면 프리셋 버튼이 이 버튼의 스타일을 그대로 쓴다. */
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> CrosshairPresetButtonTemplate;
+
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") int32 CrosshairPresetColumns = 5;
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") FVector2D CrosshairPresetButtonSize = FVector2D(108.f, 108.f);
+	/** 프리셋 버튼 안 크로스헤어 배율 / 미리보기 배율 */
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") float CrosshairPresetIconScale = 1.5f;
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") float CrosshairPreviewScale = 3.f;
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") FLinearColor CrosshairPresetNormalTint = FLinearColor(1.f, 1.f, 1.f, 1.f);
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") FLinearColor CrosshairPresetSelectedTint = FLinearColor(0.2f, 0.85f, 1.f, 1.f);
+#pragma endregion
 private:
+	/** SelectedTabIndex에 맞춰 탭 글자색과 강조선을 바꾼다. */
+	void RefreshTabVisuals();
+	UFUNCTION() void HandleSoundTabClicked();
+	UFUNCTION() void HandleCloseClicked();
+	UFUNCTION() void HandleCrosshairTabClicked();
+	UFUNCTION() void HandleCrosshairResetClicked();
+
+	friend class UNF_OptionsCrosshairPresetClickHandler;
+	/** 프리셋 버튼을 한 번만 만든다. */
+	void BuildCrosshairPresets();
+	/** 선택된 버튼 강조, 미리보기, 이름 갱신 */
+	void RefreshCrosshairSelection();
+	void HandleCrosshairPresetClicked(int32 Index);
+
 	UPROPERTY(Transient) TObjectPtr<UNF_OptionsViewModel> OptionsViewModel;
+	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> CrosshairPresetButtons;
+	UPROPERTY(Transient) TArray<TObjectPtr<UNF_OptionsCrosshairPresetClickHandler>> CrosshairPresetClickHandlers;
+	UPROPERTY(Transient) TObjectPtr<UUserWidget> CrosshairPreviewWidget;
+	int32 CrosshairPreviewIndex = INDEX_NONE;
+};
+
+/** 프리셋 버튼 OnClicked는 인자가 없어서 버튼마다 몇 번째인지 기억해 두는 작은 객체. */
+UCLASS(Transient)
+class UNF_OptionsCrosshairPresetClickHandler : public UObject
+{
+	GENERATED_BODY()
+public:
+	int32 Index = INDEX_NONE;
+	TWeakObjectPtr<UNF_OptionsWidget> Owner;
+	UFUNCTION() void HandleClicked() { if (UNF_OptionsWidget* Widget = Owner.Get()) Widget->HandleCrosshairPresetClicked(Index); }
 };

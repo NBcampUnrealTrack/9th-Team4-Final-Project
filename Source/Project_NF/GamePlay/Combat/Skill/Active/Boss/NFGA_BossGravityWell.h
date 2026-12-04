@@ -109,9 +109,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Gravity Well|Projectile")
 	FVector MuzzleMeshOffset = FVector(0.0f, 200.0f, 300.0f);
 
-	/** Horizontal distance in front of the boss (mesh front) where the projectile hits the ground. */
+	/** Horizontal distance in front of the boss (mesh front) where the projectile hits the ground.
+	 *  With bUseTargetPlayerDistance this is only the fallback when no target player is found. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Gravity Well|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
 	float TargetDistance = 1200.0f;
+
+	/** Land at the target player's current horizontal distance (along the mesh front the boss turned to) instead of
+	 *  the fixed TargetDistance, clamped to MinTargetDistance .. MaxTargetDistance. Target = nearest player in
+	 *  FaceTargetRange at the turn. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Gravity Well|Projectile")
+	bool bUseTargetPlayerDistance = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Gravity Well|Projectile", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bUseTargetPlayerDistance"))
+	float MinTargetDistance = 1500.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Gravity Well|Projectile", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bUseTargetPlayerDistance"))
+	float MaxTargetDistance = 6000.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Gravity Well|Projectile", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float ProjectileSpeed = 2500.0f;
@@ -244,6 +257,7 @@ private:
 	float TurnFromYaw = 0.0f;
 	float TurnDeltaYaw = 0.0f;
 	double TurnStartTime = 0.0;
+	TWeakObjectPtr<ANF_Player> AimTarget;
 	TWeakObjectPtr<ANF_BossGravityWellProjectile> SpawnedProjectile;
 	TWeakObjectPtr<ANF_BossGravityWell> SpawnedWell;
 	TWeakObjectPtr<ANF_BossLoopingNiagara> SpawnedWellNiagara;

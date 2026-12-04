@@ -13,6 +13,7 @@ namespace NFTag_BossDamage
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RadialSlam_Circle, "Boss.Damage.RadialSlam.Circle", "RadialSlam circle hit damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RadialSlam_Line, "Boss.Damage.RadialSlam.Line", "RadialSlam radial line damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurrowBomber_Bomb, "Boss.Damage.BurrowBomber.Bomb", "BurrowBomber falling bomb impact damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurrowBomber_Missile, "Boss.Damage.BurrowBomber.Missile", "BurrowBomber arena homing missile explosion damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpinLineStrike_Line, "Boss.Damage.SpinLineStrike.Line", "SpinLineStrike line damage per strike.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurstCombo_Front, "Boss.Damage.BurstCombo.Front", "BurstCombo circle in front of the boss (Attack4).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurstCombo_Center, "Boss.Damage.BurstCombo.Center", "BurstCombo circle centred on the boss (Attack5).");

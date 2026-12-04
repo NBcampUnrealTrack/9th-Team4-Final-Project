@@ -51,7 +51,7 @@ public:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner",
 		meta = (ClampMin = "50.0", ToolTip = "Spawner origin around which valid NavMesh points are sampled."))
-	float SpawnRadius = 200.0f;
+	float SpawnRadius = 300.0f;
 
 	// 피격 어그로 만료 시 귀환 여부를 판정하는 스포너 중심의 수평 반경
 	UPROPERTY(EditAnywhere, BlueprintReadOnly,
@@ -79,7 +79,7 @@ public:
 		Category = "NF|Monster|Spawner",
 		meta = (ClampMin = "0.0", Units = "s",
 			ToolTip = "Seconds from each monster's death to its first respawn attempt. Zero schedules the attempt for the next tick."))
-	float RespawnDelay = 75.0f;
+	float RespawnDelay = 90.0f;
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Guard")

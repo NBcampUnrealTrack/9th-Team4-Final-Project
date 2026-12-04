@@ -15,13 +15,37 @@
 #include "Blueprint/UserWidget.h"
 #include "UI/SubSystem/NF_UIManagerSubsystem.h"
 #include "UI/Widget/NF_MatchmakingWidget.h"
+#include "UI/Widget/NF_LobbyStartMatchWidget.h"
+#include "UI/Widget/NF_OptionsWidget.h"
+#include "UI/Widget/NF_TrinketCustomizeWidget.h"
 #include "Project_NF.h"
 #include "Widgets/Input/SVirtualJoystick.h"
+
+namespace
+{
+	/** 매칭이 잡혀 서버로 넘어가는 단계. 이때는 옵션창을 열지 않고, 열려 있으면 닫는다. */
+	bool IsMatchFoundState(const ENFMatchState State)
+	{
+		return State == ENFMatchState::ServerPreparing || State == ENFMatchState::ServerConnecting
+			|| State == ENFMatchState::InProgress;
+	}
+}
 
 void ANF_MatchLobbyPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	SubmitPendingMatchTeamsToServer();
+
+	if (IsLocalPlayerController())
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UNF_MatchmakingSubsystem* Match = GI->GetSubsystem<UNF_MatchmakingSubsystem>())
+			{
+				Match->OnMatchStateChanged.AddUniqueDynamic(this, &ThisClass::HandleMatchStateChanged);
+			}
+		}
+	}
 
 	if (ShouldUseTouchControls() && IsLocalPlayerController())
 	{
@@ -62,7 +86,7 @@ UNF_MatchmakingWidget* ANF_MatchLobbyPlayerController::ShowMatchmakingScreen()
 	{
 		MatchmakingWidget = Cast<UNF_MatchmakingWidget>(
 			UIManager->PushScreen(
-				UNF_MatchmakingWidget::StaticClass(),
+				UNF_MatchmakingWidget::ResolveWidgetClass(),
 				ENF_ScreenInputMode::GameAndUI));
 	}
 	return MatchmakingWidget;
@@ -140,7 +164,7 @@ void ANF_MatchLobbyPlayerController::SetupInputComponent()
 	{
 		if (auto* UI = GetLocalPlayer()->GetSubsystem<UNF_UIManagerSubsystem>())
 		{
-			InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &ThisClass::OpenOptions);
+			InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::OpenOptions);
 		}
 	}
 
@@ -171,9 +195,65 @@ bool ANF_MatchLobbyPlayerController::ShouldUseTouchControls() const
 	return SVirtualJoystick::ShouldDisplayTouchInterface() || bForceTouchControls;
 }
 
+void ANF_MatchLobbyPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UNF_MatchmakingSubsystem* Match = GI->GetSubsystem<UNF_MatchmakingSubsystem>())
+		{
+			Match->OnMatchStateChanged.RemoveDynamic(this, &ThisClass::HandleMatchStateChanged);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void ANF_MatchLobbyPlayerController::HandleMatchStateChanged(const ENFMatchState NewState)
+{
+	if (IsMatchFoundState(NewState))
+	{
+		CloseOptionsIfOpen();
+	}
+}
+
+bool ANF_MatchLobbyPlayerController::CloseOptionsIfOpen()
+{
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	UNF_UIManagerSubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (!UI) return false;
+	if (UNF_OptionsWidget* Options = Cast<UNF_OptionsWidget>(UI->GetTopInteractiveWidget()))
+	{
+		Options->Close();
+		return true;
+	}
+	return false;
+}
+
+bool ANF_MatchLobbyPlayerController::CanOpenOptions() const
+{
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	const UNF_UIManagerSubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (!UI) return false;
+
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UNF_MatchmakingSubsystem* Match = GI->GetSubsystem<UNF_MatchmakingSubsystem>())
+		{
+			if (IsMatchFoundState(Match->GetMatchState())) return false;
+		}
+	}
+
+	// 로비 연출 중이거나 로딩 화면이 떠 있으면 맨 위가 로비 화면이 아니다.
+	const UUserWidget* Top = UI->GetTopInteractiveWidget();
+	return IsValid(Top) && (Top->IsA<UNF_LobbyStartMatchWidget>() || Top->IsA<UNF_MatchmakingWidget>()
+		|| Top->IsA<UNF_TrinketCustomizeWidget>());
+}
+
 void ANF_MatchLobbyPlayerController::OpenOptions()
 {
 	if (!IsLocalController() || !GetLocalPlayer()) return;
+	// 옵션창에 포커스가 없을 때 누른 ESC도 닫기로 처리한다(토글).
+	if (CloseOptionsIfOpen()) return;
+	if (!CanOpenOptions()) return;
 	if (!OptionsWidgetClass || OptionsWidgetClass->HasAnyClassFlags(CLASS_Abstract))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Assign the options WBP to OptionsWidgetClass on the PlayerController defaults."));

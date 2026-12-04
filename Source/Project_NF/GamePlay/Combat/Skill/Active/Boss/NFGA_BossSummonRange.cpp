@@ -106,7 +106,7 @@ ANF_Player* UNFGA_BossSummonRange::FindNearestLivingPlayer(const FVector& Origin
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (!IsLivingPlayer(Player)) continue;
+		if (!IsLivingPlayer(Player) || !IsInBossArena(Player)) continue;
 		const double DistSq = FVector::DistSquared2D(Player->GetActorLocation(), Origin);
 		if (DistSq < BestDistSq)
 		{
@@ -128,7 +128,7 @@ ANF_Player* UNFGA_BossSummonRange::PickRandomTargetInRange() const
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (IsLivingPlayer(Player) && FVector::DistSquared2D(Player->GetActorLocation(), Origin) <= RangeSq)
+		if (IsLivingPlayer(Player) && IsInBossArena(Player) && FVector::DistSquared2D(Player->GetActorLocation(), Origin) <= RangeSq)
 		{
 			Candidates.Add(Player);
 		}

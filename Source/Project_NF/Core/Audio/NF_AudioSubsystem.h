@@ -7,9 +7,19 @@
 class UAudioComponent;
 class USoundAttenuation;
 class USoundBase;
+class USoundClass;
 class USoundConcurrency;
+class USoundMix;
 
-/** Local audio playback and volume routing for one game instance. */
+/**
+ * Local audio playback and volume routing for one game instance.
+ *
+ * Volume is applied through a SoundMix (SetSoundMixClassOverride), so option changes affect every sound
+ * immediately, including sounds that are already playing and sounds played directly by Blueprints,
+ * anim notifies or UGameplayStatics:
+ *  - Engine default SoundClass (Master and its children): Master * SFX   -> every sound that is not music
+ *  - BGM SoundClass (runtime root class, no parent):       Master * BGM   -> sounds started with PlayBGM / PlayMusic
+ */
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_AudioSubsystem : public UGameInstanceSubsystem
 {
@@ -24,9 +34,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Audio", meta = (WorldContext = "WorldContextObject"))
 	static UNF_AudioSubsystem* Get(const UObject* WorldContextObject);
 
-	/** Plays non-spatial audio such as UI sounds on this client. */
+	/**
+	 * Plays non-spatial audio such as UI sounds on this client (follows the SFX and Master volume).
+	 * Returns the spawned component so callers can stop, fade or loop it.
+	 * Pass bAutoDestroy = false when the caller keeps the component and cleans it up itself.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "NF|Audio|SFX")
-	void PlaySFX(USoundBase* Sound, float Volume = 1.0f, float Pitch = 1.0f, float StartTime = 0.0f);
+	UAudioComponent* PlaySFX(USoundBase* Sound, float Volume = 1.0f, float Pitch = 1.0f, float StartTime = 0.0f, bool bAutoDestroy = true);
+
+	/**
+	 * Plays non-spatial music on this client (follows the BGM and Master volume).
+	 * Unlike PlayBGM, the caller owns the returned component (looping, fading, stopping).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "NF|Audio|BGM")
+	UAudioComponent* PlayMusic(USoundBase* Sound, float Volume = 1.0f, bool bAutoDestroy = false);
 
 	/** Plays spatial audio locally. In multiplayer, invoke this on each client that should hear it. */
 	UFUNCTION(BlueprintCallable, Category = "NF|Audio|SFX")
@@ -77,6 +98,12 @@ public:
 	void SetBGMDuckMultiplier(float InMultiplier, float FadeDuration = 0.25f);
 
 private:
+	/** Creates the volume SoundMix / BGM SoundClass once and resolves the engine default SoundClass. */
+	void EnsureVolumeMix();
+	/** Pushes the current Master/SFX/BGM volumes into the SoundMix of the current world's audio device. */
+	void ApplyVolumeMix(float FadeTime = 0.1f);
+	void HandlePostLoadMap(UWorld* LoadedWorld);
+
 	float GetBGMVolumeMultiplier() const;
 	float GetEffectiveAmbientVolume() const;
 
@@ -85,6 +112,19 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> CurrentAmbientComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundMix> VolumeMix;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundClass> BGMSoundClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundClass> DefaultSoundClass;
+
+	FDelegateHandle PostLoadMapHandle;
+	/** World whose audio device the mix was last pushed to (the mix is re-pushed once per loaded world). */
+	TWeakObjectPtr<UWorld> MixPushedWorld;
 
 	float MasterVolume = 1.0f;
 	float SFXVolume = 1.0f;

@@ -120,6 +120,7 @@ void UNF_MatchmakingViewModel::RefreshAll()
 	}
 
 	UpdateMatchState(MatchmakingSubsystem->GetMatchState());
+	UpdateCurrentQueue(MatchmakingSubsystem->GetCurrentQueueId());
 	UpdateQueueCount(MatchmakingSubsystem->GetQueuedPlayerCount(),ResolveRequiredPlayerCount());
 
 	RefreshElapsedTime();
@@ -222,13 +223,13 @@ int32 UNF_MatchmakingViewModel::ResolveRequiredPlayerCount() const
 		return NF_MatchRules::PlayerCount;
 	}
 
-	const FName CurrentQueueId =MatchmakingSubsystem->GetCurrentQueueId();
+	const FName ActiveQueueId =MatchmakingSubsystem->GetCurrentQueueId();
 
 	const TArray<FNFMatchQueueDefinition> QueueDefinitions =MatchmakingSubsystem->GetAvailableMatchQueues();
 
 	for (const FNFMatchQueueDefinition& Definition: QueueDefinitions)
 	{
-		if (Definition.QueueId == CurrentQueueId)
+		if (Definition.QueueId == ActiveQueueId)
 		{
 			return Definition.PlayerCount;
 		}
@@ -246,6 +247,8 @@ void UNF_MatchmakingViewModel::UpdateMatchState(const ENFMatchState NewState)
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCanStartMatchmaking);
 
 		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCanCancelMatchmaking);
+
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCanSelectQueue);
 	}
 
 	if (NewState == ENFMatchState::Queueing)
@@ -278,9 +281,55 @@ void UNF_MatchmakingViewModel::SetFailureMessage(const FText& NewFailureMessage)
 	UE_MVVM_SET_PROPERTY_VALUE(FailureMessage,NewFailureMessage);
 }
 
+void UNF_MatchmakingViewModel::UpdateCurrentQueue(const FName NewQueueId)
+{
+	if (UE_MVVM_SET_PROPERTY_VALUE(CurrentQueueId, NewQueueId))
+	{
+		UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCurrentQueueText);
+	}
+}
+
+bool UNF_MatchmakingViewModel::SelectMatchQueue(const FName QueueId)
+{
+	if (!IsValid(MatchmakingSubsystem) || !GetCanSelectQueue())
+	{
+		return false;
+	}
+	if (!MatchmakingSubsystem->SetSelectedMatchQueue(QueueId))
+	{
+		return false;
+	}
+	SetFailureMessage(FText::GetEmpty());
+	RefreshAll();
+	return true;
+}
+
+FText UNF_MatchmakingViewModel::GetQueueDisplayText(const FName QueueId)
+{
+	if (QueueId == NF_MatchRules::DefaultQueueId) return FText::FromString(TEXT("8인"));
+	if (QueueId == NF_MatchRules::MakeDuo2v2Definition().QueueId) return FText::FromString(TEXT("2 vs 2"));
+	if (QueueId == NF_MatchRules::MakeDuel1v1Definition().QueueId) return FText::FromString(TEXT("1 vs 1"));
+	return FText::FromName(QueueId);
+}
+
+FText UNF_MatchmakingViewModel::GetCurrentQueueText() const
+{
+	return GetQueueDisplayText(CurrentQueueId);
+}
+
+bool UNF_MatchmakingViewModel::GetCanSelectQueue() const
+{
+	return GetCanStartMatchmaking();
+}
+
 void UNF_MatchmakingViewModel::HandleMatchStateChanged(const ENFMatchState NewState)
 {
 	UpdateMatchState(NewState);
+	if (IsValid(MatchmakingSubsystem))
+	{
+		// 파티원은 파티장이 고른 큐로 들어가므로 상태가 바뀔 때마다 현재 큐를 다시 읽는다.
+		UpdateCurrentQueue(MatchmakingSubsystem->GetCurrentQueueId());
+	}
 	RefreshElapsedTime();
 }
 

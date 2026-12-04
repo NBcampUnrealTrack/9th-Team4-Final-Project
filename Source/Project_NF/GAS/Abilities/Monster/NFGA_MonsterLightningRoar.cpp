@@ -84,6 +84,8 @@ void UNFGA_MonsterLightningRoar::SpawnStrikes()
 	ANF_Monster* Monster = Cast<ANF_Monster>(GetAvatarActorFromActorInfo());
 	if (!IsActive() || !IsValid(Monster) || Monster->IsDead()) { HandleMontageCancelled(); return; }
 	const FVector Center = Monster->GetActorLocation();
+	const TSharedRef<ANF_MonsterLightningStrike::FDamageTargets> DamagedTargets =
+		MakeShared<ANF_MonsterLightningStrike::FDamageTargets>();
 	for (int32 Index = 0; Index < StrikeCount; ++Index)
 	{
 		const float Angle = 2.0f * PI * (Index + FMath::FRand()) / StrikeCount;
@@ -100,7 +102,7 @@ void UNFGA_MonsterLightningRoar::SpawnStrikes()
 		ANF_MonsterLightningStrike* Strike = GetWorld()->SpawnActorDeferred<ANF_MonsterLightningStrike>(
 			StrikeClass, Transform, Monster, Monster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Strike) { continue; }
-		Strike->InitializeStrike(WarningDuration, StrikeDamageRadius, DamageMultiplier, DamageEffect);
+		Strike->InitializeStrike(WarningDuration, StrikeDamageRadius, DamageMultiplier, DamageEffect, DamagedTargets);
 		Strike->FinishSpawning(Transform);
 		SpawnedStrikes.Add(Strike);
 	}

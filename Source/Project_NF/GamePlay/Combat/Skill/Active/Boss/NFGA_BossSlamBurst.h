@@ -95,7 +95,7 @@ protected:
 
 	/** Players this far above/below the impact point are outside the hit. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (ClampMin = "1.0", Units = "cm", EditCondition = "bApplyImpactDamage"))
-	float ImpactDamageHalfHeight = 300.0f;
+	float ImpactDamageHalfHeight = 700.0f;
 
 	/** Key into the boss combat data row for the impact hit. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Impact Damage", meta = (Categories = "Boss.Damage", EditCondition = "bApplyImpactDamage"))
@@ -129,6 +129,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
 	float ProjectileHeight = 60.0f;
 
+	/** Keep ProjectileHeight over the floor while flying: climbs steps/pit edges up to ProjectileMaxStepHeight and drops
+	 *  down ledges, so the ring reaches players on another floor level. Taller walls still stop it. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile")
+	bool bProjectileFollowGround = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bProjectileFollowGround"))
+	float ProjectileMaxStepHeight = 600.0f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float ProjectileSpeed = 1200.0f;
 
@@ -142,6 +150,15 @@ protected:
 	/** Fallback when the boss combat data row has no Boss.Damage.SlamBurst.Projectile entry. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0"))
 	float Damage = 30.0f;
+
+	/** Projectiles fly straight until a living player comes within this distance (ahead of them), then turn toward
+	 * that player. 0 = never home. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0", Units = "cm"))
+	float ProjectileHomingRadius = 300.0f;
+
+	/** Horizontal turn speed while homing, in degrees per second. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile", meta = (ClampMin = "0.0"))
+	float ProjectileHomingTurnRate = 360.0f;
 
 	/** Visual/behaviour BP of ANF_BossLinearProjectile (mesh, hit Niagara, pierce). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Slam Burst|Projectile")

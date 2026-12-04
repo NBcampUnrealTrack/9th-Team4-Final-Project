@@ -92,7 +92,7 @@ void UNFGA_BossAreaVolley::StartVolley()
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (IsValid(Player) && FVector::DistSquared(Boss->GetActorLocation(), Player->GetActorLocation()) <= FMath::Square(TargetRange))
+		if (IsValid(Player) && IsInBossArena(Player) && FVector::DistSquared(Boss->GetActorLocation(), Player->GetActorLocation()) <= FMath::Square(TargetRange))
 		{
 			EligibleTargets.Add(Player);
 		}

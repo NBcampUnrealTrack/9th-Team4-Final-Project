@@ -33,6 +33,12 @@ ANF_BossBase* UNFGA_BossPatternBase::GetBoss() const
 	return Cast<ANF_BossBase>(GetAvatarActorFromActorInfo());
 }
 
+bool UNFGA_BossPatternBase::IsInBossArena(const AActor* Actor) const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	return !Boss || !Actor || Boss->IsInBossArena(Actor->GetActorLocation());
+}
+
 void UNFGA_BossPatternBase::GetDamageDataTags(TArray<FGameplayTag>& OutTags) const
 {
 	if (DamageDataTag.IsValid()) OutTags.AddUnique(DamageDataTag);
