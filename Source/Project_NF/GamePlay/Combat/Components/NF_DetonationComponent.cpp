@@ -12,6 +12,7 @@
 #include "Math/RotationMatrix.h"
 #include "GamePlay/Combat/Components/NF_ProjectileLaunchComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "GAS/Foundation/NF_AbilitySystemComponent.h"
 
 UNF_DetonationComponent::UNF_DetonationComponent()
 {
@@ -148,6 +149,8 @@ bool UNF_DetonationComponent::TryStick(UPrimitiveComponent* OtherComponent, cons
 void UNF_DetonationComponent::Disarm()
 {
 	bArmed = false;
+	if (auto* ASC = RemoteDetonationASC.Get()) { ASC->UnregisterRemoteDetonation(this); }
+	RemoteDetonationASC.Reset();
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(DetonationTimer); }
 	if (BoundCollision.IsValid()) { BoundCollision->OnComponentHit.RemoveDynamic(this, &UNF_DetonationComponent::HandleHit); }
 	BoundCollision.Reset();

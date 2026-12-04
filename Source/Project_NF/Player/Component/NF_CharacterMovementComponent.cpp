@@ -12,6 +12,26 @@ UNF_CharacterMovementComponent::UNF_CharacterMovementComponent()
 	JumpOffJumpZFactor = 0.2f;
 }
 
+bool UNF_CharacterMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
+{
+	// Holding the first jump also calls DoJump after JumpCurrentCount becomes 1.
+	// Do not turn that hold into a second-jump boost. Walking off a ledge consumes count 1 as well.
+	const bool bAirJump = CharacterOwner && (CharacterOwner->bWasJumping
+		? CharacterOwner->JumpCurrentCount >= 2 : CharacterOwner->JumpCurrentCount >= 1);
+	if (!bAirJump || SkillAirJumpZVelocity <= 0.f) { return Super::DoJump(bReplayingMoves, DeltaTime); }
+	const bool bStartingJump = !CharacterOwner->bWasJumping;
+	const float AirSpeed = SkillAirJumpZVelocity;
+	TGuardValue<float> JumpSpeedGuard(JumpZVelocity, AirSpeed);
+	const bool bJumped = Super::DoJump(bReplayingMoves, DeltaTime);
+	if (bJumped && bStartingJump)
+	{
+		// A lower configured second jump must not retain the first jump's faster upward velocity.
+		if (HasCustomGravity()) { SetGravitySpaceZ(Velocity, AirSpeed); }
+		else { Velocity.Z = AirSpeed; }
+	}
+	return bJumped;
+}
+
 bool UNF_CharacterMovementComponent::IsSkillMovementBlocked() const
 {
 	const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());

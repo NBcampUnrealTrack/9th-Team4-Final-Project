@@ -27,16 +27,18 @@ void ANF_GrenadePreviewActor::UpdatePreview_Implementation()
 	if (!Ability || !Ability->GetGrenadeClass()
 		|| !Ability->CalculateThrowParameters(GetSourceAvatar(), SpawnLocation, Velocity))
 	{
+		Trajectory->StopPreview();
 		AreaIndicator->HideArea();
 		return;
 	}
 	const ANF_Grenade* Defaults = Ability->GetGrenadeClass()->GetDefaultObject<ANF_Grenade>();
+	Trajectory->StartPreview();
 	Trajectory->UpdatePreview(SpawnLocation, Velocity, Defaults->GetCollisionRadius(),
 		GetWorld()->GetGravityZ() * Defaults->GetProjectileGravityScale(), Defaults->GetFuseTime());
 	FHitResult Hit;
 	if (Trajectory->GetPredictedImpact(Hit))
 	{
-		AreaIndicator->ShowArea(Hit.ImpactPoint, Defaults->GetExplosionRadius(), Hit.ImpactNormal);
+		AreaIndicator->ShowAreaFacing(Hit.ImpactPoint, Defaults->GetExplosionRadius(), Hit.ImpactNormal, Velocity);
 	}
 	else
 	{

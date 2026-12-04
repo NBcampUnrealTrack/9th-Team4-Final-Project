@@ -3,6 +3,7 @@
 #include "Components/DecalComponent.h"
 #include "DrawDebugHelpers.h"
 #include "GameFramework/Actor.h"
+#include "Math/RotationMatrix.h"
 
 UNF_AreaIndicatorComponent::UNF_AreaIndicatorComponent()
 {
@@ -12,7 +13,13 @@ UNF_AreaIndicatorComponent::UNF_AreaIndicatorComponent()
 
 void UNF_AreaIndicatorComponent::ShowArea(FVector Location, float Radius, FVector SurfaceNormal)
 {
-	if (GetNetMode() == NM_DedicatedServer || Radius <= 0.0f)
+	ShowAreaFacing(Location, Radius, SurfaceNormal, FVector::ZeroVector);
+}
+
+void UNF_AreaIndicatorComponent::ShowAreaFacing(FVector Location, float Radius, FVector SurfaceNormal, FVector Direction)
+{
+	if (GetNetMode() == NM_DedicatedServer || !FMath::IsFinite(Radius) || Radius <= 0.0f
+		|| Location.ContainsNaN() || SurfaceNormal.ContainsNaN() || Direction.ContainsNaN())
 	{
 		HideArea();
 		return;
@@ -24,6 +31,13 @@ void UNF_AreaIndicatorComponent::ShowArea(FVector Location, float Radius, FVecto
 	{
 		AreaNormal = FVector::UpVector;
 	}
+	// 수직 조준처럼 방향이 표면 법선과 평행하면 직전 방향을 유지한다.
+	FVector ProjectedDirection = FVector::VectorPlaneProject(Direction, AreaNormal).GetSafeNormal();
+	if (ProjectedDirection.IsNearlyZero() && !Direction.IsNearlyZero())
+	{
+		ProjectedDirection = FVector::VectorPlaneProject(AreaDirection, AreaNormal).GetSafeNormal();
+	}
+	AreaDirection = ProjectedDirection;
 	bAreaVisible = true;
 	SetComponentTickEnabled(!DecalMaterial);
 	UpdateDecal();
@@ -65,7 +79,11 @@ void UNF_AreaIndicatorComponent::UpdateDecal()
 		AreaDecal->DecalSize = DecalSize;
 		AreaDecal->MarkRenderStateDirty();
 	}
-	AreaDecal->SetWorldLocationAndRotation(AreaLocation + AreaNormal * SurfaceOffset, (-AreaNormal).Rotation());
+	const FQuat BaseRotation = AreaDirection.IsNearlyZero() ? (-AreaNormal).Rotation().Quaternion()
+		: FRotationMatrix::MakeFromXZ(-AreaNormal, AreaDirection).ToQuat();
+	const float Offset = FMath::IsFinite(RotationOffsetDegrees) ? RotationOffsetDegrees : 0.f;
+	const FQuat Rotation = FQuat(AreaNormal, FMath::DegreesToRadians(Offset)) * BaseRotation;
+	AreaDecal->SetWorldLocationAndRotation(AreaLocation + AreaNormal * SurfaceOffset, Rotation);
 	AreaDecal->SetVisibility(bAreaVisible);
 }
 

@@ -28,4 +28,8 @@ namespace NFTag_Monster
 	
 	// @Owner: 지우 | 2026-11-04
 	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Monster_Experience);
+
+	// @Owner: 경환 | 2026-12-03
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Monster_EliteKillAttackBonus);
+	PROJECT_NF_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Monster_EliteKillDefenceBonus);
 }

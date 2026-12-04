@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Components/NF_GroundTravelComponent.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -72,6 +73,7 @@ bool UNF_GroundTravelComponent::FindGround(FVector Point, FHitResult& Hit) const
 {
 	if (!GetWorld()) { return false; }
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_GroundTravel), false, GetOwner());
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Caster.Get(), Params);
 	if (Caster.IsValid()) { Params.AddIgnoredActor(Caster.Get()); }
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic); Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
@@ -92,6 +94,7 @@ bool UNF_GroundTravelComponent::CalculateStart(AActor* Avatar, FVector AimDirect
 		Feet.Z -= Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	}
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_GroundTravelSpawn), false, Avatar);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Avatar, Params);
 	if (GetOwner() && GetOwner() != Avatar) { Params.AddIgnoredActor(GetOwner()); }
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic); Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
@@ -112,6 +115,7 @@ bool UNF_GroundTravelComponent::PrepareTravel(AActor* Avatar, FVector AimDirecti
 	if (!CalculateStart(Avatar, AimDirection, Sphere->GetScaledSphereRadius(), Location, Heading)) { return false; }
 	Caster = Avatar;
 	Sphere->IgnoreActorWhenMoving(Avatar, true);
+	UNF_TeamBarrierComponent::RegisterProjectile(Sphere.Get(), Avatar);
 	GetOwner()->SetActorLocationAndRotation(Location, Heading.Rotation());
 	bPrepared = true; return true;
 }

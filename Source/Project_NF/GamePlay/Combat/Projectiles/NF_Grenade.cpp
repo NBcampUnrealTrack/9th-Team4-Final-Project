@@ -1,10 +1,12 @@
 #include "GamePlay/Combat/Projectiles/NF_Grenade.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GamePlay/Combat/Components/NF_AreaDamageComponent.h"
+#include "GamePlay/Combat/Components/NF_SkillHitFeedbackComponent.h"
 #include "TimerManager.h"
 #include "DrawDebugHelpers.h"
 
@@ -39,13 +41,14 @@ ANF_Grenade::ANF_Grenade()
 	ProjectileMovement->Friction = 0.3f;
 	ProjectileMovement->bForceSubStepping = true;
 	AreaDamage = CreateDefaultSubobject<UNF_AreaDamageComponent>(TEXT("AreaDamage"));
+	SkillHitFeedback = CreateDefaultSubobject<UNF_SkillHitFeedbackComponent>(TEXT("SkillHitFeedback"));
 }
 
 void ANF_Grenade::InitializeGrenade(const FVector& InitialVelocity, const FGameplayEffectSpecHandle& InDamageSpec)
 {
 	if (HasAuthority())
 	{
-		DamageSpec = InDamageSpec;
+		DamageSpec = UNF_SkillHitFeedbackComponent::MakeOwnedDamageSpec(this, InDamageSpec);
 		ProjectileMovement->Velocity = InitialVelocity;
 	}
 }
@@ -65,6 +68,7 @@ void ANF_Grenade::BeginPlay()
 	Super::BeginPlay();
 	Collision->IgnoreActorWhenMoving(GetOwner(), true);
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
+	UNF_TeamBarrierComponent::RegisterProjectile(Collision, this);
 
 	if (HasAuthority())
 	{

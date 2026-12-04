@@ -1,4 +1,8 @@
 #include "UI/Minimap/NF_MinimapWidget.h"
+#include "UI/Minimap/NF_MinimapGeometry.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
+#include "Textures/SlateShaderResource.h"
 
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -173,19 +177,58 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 {
 	// 지도→대상 아이콘→본인 화살표 순으로 그리고 BP 자식 위젯은 그 위에 겹친다.
 	const FVector2D Size = Geometry.GetLocalSize();
-	const double Side = Size.GetMin();
+	const double FrameSide = Size.GetMin();
+	const double DiameterRatio = FrameTexture && FMath::IsFinite(FramedMapDiameterRatio)
+		? FMath::Clamp(static_cast<double>(FramedMapDiameterRatio), 0.1, 1.0) : 1.0;
+	const double Side = FrameSide * DiameterRatio;
 	if (Size.ContainsNaN() || Side <= 0.0
 		|| (!bShowFullMap && (!FMath::IsFinite(VisibleWorldSize) || VisibleWorldSize <= 0.0f)))
 	{
 		return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId, Style, bParentEnabled);
 	}
 	const FVector2D Offset = (Size - FVector2D(Side)) * 0.5;
+	const FVector2D MapCenter = Size * 0.5;
 	const FLinearColor Tint = Style.GetColorAndOpacityTint();
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
 	const auto Box = [&](FVector2D Position, FVector2D BoxSize, const FSlateBrush* Brush, FLinearColor Color, int32 Layer)
 	{
+		if (bCircularMinimap)
+		{
+			const TArray<FVector2D> Points = NFMinimapGeometry::ClipBoxToCircle(Position, BoxSize, MapCenter, Side * 0.5);
+			if (Points.Num() < 3 || !FSlateApplication::IsInitialized()) { return; }
+			const auto Resource = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*Brush);
+			const auto* Proxy = Resource.GetResourceProxy();
+			FBox2f UVRegion = Brush->GetUVRegion();
+			if (!UVRegion.bIsValid) { UVRegion = FBox2f(FVector2f::ZeroVector, FVector2f(1, 1)); }
+			TArray<FSlateVertex> Vertices;
+			TArray<SlateIndex> Indices;
+			const FColor VertexColor = (Color * Tint).ToFColor(true);
+			for (FVector2D Point : Points)
+			{
+				const FVector2f UV = UVRegion.Min + FVector2f((Point - Position) / BoxSize) * UVRegion.GetSize();
+				Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(Geometry.GetAccumulatedRenderTransform(),
+					FVector2f(Point), Proxy ? Proxy->StartUV + UV * Proxy->SizeUV : UV, VertexColor));
+			}
+			for (int32 Index = 1; Index + 1 < Vertices.Num(); ++Index)
+			{
+				Indices.Add(0); Indices.Add(static_cast<SlateIndex>(Index)); Indices.Add(static_cast<SlateIndex>(Index + 1));
+			}
+			FSlateDrawElement::MakeCustomVerts(Elements, Layer, Resource, Vertices, Indices, nullptr, 0, 0);
+			return;
+		}
 		FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(FVector2f(BoxSize), FSlateLayoutTransform(FVector2f(Position))), Brush,
 			ESlateDrawEffect::None, Color * Tint);
+	};
+	const auto FinishPaint = [&]()
+	{
+		if (FrameTexture)
+		{
+			FSlateBrush FrameBrush; FrameBrush.DrawAs = ESlateBrushDrawType::Image; FrameBrush.SetResourceObject(FrameTexture);
+			FSlateDrawElement::MakeBox(Elements, LayerId + 4,
+				Geometry.ToPaintGeometry(FVector2f(FrameSide), FSlateLayoutTransform(FVector2f((Size - FVector2D(FrameSide)) * 0.5))),
+				&FrameBrush, ESlateDrawEffect::None, FrameTint * Tint);
+		}
+		return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 5, Style, bParentEnabled);
 	};
 	Box(Offset, FVector2D(Side), White, BackgroundColor, LayerId);
 	const FVector2D MapSize = MapWorldMax - MapWorldMin;
@@ -193,7 +236,7 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 		&& !MapSize.ContainsNaN() && MapSize.GetMin() > 0.0;
 	if (bShowFullMap && !bValidMapBounds)
 	{
-		return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 1, Style, bParentEnabled);
+		return FinishPaint();
 	}
 	if (bHasView && MapTexture && bShowFullMap)
 	{
@@ -221,8 +264,11 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 	{
 		const auto Project = [&](FVector Location, FVector2D& Out)
 		{
-			if (bShowFullMap) { return ProjectWorldToFullMap(Location, MapWorldMin, MapWorldMax, Size, Out); }
-			return ProjectWorldToMinimap(Location, Center, VisibleWorldSize, Size, Out);
+			const bool bInsideSquare = bShowFullMap
+				? ProjectWorldToFullMap(Location, MapWorldMin, MapWorldMax, FVector2D(Side), Out)
+				: ProjectWorldToMinimap(Location, Center, VisibleWorldSize, FVector2D(Side), Out);
+			Out += Offset;
+			return bInsideSquare && (!bCircularMinimap || (Out - MapCenter).SizeSquared() <= FMath::Square(Side * 0.5));
 		};
 		const auto DrawMarker = [&](const FNF_MinimapMarker& Marker)
 		{
@@ -250,14 +296,15 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 				const float Thickness = FMath::IsFinite(OffscreenArrowLineThickness) ? FMath::Clamp(OffscreenArrowLineThickness, 0.5f, 10.f) : 4.f;
 				const float Outline = FMath::IsFinite(OffscreenArrowOutlineThickness) ? FMath::Clamp(OffscreenArrowOutlineThickness, 0.f, 5.f) : 1.5f;
 				const double Radius = ArrowSize * 0.5;
-				const FVector2D MapCenter = Offset + FVector2D(Side * 0.5);
 				const FVector2D Delta = Position - MapCenter;
 				const double LongestAxis = FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y));
 				if (!FMath::IsFinite(LongestAxis) || LongestAxis <= UE_SMALL_NUMBER) { return; }
 				// Intersect the center-to-target ray with an inset square so the entire arrow stays visible.
 				const double Padding = FMath::Clamp(static_cast<double>(OffscreenArrowPadding) + Thickness * 0.5 + Outline, 0.0, Side * 0.5 - Radius);
 				const double HalfExtent = Side * 0.5 - Radius - Padding;
-				const FVector2D ArrowCenter = MapCenter + Delta * (HalfExtent / LongestAxis);
+				const FVector2D ArrowCenter = bCircularMinimap
+					? NFMinimapGeometry::InsetCirclePosition(Position, MapCenter, Side * 0.5, Radius + Padding)
+					: MapCenter + Delta * (HalfExtent / LongestAxis);
 				const FVector2D Direction = Delta.GetSafeNormal();
 				const FVector2D Right(-Direction.Y, Direction.X);
 				const FVector2D Tip = ArrowCenter + Direction * Radius;
@@ -295,7 +342,16 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 			FVector2D Middle;
 			if (!Project(Center, Middle) || Middle.ContainsNaN())
 			{
-				return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 4, Style, bParentEnabled);
+				return FinishPaint();
+			}
+			if (bCircularMinimap)
+			{
+				// Include the triangle's back corners and line thickness in the circular boundary.
+				const double Inset = Radius * 1.25 + 5.0;
+				if ((Middle - MapCenter).Size() > FMath::Max(0.0, Side * 0.5 - Inset))
+				{
+					Middle = NFMinimapGeometry::InsetCirclePosition(Middle, MapCenter, Side * 0.5, Inset);
+				}
 			}
 			TArray<FVector2D> Points { Middle + Forward * Radius, Middle - Forward * Radius + Right * Radius * 0.7,
 				Middle - Forward * Radius - Right * Radius * 0.7, Middle + Forward * Radius };
@@ -303,5 +359,5 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 			FSlateDrawElement::MakeLines(Elements, LayerId + 3, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, GetTeamColor(LocalTeamID, LocalPlayerColor) * Tint, true, Thickness);
 		}
 	}
-	return Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId + 4, Style, bParentEnabled);
+	return FinishPaint();
 }

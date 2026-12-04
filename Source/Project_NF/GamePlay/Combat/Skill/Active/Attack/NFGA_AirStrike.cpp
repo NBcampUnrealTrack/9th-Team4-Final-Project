@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Skill/Active/Attack/NFGA_AirStrike.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Engine/World.h"
@@ -176,6 +177,7 @@ bool UNFGA_AirStrike::ValidateConfirmedTargetData_Implementation(const FGameplay
 	const FVector Center = Target->Location;
 	if (FMath::Abs(Eyes.Z - Center.Z) > FMath::Max(GroundSearchDepth, 100.0f) + 1000.0f) { return false; }
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_AirStrikeTargetValidation), false, Avatar);
+	UNF_TeamBarrierComponent::AddFriendlyBarriersToQuery(Avatar, Params);
 	FHitResult Floor;
 	// 네트워크 좌표 양자화 오차를 허용하되 벽/허공의 목표는 거부한다.
 	if (!Avatar->GetWorld()->LineTraceSingleByChannel(Floor, Center + FVector::UpVector * 30.0f,
