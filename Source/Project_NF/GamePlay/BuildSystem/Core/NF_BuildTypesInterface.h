@@ -218,6 +218,8 @@ struct FNF_BuildPreviewItem : FNF_BuildCatalogItem
 
 	int32 SlotIndex = INDEX_NONE;
 	int32 CostAfterSelection = INDEX_NONE;
+	int32 RequiredPlayerLevel = 1;
+	bool bLevelLocked = false;
 	// @Owner: 황준현 | 2026-11-16. 고르면 코스트 상한을 넘는 항목. 이미 Draft에 있는 항목은 빼는 동작이라 false.
 	bool bExceedsCostLimit = false;
 };
@@ -251,6 +253,8 @@ struct FNF_BuildSkillSlotAccess
 {
 	bool bActiveC = false;
 	bool bPassiveB = false;
+	// 서버는 ASC의 실제 레벨을 전달한다. 기본값은 초기 레벨로 제한한다.
+	int32 PlayerLevel = 1;
 
 	bool Allows(ENF_ItemType Type, int32 Index) const
 	{
