@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GamePlay/Combat/Skill/NFGA_SkillBase.h"
+#include "GamePlay/Combat/Weapons/NF_WeaponTypes.h"
 #include "NFGA_ActiveSkillBase.generated.h"
 
 class UAnimMontage;
@@ -14,6 +15,7 @@ class UInputMappingContext;
 class UInputAction;
 class UEnhancedInputLocalPlayerSubsystem;
 class APlayerController;
+class ANF_Player;
 
 UCLASS(Blueprintable)
 class PROJECT_NF_API UNFGA_ActiveSkillBase : public UNFGA_SkillBase
@@ -46,6 +48,7 @@ public:
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 	virtual void OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
+	virtual void OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Preview")
 	bool BeginLocalPreview();
 	UFUNCTION(BlueprintCallable, Category = "NF|Skill|Preview")
@@ -60,6 +63,13 @@ public:
 	bool ValidateConfirmedTargetData(const FGameplayAbilityTargetDataHandle& TargetData) const;
 	virtual bool ValidateConfirmedTargetData_Implementation(const FGameplayAbilityTargetDataHandle& TargetData) const;
 protected:
+	// None이면 기존 무기를 유지한다. 지원 타입: Sword/Laser/Grenade/StickyBomb.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Skill|Weapon",
+		meta = (ValidEnumValues = "None,Sword,Laser,Grenade,StickyBomb"))
+	ENF_WeaponType SkillWeaponType = ENF_WeaponType::None;
+	virtual void PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate,
+		const FGameplayEventData* TriggerEventData = nullptr) override;
 	// Returns true when execution was deferred or canceled; callers must return immediately.
 	bool DeferExecutionForCastMontage(FSimpleDelegate Execution);
 	bool DeferActivationForCastMontage(const FGameplayEventData* TriggerEventData);
@@ -85,6 +95,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "NF|Skill|Input")
 	void LocalInputCanceled();
 private:
+	void EquipSkillWeapon();
+	void RestoreSkillWeapon();
+	TWeakObjectPtr<ANF_Player> SkillWeaponPlayer;
+	ENF_WeaponType EquippedSkillWeaponType = ENF_WeaponType::None;
 	bool RequestLocalSkillExecution(const FGameplayAbilityTargetDataHandle& TargetData);
 	bool InstallMouseConfirmationInput();
 	void RemoveMouseConfirmationInput();

@@ -3,6 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SphereComponent.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
@@ -10,6 +11,7 @@
 #include "Monster/NF_Monster.h"
 #include "Net/UnrealNetwork.h"
 #include "NiagaraComponent.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -20,6 +22,10 @@ namespace
 UNF_MonsterWaterPrisonComponent::UNF_MonsterWaterPrisonComponent()
 {
 	SetIsReplicatedByDefault(true);
+	WaterPrisonGenerateSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT(
+		"/Game/ProjectNF/Dev/Resource/Sound/Monster/MonsterCommon/WaterPrisonGenerate2.WaterPrisonGenerate2")));
+	WaterPrisonExplodeSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT(
+		"/Game/ProjectNF/Dev/Resource/Sound/Monster/MonsterCommon/WaterPrisonExplode.WaterPrisonExplode")));
 }
 
 void UNF_MonsterWaterPrisonComponent::BeginPlay()
@@ -192,6 +198,9 @@ void UNF_MonsterWaterPrisonComponent::ActivateWaterPrison()
 	Phase = ENF_MonsterWaterPrisonPhase::Active;
 	OnRep_Phase();
 
+	UNF_SoundLibrary::PlaySoundForAll(GetOwner(), WaterPrisonGenerateSound.LoadSynchronous(),
+		GetOwner()->GetActorLocation());
+
 	GetWorld()->GetTimerManager().SetTimer(WaterPrisonTimerHandle, this,
 		&ThisClass::HandleTimeout, WaterPrisonDuration, false);
 	GetOwner()->ForceNetUpdate();
@@ -232,6 +241,9 @@ void UNF_MonsterWaterPrisonComponent::Resolve(bool bTimedOut)
 	GetWorld()->GetTimerManager().ClearTimer(WaterPrisonTimerHandle);
 	UE_LOG(LogTemp, Log, TEXT("Water prison resolved | Monster=%s | TimedOut=%d"),
 		*GetNameSafe(GetOwner()), bTimedOut);
+
+	UNF_SoundLibrary::PlaySoundForAll(GetOwner(), WaterPrisonExplodeSound.LoadSynchronous(),
+		GetOwner()->GetActorLocation());
 
 	if (bTimedOut)
 	{
