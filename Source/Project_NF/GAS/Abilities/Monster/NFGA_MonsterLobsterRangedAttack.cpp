@@ -178,7 +178,8 @@ void UNFGA_MonsterLobsterRangedAttack::HandleFireEvent(FGameplayEventData Payloa
 	if (IsValid(Projectile))
 	{
 		bHasFired = true;
-		Projectile->InitializeProjectile(Attributes->GetAttackPower(), DamageGEClass);
+		const float ProjectileDamage = Attributes->GetAttackPower() * RangedDamageMultiplier;
+		Projectile->InitializeProjectile(ProjectileDamage, DamageGEClass);
 		Projectile->FinishSpawning(SpawnTransform);
 		
 		// 원거리 muzzle Cue 호출

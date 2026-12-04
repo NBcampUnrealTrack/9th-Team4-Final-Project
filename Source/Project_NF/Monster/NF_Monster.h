@@ -22,6 +22,8 @@ class APlayerState;
 class UNF_MonsterStatusWidget;
 class UNiagaraSystem;
 class UNiagaraComponent;
+class UAudioComponent;
+class USoundBase;
 
 //사망 알림 deligate
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -262,9 +264,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Monster|GAS")
 	ENF_MonsterAttributeProfile AttributeProfile =
 		ENF_MonsterAttributeProfile::Default;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|Audio")
+	TSoftObjectPtr<USoundBase> WheelMovementSound;
 	
 private:
 	void FinishHalfHealthStagger();
+	void UpdateLocalWheelMovementAudio();
 
 	bool bHasConsumedHalfHealthStagger = false;
 	bool bHalfHealthStaggerActive = false;
@@ -277,6 +283,11 @@ private:
 	float ReturnMovementSpeedMultiplier = 1.0f;
 	FTimerHandle StatusVisibilityTimerHandle;
 	float StatusRevealedUntil = 0.0f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> WheelMovementAudio;
+	FTimerHandle WheelMovementAudioTimerHandle;
+	bool bWheelMovementAudioActive = false;
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> LocalEliteAuraComponent;

@@ -9,6 +9,7 @@ class UNFGA_MonsterWaterPrison;
 class APlayerState;
 class UPrimitiveComponent;
 class USphereComponent;
+class USoundBase;
 
 UENUM(BlueprintType)
 enum class ENF_MonsterWaterPrisonPhase : uint8
@@ -68,6 +69,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|WaterPrison")
 	TSubclassOf<UNFGA_MonsterWaterPrison> ExplosionAbilityClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|WaterPrison|Audio")
+	TSoftObjectPtr<USoundBase> WaterPrisonGenerateSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|WaterPrison|Audio")
+	TSoftObjectPtr<USoundBase> WaterPrisonExplodeSound;
 
 	UPROPERTY(ReplicatedUsing = OnRep_WaterPrisonHealth, BlueprintReadOnly, Category = "NF|Monster|WaterPrison")
 	float WaterPrisonHealth = 0.0f;

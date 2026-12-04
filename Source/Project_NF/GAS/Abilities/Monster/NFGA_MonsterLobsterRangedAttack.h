@@ -40,6 +40,10 @@ protected:
 	TSubclassOf<ANF_MonsterProjectile> ProjectileClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
+		meta = (ClampMin = "0.0"))
+	float RangedDamageMultiplier = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Monster|RangedAttack",
 		meta = (ClampMin = "1.0", Units = "cm"))
 	float MaxAttackRange = 1500.0f;
 
