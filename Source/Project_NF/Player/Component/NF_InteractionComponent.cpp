@@ -3,6 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Data/Interface/NF_InteractionInterface.h"
+#include "GamePlay/EscapeZone/NF_EscapeZone.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -146,6 +147,12 @@ AActor* UNF_InteractionComponent::GetActorFromDotProduct()
 			
 			//플레이어면 소생 범위로 교체
 			TargetRange = ReviveInteractionRange;
+		}
+		
+		auto* EscapeZone = Cast<ANF_EscapeZone>(TargetActor);
+		if (IsValid(EscapeZone) == true)
+		{
+			TargetRange = EscapeZone->GetZoneRadius();
 		}
 		
 		const FVector OwnerToTarget  = TargetActor->GetActorLocation() - OwnerLocation;

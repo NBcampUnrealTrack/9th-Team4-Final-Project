@@ -65,7 +65,7 @@ void UNFGA_DoubleJump::RefreshJumpRequest()
 	JumpEffect = ANF_JumpCountEffect::FindOrCreate(Character);
 	if (JumpEffect.IsValid())
 	{
-		JumpRequest = JumpEffect->AddRequest(MaxJumpCount);
+		JumpRequest = JumpEffect->AddRequest(MaxJumpCount, DoubleJumpZVelocity);
 		JumpAvatar = Character;
 	}
 }

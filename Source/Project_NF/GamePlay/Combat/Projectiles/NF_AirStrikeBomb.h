@@ -41,6 +41,8 @@ protected:
 	TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|AirStrike Bomb")
 	TObjectPtr<UNF_AreaDamageComponent> AreaDamage;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|AirStrike Bomb")
+	TObjectPtr<class UNF_SkillHitFeedbackComponent> SkillHitFeedback;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|AirStrike Bomb", meta = (ClampMin = "1.0", Units = "cm"))
 	float ExplosionRadius = 250.0f;

@@ -155,13 +155,17 @@ bool UNF_EnemyStatusDisplayComponent::EvaluateDisplay(FNF_EnemyStatusEntry& Entr
 
 void UNF_EnemyStatusDisplayComponent::ApplyDisplay(FNF_EnemyStatusEntry& Entry, bool bDisplayAllowed)
 {
-	if (IsValid(Entry.ViewModel))
+	UNF_EnemyStatusWidgetComponent* StatusComponent = Entry.StatusWidgetComponent.Get();
+	if (!IsValid(StatusComponent))
 	{
-		Entry.ViewModel->SetDisplayAllowed(bDisplayAllowed);
+		if (IsValid(Entry.ViewModel))
+		{
+			Entry.ViewModel->SetDisplayAllowed(bDisplayAllowed);
+		}
+		return;
 	}
 
-	UNF_EnemyStatusWidgetComponent* StatusComponent = Entry.StatusWidgetComponent.Get();
-	if (!IsValid(StatusComponent))return;
+	// bDisplayAllowed는 위젯 컴포넌트가 페이드에 맞춰 바꾼다. (숨김은 페이드아웃이 끝난 뒤 false)
 
 	APlayerController* Controller = Cast<APlayerController>(GetOwner());
 	if (bDisplayAllowed)

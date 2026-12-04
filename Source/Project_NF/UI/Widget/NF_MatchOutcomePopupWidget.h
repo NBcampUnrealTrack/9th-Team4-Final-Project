@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Data/Struct/NF_MatchResult.h"
+#include "Data/Interface/NF_UIFadeInterface.h"
 #include "NF_MatchOutcomePopupWidget.generated.h"
 
 class UImage;
@@ -11,8 +12,9 @@ class UTexture2D;
 class UNF_MatchOutcomeTextDataAsset;
 
 // 매치 종료 직후 결과 화면 전에 잠깐 표시되는 승리/패배/매치 종료(비정상 종료) 배너.
+// 페이드는 UIManager가 처리하고, 이 위젯은 시간만 제공한다.
 UCLASS(Abstract, Blueprintable)
-class PROJECT_NF_API UNF_MatchOutcomePopupWidget : public UUserWidget
+class PROJECT_NF_API UNF_MatchOutcomePopupWidget : public UUserWidget, public INF_UIFadeInterface
 {
 	GENERATED_BODY()
 
@@ -20,14 +22,12 @@ public:
 	// 로컬 팀 기준으로 승리/패배 표시를 결정한다. 비정상 종료는 팀과 무관하게 매치 종료로 표시한다. 표시할 수 없는 결과면 false.
 	bool ApplyResult(const FNF_MatchResult& Result, int32 LocalTeamId);
 
-	// 페이드 아웃 시점을 계산하기 위한 전체 표시 시간.
-	void SetDisplayDuration(float InDuration);
-
 	static bool CanPresent(const FNF_MatchResult& Result, int32 LocalTeamId);
 
+	virtual float GetUIFadeInDuration_Implementation() const override { return FadeInTime; }
+	virtual float GetUIFadeOutDuration_Implementation() const override { return FadeOutTime; }
+
 protected:
-	virtual void NativeConstruct() override;
-	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> IMG_Banner;
@@ -80,7 +80,4 @@ protected:
 private:
 	void ApplyAborted(ENF_MatchEndReason EndReason);
 	const UNF_MatchOutcomeTextDataAsset* GetOutcomeTextData() const;
-
-	float DisplayDuration = 0.0f;
-	float ElapsedTime = 0.0f;
 };

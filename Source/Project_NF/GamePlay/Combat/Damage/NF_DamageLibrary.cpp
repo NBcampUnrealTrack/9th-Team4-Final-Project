@@ -6,6 +6,7 @@
 #include "GameplayEffect.h"
 #include "GamePlay/Combat/Components/NF_ApplyEffectComponent.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
+#include "GamePlay/Combat/Boss/NF_BossAttributeSet.h"
 #include "Player/Character/NF_PlayerStatusAttribute.h"
 #include "GamePlay/Combat/Skill/Passive/Attack/NFGA_ShieldBreaker.h"
 
@@ -26,6 +27,7 @@ namespace
 			Result.Shield = Player->GetShield();
 		}
 		else if (const auto* Monster = ASC->GetSet<UNF_MonsterAttributeSet>()) { Result.Health = Monster->GetHealth(); }
+		else if (const auto* Boss = ASC->GetSet<UNF_BossAttributeSet>()) { Result.Health = Boss->GetHealth(); }
 		Result.Health = FMath::IsFinite(Result.Health) ? FMath::Max(0.f, Result.Health) : 0.f;
 		Result.Shield = FMath::IsFinite(Result.Shield) ? FMath::Max(0.f, Result.Shield) : 0.f;
 		return Result;

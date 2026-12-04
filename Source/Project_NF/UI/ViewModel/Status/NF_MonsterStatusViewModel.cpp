@@ -37,6 +37,24 @@ void UNF_MonsterStatusViewModel::SetUnitName(const FText& InUnitName)
 	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetUnitName);
 }
 
+void UNF_MonsterStatusViewModel::SetStatusSnapshot(const FText& InUnitName, float InHealth, float InMaxHealth)
+{
+	if (ObservedAbilitySystemComponent.IsValid())
+	{
+		UnbindAbilitySystemDelegates();
+		ObservedAbilitySystemComponent.Reset();
+		HealthAttribute = FGameplayAttribute();
+		MaxHealthAttribute = FGameplayAttribute();
+	}
+
+	if (!UnitName.EqualTo(InUnitName))
+	{
+		SetUnitName(InUnitName);
+	}
+	UpdateHealth(InHealth, InMaxHealth);
+	UE_MVVM_SET_PROPERTY_VALUE(bStatusVisible, true);
+}
+
 void UNF_MonsterStatusViewModel::ClearObservedUnit()
 {
 	UnbindAbilitySystemDelegates();

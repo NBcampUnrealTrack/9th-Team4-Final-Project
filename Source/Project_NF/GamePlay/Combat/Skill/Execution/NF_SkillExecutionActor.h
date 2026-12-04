@@ -86,6 +86,8 @@ public:
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
 #endif
 protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|Skill Execution|Damage")
+	TObjectPtr<class UNF_SkillHitFeedbackComponent> SkillHitFeedback;
 	virtual void BeginPlay() override;
 	virtual void PostInitializeComponents() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

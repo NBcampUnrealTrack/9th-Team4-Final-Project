@@ -120,6 +120,21 @@ ANF_Player::ANF_Player(const FObjectInitializer& ObjectInitializer)
 	SwordMeshComponent->SetVisibility(false);
 	SwordMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	
+	LaserMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LaserMeshComponent"));
+	LaserMeshComponent->SetupAttachment(VisualMesh, LaserKeepSocket);
+	LaserMeshComponent->SetVisibility(false);
+	LaserMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
+	GrenadeMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GrenadeMeshComponent"));
+	GrenadeMeshComponent->SetupAttachment(VisualMesh, SkillWeaponKeepSocket);
+	GrenadeMeshComponent->SetVisibility(false);
+	GrenadeMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
+	StickyBombMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StickyBombMeshComponent"));
+	StickyBombMeshComponent->SetupAttachment(VisualMesh, SkillWeaponKeepSocket);
+	StickyBombMeshComponent->SetVisibility(false);
+	StickyBombMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	
 	//Life
 	NF_PlayerLifeComponent = CreateDefaultSubobject<UNF_PlayerLifeComponent>(TEXT("NF_PlayerLifeComponent"));
 	NF_DownedStatusComponent = CreateDefaultSubobject<UNF_DownedStatusComponent>(TEXT("NF_DownedStatusComponent"));
@@ -192,9 +207,21 @@ void ANF_Player::OnRep_NF_WeaponType()
 {
 	if (IsValid(MeleeAttackMeshComponent) == false) return;
 	if (IsValid(SwordMeshComponent) == false) return;
+	if (IsValid(LaserMeshComponent) == false) return;
+	if (IsValid(GrenadeMeshComponent) == false) return;
+	if (IsValid(StickyBombMeshComponent) == false) return;
 	
 	FName MeleeSocketName = MeleeKeepSocket;
 	FName SwordSocketName = SwordKeepSocket;
+	FName LaserSocketName = LaserKeepSocket;
+	// GrenadeSocketName / StickyBombSocketName - 붙일 소켓 (기본은 스킬 무기 보관 소켓)
+	FName GrenadeSocketName = SkillWeaponKeepSocket;
+	FName StickyBombSocketName = SkillWeaponKeepSocket;
+	
+	SwordMeshComponent->SetVisibility(false);
+	LaserMeshComponent->SetVisibility(false);
+	GrenadeMeshComponent->SetVisibility(false);
+	StickyBombMeshComponent->SetVisibility(false);
 	
 	if (NF_WeaponType == ENF_WeaponType::Dagger)
 	{
@@ -213,8 +240,67 @@ void ANF_Player::OnRep_NF_WeaponType()
 		}
 	}
 	
+	if (NF_WeaponType == ENF_WeaponType::Laser)
+	{
+		LaserSocketName = LaserAttackSocket;
+		LaserMeshComponent->SetVisibility(true);
+		
+		// 다른 플레이어 화면에서도 왼손 IK 대상을 레이저로
+		UUpperBodyLayerLibrary::SetUpperBodyTwoHandIKWeapon(this, LaserMeshComponent);
+		
+		if (IsValid(PreviousWeaponMesh) == true)
+		{
+			PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GunKeepSocket);
+		}
+	}
+	
+	// 수류탄으로 스위칭 - 총은 GunKeepSocket으로, 수류탄은 손으로
+	if (NF_WeaponType == ENF_WeaponType::Grenade)
+	{
+		GrenadeSocketName = GrenadeAttackSocket;
+		GrenadeMeshComponent->SetVisibility(true);
+		
+		UUpperBodyLayerLibrary::SetUpperBodyTwoHandIKWeapon(this, GrenadeMeshComponent);
+		
+		if (IsValid(PreviousWeaponMesh) == true)
+		{
+			PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GunKeepSocket);
+		}
+	}
+	
+	// 점착폭탄으로 스위칭 - 총은 GunKeepSocket으로, 점착폭탄은 손으로
+	if (NF_WeaponType == ENF_WeaponType::StickyBomb)
+	{
+		StickyBombSocketName = StickyBombAttackSocket;
+		StickyBombMeshComponent->SetVisibility(true);
+		
+		UUpperBodyLayerLibrary::SetUpperBodyTwoHandIKWeapon(this, StickyBombMeshComponent);
+		
+		if (IsValid(PreviousWeaponMesh) == true)
+		{
+			PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GunKeepSocket);
+		}
+	}
+	
+	if (NF_WeaponType >= ENF_WeaponType::AR && NF_WeaponType <= ENF_WeaponType::SR && IsValid(NF_WeaponComponent) == true)
+	{
+		// EquippedWeaponMesh: 지금 장착 중인 총의 메시 (없으면 nullptr)
+		UStaticMeshComponent* EquippedWeaponMesh = NF_WeaponComponent->GetEquippedWeaponMesh();
+		if (IsValid(EquippedWeaponMesh) == true)
+		{
+			EquippedWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, NF_WeaponComponent->GetEquippedWeaponSocketName());
+			
+			// 다른 플레이어 화면에서 총으로 돌아올 때 왼손 IK 대상도 총으로
+			UUpperBodyLayerLibrary::SetUpperBodyTwoHandIKWeapon(this, EquippedWeaponMesh);
+		}
+	}
+	
+	
 	MeleeAttackMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, MeleeSocketName);
 	SwordMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SwordSocketName);
+	LaserMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, LaserSocketName);
+	GrenadeMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GrenadeSocketName);
+	StickyBombMeshComponent->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, StickyBombSocketName);
 }
 
 
@@ -227,7 +313,12 @@ void ANF_Player::ConfigData()
 	if (IsValid(NF_PlayerDataAsset) == false) return;
 	
 	checkf(IsValid(MeleeAttackMeshComponent) == true, TEXT("[Player]의 [MeleeAttackMeshComponent]가 비어있습니다."));
-		
+	
+	SkillWeaponKeepSocket = NF_PlayerDataAsset->SkillWeaponKeepSocket;
+	GrenadeAttackSocket = NF_PlayerDataAsset->GrenadeAttackSocket;
+	StickyBombAttackSocket = NF_PlayerDataAsset->StickyBombAttackSocket;
+	LaserKeepSocket = NF_PlayerDataAsset->LaserKeepSocket;
+	LaserAttackSocket = NF_PlayerDataAsset->LaserAttackSocket;
 	GunKeepSocket = NF_PlayerDataAsset->GunKeepSocket;
 	SwordKeepSocket = NF_PlayerDataAsset->SwordKeepSocket;
 	SwordAttackSocket = NF_PlayerDataAsset->SwordAttackSocket;
@@ -386,7 +477,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	#pragma region TryAction Function
 	void ANF_Player::TryMeleeAttack()
 	{
-		if (IsSlayerMode() == true) return;
+		if (IsMainWeaponLocked() == true) return;
 	
 		GetAbilitySystemComponent()->TryActivateAbilityByClass(UNFGA_MeleeAttack::StaticClass());	
 	}
@@ -445,7 +536,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryZoom(ENF_PlayerActionType ActionType)
 	{
-		if (IsSlayerMode() == true) return;
+		if (IsMainWeaponLocked() == true) return;
 	
 		if (IsEquippedToMainWeapon() == false) return;
 
@@ -472,7 +563,7 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 
 	void ANF_Player::TryReload()
 	{
-		if (IsSlayerMode() == true) return;
+		if (IsMainWeaponLocked() == true) return;
 	
 		if (IsEquippedToMainWeapon() == false) return;
 	
@@ -554,6 +645,124 @@ void ANF_Player::OnSkillBind(APlayerController* SendController, ENF_PlayerAction
 	return;
 }
 
+
+void ANF_Player::SwitchToSubWeapon(ENF_WeaponType SubWeaponType)
+{
+	// 이 함수로 바꿀 수 있는 무기는 Sword, Laser, Grenade, StickyBomb만 (총·대거 등 다른 무기는 거부)
+	if (SubWeaponType != ENF_WeaponType::Sword && SubWeaponType != ENF_WeaponType::Laser &&
+		SubWeaponType != ENF_WeaponType::Grenade && SubWeaponType != ENF_WeaponType::StickyBomb) return;
+	
+	if (IsValid(NF_WeaponComponent) == false) return;
+	if (IsValid(NF_WeaponComponent->GetEquippedWeapon()) == false) return;
+	
+	// 규정: 지금 손에 든 무기가 총기류(AR~SR)일 때만 스위칭 (서브 무기 상태에서 다시 호출되는 것도 막음)
+	if (NF_WeaponType < ENF_WeaponType::AR || NF_WeaponType > ENF_WeaponType::SR) return;
+	
+	// SubWeaponMesh / SubWeaponAttackSocket: 이넘 값에 따라 손에 쥘 내 캐릭터의 메시 컴포넌트와 소켓
+	UStaticMeshComponent* SubWeaponMesh = nullptr;
+	FName SubWeaponAttackSocket = NAME_None;
+	
+	if (SubWeaponType == ENF_WeaponType::Sword)
+	{
+		SubWeaponMesh = SwordMeshComponent;
+		SubWeaponAttackSocket = SwordAttackSocket;
+	}
+	
+	if (SubWeaponType == ENF_WeaponType::Laser)
+	{
+		SubWeaponMesh = LaserMeshComponent;
+		SubWeaponAttackSocket = LaserAttackSocket;
+	}
+	
+	if (SubWeaponType == ENF_WeaponType::Grenade)
+	{
+		SubWeaponMesh = GrenadeMeshComponent;
+		SubWeaponAttackSocket = GrenadeAttackSocket;
+	}
+	
+	if (SubWeaponType == ENF_WeaponType::StickyBomb)
+	{
+		SubWeaponMesh = StickyBombMeshComponent;
+		SubWeaponAttackSocket = StickyBombAttackSocket;
+	}
+	
+	if (IsValid(SubWeaponMesh) == false) return;
+	
+	// 되돌릴 때 쓸 현재 총 정보 저장 (총 자체는 바꾸지 않고 위치 정보만 기억)
+	SetPreviousWeaponMesh(NF_WeaponComponent->GetEquippedWeaponMesh());
+	SetPreviousWeaponSocketName(NF_WeaponComponent->GetEquippedWeaponSocketName());
+	SetPreviousWeaponType(NF_WeaponType);
+	
+	if (IsValid(PreviousWeaponMesh) == true)
+	{
+		PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GunKeepSocket);
+	}
+	
+	SubWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SubWeaponAttackSocket);
+	SubWeaponMesh->SetVisibility(true);
+	
+	// 왼손 IK 대상을 서브 무기 메시로 교체 (서브 무기의 LeftHandIK 소켓을 잡음)
+	UUpperBodyLayerLibrary::SetUpperBodyTwoHandIKWeapon(this, SubWeaponMesh);
+	
+	SetNF_WeaponType(SubWeaponType);
+}
+
+void ANF_Player::RestorePreviousWeapon()
+{
+	// SwitchToSubWeapon을 거치지 않았으면 되돌릴 게 없음
+	if (PreviousWeaponType == ENF_WeaponType::None) return;
+	// 지금 든 무기가 Sword/Laser/Grenade/StickyBomb일 때만 되돌림 (근접공격 GA의 대거 상태는 건드리지 않음)
+	if (NF_WeaponType != ENF_WeaponType::Sword && NF_WeaponType != ENF_WeaponType::Laser &&
+		NF_WeaponType != ENF_WeaponType::Grenade && NF_WeaponType != ENF_WeaponType::StickyBomb) return;
+	
+	UStaticMeshComponent* SubWeaponMesh = nullptr;
+	FName SubWeaponKeepSocket = NAME_None;
+	
+	//변경: Dagger 분기 삭제
+	if (NF_WeaponType == ENF_WeaponType::Sword)
+	{
+		SubWeaponMesh = SwordMeshComponent;
+		SubWeaponKeepSocket = SwordKeepSocket;
+	}
+	
+	if (NF_WeaponType == ENF_WeaponType::Laser)
+	{
+		SubWeaponMesh = LaserMeshComponent;
+		SubWeaponKeepSocket = LaserKeepSocket;
+	}
+	
+	// 수류탄 → 스킬 무기 보관 소켓
+	if (NF_WeaponType == ENF_WeaponType::Grenade)
+	{
+		SubWeaponMesh = GrenadeMeshComponent;
+		SubWeaponKeepSocket = SkillWeaponKeepSocket;
+	}
+	
+	// 점착폭탄 → 스킬 무기 보관 소켓
+	if (NF_WeaponType == ENF_WeaponType::StickyBomb)
+	{
+		SubWeaponMesh = StickyBombMeshComponent;
+		SubWeaponKeepSocket = SkillWeaponKeepSocket;
+	}
+	
+	if (IsValid(SubWeaponMesh) == true)
+	{
+		SubWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SubWeaponKeepSocket);
+		//변경: Sword/Laser만 오므로 대거 예외 없이 바로 숨김
+		SubWeaponMesh->SetVisibility(false);
+	}
+	
+	if (IsValid(PreviousWeaponMesh) == true)
+	{
+		PreviousWeaponMesh->AttachToComponent(VisualMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, PreviousWeaponSocketName);
+	}
+	
+	// 왼손 IK 대상을 원래 총 메시로 되돌림
+	UUpperBodyLayerLibrary::SetUpperBodyTwoHandIKWeapon(this, PreviousWeaponMesh);
+	
+	SetNF_WeaponType(PreviousWeaponType);
+	SetPreviousWeaponType(ENF_WeaponType::None);
+}
 
 void ANF_Player::PostInitializeComponents()
 {
@@ -911,7 +1120,8 @@ void ANF_Player::OnEquippedWeaponChanged(ANF_WeaponBase* NewWeapon)
 bool ANF_Player::IsEquippedToMainWeapon()
 {
 	if (NF_WeaponType == ENF_WeaponType::None || NF_WeaponType == ENF_WeaponType::Dagger || 
-		NF_WeaponType == ENF_WeaponType::Sword)
+		NF_WeaponType == ENF_WeaponType::Sword || NF_WeaponType == ENF_WeaponType::Laser ||
+		NF_WeaponType == ENF_WeaponType::Grenade || NF_WeaponType == ENF_WeaponType::StickyBomb)
 	{
 		//UI 알림용 함수 작성
 		return false;
@@ -931,8 +1141,11 @@ void ANF_Player::RestoreSavedBuildOnPossesed()
 	}
 }
 
-bool ANF_Player::IsSlayerMode()
+bool ANF_Player::IsMainWeaponLocked()
 {
+	if (NF_WeaponType == ENF_WeaponType::Sword || NF_WeaponType == ENF_WeaponType::Laser ||
+		NF_WeaponType == ENF_WeaponType::Grenade || NF_WeaponType == ENF_WeaponType::StickyBomb) return true;
+	
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (IsValid(ASC) == false) return false;
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == false) return false;

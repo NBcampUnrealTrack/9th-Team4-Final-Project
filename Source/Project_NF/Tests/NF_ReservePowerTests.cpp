@@ -6,6 +6,10 @@
 #include "Monster/NF_Monster.h"
 #include "GamePlay/Combat/Damage/NF_WeaponDamageLibrary.h"
 #include "GamePlay/Combat/Skill/Passive/Attack/NFGA_ReservePower.h"
+#include "Player/Character/NF_Player.h"
+#include "Player/Character/NF_PlayerLevelAttribute.h"
+#include "Player/State/NF_PlayerState.h"
+#include "GAS/Attributes/NF_OffenseAttributeSet.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_ReservePowerTest, "NF.Skills.ReservePower.ConfirmedCostAndDamage",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -47,6 +51,38 @@ bool FNF_ReservePowerTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Unequip preserves base damage"), UNF_WeaponDamageLibrary::CalculateShotDamage(Shooter, 100.f, false), 100.f);
 	}
 
+	// 실제 플레이어 ASC를 무기 피해 경로로 조회해 양수 보너스의 누락을 잡는다.
+	// 빈 확정 빌드는 전체 코스트가 남으며, 장착 비용 차감 자체는 위 계산 테스트가 검증한다.
+	auto* Player = World->SpawnActor<ANF_Player>();
+	auto* PlayerState = World->SpawnActor<ANF_PlayerState>();
+	Player->SetPlayerState(PlayerState);
+	auto* PlayerASC = PlayerState->GetAbilitySystemComponent();
+	PlayerASC->InitAbilityActorInfo(PlayerState, Player);
+	if (!PlayerASC->GetSet<UNF_PlayerLevelAttribute>())
+	{
+		PlayerASC->AddAttributeSetSubobject(NewObject<UNF_PlayerLevelAttribute>(PlayerState));
+	}
+	UNF_WeaponDamageLibrary::EnsureOffenseAttributes(PlayerASC);
+	PlayerASC->SetNumericAttributeBase(UNF_PlayerLevelAttribute::GetCurrentCostAttribute(), 10.f);
+	PlayerASC->SetNumericAttributeBase(UNF_OffenseAttributeSet::GetAttackDamageBonusAttribute(), 10.f);
+	PlayerASC->SetNumericAttributeBase(UNF_OffenseAttributeSet::GetLastRoundDamageMultiplierAttribute(), 2.f);
+	const auto PlayerHandle = PlayerASC->GiveAbility(FGameplayAbilitySpec(UNFGA_ReservePower::StaticClass(), 1));
+	const auto* PlayerReserve = Cast<UNFGA_ReservePower>(PlayerASC->FindAbilitySpecFromHandle(PlayerHandle)->GetPrimaryInstance());
+	if (TestNotNull(TEXT("Player ReservePower instance"), PlayerReserve))
+	{
+		TestEqual(TEXT("Ten remaining cost gives fifty percent"), PlayerReserve->GetDamageBonusPercent(), 50.f);
+		TestEqual(TEXT("Normal shot includes reserve bonus after attack bonus"),
+			UNF_WeaponDamageLibrary::CalculateShotDamage(Player, 100.f, false), 165.f);
+		TestEqual(TEXT("Last round and reserve bonuses both apply once"),
+			UNF_WeaponDamageLibrary::CalculateShotDamage(Player, 100.f, true), 330.f);
+		PlayerASC->SetNumericAttributeBase(UNF_PlayerLevelAttribute::GetCurrentCostAttribute(), 20.f);
+		TestEqual(TEXT("Changed budget affects next shot"), UNF_WeaponDamageLibrary::CalculateShotDamage(Player, 100.f, true), 440.f);
+		PlayerASC->SetNumericAttributeBase(UNF_PlayerLevelAttribute::GetCurrentCostAttribute(), 0.f);
+		TestEqual(TEXT("No remaining budget gives no reserve bonus"), UNF_WeaponDamageLibrary::CalculateShotDamage(Player, 100.f, true), 220.f);
+		PlayerASC->SetNumericAttributeBase(UNF_PlayerLevelAttribute::GetCurrentCostAttribute(), 10.f);
+		PlayerASC->ClearAbility(PlayerHandle);
+		TestEqual(TEXT("Unequip removes only reserve multiplier"), UNF_WeaponDamageLibrary::CalculateShotDamage(Player, 100.f, true), 220.f);
+	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
 	return true;

@@ -3,6 +3,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/Component/NF_CharacterMovementComponent.h"
 
 ANF_JumpCountEffect::ANF_JumpCountEffect()
 {
@@ -27,10 +28,11 @@ ANF_JumpCountEffect* ANF_JumpCountEffect::FindOrCreate(ACharacter* Character)
 	return Effect;
 }
 
-FGuid ANF_JumpCountEffect::AddRequest(int32 Count)
+FGuid ANF_JumpCountEffect::AddRequest(int32 Count, float AirJumpZVelocity)
 {
-	if (!HasAuthority() || bClosing || !IsValid(Frame.Target) || Count < 2 || Count > 32) { return FGuid(); }
-	const FGuid Id = FGuid::NewGuid(); Requests.Add(Id, Count); RefreshRequests(); return Id;
+	if (!HasAuthority() || bClosing || !IsValid(Frame.Target) || Count < 2 || Count > 32
+		|| !FMath::IsFinite(AirJumpZVelocity) || AirJumpZVelocity < 0.f) { return FGuid(); }
+	const FGuid Id = FGuid::NewGuid(); Requests.Add(Id, {Count, AirJumpZVelocity}); RefreshRequests(); return Id;
 }
 
 void ANF_JumpCountEffect::RemoveRequest(FGuid Id)
@@ -41,7 +43,12 @@ void ANF_JumpCountEffect::RemoveRequest(FGuid Id)
 void ANF_JumpCountEffect::RefreshRequests()
 {
 	Frame.RequiredCount = 0;
-	for (const auto& Request : Requests) { Frame.RequiredCount = FMath::Max(Frame.RequiredCount, Request.Value); }
+	Frame.AirJumpZVelocity = 0.f;
+	for (const auto& Request : Requests)
+	{
+		Frame.RequiredCount = FMath::Max(Frame.RequiredCount, Request.Value.Count);
+		Frame.AirJumpZVelocity = FMath::Max(Frame.AirJumpZVelocity, Request.Value.AirJumpZVelocity);
+	}
 	ApplyLocal(); ForceNetUpdate();
 	if (Requests.IsEmpty()) { bClosing = true; SetLifeSpan(0.5f); }
 }
@@ -54,6 +61,10 @@ void ANF_JumpCountEffect::ApplyLocal()
 	{
 		RemoveLocal(); AppliedCharacter = Frame.Target;
 		OriginalCount = Frame.Target->JumpMaxCount;
+		if (const auto* Movement = Cast<UNF_CharacterMovementComponent>(Frame.Target->GetCharacterMovement()))
+		{
+			OriginalAirJumpZVelocity = Movement->GetSkillAirJumpZVelocity();
+		}
 	}
 	else if (Frame.Target->JumpMaxCount != AppliedCount)
 	{
@@ -62,6 +73,15 @@ void ANF_JumpCountEffect::ApplyLocal()
 	}
 	AppliedCount = FMath::Max(OriginalCount, Frame.RequiredCount);
 	Frame.Target->JumpMaxCount = AppliedCount;
+	if (auto* Movement = Cast<UNF_CharacterMovementComponent>(Frame.Target->GetCharacterMovement()))
+	{
+		if (Movement->GetSkillAirJumpZVelocity() != AppliedAirJumpZVelocity)
+		{
+			OriginalAirJumpZVelocity = Movement->GetSkillAirJumpZVelocity();
+		}
+		AppliedAirJumpZVelocity = Frame.AirJumpZVelocity > 0.f ? Frame.AirJumpZVelocity : OriginalAirJumpZVelocity;
+		Movement->SetSkillAirJumpZVelocity(AppliedAirJumpZVelocity);
+	}
 	// Do not reset JumpCurrentCount: equipping mid-air must not refill used jumps.
 }
 
@@ -70,6 +90,13 @@ void ANF_JumpCountEffect::RemoveLocal()
 	if (ACharacter* Character = AppliedCharacter.Get())
 	{
 		if (Character->JumpMaxCount == AppliedCount) { Character->JumpMaxCount = OriginalCount; }
+		if (auto* Movement = Cast<UNF_CharacterMovementComponent>(Character->GetCharacterMovement()))
+		{
+			if (Movement->GetSkillAirJumpZVelocity() == AppliedAirJumpZVelocity)
+			{
+				Movement->SetSkillAirJumpZVelocity(OriginalAirJumpZVelocity);
+			}
+		}
 	}
 	AppliedCharacter.Reset();
 }

@@ -46,6 +46,7 @@ void UNF_PlayerStatusViewModel::OnViewModelContextChanged()
     {
         UpdateVitals(0.0f, 0.0f, 0.0f, 0.0f);
         RefreshProgressionFromAbilitySystem();
+        RefreshCostFromAbilitySystem();
     }
 }
 
@@ -101,6 +102,7 @@ void UNF_PlayerStatusViewModel::BindAbilitySystemDelegates()
     BindAttributeChanged(UNF_PlayerLevelAttribute::GetCurrentLevelAttribute(), ProgressionDelegate);
     BindAttributeChanged(UNF_PlayerLevelAttribute::GetCurrentExpAttribute(), ProgressionDelegate);
     BindAttributeChanged(UNF_PlayerLevelAttribute::GetTargetExpAttribute(),ProgressionDelegate);
+    BindAttributeChanged(UNF_PlayerLevelAttribute::GetCurrentCostAttribute(), ProgressionDelegate);
 }
 
 void UNF_PlayerStatusViewModel::HandleVitalAttributeChanged(const FOnAttributeChangeData& Data)
@@ -111,6 +113,7 @@ void UNF_PlayerStatusViewModel::HandleVitalAttributeChanged(const FOnAttributeCh
 void UNF_PlayerStatusViewModel::RefreshFromAbilitySystem()
 {
     RefreshProgressionFromAbilitySystem();
+    RefreshCostFromAbilitySystem();
 
     UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 
@@ -130,6 +133,22 @@ void UNF_PlayerStatusViewModel::RefreshFromAbilitySystem()
 void UNF_PlayerStatusViewModel::HandleProgressionAttributeChanged(const FOnAttributeChangeData&)
 {
     RefreshProgressionFromAbilitySystem();
+    RefreshCostFromAbilitySystem();
+}
+
+void UNF_PlayerStatusViewModel::RefreshCostFromAbilitySystem()
+{
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+    const FGameplayAttribute CostAttribute = UNF_PlayerLevelAttribute::GetCurrentCostAttribute();
+
+    int32 NewMaxCost = 0;
+    if (IsValid(ASC) && ASC->HasAttributeSetForAttribute(CostAttribute))
+    {
+        NewMaxCost = FMath::Max(0, FMath::FloorToInt(ASC->GetNumericAttribute(CostAttribute)));
+    }
+
+    // 사용 중 코스트는 상점 밖에서 조회할 수 없어 최대 코스트만 갱신한다.
+    UpdateCost(UsedCost, NewMaxCost);
 }
 
 void UNF_PlayerStatusViewModel::RefreshProgressionFromAbilitySystem()
@@ -238,7 +257,10 @@ void UNF_PlayerStatusViewModel::UpdateProgression(int32 NewLevel,float NewExperi
 void UNF_PlayerStatusViewModel::UpdateCost(int32 NewUsedCost,int32 NewMaxCost)
 {
     UE_MVVM_SET_PROPERTY_VALUE(UsedCost, NewUsedCost);
-    UE_MVVM_SET_PROPERTY_VALUE(MaxCost, NewMaxCost);
+    if (UE_MVVM_SET_PROPERTY_VALUE(MaxCost, NewMaxCost))
+    {
+        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetCostText);
+    }
 }
 
 float UNF_PlayerStatusViewModel::GetHealthPercent() const
@@ -291,4 +313,9 @@ FText UNF_PlayerStatusViewModel::GetLevelText() const
 FText UNF_PlayerStatusViewModel::GetExperienceText() const
 {
     return MakeNonNegativeCurrentMaximumText(Experience, RequiredExperience);
+}
+
+FText UNF_PlayerStatusViewModel::GetCostText() const
+{
+    return FText::Format(NSLOCTEXT("NFHUD", "MaxCost", "COST {0}"),FText::AsNumber(FMath::Max(0, MaxCost)));
 }

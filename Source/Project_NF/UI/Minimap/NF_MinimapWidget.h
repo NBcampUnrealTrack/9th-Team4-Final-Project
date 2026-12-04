@@ -72,6 +72,16 @@ protected:
 	// Used only when Show Full Map is disabled: world length visible around the player.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Map", meta = (ClampMin = "1.0", Units = "cm"))
 	float VisibleWorldSize = 4000.0f;
+	// All presentation stays inside this widget; existing HUD placement/bindings remain valid.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Frame")
+	bool bCircularMinimap = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Frame")
+	TObjectPtr<UTexture2D> FrameTexture = nullptr;
+	// Diameter of the map relative to the frame's full PNG canvas, including transparent margins.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Frame", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float FramedMapDiameterRatio = 0.70f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Frame")
+	FLinearColor FrameTint = FLinearColor::White;
 	// Compatibility only: data collection is now owned by the VM.
 	UPROPERTY(BlueprintReadWrite, Category = "NF|Minimap|View", meta = (DeprecatedProperty, DeprecationMessage = "Ignored. Bind ViewModel Snapshot to SetSnapshot."))
 	bool bFollowOwningPawn = true;

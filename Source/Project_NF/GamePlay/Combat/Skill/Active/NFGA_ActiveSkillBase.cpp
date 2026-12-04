@@ -19,6 +19,7 @@
 #include "GamePlay/Combat/Skill/Preview/NF_SkillPreviewActor.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h"
 #include "GamePlay/Combat/Components/NF_GroundTargetingComponent.h"
+#include "GamePlay/Combat/Components/NF_DetonationComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillVisualActor.h"
@@ -720,6 +721,13 @@ void UNFGA_ActiveSkillBase::StartAutomaticExecution()
 	{
 		if (IsActive()) { EndAbility(CurrentSpecHandle, Info, CurrentActivationInfo, true, true); }
 		return;
+	}
+	if (IsValid(Actor) && !Actor->IsActorBeingDestroyed())
+	{
+		if (auto* ASC = Cast<UNF_AbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
+		{
+			ASC->RegisterRemoteDetonation(CurrentSpecHandle, Actor->FindComponentByClass<UNF_DetonationComponent>());
+		}
 	}
 	if (!IsActive()) { return; }
 	if (GetSkillExecutionMode() == ENF_SkillExecutionMode::Instant)

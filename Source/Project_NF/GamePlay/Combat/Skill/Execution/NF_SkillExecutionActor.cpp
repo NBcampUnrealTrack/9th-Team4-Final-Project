@@ -5,6 +5,7 @@
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GamePlay/Combat/Components/NF_AreaDamageComponent.h"
+#include "GamePlay/Combat/Components/NF_SkillHitFeedbackComponent.h"
 #include "GamePlay/Combat/Components/NF_AreaIndicatorComponent.h"
 #include "GamePlay/Combat/Components/NF_BeamTargetingComponent.h"
 #include "GamePlay/Combat/Components/NF_GroundTargetingComponent.h"
@@ -48,6 +49,7 @@ ANF_SkillExecutionActor::ANF_SkillExecutionActor()
 	PrimaryActorTick.bCanEverTick = true;
 	SetNetUpdateFrequency(20.0f);
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("ExecutionRoot")));
+	SkillHitFeedback = CreateDefaultSubobject<UNF_SkillHitFeedbackComponent>(TEXT("SkillHitFeedback"));
 }
 
 void ANF_SkillExecutionActor::PostInitializeComponents()
