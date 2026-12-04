@@ -5,7 +5,7 @@
 
 namespace
 {
-	const FName CooldownPercentParamName(TEXT("Percent"));
+	const FName ConsumableCooldownPercentParamName(TEXT("Percent"));
 }
 
 void UNF_ConsumableSlotWidget::SetCooldownPercent(float InPercent)
@@ -14,6 +14,6 @@ void UNF_ConsumableSlotWidget::SetCooldownPercent(float InPercent)
 
 	if (UMaterialInstanceDynamic* Material = IMG_Cooldown->GetDynamicMaterial())
 	{
-		Material->SetScalarParameterValue(CooldownPercentParamName, FMath::Clamp(InPercent, 0.0f, 1.0f));
+		Material->SetScalarParameterValue(ConsumableCooldownPercentParamName, FMath::Clamp(InPercent, 0.0f, 1.0f));
 	}
 }
