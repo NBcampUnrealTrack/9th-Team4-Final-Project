@@ -15,7 +15,11 @@ void UNF_BuildItemTooltipWidget::NativePreConstruct()
 
 void UNF_BuildItemTooltipWidget::SetFromCatalogItem(const FNF_BuildShopItemViewData& Item)
 {
-	Apply(Item.DisplayName, Item.ItemType, Item.ItemCost, Item.Icon, Item.Description, Item.StatLines);
+	const FText Description = Item.bLevelLocked
+		? FText::Format(FText::FromString(TEXT("플레이어 레벨 {0}에 해금됩니다.\n{1}")),
+			FText::AsNumber(Item.RequiredPlayerLevel), Item.Description)
+		: Item.Description;
+	Apply(Item.DisplayName, Item.ItemType, Item.ItemCost, Item.Icon, Description, Item.StatLines);
 }
 
 bool UNF_BuildItemTooltipWidget::SetFromSlot(const FNF_BuildShopSlotViewData& SlotData)
