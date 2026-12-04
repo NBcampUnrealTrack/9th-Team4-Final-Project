@@ -18,6 +18,8 @@
 
 잔여 코스트는 `NFGA_ReservePower::GetRemainingCost()`가 빌드 컴포넌트의 기존 public 함수 `GetCurrentCostToInteractedPlayer()`, `GetCurrentBuild()`, `ResolveItemData()`를 조회해 계산한다. 코스트 상한에서 확정된 장비·스킬의 비용(이 패시브 비용 포함)을 빼며, 빌드 컴포넌트의 private 데이터에는 접근하지 않는다. 미확정 Draft는 제외하고, 초기화되지 않았거나 비용이 유효하지 않으면 보너스를 주지 않는다. 발사 시 `(기본 피해 + 공격력 보너스) × 마탄 배율 × (1 + 잔여 코스트 × 코스트당 증가율 / 100)`을 계산하여 기존 탄환에 저장한다. 빌드 변경·해제는 다음 발사부터 반영한다. 기존 공격력 패시브와 동일한 무기 피해 경로이며, 독립적인 수류탄·레이저 등의 스킬 피해에는 자동 적용되지 않는다. `NF.Skills.ReservePower.ConfirmedCostAndDamage` 테스트 소스를 추가했으며 빌드와 테스트 실행은 하지 않았다.
 
+GA 클래스 디폴트의 `NF > Skill > Weapon > Skill Weapon Type`으로 시전 중 손에 들 무기를 선택한다. 기본 `None`은 기존 무기를 유지하며, `Grenade` / `StickyBomb` / `Laser` / `Sword`를 지원한다. 서버 PreActivate에서 플레이어의 `SwitchToSubWeapon`을 호출하므로 차징·몽타주 전에 교체되고, 클라이언트 표시는 플레이어의 기존 WeaponType 복제를 사용한다. GA 정상 종료·취소·제거·아바타 교체 때 자신이 교체한 무기만 `RestorePreviousWeapon`으로 복구한다. 던지기 후속 몽타주 대기 중에는 기존 종료 대기를 유지하며, 분리된 투사체가 폭발할 때까지 복구를 기다리지 않는다(Instant 실행 기준). 손에서 놓는 프레임의 수류탄 숨김 ANS는 유지할 수 있다. 같은 시점의 Switch/Restore를 BP나 SkillVisual에도 중복 연결하지 않는다. 이미 별도 무기 관리를 가진 SlayerMode 등은 이 설정을 None으로 유지한다.
+
 전용 스킬 가이드: [단방향 포탈](Portal/README.md), [천리안·공통 미니맵 공개](../../../UI/Minimap/REVEAL.md)
 
 작성: 스킬 담당 / Codex · 기준일: 2026-10-14 · Unreal Engine 5.7 · GAS · Dedicated Server
