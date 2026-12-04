@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "Core/NF_GameState.h"
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
+#include "Core/Match/NF_MatchGameSession.h"
+#include "Project_NF.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
 #include "Component/NF_BossEncounterComponent.h"
@@ -79,6 +81,8 @@ ANF_GameMode::ANF_GameMode()
 {
 	GameStateClass = ANF_GameState::StaticClass();
 	PlayerStateClass = ANF_PlayerState::StaticClass();
+	// 데디 서버 한 프로세스가 한 매치 그룹만 받도록 접속을 승인한다(서버 2개 운영).
+	GameSessionClass = ANF_MatchGameSession::StaticClass();
 	FieldShopSpawnComponent = CreateDefaultSubobject<UNF_FieldShopSpawnComponent>(TEXT("FieldShopSpawnComponent"));
 	BuildReadyComponent = CreateDefaultSubobject<UNF_BuildReadyComponent>(TEXT("BuildReadyComponent"));
 	MatchDepartureComponent = CreateDefaultSubobject<UNF_MatchDepartureComponent>(TEXT("MatchDepartureComponent"));
@@ -416,6 +420,25 @@ bool ANF_GameMode::CollectMatchParticipants(TArray<ANF_PlayerState*>& OutPartici
 	}
 
 	return OutParticipants.Num() == GetRequiredPlayerCount();
+}
+
+bool ANF_GameMode::TryApplyMatchDefinition(const FNFMatchQueueDefinition& NewDefinition)
+{
+	if (!NF_IsValidMatchQueueDefinition(NewDefinition)) return false;
+	if (MatchDefinition.QueueId == NewDefinition.QueueId) return true;
+
+	// 누군가 들어왔거나 팀이 정해진 뒤에는 인원·팀 규칙이 이미 쓰이고 있으므로 바꾸지 않는다.
+	const ANF_GameState* State = GetGameState<ANF_GameState>();
+	if (!State || State->GetMatchPhase() != ENF_MatchPhase::Waiting || GetNumPlayers() > 0 || bTeamsReady)
+	{
+		return false;
+	}
+
+	UE_LOG(LogProject_NF, Display, TEXT("[GameMode] Match rules %s -> %s (%d players, %d teams)."),
+		*MatchDefinition.QueueId.ToString(), *NewDefinition.QueueId.ToString(),
+		NewDefinition.PlayerCount, NewDefinition.TeamCount);
+	MatchDefinition = NewDefinition;
+	return true;
 }
 
 UNF_BuildReadyComponent* ANF_GameMode::GetBuildReadyComponent() const

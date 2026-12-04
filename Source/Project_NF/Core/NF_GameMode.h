@@ -42,6 +42,11 @@ class PROJECT_NF_API ANF_GameMode : public AGameMode
 public:
 	ANF_GameMode();
 	const FNFMatchQueueDefinition& GetMatchDefinition() const { return MatchDefinition; }
+	/**
+	 * 모드 공용 서버가 첫 그룹의 큐 규칙으로 이 매치를 확정한다.
+	 * 아무도 접속하지 않은 Waiting 단계에서만 바꿀 수 있다. 이미 같은 규칙이면 true.
+	 */
+	bool TryApplyMatchDefinition(const FNFMatchQueueDefinition& NewDefinition);
 
 	const UNF_GameModeDataAsset* GetGameModeDataAsset() const { return NF_GameModeDataAsset.Get(); }
 

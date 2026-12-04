@@ -95,6 +95,43 @@ struct FNFMatchQueueDefinition
 	int32 RulesVersion = 1;
 };
 
+/** Shared queue rules read by both the lobby and the server GameMode. The eight-player mode uses the struct defaults. */
+namespace NF_MatchRules
+{
+	inline FNFMatchQueueDefinition MakeDuo2v2Definition()
+	{
+		FNFMatchQueueDefinition Definition;
+		Definition.QueueId = FName(TEXT("duo_4"));
+		Definition.DisplayName = NSLOCTEXT("NFMatch", "Duo2v2", "2v2");
+		Definition.TeamCount = 2;
+		Definition.PlayersPerTeam = 2;
+		Definition.PlayerCount = Definition.TeamCount * Definition.PlayersPerTeam;
+		Definition.MaxPartySize = 2;
+		return Definition;
+	}
+
+	inline FNFMatchQueueDefinition MakeDuel1v1Definition()
+	{
+		FNFMatchQueueDefinition Definition;
+		Definition.QueueId = FName(TEXT("duel_2"));
+		Definition.DisplayName = NSLOCTEXT("NFMatch", "Duel1v1", "1v1");
+		Definition.TeamCount = 2;
+		Definition.PlayersPerTeam = 1;
+		Definition.PlayerCount = Definition.TeamCount * Definition.PlayersPerTeam;
+		Definition.MaxPartySize = 1;
+		return Definition;
+	}
+
+	/** 서버가 접속 URL의 큐 ID로 규칙을 찾는다. 모르는 ID면 false. */
+	inline bool FindQueueDefinition(const FName QueueId, FNFMatchQueueDefinition& OutDefinition)
+	{
+		if (QueueId == DefaultQueueId)                  { OutDefinition = FNFMatchQueueDefinition(); return true; }
+		if (QueueId == MakeDuo2v2Definition().QueueId)  { OutDefinition = MakeDuo2v2Definition();    return true; }
+		if (QueueId == MakeDuel1v1Definition().QueueId) { OutDefinition = MakeDuel1v1Definition();   return true; }
+		return false;
+	}
+}
+
 inline bool NF_IsValidMatchQueueDefinition(const FNFMatchQueueDefinition& Definition)
 {
 	return !Definition.QueueId.IsNone()

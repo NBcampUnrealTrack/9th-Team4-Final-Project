@@ -2,5 +2,5 @@
 
 ANF_GameMode_2v2::ANF_GameMode_2v2()
 {
-	//MatchDefinition = NF_MatchRules::MakeDuo2v2Definition();
+	MatchDefinition = NF_MatchRules::MakeDuo2v2Definition();
 }
