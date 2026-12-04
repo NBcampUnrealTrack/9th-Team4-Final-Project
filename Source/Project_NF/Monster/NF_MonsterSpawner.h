@@ -51,7 +51,7 @@ public:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner",
 		meta = (ClampMin = "50.0", ToolTip = "Spawner origin around which valid NavMesh points are sampled."))
-	float SpawnRadius = 220.0f;
+	float SpawnRadius = 300.0f;
 
 	// 피격 어그로 만료 시 귀환 여부를 판정하는 스포너 중심의 수평 반경
 	UPROPERTY(EditAnywhere, BlueprintReadOnly,
@@ -63,7 +63,7 @@ public:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
 		Category = "NF|Monster|Spawner",
 		meta = (ClampMin = "0.0", ToolTip = "Minimum 2D separation between living monsters from this spawner."))
-	float MinimumSpawnSeparation = 800.0f;
+	float MinimumSpawnSeparation = 60.0f;
 
 	/** Number of NavMesh candidates tried before this spawn request gives up safely. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly,
