@@ -4,6 +4,8 @@
 #include "NF_GameFlowViewModel.h"
 
 #include "Core/NF_GameState.h"
+#include "Data/Enum/NF_NotificationType.h"
+#include "Data/DataAsset/NF_NotificationDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 
 void UNF_GameFlowViewModel::OnInitializeViewModel()
@@ -58,8 +60,8 @@ void UNF_GameFlowViewModel::TryBindGameState()
 
 	GameState->OnMatchStateChanged.AddUObject(this,&ThisClass::HandleMatchStateChanged);
 	GameState->OnEscapeProgressChanged.AddUObject(this,&ThisClass::HandleEscapeProgressChanged);
-	GameState->OnAnnouncementReceived.AddUObject(this, &ThisClass::HandleAnnouncementReceived);
 	GameState->OnKeyAcquiredAnnouncementReceived.AddUObject(this, &ThisClass::HandleKeyAcquiredAnnouncementReceived);
+	GameState->OnNotificationReceived.AddUObject(this, &ThisClass::HandleNotificationReceived);
 
 	RefreshFromGameState();
 }
@@ -70,8 +72,8 @@ void UNF_GameFlowViewModel::UnbindGameState()
 	{
 		GameState->OnMatchStateChanged.RemoveAll(this);
 		GameState->OnEscapeProgressChanged.RemoveAll(this);
-		GameState->OnAnnouncementReceived.RemoveAll(this);
 		GameState->OnKeyAcquiredAnnouncementReceived.RemoveAll(this);
+		GameState->OnNotificationReceived.RemoveAll(this);
 	}
 
 	GameState = nullptr;
@@ -80,11 +82,6 @@ void UNF_GameFlowViewModel::UnbindGameState()
 	PendingNotifications.Reset();
 	ClearNotification();
 	ClearPhaseNotification();
-}
-
-void UNF_GameFlowViewModel::HandleAnnouncementReceived(const FText& Message, const float DisplayDuration)
-{
-	EnqueueNotification(Message, DisplayDuration);
 }
 
 void UNF_GameFlowViewModel::HandleKeyAcquiredAnnouncementReceived(int32 AcquiredTeamId)
@@ -96,21 +93,47 @@ void UNF_GameFlowViewModel::HandleKeyAcquiredAnnouncementReceived(int32 Acquired
 		return;
 	}
 
-	FText Message;
 	if (LocalPlayerState->NF_TeamID == AcquiredTeamId)
 	{
-		Message = NSLOCTEXT(
-			"NFGameFlow", "OurTeamKeyAcquired",
-			"우리 팀이 탈출 열쇠를 획득했습니다. 탈출구로 이동하세요.");
+		EnqueueNotificationByType(ENF_NotificationType::KeyAcquiredOurTeam);
 	}
 	else
 	{
-		Message = NSLOCTEXT(
-			"NFGameFlow", "OtherTeamKeyAcquired",
-			"다른 팀이 탈출 열쇠를 획득했습니다. 탈출을 저지하세요.");
+		EnqueueNotificationByType(ENF_NotificationType::KeyAcquiredOtherTeam);
+	}
+}
+
+void UNF_GameFlowViewModel::HandleNotificationReceived(const ENF_NotificationType Type)
+{
+	EnqueueNotificationByType(Type);
+}
+
+void UNF_GameFlowViewModel::SetNotificationData(UNF_NotificationDataAsset* InNotificationData)
+{
+	NotificationData = InNotificationData;
+}
+
+void UNF_GameFlowViewModel::EnqueueNotificationByType(const ENF_NotificationType Type)
+{
+	if (Type == ENF_NotificationType::None) return;
+
+	if (!IsValid(NotificationData))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[NF HUD] NotificationData가 없어 알림(%s)을 표시할 수 없습니다. HUD BP의 Class Defaults를 확인하세요."),
+			*UEnum::GetValueAsString(Type));
+		return;
 	}
 
-	EnqueueNotification(Message, GameState->GetUINotificationDurations().EscapeAnnouncement);
+	FText Message;
+	float Duration = 0.0f;
+	if (!NotificationData->FindNotification(Type, Message, Duration))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[NF HUD] %s에 알림(%s) 문구가 없습니다."),
+			*GetNameSafe(NotificationData), *UEnum::GetValueAsString(Type));
+		return;
+	}
+
+	EnqueueNotification(Message, Duration);
 }
 
 void UNF_GameFlowViewModel::StartRefreshTimer()

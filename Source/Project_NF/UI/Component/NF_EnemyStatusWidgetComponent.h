@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/WidgetComponent.h"
+#include "UI/Component/NF_FadeWidgetComponent.h"
 #include "NF_EnemyStatusWidgetComponent.generated.h"
 
 class APlayerController;
@@ -11,7 +11,7 @@ class UNF_EnemyStatusWidget;
 
 // 플레이어 BP에 부착
 UCLASS(ClassGroup = (UI), meta = (BlueprintSpawnableComponent))
-class PROJECT_NF_API UNF_EnemyStatusWidgetComponent : public UWidgetComponent
+class PROJECT_NF_API UNF_EnemyStatusWidgetComponent : public UNF_FadeWidgetComponent
 {
 	GENERATED_BODY()
 
@@ -24,6 +24,7 @@ public:
 protected:
 	virtual void OnRegister() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnFadeOutFinished() override;
 
 private:
 	void ApplyDataAssetSettings();

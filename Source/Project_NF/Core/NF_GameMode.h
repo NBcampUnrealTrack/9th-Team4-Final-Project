@@ -112,7 +112,7 @@ protected:
 	
 private:
 	ANF_GameState* GetNFGameState() const;
-	bool CanRespawnPlayer(const ANF_PlayerState* PlayerState) const;
+	bool CanRespawnPlayer(const ANF_PlayerState* PlayerState, bool bAlreadyScheduled) const;
 	bool CollectMatchParticipants(TArray<ANF_PlayerState*>& OutParticipants) const;
 	
 	void AbortMatchDueToDepartures();

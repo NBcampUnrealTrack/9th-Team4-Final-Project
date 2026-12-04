@@ -50,6 +50,15 @@ struct FNF_OverlayEntry
 	FTimerHandle LifetimeTimer;
 };
 
+// 진행 중인 페이드 한 건. 닫히는 위젯은 관리 목록에서 이미 빠졌고 여기서만 추적한다.
+struct FNF_WidgetFade
+{
+	TWeakObjectPtr<UUserWidget> Widget;
+	float TargetOpacity = 1.0f;
+	float Speed = 0.0f;
+	bool bRemoveWhenDone = false;
+};
+
 /** 로컬 플레이어의 HUD, 화면/모달 스택, 비상호작용 Overlay와 입력 정책을 관리한다. */
 UCLASS()
 class PROJECT_NF_API UNF_UIManagerSubsystem : public ULocalPlayerSubsystem
@@ -103,6 +112,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "NF|UI")
 	bool IsGameplayInputBlocked() const;
+
+	// 위젯이 INF_UIFadeInterface로 값을 주지 않을 때 쓰는 기본 페이드 시간(초).
+	static constexpr float DefaultFadeInDuration = 0.2f;
+	static constexpr float DefaultFadeOutDuration = 0.15f;
 	
 	bool IsCrosshairBlockingScreenOpen() const;
 	
@@ -116,7 +129,7 @@ private:
 	bool RemoveWidgetInternal(UUserWidget* Widget);
 	void RefreshPresentation();
 	void ClearOverlayTimer(FNF_OverlayEntry& Entry);
-	void ClearTransientUIInternal();
+	void ClearTransientUIInternal(bool bAnimate);
 	void ResetUI();
 	bool DoesScreenBlockCrosshair(const UUserWidget* Widget) const;
 	
@@ -125,6 +138,14 @@ private:
 	
 	void RefreshMatchHUD();
 	void StopMatchHUD();
+
+	// 표시/제거 페이드. 위젯 틱 대신 하나의 타이머로 모든 페이드를 처리한다.
+	void FadeInWidget(UUserWidget* Widget);
+	void FadeOutAndRemove(UUserWidget* Widget);
+	void StartFade(UUserWidget* Widget, float TargetOpacity, float Duration, bool bRemoveWhenDone);
+	void TickFades();
+	void CancelAllFades();
+	static float GetFadeDuration(UUserWidget* Widget, bool bFadeIn);
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_UIRootWidget> RootWidget;
@@ -152,4 +173,9 @@ private:
 	TWeakObjectPtr<UWorld> TimerWorld;
 	bool bChangingUI = false;
 	FTimerHandle MatchHUDRefreshTimer;
+
+	// 위젯은 레이어가 소유하므로 약참조로만 추적한다.
+	TArray<FNF_WidgetFade> ActiveFades;
+	FTimerHandle FadeTimer;
+	double LastFadeTime = 0.0;
 };

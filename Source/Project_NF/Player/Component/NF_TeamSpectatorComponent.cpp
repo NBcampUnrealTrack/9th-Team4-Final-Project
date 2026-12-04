@@ -13,6 +13,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Player/State/NF_PlayerState.h"
 #include "TimerManager.h"
+#include "Camera/PlayerCameraManager.h"
 
 UNF_TeamSpectatorComponent::UNF_TeamSpectatorComponent()
 {
@@ -29,6 +30,13 @@ void UNF_TeamSpectatorComponent::BeginPlay()
 		GetWorld()->GetTimerManager().SetTimer(
 			RefreshTimer, this, &ThisClass::RefreshSpectatorView, 0.2f, true);
 	}
+
+	// [SpectatorDebug] 클라이언트 화면 기준 카메라 대상과 팀원 위치를 1초마다 기록한다.
+	if (IsValid(Controller) && Controller->IsLocalController())
+	{
+		GetWorld()->GetTimerManager().SetTimer(
+			ClientDebugTimer, this, &ThisClass::LogClientSpectatorDebug, 1.0f, true);
+	}
 }
 
 void UNF_TeamSpectatorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -36,6 +44,7 @@ void UNF_TeamSpectatorComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(RefreshTimer);
+		World->GetTimerManager().ClearTimer(ClientDebugTimer);
 	}
 	bCanCycleOpponents = false;
 	ApplyLocalInputContext();
@@ -120,6 +129,7 @@ void UNF_TeamSpectatorComponent::UpdateSpectatorView(bool bRequestNext)
 
 	if (APawn* TeamPawn = GetAlivePawn(GameState, Teammate))
 	{
+		LogServerSpectatorDebug(TEXT("팀원 관전"), Viewer, static_cast<int32>(State), Teammate, GameState);
 		SetCanCycleOpponents(false);
 		SetCameraTarget(Controller, TeamPawn);
 		return;
@@ -130,6 +140,7 @@ void UNF_TeamSpectatorComponent::UpdateSpectatorView(bool bRequestNext)
 		|| !GameState->GetPlayerRespawnState(Teammate, TeamRespawn)
 		|| TeamRespawn.PawnState != ENF_PlayerPawnState::Eliminated)
 	{
+		LogServerSpectatorDebug(TEXT("팀원 조건 불충족 -> 자기 Pawn으로 복귀"), Viewer, static_cast<int32>(State), Teammate, GameState);
 		SetCanCycleOpponents(false);
 		SetCameraTarget(Controller, Controller->GetPawn());
 		return;
@@ -146,6 +157,7 @@ void UNF_TeamSpectatorComponent::UpdateSpectatorView(bool bRequestNext)
 		}
 	}
 
+	LogServerSpectatorDebug(FString::Printf(TEXT("상대 팀 관전 후보=%d"), Opponents.Num()), Viewer, static_cast<int32>(State), Teammate, GameState);
 	SetCanCycleOpponents(Opponents.Num() > 1);
 	if (Opponents.IsEmpty())
 	{
@@ -178,6 +190,99 @@ void UNF_TeamSpectatorComponent::UpdateSpectatorView(bool bRequestNext)
 	}
 
 	SetCameraTarget(Controller, Opponents[Index]->GetPawn());
+}
+
+void UNF_TeamSpectatorComponent::LogServerSpectatorDebug(const FString& Branch, const ANF_PlayerState* Viewer,
+	const int32 ViewerState, const ANF_PlayerState* Teammate, const ANF_GameState* GameState)
+{
+	int32 TeamPawnState = -1;
+	FString TeamPawnName = TEXT("None");
+	FString TeamPawnLocation = TEXT("-");
+	int32 TeamLifeState = -1;
+
+	if (IsValid(Teammate))
+	{
+		FNF_PlayerRespawnState TeamRespawn;
+		if (GameState->GetPlayerRespawnState(Teammate, TeamRespawn))
+		{
+			TeamPawnState = static_cast<int32>(TeamRespawn.PawnState);
+		}
+
+		if (const APawn* TeamPawn = Teammate->GetPawn())
+		{
+			TeamPawnName = TeamPawn->GetName();
+			TeamPawnLocation = TeamPawn->GetActorLocation().ToCompactString();
+			if (const UNF_PlayerLifeComponent* Life = TeamPawn->FindComponentByClass<UNF_PlayerLifeComponent>())
+			{
+				TeamLifeState = static_cast<int32>(Life->GetLifeState());
+			}
+		}
+	}
+
+	FString ViewTargetName = TEXT("None");
+	if (const APlayerController* Controller = Cast<APlayerController>(GetOwner()))
+	{
+		ViewTargetName = GetNameSafe(Controller->GetViewTarget());
+	}
+
+	// 같은 상태가 반복되면 남기지 않는다(위치는 비교에서 제외).
+	const FString Key = FString::Printf(TEXT("%s|%d|%d|%s|%d|%s"),
+		*Branch, ViewerState, TeamPawnState, *TeamPawnName, TeamLifeState, *ViewTargetName);
+	if (Key == LastServerDebugMessage) return;
+	LastServerDebugMessage = Key;
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("[SpectatorDebug][Server] %s | Viewer=%s ViewerPawnState=%d | Teammate=%s TeamPawnState=%d TeamPawn=%s TeamLife=%d TeamLoc=%s | ViewTarget=%s"),
+		*Branch, *GetNameSafe(Viewer), ViewerState, *GetNameSafe(Teammate), TeamPawnState,
+		*TeamPawnName, TeamLifeState, *TeamPawnLocation, *ViewTargetName);
+}
+
+void UNF_TeamSpectatorComponent::LogClientSpectatorDebug()
+{
+	const APlayerController* Controller = Cast<APlayerController>(GetOwner());
+	const ANF_GameState* GameState = GetWorld()->GetGameState<ANF_GameState>();
+	if (!IsValid(Controller) || !IsValid(GameState)) return;
+
+	const ANF_PlayerState* Viewer = Controller->GetPlayerState<ANF_PlayerState>();
+	FNF_PlayerRespawnState ViewerRespawn;
+	if (!IsValid(Viewer) || !GameState->GetPlayerRespawnState(Viewer, ViewerRespawn)) return;
+
+	// 관전 중(리스폰 대기/탈락)일 때만 기록한다.
+	if (ViewerRespawn.PawnState != ENF_PlayerPawnState::RespawnPending
+		&& ViewerRespawn.PawnState != ENF_PlayerPawnState::Eliminated) return;
+
+	const AActor* ViewTarget = Controller->GetViewTarget();
+	FString ViewTargetLocation = TEXT("-");
+	if (IsValid(ViewTarget))
+	{
+		ViewTargetLocation = ViewTarget->GetActorLocation().ToCompactString();
+	}
+
+	FString CameraLocation = TEXT("-");
+	if (IsValid(Controller->PlayerCameraManager))
+	{
+		CameraLocation = Controller->PlayerCameraManager->GetCameraLocation().ToCompactString();
+	}
+
+	FString TeamPawnName = TEXT("None");
+	FString TeamPawnLocation = TEXT("-");
+	for (APlayerState* Entry : GameState->PlayerArray)
+	{
+		const ANF_PlayerState* Candidate = Cast<ANF_PlayerState>(Entry);
+		if (IsValid(Candidate) && Candidate != Viewer && Viewer->NF_TeamID > 0 && Candidate->NF_TeamID == Viewer->NF_TeamID)
+		{
+			if (const APawn* TeamPawn = Candidate->GetPawn())
+			{
+				TeamPawnName = TeamPawn->GetName();
+				TeamPawnLocation = TeamPawn->GetActorLocation().ToCompactString();
+			}
+			break;
+		}
+	}
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("[SpectatorDebug][Client] ViewTarget=%s ViewTargetLoc=%s CameraLoc=%s | TeamPawn=%s TeamLoc=%s"),
+		*GetNameSafe(ViewTarget), *ViewTargetLocation, *CameraLocation, *TeamPawnName, *TeamPawnLocation);
 }
 
 void UNF_TeamSpectatorComponent::BindSpectatorInput(UEnhancedInputComponent* EnhancedInput)

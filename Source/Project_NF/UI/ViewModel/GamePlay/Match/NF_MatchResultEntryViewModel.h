@@ -23,6 +23,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "NF|MatchResult")
 	FText BossDamageText;
 
+	// 이름 글자색. 옷/미니맵과 같은 TeamColorMap의 팀 상징색(없으면 흰색).
+	UPROPERTY(BlueprintReadOnly, Category = "NF|MatchResult")
+	FSlateColor TeamColor = FSlateColor(FLinearColor::White);
+
 	// 이 행이 로컬 플레이어 본인인지. 결과 Row의 본인 하이라이트 표시에 사용한다.
 	UPROPERTY(BlueprintReadOnly, Category = "NF|MatchResult")
 	bool bIsLocalPlayer = false;

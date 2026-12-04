@@ -4,7 +4,7 @@
 #include "Component/MotionMatchingCharacterMovementComponent.h"
 #include "NF_CharacterMovementComponent.generated.h"
 
-// 플러그인 이동 컴포넌트를 그대로 물려받고, 다른 캐릭터 위에 얹혔을 때의 JumpOff만 조정한다
+// MotionMatching 이동에 스킬 이동 제한, 공중 점프 속도와 JumpOff 동작을 추가한다.
 UCLASS()
 class PROJECT_NF_API UNF_CharacterMovementComponent : public UMotionMatchingCharacterMovementComponent
 {
@@ -12,6 +12,10 @@ class PROJECT_NF_API UNF_CharacterMovementComponent : public UMotionMatchingChar
 
 public:
 	UNF_CharacterMovementComponent();
+	virtual bool DoJump(bool bReplayingMoves, float DeltaTime) override;
+	// Supplied on server and clients by the skill's replicated jump bridge. 0 uses normal jump speed.
+	void SetSkillAirJumpZVelocity(float Value) { SkillAirJumpZVelocity = FMath::IsFinite(Value) ? FMath::Max(0.f, Value) : 0.f; }
+	float GetSkillAirJumpZVelocity() const { return SkillAirJumpZVelocity; }
 
 	virtual void JumpOff(AActor* MovementBaseActor) override;
 	virtual FVector GetBestDirectionOffActor(AActor* BaseActor) const override;
@@ -34,4 +38,7 @@ protected:
 	// 옆으로 밀리는 최대 속도 = 최대 속도 × 이 값 (엔진 기본 0.85)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF_Movement|JumpOff", meta = (ClampMin = "0.0"))
 	float JumpOffHorizontalSpeedScale = 0.3f;
+
+private:
+	float SkillAirJumpZVelocity = 0.f;
 };

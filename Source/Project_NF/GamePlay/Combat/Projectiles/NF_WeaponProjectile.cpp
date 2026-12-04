@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
+#include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "GamePlay/Combat/Projectiles/NF_WeaponProjectileHitType.h"
 
 #include "Components/CapsuleComponent.h"
@@ -85,6 +86,7 @@ void ANF_WeaponProjectile::BeginPlay()
 
 	CapsuleComponent->SetCollisionObjectType(NF_WeaponProjectileChannel);
 	CapsuleComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	UNF_TeamBarrierComponent::RegisterProjectile(CapsuleComponent, this);
 	CapsuleComponent->SetCollisionResponseToAllChannels(ECR_Block);
 	CapsuleComponent->SetCollisionResponseToChannel(NF_WeaponProjectileChannel, ECR_Ignore);
 

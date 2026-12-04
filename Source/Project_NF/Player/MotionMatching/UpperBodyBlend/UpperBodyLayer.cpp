@@ -36,10 +36,21 @@ namespace UpperBodyLayerHandIK
 	// 무기 메시가 붙어 있는 가장 가까운 스켈레탈 메시 (무기 액터 안의 컴포넌트는 건너뜀)
 	const USkeletalMeshComponent* FindHoldingSkeletalMesh(const UMeshComponent* WeaponMeshComponent)
 	{
+		// 캐릭터가 직접 가진 무기 메시인지 (NF_Player의 LaserMeshComponent / SwordMeshComponent 등)
+		bool bIsCharacterOwnedWeapon = false;
+		if (Cast<ACharacter>(WeaponMeshComponent->GetOwner()) != nullptr)
+		{
+			bIsCharacterOwnedWeapon = true;
+		}
+
 		const USceneComponent* ParentComponent = WeaponMeshComponent->GetAttachParent();
 		while (ParentComponent != nullptr)
 		{
 			const auto* ParentSkeletalMesh = Cast<USkeletalMeshComponent>(ParentComponent);
+
+			// 캐릭터가 직접 가진 무기는 처음 만나는 스켈레탈 메시(VisualMesh)가 들고 있는 메시
+			if (ParentSkeletalMesh != nullptr && bIsCharacterOwnedWeapon == true) return ParentSkeletalMesh;
+
 			if (ParentSkeletalMesh != nullptr && ParentSkeletalMesh->GetOwner() != WeaponMeshComponent->GetOwner()) return ParentSkeletalMesh;
 
 			ParentComponent = ParentComponent->GetAttachParent();

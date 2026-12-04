@@ -22,6 +22,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|Area Indicator")
 	void ShowArea(FVector Location, float Radius, FVector SurfaceNormal);
 
+	// Direction을 바닥 평면에 투영해 데칼 방향으로 사용한다. 매 프레임 호출하면 조준을 따라 회전한다.
+	UFUNCTION(BlueprintCallable, Category = "NF|Area Indicator")
+	void ShowAreaFacing(FVector Location, float Radius, FVector SurfaceNormal, FVector Direction);
+
 	UFUNCTION(BlueprintCallable, Category = "NF|Area Indicator")
 	void HideArea();
 
@@ -38,6 +42,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Area Indicator", meta = (ClampMin = "0.0"))
 	float SurfaceOffset = 2.0f;
+
+	// 머티리얼의 가로/세로 축이 조준 축과 다르면 90도로 보정한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Area Indicator", meta = (Units = "deg"))
+	float RotationOffsetDegrees = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Area Indicator|Debug")
 	FColor AreaColor = FColor(255, 160, 30, 80);
@@ -63,6 +71,7 @@ private:
 
 	FVector AreaLocation = FVector::ZeroVector;
 	FVector AreaNormal = FVector::UpVector;
+	FVector AreaDirection = FVector::ZeroVector;
 	float AreaRadius = 0.0f;
 	bool bAreaVisible = false;
 };
