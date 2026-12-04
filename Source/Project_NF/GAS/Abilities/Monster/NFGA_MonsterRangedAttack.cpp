@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
+#include "Core/Audio/NF_SoundLibrary.h"
 #include "Engine/World.h"
 #include "Monster/AI/NF_MonsterAIController.h"
 #include "GAS/Attributes/NF_MonsterAttributeSet.h"
@@ -9,10 +10,13 @@
 #include "Monster/NF_Monster.h"
 #include "Monster/NF_MonsterProjectile.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
+#include "Sound/SoundBase.h"
 
 UNFGA_MonsterRangedAttack::UNFGA_MonsterRangedAttack()
 {
     InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+    ProjectileFireSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT(
+        "/Game/ProjectNF/Dev/Resource/Sound/Monster/MonsterCommon/Fire.Fire")));
 
     FGameplayTagContainer AssetTags = GetAssetTags();
     AssetTags.AddTag(
@@ -177,6 +181,8 @@ bool UNFGA_MonsterRangedAttack::FireProjectile()
     MonsterASC->ExecuteGameplayCue(
         NFGameplayCueTags::GameplayCue_Monster_Attack_Muzzle,
         CueParameters);
+
+    UNF_SoundLibrary::PlaySoundForAll(Monster, ProjectileFireSound.LoadSynchronous(), SpawnLocation);
     
     return true;
 }
