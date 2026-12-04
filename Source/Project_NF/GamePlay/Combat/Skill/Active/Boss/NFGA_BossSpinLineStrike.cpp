@@ -114,7 +114,7 @@ ANF_Player* UNFGA_BossSpinLineStrike::PickTargetPlayer() const
 	TArray<ANF_Player*> Candidates;
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
-		if (IsLivingPlayer(*It)) Candidates.Add(*It);
+		if (IsLivingPlayer(*It) && IsInBossArena(*It)) Candidates.Add(*It);
 	}
 	if (Candidates.IsEmpty()) return nullptr;
 	if (!bTargetNearestPlayer) return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];

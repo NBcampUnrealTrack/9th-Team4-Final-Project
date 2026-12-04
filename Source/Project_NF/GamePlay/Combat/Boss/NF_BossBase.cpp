@@ -4,6 +4,7 @@
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossHomingVolley.h"
 
 #include "AbilitySystemComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Abilities/GameplayAbility.h"
 #include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
 #include "GamePlay/Combat/Skill/Active/Boss/NFGA_BossPatternBase.h"
@@ -241,9 +242,23 @@ void ANF_BossBase::HandleGameplayCue(UObject* Self, const FGameplayTag GameplayC
 	IGameplayCueInterface::HandleGameplayCue(Self, GameplayCueTag, EventType, Parameters);
 }
 
+bool ANF_BossBase::IsInBossArena(const FVector& Location) const
+{
+	if (!bLimitTargetsToArena) return true;
+	const FVector Center = GetBossArenaCenter();
+	return FMath::Abs(Location.X - Center.X) <= FMath::Max(ArenaHalfExtent.X, 0.0)
+		&& FMath::Abs(Location.Y - Center.Y) <= FMath::Max(ArenaHalfExtent.Y, 0.0);
+}
+
 void ANF_BossBase::BeginPlay()
 {
 	Super::BeginPlay();
+	ArenaOrigin = GetActorLocation();
+	if (bLimitTargetsToArena && bDrawArenaDebug && GetWorld())
+	{
+		DrawDebugBox(GetWorld(), GetBossArenaCenter(), FVector(ArenaHalfExtent.X, ArenaHalfExtent.Y, 500.0),
+			FColor::Orange, false, 15.0f, 0, 20.0f);
+	}
 
 	const UWorld* World = GetWorld();
 	UE_LOG(LogTemp, Warning,

@@ -2,8 +2,11 @@
 
 #include "Camera/CameraComponent.h"
 #include "Core/Customization/NF_CharacterPresetSubsystem.h"
+#include "Core/Match/NF_MatchmakingSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Core/Lobby/NF_LobbyCharacterPreview.h"
 #include "Components/AudioComponent.h"
+#include "Core/Audio/NF_AudioSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -74,10 +77,47 @@ void ANF_LobbyCameraDirector::HandleMatchmakingOpened(UNF_MatchmakingWidget* Mat
 			Previous->OnCancelRequested.RemoveAll(this);
 		}
 		MatchmakingWidget->OnStartRequested.AddUObject(this, &ThisClass::SwitchToMatchingMusic);
-		MatchmakingWidget->OnCancelRequested.AddUObject(this, &ThisClass::SwitchToLobbyMusic);
+		MatchmakingWidget->OnCancelRequested.AddUObject(this, &ThisClass::HandleMatchmakingCanceled);
 		BoundMatchmakingWidget = MatchmakingWidget;
 	}
 	SwitchToMatchingMusic();
+}
+
+void ANF_LobbyCameraDirector::HandleMatchmakingCanceled()
+{
+	SwitchToLobbyMusic();
+	// 취소 버튼의 클릭 처리 도중에 그 버튼이 있는 화면을 지우지 않도록 다음 틱으로 미룬다.
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimerForNextTick(this, &ThisClass::ReturnToLobbyStartScreen);
+	}
+}
+
+void ANF_LobbyCameraDirector::ReturnToLobbyStartScreen()
+{
+	// 취소가 실제로 반영됐을 때만 돌아간다(이미 팀이 확정돼 서버로 넘어가는 중이면 그대로 둔다).
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UNF_MatchmakingSubsystem* Matchmaking = GameInstance ? GameInstance->GetSubsystem<UNF_MatchmakingSubsystem>() : nullptr;
+	if (Matchmaking && Matchmaking->GetMatchState() != ENFMatchState::Canceled && Matchmaking->GetMatchState() != ENFMatchState::Ended)
+	{
+		return;
+	}
+
+	APlayerController* Controller = GetLocalController();
+	ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;
+	UNF_UIManagerSubsystem* UIManager = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (!IsValid(UIManager))
+	{
+		return;
+	}
+	if (UNF_MatchmakingWidget* Widget = BoundMatchmakingWidget.Get())
+	{
+		Widget->OnStartRequested.RemoveAll(this);
+		Widget->OnCancelRequested.RemoveAll(this);
+		UIManager->RemoveWidget(Widget);
+	}
+	BoundMatchmakingWidget.Reset();
+	ShowIntroFinishedScreen();
 }
 
 void ANF_LobbyCameraDirector::SwitchToMatchingMusic()
@@ -126,7 +166,9 @@ void ANF_LobbyCameraDirector::PlayPendingMusic()
 	}
 
 	// 사운드 에셋에 루프가 꺼져 있어도 끝날 때마다 다시 재생한다. 레벨을 떠나면 EndPlay에서 정리한다.
-	MusicComponent = UGameplayStatics::SpawnSound2D(this, Sound, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+	// 오디오 서브시스템(BGM·마스터 볼륨 적용)으로 재생하고, 컴포넌트는 이 액터가 직접 관리한다.
+	UNF_AudioSubsystem* Audio = UNF_AudioSubsystem::Get(this);
+	MusicComponent = Audio ? Audio->PlayMusic(Sound, 1.0f, false) : nullptr;
 	if (IsValid(MusicComponent))
 	{
 		MusicComponent->OnAudioFinished.AddDynamic(this, &ThisClass::HandleMusicFinished);
@@ -256,12 +298,23 @@ void ANF_LobbyCameraDirector::Tick(const float DeltaSeconds)
 
 void ANF_LobbyCameraDirector::HandleIntroFinished()
 {
+	ShowIntroFinishedScreen();
+}
+
+void ANF_LobbyCameraDirector::ShowIntroFinishedScreen()
+{
 	APlayerController* Controller = GetLocalController();
 	ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;
 	UNF_UIManagerSubsystem* UIManager = LocalPlayer ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
 	if (IsValid(UIManager) && IntroFinishedWidgetClass)
 	{
-		UIManager->PushScreen(IntroFinishedWidgetClass, ENF_ScreenInputMode::GameAndUI, false);
+		// 기본값(C++ 로비 시작 화면)이면 설정에 지정된 WBP로 바꿔 띄운다. 레벨에서 다른 클래스를 지정했다면 그대로 쓴다.
+		TSubclassOf<UUserWidget> WidgetClass = IntroFinishedWidgetClass;
+		if (WidgetClass == UNF_LobbyStartMatchWidget::StaticClass())
+		{
+			WidgetClass = UNF_LobbyStartMatchWidget::ResolveWidgetClass();
+		}
+		UIManager->PushScreen(WidgetClass, ENF_ScreenInputMode::GameAndUI, false);
 	}
 }
 

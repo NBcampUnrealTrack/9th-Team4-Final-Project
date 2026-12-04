@@ -5,12 +5,15 @@
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineExplosionChain.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossLineTelegraph.h"
+#include "GamePlay/Combat/Projectiles/NF_BossHomingProjectile.h"
+#include "GAS/Data/NF_BossGEDataAsset.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillCastVisual.h"
 #include "GameplayEffect.h"
 #include "GAS/Tags/NFGameplayCueTags.h"
@@ -28,9 +31,104 @@ UNFGA_BossBurrowBomber::UNFGA_BossBurrowBomber()
 	DamageDataTag = NFTag_BossDamage::BurrowBomber_Bomb;
 	DamageMagnitudeTag = NFTag_BossCombat::Data_Damage;
 	EmergeCueTag = NFGameplayCueTags::GameplayCue_Boss_BurrowBomber_Emerge;
+	MissileDamageDataTag = NFTag_BossDamage::BurrowBomber_Missile;
+	MissileClass = ANF_BossHomingProjectile::StaticClass();
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LineTelegraph(
 		TEXT("/Game/ProjectNF/Dev/GamePlay/Boss/M_BossLineTelegraph.M_BossLineTelegraph"));
 	PathWarningMaterial = LineTelegraph.Object;
+}
+
+void UNFGA_BossBurrowBomber::GetDamageDataTags(TArray<FGameplayTag>& OutTags) const
+{
+	Super::GetDamageDataTags(OutTags);
+	if (bFireArenaMissiles && MissileDamageDataTag.IsValid()) OutTags.AddUnique(MissileDamageDataTag);
+}
+
+bool UNFGA_BossBurrowBomber::IsInArena(const FVector& Location) const
+{
+	return FMath::Abs(Location.X - ArenaCenter.X) <= FMath::Max(ArenaHalfExtent.X, 0.0f)
+		&& FMath::Abs(Location.Y - ArenaCenter.Y) <= FMath::Max(ArenaHalfExtent.Y, 0.0f);
+}
+
+void UNFGA_BossBurrowBomber::StartArenaMissiles()
+{
+	UWorld* World = GetWorld();
+	if (!bFireArenaMissiles || !MissileClass || !World || !IsActive()) return;
+	World->GetTimerManager().ClearTimer(MissileTimer);
+	MissileTargets.Reset();
+	MissileWavesFired = 0;
+	for (TActorIterator<ANF_Player> It(World); It; ++It)
+	{
+		if (IsLivingPlayer(*It) && IsInArena(It->GetActorLocation())) MissileTargets.Add(*It);
+	}
+	UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] Repeat %d arena missiles: %d player(s) x %d"),
+		CurrentRepeatIndex + 1, MissileTargets.Num(), FMath::Max(MissilesPerPlayer, 1));
+	if (MissileTargets.IsEmpty()) return;
+	FireArenaMissileWave();
+}
+
+void UNFGA_BossBurrowBomber::FireArenaMissileWave()
+{
+	ANF_BossBase* Boss = GetBoss();
+	UWorld* World = GetWorld();
+	if (!IsActive() || !IsValid(Boss) || !World || !Boss->HasAuthority() || Boss->IsDefeated()) return;
+
+	// Launch point: optional mesh socket, else the boss location, plus a world offset.
+	FVector LaunchLocation = Boss->GetActorLocation();
+	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
+		IsValid(Mesh) && !MissileLaunchSocket.IsNone() && Mesh->DoesSocketExist(MissileLaunchSocket))
+	{
+		LaunchLocation = Mesh->GetSocketLocation(MissileLaunchSocket);
+	}
+	LaunchLocation += MissileLaunchOffset;
+
+	const FGameplayEffectSpecHandle DamageSpec = MakeBossEffectSpec(ResolveDamageEffect(DamageEffectClass), DamageMagnitudeTag,
+		GetConfiguredDamage(MissileDamageDataTag, MissileDamage));
+	FGameplayEffectSpecHandle AirborneSpec;
+	if (MissileAirborneLaunchVelocity > 0.0f)
+	{
+		AirborneSpec = MakeBossEffectSpec(
+			ResolveBossEffect(nullptr, &UNF_BossGEDataAsset::BossAirborneEffectClass, TEXT("BossAirborneEffectClass")),
+			FGameplayTag(), 0.0f);
+		if (AirborneSpec.IsValid()) AirborneSpec.Data->SetDuration(1.0f, true);
+	}
+	if (!DamageSpec.IsValid())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BossBurrowBomber] Arena missiles skipped: invalid damage spec."));
+		return;
+	}
+
+	int32 Fired = 0;
+	for (const TWeakObjectPtr<ANF_Player>& WeakTarget : MissileTargets)
+	{
+		ANF_Player* Target = WeakTarget.Get();
+		if (!IsLivingPlayer(Target)) continue;
+		const FVector ToTarget = Target->GetActorLocation() - LaunchLocation;
+		const FTransform Transform(ToTarget.IsNearlyZero() ? Boss->GetActorRotation() : ToTarget.Rotation(), LaunchLocation);
+		auto* Missile = World->SpawnActorDeferred<ANF_BossHomingProjectile>(MissileClass, Transform, Boss, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Missile) continue;
+		Missile->InitializeProjectile(Target, MissileSpeed, MissileDetectionRadius, MissileExplosionRadius,
+			MissileAirborneLaunchVelocity, DamageSpec, AirborneSpec);
+		Missile->SetTrackingLifetime(MissileLifetime);
+		Missile->FinishSpawning(Transform);
+		Missiles.Add(Missile);
+		++Fired;
+		if (!IsActive()) return;
+	}
+	++MissileWavesFired;
+	Missiles.RemoveAll([](const TWeakObjectPtr<ANF_BossHomingProjectile>& Missile) { return !Missile.IsValid(); });
+	UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] Missile wave %d/%d fired %d"),
+		MissileWavesFired, FMath::Max(MissilesPerPlayer, 1), Fired);
+
+	if (MissileWavesFired < FMath::Max(MissilesPerPlayer, 1))
+	{
+		if (MissileShotInterval > 0.0f)
+		{
+			World->GetTimerManager().SetTimer(MissileTimer, this, &ThisClass::FireArenaMissileWave, MissileShotInterval, false);
+		}
+		else FireArenaMissileWave();
+	}
 }
 
 bool UNFGA_BossBurrowBomber::IsLivingPlayer(const ANF_Player* Player)
@@ -102,7 +200,7 @@ ANF_Player* UNFGA_BossBurrowBomber::PickRandomTarget() const
 	for (TActorIterator<ANF_Player> It(World); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (IsLivingPlayer(Player) && FVector::DistSquared(Player->GetActorLocation(), Boss->GetActorLocation()) <= RangeSquared)
+		if (IsLivingPlayer(Player) && IsInBossArena(Player) && FVector::DistSquared(Player->GetActorLocation(), Boss->GetActorLocation()) <= RangeSquared)
 		{
 			Candidates.Add(Player);
 		}
@@ -128,6 +226,15 @@ void UNFGA_BossBurrowBomber::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	}
 	StartYaw = Boss->GetActorRotation().Yaw;
 	CurrentRepeatIndex = 0;
+	Missiles.Reset();
+	ArenaCenter = Boss->GetActorLocation() + FVector(ArenaCenterOffset.X, ArenaCenterOffset.Y, 0.0f);
+#if ENABLE_DRAW_DEBUG
+	if (bFireArenaMissiles && bDrawArenaDebug)
+	{
+		DrawDebugBox(GetWorld(), ArenaCenter, FVector(ArenaHalfExtent.X, ArenaHalfExtent.Y, 500.0f), FColor::Orange,
+			false, 10.0f, 0, 20.0f);
+	}
+#endif
 	BeginRepetition();
 }
 
@@ -142,7 +249,8 @@ void UNFGA_BossBurrowBomber::BeginRepetition()
 	}
 	// A new random target every repetition. The leap length is fixed by the animation,
 	// so a farther target only decides the direction.
-	const ANF_Player* Target = PickRandomTarget();
+	ANF_Player* Target = PickRandomTarget();
+	CurrentTarget = Target;
 	if (!Target)
 	{
 		UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] No target in range at repeat %d; returning to start yaw."),
@@ -150,6 +258,8 @@ void UNFGA_BossBurrowBomber::BeginRepetition()
 		StartTurn(StartYaw, true);
 		return;
 	}
+	StartArenaMissiles();
+	if (!IsActive()) return;
 	const FVector ToTarget = Target->GetActorLocation() - Boss->GetActorLocation();
 	const float FacingYaw = ToTarget.IsNearlyZero() ? Boss->GetActorRotation().Yaw
 		: ToTarget.Rotation().Yaw - LeapYawOffset;
@@ -195,13 +305,30 @@ void UNFGA_BossBurrowBomber::ShowPathWarning()
 
 	DestroyPathWarning();
 	bHasLine = SampleCount > 0;
+	if (bHasLine && bExtendLineToTarget)
+	{
+		// Locked at warning time like the rest of the line, so the player can still dodge.
+		if (const ANF_Player* Target = CurrentTarget.Get(); IsLivingPlayer(Target))
+		{
+			const FVector LocalTarget = LeapTransform.InverseTransformPosition(Target->GetActorLocation());
+			const float TargetAlong = FVector::DotProduct(FVector(LocalTarget.X, LocalTarget.Y, 0.0f), LeapDir);
+			const float Reach = FMath::Min(TargetAlong, FMath::Max(MaxExtendedLineLength, 0.0f));
+			if (Reach > MaxAlong)
+			{
+				UE_LOG(LogTemp, Display, TEXT("[BossBurrowBomber] Line extended %.0f -> %.0f cm toward %s"),
+					MaxAlong, Reach, *GetNameSafe(Target));
+				MaxAlong = Reach;
+			}
+		}
+	}
 	if (bHasLine)
 	{
 		const float Side = SideSum / SampleCount;
 		const float Pad = FMath::Max(LineEndPadding, 0.0f);
 		const FVector LocalStart = LeapDir * (MinAlong - Pad) + SideDir * Side;
 		const FVector LocalEnd = LeapDir * (MaxAlong + Pad) + SideDir * Side;
-		const FVector Lift(0.0f, 0.0f, 400.0f);
+		// High enough to find a floor above the boss too (pit centre -> outer ring is +500 cm).
+		const FVector Lift(0.0f, 0.0f, 1000.0f);
 		LineStart = ProjectToGround(LeapTransform.TransformPosition(LocalStart) + Lift);
 		LineEnd = ProjectToGround(LeapTransform.TransformPosition(LocalEnd) + Lift);
 		const float Yaw = LeapTransform.Rotator().Yaw + LeapYawOffset;
@@ -408,9 +535,20 @@ void UNFGA_BossBurrowBomber::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		Timers.ClearTimer(TurnTimer);
 		Timers.ClearTimer(EmergeTimer);
 		Timers.ClearTimer(StrikeTimer);
+		Timers.ClearTimer(MissileTimer);
 	}
 	DestroyPathWarning();
 	bHasLine = false;
+	MissileTargets.Reset();
+	// Missiles in flight finish on their own after a normal end; a cancelled pattern removes them.
+	if (bWasCancelled)
+	{
+		for (const TWeakObjectPtr<ANF_BossHomingProjectile>& Missile : Missiles)
+		{
+			if (Missile.IsValid()) Missile->Destroy();
+		}
+	}
+	Missiles.Reset();
 	// Montages already playing on clients are left to finish. A cancelled pattern restores the starting yaw.
 	if (bWasCancelled)
 	{

@@ -1,0 +1,9 @@
+﻿# CheckCookCoverage.ps1 에서 "누락"으로 보지 않을 패키지 경로 (패키지에 일부러 넣지 않는 것)
+# 한 줄에 하나, '#' 뒤는 주석
+
+/Game/ProjectNF/Dev/Level/DevLevel                                  # 로컬 테스트 로비/MatchMap 대체용. 패키지는 MainLevel만 사용
+/Game/ProjectNF/Dev/Core/BP_NF_TestGameMode                         # 로컬 테스트 로비(NF_LocalMatchRules) 전용
+/Game/DefaultResource/Characters/Mannequins/Meshes/SKM_Quinn_Simple # Tests/NF_SonarViewTests.cpp 전용
+/Game/ProjectNF/Persnal/Myungwoo/BP_TestBoss                        # NF_BossStateTreeAssetLibrary (에디터 도구) 전용
+/Game/ProjectNF/Persnal/Myungwoo/GA_BossAreaVolley                  # NF_BossStateTreeAssetLibrary (에디터 도구) 전용
+/Game/ProjectNF/Persnal/Myungwoo/GA_BossGroundDamageZone            # NF_BossStateTreeAssetLibrary (에디터 도구) 전용

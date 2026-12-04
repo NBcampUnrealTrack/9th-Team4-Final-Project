@@ -56,7 +56,7 @@ void UNFGA_BossLastGasp::ActivateAbility(const FGameplayAbilitySpecHandle Handle
 	for (TActorIterator<ANF_Player> It(GetWorld()); It; ++It)
 	{
 		ANF_Player* Player = *It;
-		if (!IsLivingPlayer(Player)) continue;
+		if (!IsLivingPlayer(Player) || !IsInBossArena(Player)) continue;
 		if (TargetRange > 0.0f && FVector::DistSquared(Player->GetActorLocation(), BossLocation) > FMath::Square(TargetRange)) continue;
 		FVector GroundPoint;
 		if (!FindGroundPoint(Player, GroundPoint)) continue;

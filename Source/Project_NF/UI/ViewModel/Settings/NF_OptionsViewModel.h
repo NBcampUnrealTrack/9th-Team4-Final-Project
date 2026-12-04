@@ -8,6 +8,7 @@
 class ULocalPlayer;
 class UNF_KeyBindingEntryViewModel;
 class UNF_KeyBindingSubsystem;
+class UNF_CrosshairSettingsSubsystem;
 
 UCLASS(BlueprintType)
 class PROJECT_NF_API UNF_OptionsViewModel : public UMVVMViewModelBase
@@ -19,16 +20,33 @@ public:
 	virtual UWorld* GetWorld() const override;
 
 #pragma region Tab
-	/** 0: 화면·소리 탭 */
+	/** 0: 화면 탭 */
 	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectDisplayTab();
 	/** 1: 조작(키 설정) 탭 */
 	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectControlsTab();
-	/** WidgetSwitcher.ActiveWidgetIndex에 바인딩. 0: 화면·소리, 1: 조작 */
+	/** 2: 소리 탭 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectSoundTab();
+	/** WidgetSwitcher.ActiveWidgetIndex에 바인딩. 0: 화면, 1: 조작, 2: 소리, 3: 크로스헤어 */
 	UPROPERTY(BlueprintReadOnly, FieldNotify) int32 SelectedTabIndex = 0;
 	/** 화면·소리 탭 버튼 IsEnabled에 바인딩. 현재 탭이 0이 아니면 true (선택된 탭은 비활성 = 눌린 모양) */
 	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectDisplayTab = false;
 	/** 조작 탭 버튼 IsEnabled에 바인딩. 현재 탭이 1이 아니면 true */
 	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectControlsTab = true;
+	/** 소리 탭 버튼 IsEnabled에 바인딩. 현재 탭이 2가 아니면 true */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectSoundTab = true;
+	/** 3: 크로스헤어 탭 */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Tab") void SelectCrosshairTab();
+	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanSelectCrosshairTab = true;
+#pragma endregion
+
+#pragma region Crosshair
+	/** 크로스헤어 프리셋 선택 (NF_CrosshairSettingsSubsystem 목록 순서). 바로 저장·적용된다. */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Crosshair") void SelectCrosshairPreset(int32 Index);
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Crosshair") void ResetCrosshair();
+	/** 현재 선택된 프리셋 위치. 선택 버튼 강조·미리보기 갱신에 쓴다. */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) int32 CrosshairPresetIndex = INDEX_NONE;
+	/** 현재 선택된 프리셋 이름 ("기본", "X자" ...) */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText CrosshairPresetName;
 #pragma endregion
 
 #pragma region KeyBinding
@@ -114,6 +132,11 @@ private:
 	void RefreshKeyBindings();
 	void RefreshInputMode();
 	FDelegateHandle InputModeChangedHandle;
+	void InitializeCrosshair(ULocalPlayer* InLocalPlayer);
+	void ShutdownCrosshair();
+	void RefreshCrosshair();
+	TWeakObjectPtr<UNF_CrosshairSettingsSubsystem> CrosshairSettings;
+	FDelegateHandle CrosshairChangedHandle;
 	void SetWaitingBinding(FName BindingId);
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<UNF_KeyBindingSubsystem> KeyBindingSubsystem;

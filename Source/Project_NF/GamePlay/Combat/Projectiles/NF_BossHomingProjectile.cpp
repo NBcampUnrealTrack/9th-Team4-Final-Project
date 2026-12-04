@@ -53,7 +53,7 @@ void ANF_BossHomingProjectile::BeginPlay()
 	SetActorTickEnabled(HasAuthority());
 	if (HasAuthority())
 	{
-		GetWorldTimerManager().SetTimer(LifetimeTimer, this, &ThisClass::Explode, TrackingLifetime, false);
+		GetWorldTimerManager().SetTimer(LifetimeTimer, this, &ThisClass::Explode, LifetimeSeconds, false);
 	}
 	// Flight loop is local presentation: every client (and a listen server's host) plays it on its own copy.
 	if (FlightLoopSound && IsValid(FlightAudio) && GetNetMode() != NM_DedicatedServer)
@@ -84,13 +84,24 @@ bool ANF_BossHomingProjectile::IsLivingPlayer(ANF_Player* Player) const
 	return ASC && !ASC->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead);
 }
 
+ANF_Player* ANF_BossHomingProjectile::GetLivingTarget() const
+{
+	ANF_Player* Target = TargetPlayer.Get();
+	return IsLivingPlayer(Target) ? Target : nullptr;
+}
+
+FVector ANF_BossHomingProjectile::CalculateNextLocation(const FVector& Start, const float DeltaSeconds)
+{
+	const ANF_Player* Target = GetLivingTarget();
+	return Target ? CalculateTrackingLocation(Start, Target->GetActorLocation(), MoveSpeed, DeltaSeconds) : Start;
+}
+
 void ANF_BossHomingProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (!HasAuthority() || bExploded) return;
 	const FVector Start = GetActorLocation();
-	const FVector End = IsLivingPlayer(TargetPlayer.Get())
-		? CalculateTrackingLocation(Start, TargetPlayer->GetActorLocation(), MoveSpeed, DeltaSeconds) : Start;
+	const FVector End = CalculateNextLocation(Start, DeltaSeconds);
 	FCollisionObjectQueryParams Objects(ECC_Pawn);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(BossHomingProximity), false, this);
 	Params.AddIgnoredActor(GetOwner());
@@ -102,6 +113,24 @@ void ANF_BossHomingProjectile::Tick(float DeltaSeconds)
 	for (const FHitResult& Hit : Hits)
 	{
 		if (IsLivingPlayer(Cast<ANF_Player>(Hit.GetActor()))) FirstContact = FMath::Min(FirstContact, Hit.Time);
+	}
+	// Optional: walls, floors and blocking volumes stop the missile (it explodes where it hits).
+	if (bExplodeOnWorldHit)
+	{
+		FCollisionObjectQueryParams WorldObjects;
+		WorldObjects.AddObjectTypesToQuery(ECC_WorldStatic);
+		WorldObjects.AddObjectTypesToQuery(ECC_WorldDynamic);
+		FCollisionQueryParams WorldParams(SCENE_QUERY_STAT(BossHomingWorldHit), false, this);
+		WorldParams.AddIgnoredActor(GetOwner());
+		TArray<FHitResult> WorldHits;
+		GetWorld()->SweepMultiByObjectType(WorldHits, Start, End, FQuat::Identity, WorldObjects,
+			FCollisionShape::MakeSphere(FMath::Max(WorldCollisionRadius, 1.f)), WorldParams);
+		for (const FHitResult& Hit : WorldHits)
+		{
+			// Ignore geometry the missile already starts inside (e.g. spawned within the boss pit).
+			if (Hit.bStartPenetrating) continue;
+			FirstContact = FMath::Min(FirstContact, Hit.Time);
+		}
 	}
 	if (FirstContact <= 1.f)
 	{
@@ -138,7 +167,10 @@ void ANF_BossHomingProjectile::Explode()
 		Cue.Instigator = GetOwner();
 		Cue.EffectCauser = this;
 		Cue.RawMagnitude = ExplosionRadius;
-		ASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Boss_ProjectileImpact, Cue);
+		if (bExecuteGroundImpactCue)
+		{
+			ASC->ExecuteGameplayCue(NFGameplayCueTags::GameplayCue_Boss_ProjectileImpact, Cue);
+		}
 		// Dedicated explosion sound cue. Runs through the boss ASC at a location, so it is not cut off when
 		// this actor is destroyed right below.
 		if (ExplodeCueTag.IsValid())
