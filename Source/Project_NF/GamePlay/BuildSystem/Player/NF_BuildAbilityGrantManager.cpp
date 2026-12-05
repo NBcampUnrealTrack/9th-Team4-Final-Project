@@ -79,7 +79,9 @@ void FNF_BuildAbilityGrantManager::Commit(UAbilitySystemComponent* AbilitySystem
 		if (Spec && Spec->InputID != Desired.Value)
 		{
 			Spec->InputID = Desired.Value;
-			AbilitySystem->MarkAbilitySpecDirty(*Spec);
+			// @Owner: 황준현 | 2026-12-06. UE 5.7은 기본 호출에서 ServerOnly Spec의 변경 복제를 생략한다.
+			// 입력 슬롯은 클라이언트에서도 사용하므로 WasAddOrRemove=true로 해당 생략 조건을 우회한다.
+			AbilitySystem->MarkAbilitySpecDirty(*Spec, true);
 		}
 	}
 
