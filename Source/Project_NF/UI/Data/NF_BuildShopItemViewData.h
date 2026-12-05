@@ -57,11 +57,11 @@ struct FNF_BuildShopItemViewData
 	UPROPERTY(BlueprintReadOnly)
 	FText CannotSelectReason;
     
-	UPROPERTY(BlueprintReadOnly)
-	int32 RequiredPlayerLevel = 1;
-	
-	UPROPERTY(BlueprintReadOnly)
-	bool bLevelLocked = false;
+	// UPROPERTY(BlueprintReadOnly)
+	// int32 RequiredPlayerLevel = 1;
+	//
+	// UPROPERTY(BlueprintReadOnly)
+	// bool bLevelLocked = false;
 	
 	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<UTexture2D> Icon = nullptr;
