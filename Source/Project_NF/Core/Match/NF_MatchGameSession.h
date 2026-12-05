@@ -9,6 +9,11 @@
  * 클라이언트는 접속 URL에 ?NFMatch=<스팀 로비 ID>를 붙인다. 처음 승인된 값으로 서버를 잠그고,
  * 다른 값·경기 진행 중·정원 초과 접속은 BusyErrorCode로 거절한다. 거절된 그룹은 다음 서버로 넘어간다.
  * 잠금은 따로 풀지 않는다. 매치가 끝나면 서버 프로세스가 종료되고 감시 스크립트가 새로 띄운다.
+ *
+ * Steam 서버 목록 등록: 데디 서버는 기동 시 Steam 게임 서버 API로 Steam 마스터 서버에 자기를 알린다.
+ * 서버 목록에서 서버 측 필터가 되는 값은 맵 이름뿐이라(엔진의 커스텀 키 필터는 꺼져 있음),
+ * 광고용 맵 이름 칸에 "nf-<큐>-r<룰 버전>-idle|busy" 태그를 넣는다. 매치에 잠기면 busy로 바꾼다.
+ * 클라이언트 방장은 같은 큐의 idle 태그로 검색해 서버 주소를 고른다(UNF_MatchmakingSubsystem).
  */
 UCLASS()
 class PROJECT_NF_API ANF_MatchGameSession : public AGameSession
@@ -23,9 +28,31 @@ public:
 	/** 로비에서 매칭된 큐 ID를 담는 접속 URL 옵션 이름. 서버 GameMode의 QueueId와 다르면 거절한다. */
 	static const TCHAR* MatchQueueOption;
 
+	/** Steam 서버 목록에 광고하는 맵 이름 태그. 서버와 클라이언트가 같은 함수로 만든다(최대 31자). */
+	static FString MakeSteamServerTag(FName QueueId, int32 RulesVersion, bool bBusy);
+	/** Steam 서버 목록의 gamedir. 클라이언트 검색 필터에도 쓴다. */
+	static const char* SteamServerGameDir;
+
 	virtual FString ApproveLogin(const FString& Options) override;
+	virtual void RegisterServer() override;
+
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	/** 잠근 그룹이 모두 떠난 채 일정 시간이 지났으면 잠금을 푼다. 풀었으면 true. */
+	bool ReleaseAbandonedLock();
+	void TickAbandonedLock();
+	/** 잠금 상태에 맞춰 Steam 광고 태그(idle/busy)를 갱신한다. */
+	void UpdateSteamServerTag();
+	/** Steam 로그온이 끝났으면 한 번 로그로 남긴다(서버 ID·공인 IP 확인용). */
+	void LogSteamServerLogon();
+
 	FString LockedMatchToken;
 	double LockedTime = 0.0;
+
+	FTimerHandle AbandonedLockTimer;
+	FString PublishedSteamTag;
+	bool bSteamServerRegistered = false;
+	bool bSteamLogonReported = false;
 };
