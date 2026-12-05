@@ -42,10 +42,10 @@ public:
 	TSubclassOf<ANF_EscapeZone> EscapeZoneClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape", meta = (ClampMin = "1.0", Units = "cm"))
-	float EscapeZoneRadius = 300.0f;
+	float EscapeZoneRadius = 150.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Escape", meta = (ClampMin = "1"))
-	int32 RequiredSpawnPointCount = 4;
+	int32 RequiredSpawnPointCount = 4; //배치해야하는 탈출존 후보지 개수 (실제 배치된 포인트 개수와 다르면 탈출문 생성 실패)
 	
 	
 	UPROPERTY(EditDefaultsOnly, Category = "NF|FieldShop")

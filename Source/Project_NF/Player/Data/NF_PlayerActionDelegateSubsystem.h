@@ -87,6 +87,18 @@ public:
 	if (IsValid(PADS) == true) { PADS->DelegateVar.Broadcast(); }\
 }
 
+#define NF_REMOVE_FUNCTION_TO_PLAYER_DELEGATE(DelegateVar)\
+{\
+	if (IsValid(GetWorld()) == true)\
+	{\
+		UNF_PlayerActionDelegateSubsystem* PADS = GetWorld()->GetSubsystem<UNF_PlayerActionDelegateSubsystem>();\
+		if (IsValid(PADS) == true)\
+		{\
+			PADS->DelegateVar.RemoveAll(this);\
+		}\
+	}\
+}
+
 #define NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(DelegateVar, BindingFunc)\
 {\
 	UNF_PlayerActionDelegateSubsystem* PADS = nullptr;\

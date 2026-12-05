@@ -120,7 +120,8 @@ void UNF_BuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	if (IsValid(CurrentShop) && Pawn && Pawn->IsLocallyControlled())
 	{
 		const auto Access = GetSkillSlotAccess();
-		if (Access.bActiveC != ObservedSlotAccess.bActiveC || Access.bPassiveB != ObservedSlotAccess.bPassiveB)
+		if (Access.bActiveC != ObservedSlotAccess.bActiveC || Access.bPassiveB != ObservedSlotAccess.bPassiveB ||
+		    Access.PlayerLevel != ObservedSlotAccess.PlayerLevel)
 		{
 			ObservedSlotAccess = Access;
 			OnDraftChanged.Broadcast();
@@ -149,7 +150,8 @@ FNF_BuildSkillSlotAccess UNF_BuildComponent::GetSkillSlotAccess() const
 {
 	const UAbilitySystemComponent* ASC = ResolveAbilitySystem();
 	const auto* Level = ASC ? ASC->GetSet<UNF_PlayerLevelAttribute>() : nullptr;
-	return {Level && Level->bIsActiveSkillC_UnLocked, Level && Level->bIsPassiveSkillB_UnLocked};
+	return {Level && Level->bIsActiveSkillC_UnLocked, Level && Level->bIsPassiveSkillB_UnLocked,
+	        Level ? FMath::Max(1, FMath::FloorToInt(Level->GetCurrentLevel())) : 1};
 }
 
 FNF_BuildQueryContext UNF_BuildComponent::MakeQueryContext() const
@@ -261,6 +263,17 @@ bool UNF_BuildComponent::SelectDraftItem(FName ItemId)
 	const UNF_BuildRulesDataAsset* Rules = GetRules();
 	if (IsValid(Rules) && ResolveItemData(ItemId, Data))
 	{
+		const int32 RequiredLevel = Data.ItemType == ENF_ItemType::Weapon
+			? Rules->GetRequiredWeaponLevel(GetItemSource(ItemId)) : 1;
+		if (GetSkillSlotAccess().PlayerLevel < RequiredLevel)
+		{
+			FNF_BuildValidation Reason;
+			Reason.Result = ENF_BuildResult::ItemNotUnlocked;
+			Reason.Message = FText::Format(FText::FromString(TEXT("플레이어 레벨 {0}에 해금됩니다.")),
+				FText::AsNumber(RequiredLevel));
+			OnDraftSelectionRejected.Broadcast(Reason);
+			return false;
+		}
 		if (Data.ItemType == ENF_ItemType::PassiveSkill && RejectFullPassiveSlots(ItemId))
 		{
 			return false;

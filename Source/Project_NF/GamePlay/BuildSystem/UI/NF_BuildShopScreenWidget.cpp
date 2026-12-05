@@ -28,6 +28,8 @@
 #include "UI/Data/NF_BuildShopItemViewData.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildShopTabButtonWidget.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildShopTabWidget.h"
+#include "Player/Data/NF_PlayerActionDelegateSubsystem.h"
+#include "Player/Data/NF_PlayerActionType.h"
 #include "Components/HorizontalBox.h"
 #include "Components/Spacer.h"
 #include "Components/WidgetSwitcher.h"
@@ -295,7 +297,39 @@ void UNF_BuildShopScreenWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	RequestApplyEntryHeight();
+	
+	//추가: 상점이 열려 있는 동안 컨트롤러의 키 신호를 받는다(매크로)
+	NF_BINDING_FUNCTION_TO_PLAYER_DELEGATE(OnPlayerBindingSkill, OnPlayerBindingSkill);
 }
+
+//추가: 상점이 닫힐 때 바인딩 해제
+void UNF_BuildShopScreenWidget::NativeDestruct()
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UNF_PlayerActionDelegateSubsystem* Subsystem = 
+			World->GetSubsystem<UNF_PlayerActionDelegateSubsystem>())
+		{
+			Subsystem->OnPlayerBindingSkill.RemoveAll(this);
+		}
+	}
+	Super::NativeDestruct();
+}
+
+//추가: 포커스가 뷰포트에 있어서 ESC가 NativeOnPreviewKeyDown에 안 왔을 때 여기서 같은 처리를 한다
+void UNF_BuildShopScreenWidget::OnPlayerBindingSkill(APlayerController* SendController, ENF_PlayerActionType PlayerActionType)
+{
+	if (SendController != GetOwningPlayer()) return;
+	if (PlayerActionType != ENF_PlayerActionType::OpenOption) return;
+	if (IsValid(ShopViewModel.Get()) == false) return;
+	
+	//칸 선택 팝업이 떠 있으면 팝업만 취소, 없으면 상점 닫기 (NativeOnPreviewKeyDown의 ESC와 동일)
+	if (ShopViewModel->CancelPendingSkillSlot() == false)
+	{
+		ShopViewModel->RequestClose();
+	}
+}
+
 
 // @Owner: 황준현 | 2026-11-10. 카탈로그를 화면 위 CatalogHeightRatio까지로 줄이고 그 아래에 장착 현황 패널을 둔다.
 void UNF_BuildShopScreenWidget::ApplyLoadoutLayout()

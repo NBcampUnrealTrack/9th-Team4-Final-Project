@@ -1020,4 +1020,49 @@ bool FNF_BuildItemIdOptInTest::RunTest(const FString& Parameters)
 }
 #endif
 
+// @Owner: 황준현 | 2026-12-04. 서버 검증과 복원(OwnedSelections)도 같은 레벨 경계를 사용한다.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_BuildWeaponLevelUnlockTest, "NF.Build.WeaponLevelUnlock",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FNF_BuildWeaponLevelUnlockTest::RunTest(const FString& Parameters)
+{
+	UNF_BuildRulesDataAsset* Rules = NewObject<UNF_BuildRulesDataAsset>();
+	UDataAsset* Tier1 = MakeItem(Rules, TEXT("Tier1"), ENF_ItemType::Weapon, 1);
+	UDataAsset* Tier2 = MakeItem(Rules, TEXT("Tier2"), ENF_ItemType::Weapon, 2);
+	UDataAsset* Tier3 = MakeItem(Rules, TEXT("Tier3"), ENF_ItemType::Weapon, 3);
+	Rules->Tier2Weapons.Add(TSoftObjectPtr<UDataAsset>(Tier2));
+	Rules->Tier3Weapons.Add(TSoftObjectPtr<UDataAsset>(Tier3));
+	TestEqual(TEXT("T1 has no extra level requirement"), Rules->GetRequiredWeaponLevel(Tier1), 1);
+	TestEqual(TEXT("T2 defaults to level 3"), Rules->GetRequiredWeaponLevel(Tier2), 3);
+	TestEqual(TEXT("T3 defaults to level 8"), Rules->GetRequiredWeaponLevel(Tier3), 8);
+
+	auto Check = [this, Rules](FName Id, int32 Level, ENF_BuildResult Expected)
+	{
+		FNF_BuildSkillSlotAccess Access;
+		Access.PlayerLevel = Level;
+		const TArray<FNF_BuildSelection> Build = {Select(Id)};
+		TestEqual(*FString::Printf(TEXT("%s at level %d"), *Id.ToString(), Level),
+			UNF_BuildSystemSubsystem::ValidateSelections(Rules, 100, Build, nullptr, nullptr, Access).Result, Expected);
+		TestEqual(TEXT("Owned/restored items do not bypass level restriction"),
+			UNF_BuildSystemSubsystem::ValidateSelections(Rules, 100, Build, nullptr, &Build, Access).Result, Expected);
+	};
+	Check(TEXT("Tier1"), 1, ENF_BuildResult::Success);
+	Check(TEXT("Tier2"), 2, ENF_BuildResult::ItemNotUnlocked);
+	Check(TEXT("Tier2"), 3, ENF_BuildResult::Success);
+	Check(TEXT("Tier3"), 7, ENF_BuildResult::ItemNotUnlocked);
+	Check(TEXT("Tier3"), 8, ENF_BuildResult::Success);
+	Check(TEXT("Tier3"), 9, ENF_BuildResult::Success);
+	TestEqual(TEXT("Missing player context cannot unlock T3"),
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, 100, {Select(TEXT("Tier3"))}).Result,
+		ENF_BuildResult::ItemNotUnlocked);
+	FNF_BuildSkillSlotAccess Unlocked;
+	Unlocked.PlayerLevel = 8;
+	TestEqual(TEXT("Unlock does not bypass the cost limit"),
+		UNF_BuildSystemSubsystem::ValidateSelections(Rules, 2, {Select(TEXT("Tier3"))}, nullptr, nullptr, Unlocked).Result,
+		ENF_BuildResult::CostLimitExceeded);
+	// 별도 플레이어의 조회는 높은 레벨로 검증한 직후에도 잠금을 유지한다.
+	Check(TEXT("Tier3"), 1, ENF_BuildResult::ItemNotUnlocked);
+	return true;
+}
+
 #endif

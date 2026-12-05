@@ -198,6 +198,9 @@ FNF_BuildShopPreview UNF_BuildSystemSubsystem::GetShopPreview(const FNF_BuildQue
 	{
 		if (!Item.IsValidItem() || Item.Data.Cost < 0) continue;
 		FNF_BuildPreviewItem& Row = Preview.Catalog.Emplace_GetRef(Item);
+		Row.RequiredPlayerLevel = Item.Data.ItemType == ENF_ItemType::Weapon
+			? Rules->GetRequiredWeaponLevel(Item.Source) : 1;
+		Row.bLevelLocked = Context.SkillSlots.PlayerLevel < Row.RequiredPlayerLevel;
 		const FName CatalogItemId = Item.ItemId;
 		// 이미 Draft에 있는 항목을 누르면 선택 취소이므로 코스트 제한 대상이 아니다.
 		const bool bInDraft = Preview.Draft.ContainsByPredicate([CatalogItemId](const FNF_BuildPreviewItem& Existing)
@@ -425,6 +428,15 @@ FNF_BuildValidation UNF_BuildSystemSubsystem::ValidateCatalog(
 		}
 
 		const FNF_BuildItemData& Data = *Found;
+		const int32 RequiredLevel = Data.ItemType == ENF_ItemType::Weapon
+			? Rules->GetRequiredWeaponLevel(Rules->FindItemSource(Selection.ItemId)) : 1;
+		if (Access.PlayerLevel < RequiredLevel)
+		{
+			Validation.Result = ENF_BuildResult::ItemNotUnlocked;
+			Validation.Message = FText::Format(FText::FromString(TEXT("플레이어 레벨 {0}에 해금됩니다.")),
+				FText::AsNumber(RequiredLevel));
+			return Validation;
+		}
 		if (ItemIds.Contains(Selection.ItemId))
 		{
 			return Fail(ENF_BuildResult::DuplicateItem, TEXT("동일한 항목을 중복 선택할 수 없습니다."));
