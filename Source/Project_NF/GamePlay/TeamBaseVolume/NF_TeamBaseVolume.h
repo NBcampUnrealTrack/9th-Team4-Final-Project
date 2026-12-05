@@ -34,9 +34,7 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Navigation")
 	TObjectPtr<UNavModifierComponent> NavModifierComponent;
 	
-	UPROPERTY(EditAnywhere, Category = "NF|TeamID")
 	int32 TeamBaseID = 0;
-	
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "NF|Billboard")
@@ -57,4 +55,6 @@ private:
 	bool IsMyTeamBase(ANF_Player* Player);
 	
 	bool IsDevTest();
+	
+	void SetTeamBaseIDFromPlayerStart();
 };
