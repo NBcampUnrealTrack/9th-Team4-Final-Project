@@ -24,6 +24,8 @@ class UNF_BuildShopTabWidget;
 class UWidgetTree;
 class UWidget;
 class USoundBase;
+class APlayerController;
+enum class ENF_PlayerActionType : uint8;
 struct FNF_BuildShopItemViewData;
 
 // @Owner: 황준현 | 2026-11-18. 카탈로그 열 안의 묶음 하나(예: 돌격소총, 머리). 격자 칸 하나가 된다.
@@ -54,6 +56,7 @@ struct FNF_BuildCatalogGroup
 	// @Owner: 황준현 | 2026-12-02. 행 배치(bRowLayout)일 때 머리글 왼쪽에 놓을 그림(총기·부위 실루엣). 비우면 그림 없음.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NF|Build|Layout")
 	FSlateBrush Icon;
+
 };
 
 // 카탈로그 열 하나(무기, 장비 등)를 묶음 격자로 나누는 설정.
@@ -158,8 +161,12 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	//추가: 화면이 닫힐 때 델리게이트 바인딩 해제
+	virtual void NativeDestruct() override;
 	virtual void NativeConstruct() override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
+    //추가: 컨트롤러가 보낸 키 신호(OnPlayerBindingSkill)를 받는 함수
+	void OnPlayerBindingSkill(APlayerController* SendController, ENF_PlayerActionType PlayerActionType);
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Build|UI")
 	FName ViewModelSlotName = TEXT("BuildShopVM");

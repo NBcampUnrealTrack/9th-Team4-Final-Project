@@ -9,6 +9,39 @@
 #include "GamePlay/Combat/Armor/NF_ArmorDataAsset.h"
 #include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
 
+UNF_BuildRulesDataAsset::UNF_BuildRulesDataAsset()
+{
+	// 기존 네 종류의 티어별 DA를 기본 등록한다. 새 무기는 에디터에서 목록에 추가한다.
+	for (const TCHAR* Type : {TEXT("AR"), TEXT("SG"), TEXT("SMG"), TEXT("SR")})
+	{
+		const FString Base = FString::Printf(
+			TEXT("/Game/ProjectNF/Dev/GamePlay/Combat/Weapons/%s/DA_NF_Weapon_%s"), Type, Type);
+		for (int32 Tier = 2; Tier <= 3; ++Tier)
+		{
+			const FString AssetName = FString::Printf(TEXT("DA_NF_Weapon_%s_T%d"), Type, Tier);
+			const FSoftObjectPath Path(FString::Printf(TEXT("%s_T%d.%s"), *Base, Tier, *AssetName));
+			(Tier == 2 ? Tier2Weapons : Tier3Weapons).Add(TSoftObjectPtr<UDataAsset>(Path));
+		}
+	}
+}
+
+int32 UNF_BuildRulesDataAsset::GetRequiredWeaponLevel(const UObject* Source) const
+{
+	if (!IsValid(Source)) return 1;
+	const FSoftObjectPath Path(Source);
+	auto Contains = [&Path](const TArray<TSoftObjectPtr<UDataAsset>>& Weapons)
+	{
+		return Weapons.ContainsByPredicate([&Path](const TSoftObjectPtr<UDataAsset>& Weapon)
+		{
+			return Weapon.ToSoftObjectPath() == Path;
+		});
+	};
+	int32 RequiredLevel = 1;
+	if (Contains(Tier2Weapons)) RequiredLevel = FMath::Max(RequiredLevel, Tier2UnlockLevel);
+	if (Contains(Tier3Weapons)) RequiredLevel = FMath::Max(RequiredLevel, Tier3UnlockLevel);
+	return RequiredLevel;
+}
+
 namespace
 {
 	/** 원본에서 빌드 정보를 읽는다. 반환자가 다른 티어를 지정하지 못하도록 실제 원본으로 고정한다. */

@@ -26,7 +26,10 @@ param(
     # 8인(standard_8) 서버가 여는 레벨. 2v2/1v1은 아래 $Servers의 Map을 쓴다.
     [string]$Map = "/Game/ProjectNF/Dev/Level/MainLevel/MainLevel",
     [string]$ExtraArgs = "",
-    [int]$RestartDelaySeconds = 2
+    [int]$RestartDelaySeconds = 2,
+    # Steam 데디 서버 API가 쓸 AppID. 서버 패키지에는 steam_appid.txt가 없어(클라만 실행 시 자동 생성)
+    # 이 값을 넘기지 않으면 AppId 0으로 초기화에 실패한다. 0이면 넘기지 않는다.
+    [int]$SteamAppId = 480
 )
 
 # 서버 PC 사양에 맞게 줄이거나 늘린다. 같은 큐에 포트를 두 개 두면 재시작 중에도 그 모드를 받을 수 있다.
@@ -53,11 +56,30 @@ if ($Servers.Count -eq 0) {
     exit 1
 }
 
+# 자식 프로세스(서버)가 환경 변수를 물려받아 SteamGameServer_Init이 이 AppID로 초기화된다.
+if ($SteamAppId -gt 0) {
+    $env:SteamAppId = "$SteamAppId"
+    $env:SteamGameId = "$SteamAppId"
+}
+
 # 서버마다 프로세스 하나. 인덱스로 조회 포트를 나눈다.
 $procs = @{}
 $startedAt = @{}
 $portChecked = @{}
 $ServerProcessName = [System.IO.Path]::GetFileNameWithoutExtension($ServerExe)
+
+# 패키지 루트의 Project_NFServer.exe는 Binaries\Win64\Project_NFServer.exe를 자식으로 띄우는 런처다.
+# 포트는 자식이 잡으므로, 확인/종료는 런처와 자식(프로세스 트리)을 함께 다룬다.
+function Get-NFProcessTreeIds([int]$RootId) {
+    $ids = @($RootId)
+    $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$RootId" -ErrorAction SilentlyContinue)
+    foreach ($child in $children) { $ids += Get-NFProcessTreeIds ([int]$child.ProcessId) }
+    return $ids
+}
+
+function Stop-NFServerTree([int]$RootId) {
+    & taskkill.exe /PID $RootId /T /F 2>$null | Out-Null
+}
 
 # 이 UDP 포트를 잡고 있는 프로세스 id 목록
 function Get-UdpPortOwners([int]$Port) {
@@ -122,15 +144,17 @@ function Test-NFServerPort([int]$Index) {
     if (-not $proc -or $proc.HasExited -or $portChecked[$Index]) { return }
     $elapsed = ((Get-Date) - $startedAt[$Index]).TotalSeconds
     $server = $Servers[$Index]
-    if ((Get-UdpPortOwners $server.Port) -contains $proc.Id) {
+    $treeIds = Get-NFProcessTreeIds $proc.Id
+    $owners = Get-UdpPortOwners $server.Port
+    if (@($owners | Where-Object { $treeIds -contains $_ }).Count -gt 0) {
         $portChecked[$Index] = $true
         Write-Host ("[{0:HH:mm:ss}] 포트 확인  queue={1} port={2} pid={3} OK" -f (Get-Date), $server.Queue, $server.Port, $proc.Id) -ForegroundColor Green
         return
     }
     if ($elapsed -lt 60) { return }
-    $bound = @(Get-NetUDPEndpoint -OwningProcess $proc.Id -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort)
+    $bound = @($treeIds | ForEach-Object { Get-NetUDPEndpoint -OwningProcess $_ -ErrorAction SilentlyContinue } | Select-Object -ExpandProperty LocalPort -Unique)
     Write-Host ("[{0:HH:mm:ss}] 서버가 포트 {1}을 잡지 못함 (실제: {2}) queue={3} pid={4} -> 종료 후 재시작" -f (Get-Date), $server.Port, ($bound -join ","), $server.Queue, $proc.Id) -ForegroundColor Red
-    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    Stop-NFServerTree $proc.Id
     $portChecked[$Index] = $true
 }
 
@@ -161,7 +185,7 @@ finally {
     foreach ($proc in $procs.Values) {
         if ($proc -and -not $proc.HasExited) {
             Write-Host ("서버 종료 pid={0}" -f $proc.Id) -ForegroundColor Yellow
-            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Stop-NFServerTree $proc.Id
         }
     }
 }

@@ -66,6 +66,9 @@ ANF_BossBase::ANF_BossBase()
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	bReplicates = true;
+	// Without this a client beyond the net cull distance (~150 m) loses the boss actor: EndPlay unregisters it
+	// from UNF_BossRegistrySubsystem, so the boss HP bar and minimap marker vanish. Bosses are few, so the cost is small.
+	bAlwaysRelevant = true;
 	SetReplicateMovement(true);
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
@@ -130,6 +133,73 @@ void ANF_BossBase::BeginMontageRootReturn(UAnimMontage* Montage)
 	bRootReturnActive = true;
 	SetActorTickEnabled(true);
 	UpdateRootReturnOffset();
+}
+
+ANF_SkillCastVisual* ANF_BossBase::PlayCastMontage(UAnimMontage* Montage, const float PlayRate, const FName StartSection,
+	const bool bLoopUntilStopped)
+{
+	if (!HasAuthority() || !IsValid(Montage) || !IsValid(BossSkeletalMesh)) return nullptr;
+	ANF_SkillCastVisual* Relay = ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Montage, PlayRate,
+		StartSection, NAME_None, bLoopUntilStopped);
+	// The relay validated rate/section/root motion; mirror only what clients will actually play.
+	if (Relay && GetNetMode() == NM_DedicatedServer)
+	{
+		PlayServerMontageMirror(Relay, Montage, PlayRate, StartSection, bLoopUntilStopped);
+	}
+	return Relay;
+}
+
+void ANF_BossBase::PlayServerMontageMirror(ANF_SkillCastVisual* Relay, UAnimMontage* Montage, const float PlayRate,
+	const FName StartSection, const bool bLoopUntilStopped)
+{
+	UAnimInstance* AnimInstance = BossSkeletalMesh->GetAnimInstance();
+	if (!AnimInstance)
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[BossServerMontage] %s: no AnimInstance, server pose stays idle for %s."),
+			*GetName(), *GetNameSafe(Montage));
+		return;
+	}
+	float StartPosition = 0.0f;
+	if (const int32 SectionIndex = StartSection.IsNone() ? INDEX_NONE : Montage->GetSectionIndex(StartSection);
+		SectionIndex != INDEX_NONE)
+	{
+		float SectionEnd = 0.0f;
+		Montage->GetSectionStartAndEndTime(SectionIndex, StartPosition, SectionEnd);
+	}
+	if (AnimInstance->Montage_Play(Montage, PlayRate, EMontagePlayReturnType::MontageLength, StartPosition) <= 0.0f)
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[BossServerMontage] %s: Montage_Play failed for %s (check slot/skeleton)."),
+			*GetName(), *GetNameSafe(Montage));
+		return;
+	}
+	if (!bLoopUntilStopped) return;
+
+	// Same section links as the relay's client playback; stopped when the relay goes away.
+	const int32 FirstSection = Montage->GetSectionIndexFromPosition(StartPosition);
+	for (int32 Index = FirstSection; FirstSection != INDEX_NONE && Index < Montage->CompositeSections.Num(); ++Index)
+	{
+		const int32 Next = Index + 1 < Montage->CompositeSections.Num() ? Index + 1 : FirstSection;
+		AnimInstance->Montage_SetNextSection(Montage->GetSectionName(Index), Montage->GetSectionName(Next), Montage);
+	}
+	if (const FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Montage))
+	{
+		ServerLoopMontages.Add(Relay, FServerLoopMontage{ Montage, Instance->GetInstanceID() });
+		Relay->OnEndPlay.AddDynamic(this, &ThisClass::HandleLoopRelayEndPlay);
+	}
+}
+
+void ANF_BossBase::HandleLoopRelayEndPlay(AActor* Relay, EEndPlayReason::Type EndPlayReason)
+{
+	FServerLoopMontage Entry;
+	if (!ServerLoopMontages.RemoveAndCopyValue(Relay, Entry)) return;
+	UAnimInstance* AnimInstance = IsValid(BossSkeletalMesh) ? BossSkeletalMesh->GetAnimInstance() : nullptr;
+	UAnimMontage* Montage = Entry.Montage.Get();
+	const FAnimMontageInstance* Instance = AnimInstance && Montage ? AnimInstance->GetActiveInstanceForMontage(Montage) : nullptr;
+	// Never stop a newer playback of the same asset (matches the relay's own EndPlay rule).
+	if (Instance && Instance->GetInstanceID() == Entry.InstanceID)
+	{
+		AnimInstance->Montage_Stop(0.15f, Montage);
+	}
 }
 
 void ANF_BossBase::Tick(float DeltaSeconds)
@@ -585,7 +655,7 @@ float ANF_BossBase::PlayPresentation(const FNF_BossPresentation& Presentation, F
 	{
 		const float Rate = FMath::Max(Presentation.PlayRate, 0.01f);
 		// Replicated relay: plays on every relevant client, synced to server time (late joiners start mid-way).
-		ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Presentation.Montage, Rate, NAME_None);
+		PlayCastMontage(Presentation.Montage, Rate);
 		MontageLength = Presentation.Montage->GetPlayLength() / Rate;
 	}
 	if (Presentation.Niagara)
@@ -1090,7 +1160,7 @@ float ANF_BossBase::BeginStageTransitionFor(const TSubclassOf<UGameplayAbility> 
 		return 0.0f;
 	}
 	const float PlayRate = FMath::Max(Transition->PlayRate, 0.01f);
-	ANF_SkillCastVisual::SpawnForCast(this, BossSkeletalMesh->GetFName(), Transition->Montage, PlayRate, NAME_None);
+	PlayCastMontage(Transition->Montage, PlayRate);
 	const float Duration = Transition->Montage->GetPlayLength() / PlayRate;
 	UE_LOG(LogTemp, Display, TEXT("[BossStage] %s stage %d -> %d, montage %s (%.2fs) before %s"),
 		*GetName(), FromStage, BossStage, *GetNameSafe(Transition->Montage.Get()), Duration, *GetNameSafe(AbilityClass.Get()));

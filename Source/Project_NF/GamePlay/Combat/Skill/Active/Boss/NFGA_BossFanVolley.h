@@ -222,6 +222,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "0.0"))
 	float FrontHitDamage = 30.0f;
 
+	/** Move both hit centres with the animation: the anchor bone's current displacement from its reference pose
+	 *  (mesh space) is added to Back/FrontHitMeshOffset. Offsets are then relative to where the body actually is
+	 *  at the hit frame, so they should no longer bake in the step back / lunge distance. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit")
+	bool bBodyHitFollowAnimation = true;
+
+	/** Bone whose animated movement the hit centres follow. None = the skeleton root bone. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (EditCondition = "bBodyHitFollowAnimation"))
+	FName BodyHitAnchorBone;
+
 	/** Vertical half extent of both hit cylinders around the ground point. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Fan Volley|Body Hit", meta = (ClampMin = "1.0", Units = "cm"))
 	float BodyHitHalfHeight = 700.0f;
@@ -279,6 +289,8 @@ private:
 	void HandleFireEvent(FGameplayEventData Payload);
 
 	FVector GetMeshForward2D() const;
+	/** Mesh-space displacement of BodyHitAnchorBone from its reference pose (zero when disabled or not found). */
+	FVector GetAnimatedBodyOffset(const USkeletalMeshComponent* Mesh) const;
 	FVector ProjectToGround(const FVector& Location) const;
 	float ToGameTime(float AnimTime) const;
 

@@ -160,7 +160,7 @@ float UNFGA_BossHomingVolley::GetShotCycleTime() const
 void UNFGA_BossHomingVolley::PlayShotMontage(ANF_BossBase* Boss)
 {
 	if (!ShotMontage || !IsValid(Boss) || !IsValid(Boss->GetBossSkeletalMesh())) return;
-	const auto* MontageRelay = ANF_SkillCastVisual::SpawnForCast(Boss, Boss->GetBossSkeletalMesh()->GetFName(), ShotMontage,
+	const auto* MontageRelay = Boss->PlayCastMontage(ShotMontage,
 		FMath::Max(ShotMontagePlayRate, 0.01f), ShotMontageStartSection);
 	LastMontageEndTime = GetWorld()->GetTimeSeconds() + GetShotCycleTime();
 	UE_LOG(LogTemp, Display, TEXT("[BossHomingDiag] Montage request Relay=%s Montage=%s LaunchDelay=%.2f Cycle=%.2f"),

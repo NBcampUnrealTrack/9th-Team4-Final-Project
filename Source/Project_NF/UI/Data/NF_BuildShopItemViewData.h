@@ -49,6 +49,12 @@ struct FNF_BuildShopItemViewData
 	bool bCanSelect = false;
 
 	UPROPERTY(BlueprintReadOnly)
+	int32 RequiredPlayerLevel = 1;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bLevelLocked = false;
+
+	UPROPERTY(BlueprintReadOnly)
 	FText CannotSelectReason;
     
 	UPROPERTY(BlueprintReadOnly)

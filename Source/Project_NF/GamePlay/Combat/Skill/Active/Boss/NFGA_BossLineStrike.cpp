@@ -301,7 +301,7 @@ void UNFGA_BossLineStrike::BeginReturn()
 	const float Rate = FMath::Max(ReturnMontagePlayRate, 0.01f);
 	float ReturnTime = 0.f;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh)
-		&& ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), ReturnMontage, Rate, NAME_None))
+		&& Boss->PlayCastMontage(ReturnMontage, Rate, NAME_None))
 	{
 		ReturnTime = FMath::Max(ReturnMontage->GetPlayLength() / Rate - ReturnMontage->GetDefaultBlendOutTime(), 0.f);
 	}
@@ -345,7 +345,7 @@ void UNFGA_BossLineStrike::PlayStrikeMontage_Implementation()
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated()) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh) && ShotMontage)
 	{
-		const auto* MontageRelay = ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), ShotMontage,
+		const auto* MontageRelay = Boss->PlayCastMontage(ShotMontage,
 			FMath::Max(ShotMontagePlayRate, 0.01f), ShotMontageStartSection);
 		UE_LOG(LogTemp, Display, TEXT("[BossLineDiag] Montage request Relay=%s Montage=%s"), *GetNameSafe(MontageRelay), *GetPathNameSafe(ShotMontage.Get()));
 	}

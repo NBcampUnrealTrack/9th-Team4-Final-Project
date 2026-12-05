@@ -31,6 +31,8 @@ struct FNFMatchQueueEntry
 	TArray<FDateTime> QueueJoinTimes;
 };
 
+class FNFSteamServerBrowser;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNFMatchStateChanged, ENFMatchState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FNFQueueCountChanged, int32, PlayerCount, int32, RequiredPlayers);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNFMatchmakingFailed, const FString&, Reason);
@@ -157,6 +159,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Matchmaking")
 	FNFMatchTeamsAssigned OnMatchTeamsAssigned;
 
+	/** 콘솔 NF.FindSteamServers [큐]: 매칭 없이 Steam 서버 목록 검색만 해서 로그로 보여 준다(서버 등록 확인용). */
+	void DebugFindSteamServers(FName QueueId);
+
 private:
 	bool TickServerHandoff(float DeltaTime);
 	void FailServerHandoff(const FString& Reason);
@@ -173,9 +178,30 @@ private:
 	 * 그 밖의 큐는 [NF.Matchmaking] ServerAddresses_<QueueId>(예: ServerAddresses_duo_4)에서 읽는다.
 	 */
 	TMap<FName, TArray<FString>> ServerAddressesByQueue;
-	/** 지금 매칭 중인 큐(ActiveQueueDefinition)의 서버 주소 목록. 없으면 빈 배열. */
+	/**
+	 * 지금 매칭 중인 큐(ActiveQueueDefinition)의 서버 주소 목록. 없으면 빈 배열.
+	 * 방장이 Steam 서버 목록을 검색한 뒤에는 그 결과(핑 순) + 설정 주소(중복 제외)를 돌려준다.
+	 */
 	const TArray<FString>& GetActiveQueueServerAddresses() const;
 	void LoadServerAddressesByQueue();
+
+	/**
+	 * Steam 서버 목록 검색(방장만). 데디 서버가 등록한 "nf-<큐>-r<룰>-idle" 태그로 빈 서버를 찾는다.
+	 * 다음에 게시할 시도 번호를 받아, 목록이 준비되면 true. 검색 중이면 false(다음 Tick에 다시 부른다).
+	 * 결과가 없거나 Steam을 못 쓰면 설정 주소 목록만으로 준비된다.
+	 */
+	bool PrepareServerCandidates(int32 NextAttempt);
+	void ResetServerCandidates();
+	enum class EServerCandidateState : uint8 { None, Searching, Ready };
+	EServerCandidateState ServerCandidateState = EServerCandidateState::None;
+	TArray<FString> ServerCandidates;
+	/** ServerCandidates[0]을 게시한 시도 번호. 시도 번호 - 이 값 = 목록 인덱스. */
+	int32 ServerCandidateBaseAttempt = 0;
+	double ServerSearchStartTime = 0.0;
+	TSharedPtr<FNFSteamServerBrowser> SteamServerBrowser;
+	/** [NF.Matchmaking] bUseSteamServerBrowser / SteamServerSearchSeconds */
+	bool bUseSteamServerBrowser = true;
+	double SteamServerSearchSeconds = 6.0;
 	/** Explicit -NFServerAddress= for this client only (not published to the lobby). Only its host is used. */
 	FString LocalOverrideServerAddress;
 	/** 이 클라이언트가 거절당한 서버 시도 번호. 방장이 다음 번호를 게시할 때까지 재접속하지 않는다. */

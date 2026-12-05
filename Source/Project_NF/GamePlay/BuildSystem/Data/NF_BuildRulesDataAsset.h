@@ -41,6 +41,23 @@ class PROJECT_NF_API UNF_BuildRulesDataAsset : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	UNF_BuildRulesDataAsset();
+
+	// @Owner: 황준현 | 2026-12-04. 원본 DA 참조로 분류한다. 파일명이나 코스트로 티어를 추측하지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Build|WeaponUnlock", meta = (ClampMin = "1"))
+	int32 Tier2UnlockLevel = 3;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Build|WeaponUnlock", meta = (ClampMin = "1"))
+	int32 Tier3UnlockLevel = 8;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Build|WeaponUnlock")
+	TArray<TSoftObjectPtr<UDataAsset>> Tier2Weapons;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Build|WeaponUnlock")
+	TArray<TSoftObjectPtr<UDataAsset>> Tier3Weapons;
+
+	int32 GetRequiredWeaponLevel(const UObject* Source) const;
+
 	/**
 	 * @Owner: 황준현 | 2026-11-25. 상점에 올라가는 원본 DA 목록. ID·이름·코스트·종류는 모두 원본에서 읽는다.
 	 * SourceDirectories를 지정하면 Rules 저장 시 자동으로 채워지므로 직접 편집할 필요가 없다.
