@@ -115,6 +115,16 @@ public:
 	void BeginMontageRootReturn(UAnimMontage* Montage);
 
 	/**
+	 * Server only. Plays a boss montage everywhere it matters and returns the replicated relay (null if refused):
+	 *  - clients / listen host: through ANF_SkillCastVisual (synced to server time, late joiners start mid-way)
+	 *  - dedicated server: also directly on BossSkeletalMesh, which the relay never does, so the server's bones,
+	 *    sockets and physics bodies (player blocking, hit traces) follow the animation instead of the idle pose.
+	 * bLoopUntilStopped loops from StartSection until the relay is destroyed (then the server copy blends out too).
+	 */
+	class ANF_SkillCastVisual* PlayCastMontage(UAnimMontage* Montage, float PlayRate, FName StartSection = NAME_None,
+		bool bLoopUntilStopped = false);
+
+	/**
 	 * Server only. true = BossSkeletalMesh stops blocking player capsules (e.g. while a slam animation sweeps
 	 * through players, so they are not shoved onto the boss or flung). Replicated so predicting clients match.
 	 * Hits/traces/projectiles are unaffected. Always set it back to false when the move ends.
@@ -383,4 +393,16 @@ private:
 	FVector RootReturnEndRoot = FVector::ZeroVector;
 	FVector RootReturnBaseMeshLocation = FVector::ZeroVector;
 	bool bRootReturnActive = false;
+
+	/** Dedicated server only: mirror of PlayCastMontage on BossSkeletalMesh (no rendering, pose/collision only). */
+	void PlayServerMontageMirror(class ANF_SkillCastVisual* Relay, UAnimMontage* Montage, float PlayRate,
+		FName StartSection, bool bLoopUntilStopped);
+	UFUNCTION()
+	void HandleLoopRelayEndPlay(AActor* Relay, EEndPlayReason::Type EndPlayReason);
+	struct FServerLoopMontage
+	{
+		TWeakObjectPtr<UAnimMontage> Montage;
+		int32 InstanceID = INDEX_NONE;
+	};
+	TMap<TWeakObjectPtr<AActor>, FServerLoopMontage> ServerLoopMontages;
 };

@@ -78,7 +78,7 @@ void UNFGA_BossGroundDamageZone::PlayBossMontage(UAnimMontage* Montage, const fl
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
 		// Replicated relay: plays the montage on the boss mesh for every relevant client.
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), Montage, FMath::Max(PlayRate, 0.01f), StartSection);
+		Boss->PlayCastMontage(Montage, FMath::Max(PlayRate, 0.01f), StartSection);
 	}
 }
 
@@ -318,7 +318,7 @@ void UNFGA_BossGroundDamageZone::BeginReturn()
 	{
 		const float Rate = FMath::Max(ReturnMontagePlayRate, 0.01f);
 		if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh)
-			&& ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), ReturnMontage, Rate, NAME_None))
+			&& Boss->PlayCastMontage(ReturnMontage, Rate, NAME_None))
 		{
 			ReturnEndTime = World->GetTimeSeconds()
 				+ FMath::Max(ReturnMontage->GetPlayLength() / Rate - ReturnMontage->GetDefaultBlendOutTime(), 0.0f);

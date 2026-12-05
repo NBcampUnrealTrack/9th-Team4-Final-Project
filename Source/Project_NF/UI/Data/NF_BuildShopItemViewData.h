@@ -56,7 +56,7 @@ struct FNF_BuildShopItemViewData
 
 	UPROPERTY(BlueprintReadOnly)
 	FText CannotSelectReason;
-    
+	
 	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<UTexture2D> Icon = nullptr;
     

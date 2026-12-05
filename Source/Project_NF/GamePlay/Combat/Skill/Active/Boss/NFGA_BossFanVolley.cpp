@@ -7,8 +7,10 @@
 #include "EngineUtils.h"
 #include "GAS/Tags/NFTag_LifeState.h"
 #include "Player/Character/NF_Player.h"
+#include "AnimationRuntime.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkinnedAsset.h"
 #include "Engine/World.h"
 #include "GamePlay/Combat/Boss/NF_BossBase.h"
 #include "GamePlay/Combat/GameplayCue/NF_BossNiagaraBurst.h"
@@ -64,7 +66,7 @@ void UNFGA_BossFanVolley::ApplyBodyHit(const FVector& MeshOffset, const float Ra
 	FVector Center = Boss->GetActorLocation();
 	if (const USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		Center = Mesh->GetComponentTransform().TransformPosition(MeshOffset);
+		Center = Mesh->GetComponentTransform().TransformPosition(MeshOffset + GetAnimatedBodyOffset(Mesh));
 	}
 	Center = ProjectToGround(Center);
 	const float HitRadius = FMath::Max(Radius, 1.0f);
@@ -100,6 +102,23 @@ void UNFGA_BossFanVolley::ApplyBodyHit(const FVector& MeshOffset, const float Ra
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossFanVolley] Volley %d %s hit: %d player(s) Radius=%.1f"),
 		CurrentVolleyIndex + 1, Label, HitCount, HitRadius);
+}
+
+FVector UNFGA_BossFanVolley::GetAnimatedBodyOffset(const USkeletalMeshComponent* Mesh) const
+{
+	if (!bBodyHitFollowAnimation || !IsValid(Mesh) || !Mesh->GetSkinnedAsset()) return FVector::ZeroVector;
+	const int32 BoneIndex = BodyHitAnchorBone.IsNone() ? 0 : Mesh->GetBoneIndex(BodyHitAnchorBone);
+	const FReferenceSkeleton& RefSkeleton = Mesh->GetSkinnedAsset()->GetRefSkeleton();
+	if (BoneIndex == INDEX_NONE || !RefSkeleton.IsValidIndex(BoneIndex))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BossFanVolley] BodyHitAnchorBone %s not found on %s; body hits use the fixed offset."),
+			*BodyHitAnchorBone.ToString(), *GetNameSafe(Mesh));
+		return FVector::ZeroVector;
+	}
+	// Both in component space (identity LocalToWorld), so the result is the pure animated travel of the bone.
+	const FVector Animated = Mesh->GetBoneTransform(BoneIndex, FTransform::Identity).GetLocation();
+	const FVector Reference = FAnimationRuntime::GetComponentSpaceTransformRefPose(RefSkeleton, BoneIndex).GetLocation();
+	return Animated - Reference;
 }
 
 float UNFGA_BossFanVolley::ToGameTime(const float AnimTime) const
@@ -391,7 +410,7 @@ void UNFGA_BossFanVolley::PlayVolleyMontage_Implementation(int32 VolleyIndex)
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !VolleyMontage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), VolleyMontage,
+		Boss->PlayCastMontage(VolleyMontage,
 			FMath::Max(VolleyMontagePlayRate, 0.01f), VolleyMontageStartSection);
 	}
 }
