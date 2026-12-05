@@ -208,7 +208,7 @@ void UNFGA_BossBurstCombo::PlayStepMontage_Implementation(int32 StepIndex)
 	if (!Step.Montage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), Step.Montage,
+		Boss->PlayCastMontage(Step.Montage,
 			FMath::Max(Step.PlayRate, 0.01f), Step.StartSection);
 	}
 }

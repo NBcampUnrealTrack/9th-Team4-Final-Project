@@ -301,7 +301,7 @@ void UNFGA_BossSummonRange::PlaySummonMontage_Implementation()
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !SummonMontage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), SummonMontage,
+		Boss->PlayCastMontage(SummonMontage,
 			FMath::Max(SummonMontagePlayRate, 0.01f), SummonMontageStartSection);
 	}
 }
@@ -312,7 +312,7 @@ void UNFGA_BossSummonRange::PlayFireMontage_Implementation(int32 InShotIndex)
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !FireMontage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), FireMontage, FMath::Max(FireMontagePlayRate, 0.01f), NAME_None);
+		Boss->PlayCastMontage(FireMontage, FMath::Max(FireMontagePlayRate, 0.01f), NAME_None);
 	}
 }
 

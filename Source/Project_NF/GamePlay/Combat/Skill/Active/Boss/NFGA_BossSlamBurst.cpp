@@ -378,7 +378,7 @@ void UNFGA_BossSlamBurst::PlaySlamMontage_Implementation(int32 SlamIndex)
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !SlamMontage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), SlamMontage,
+		Boss->PlayCastMontage(SlamMontage,
 			FMath::Max(SlamMontagePlayRate, 0.01f), SlamMontageStartSection);
 	}
 }

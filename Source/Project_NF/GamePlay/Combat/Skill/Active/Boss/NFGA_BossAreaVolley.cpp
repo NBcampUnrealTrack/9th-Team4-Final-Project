@@ -241,7 +241,7 @@ void UNFGA_BossAreaVolley::BeginVolleyWindup(TArray<FVector> Targets)
 	USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
 	if (IsValid(Mesh) && ShotMontage)
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), ShotMontage,
+		Boss->PlayCastMontage(ShotMontage,
 			FMath::Max(ShotMontagePlayRate, 0.01f), ShotMontageStartSection);
 	}
 	if (ProjectileLaunchDelay > 0.f)

@@ -394,7 +394,7 @@ void UNFGA_BossGravityWell::PlayFireMontage_Implementation()
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !FireMontage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), FireMontage,
+		Boss->PlayCastMontage(FireMontage,
 			FMath::Max(FireMontagePlayRate, 0.01f), FireMontageStartSection);
 	}
 }

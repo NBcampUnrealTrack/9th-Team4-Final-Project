@@ -505,7 +505,7 @@ void UNFGA_BossBurrowBomber::PlayLeapMontage_Implementation(int32 InRepeatIndex)
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated() || !LeapMontage) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), LeapMontage,
+		Boss->PlayCastMontage(LeapMontage,
 			FMath::Max(LeapMontagePlayRate, 0.01f), LeapMontageStartSection);
 	}
 }

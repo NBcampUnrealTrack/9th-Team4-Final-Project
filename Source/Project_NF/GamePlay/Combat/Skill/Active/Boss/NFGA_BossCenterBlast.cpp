@@ -219,7 +219,7 @@ void UNFGA_BossCenterBlast::PlayStrikeMontage_Implementation(int32 StrikeIndex)
 	if (!IsActive() || !IsValid(Boss) || !Boss->HasAuthority() || Boss->IsDefeated()) return;
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh) && StrikeMontage)
 	{
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), StrikeMontage,
+		Boss->PlayCastMontage(StrikeMontage,
 			FMath::Max(StrikeMontagePlayRate, 0.01f), StrikeMontageStartSection);
 	}
 }

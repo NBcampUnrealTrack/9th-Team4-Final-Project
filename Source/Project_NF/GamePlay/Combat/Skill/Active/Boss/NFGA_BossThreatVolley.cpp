@@ -68,7 +68,7 @@ void UNFGA_BossThreatVolley::PlayWarningMontage_Implementation()
 	if (USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh(); IsValid(Mesh))
 	{
 		// Replicated relay: plays the montage on the boss mesh for every relevant client.
-		ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), WarningMontage,
+		Boss->PlayCastMontage(WarningMontage,
 			FMath::Max(WarningMontagePlayRate, 0.01f), WarningMontageStartSection);
 	}
 }
@@ -194,8 +194,8 @@ AActor* UNFGA_BossThreatVolley::PlayFireLoopMontage_Implementation()
 	USkeletalMeshComponent* Mesh = Boss->GetBossSkeletalMesh();
 	if (!IsValid(Mesh)) return nullptr;
 	// bLoopUntilStopped: the relay links the montage's sections back to the start, and blends it out when destroyed.
-	return ANF_SkillCastVisual::SpawnForCast(Boss, Mesh->GetFName(), FireLoopMontage,
-		FMath::Max(FireLoopMontagePlayRate, 0.01f), FireLoopMontageStartSection, NAME_None, true);
+	return Boss->PlayCastMontage(FireLoopMontage,
+		FMath::Max(FireLoopMontagePlayRate, 0.01f), FireLoopMontageStartSection, true);
 }
 
 void UNFGA_BossThreatVolley::StopFireLoopMontage()
