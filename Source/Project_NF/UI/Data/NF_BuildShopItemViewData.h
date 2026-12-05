@@ -58,6 +58,12 @@ struct FNF_BuildShopItemViewData
 	FText CannotSelectReason;
     
 	UPROPERTY(BlueprintReadOnly)
+	int32 RequiredPlayerLevel = 1;
+	
+	UPROPERTY(BlueprintReadOnly)
+	bool bLevelLocked = false;
+	
+	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<UTexture2D> Icon = nullptr;
     
 	// 현재 편집 중인 빌드(Draft)에 들어 있는지. 상점 목록에서 어둡게 표시하는 기준.
