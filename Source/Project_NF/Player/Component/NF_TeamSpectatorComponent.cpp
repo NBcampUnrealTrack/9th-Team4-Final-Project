@@ -1,5 +1,6 @@
 #include "Player/Component/NF_TeamSpectatorComponent.h"
 
+#include "Core/NF_GameMode.h"
 #include "Core/NF_GameState.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -135,10 +136,15 @@ void UNF_TeamSpectatorComponent::UpdateSpectatorView(bool bRequestNext)
 		return;
 	}
 
+	const ANF_GameMode* GameMode = GetWorld()->GetAuthGameMode<ANF_GameMode>();
+	const bool bIsDuel = IsValid(GameMode) && GameMode->GetMatchDefinition().TeamCount == 2
+		&& GameMode->GetMatchDefinition().PlayersPerTeam == 1;
+
 	FNF_PlayerRespawnState TeamRespawn;
-	if (State != ENF_PlayerPawnState::Eliminated || !IsValid(Teammate)
-		|| !GameState->GetPlayerRespawnState(Teammate, TeamRespawn)
-		|| TeamRespawn.PawnState != ENF_PlayerPawnState::Eliminated)
+	const bool bCanWatchOpponents = State == ENF_PlayerPawnState::Eliminated
+		&& (bIsDuel || (IsValid(Teammate) && GameState->GetPlayerRespawnState(Teammate, TeamRespawn)
+			&& TeamRespawn.PawnState == ENF_PlayerPawnState::Eliminated));
+	if (!bCanWatchOpponents)
 	{
 		LogServerSpectatorDebug(TEXT("팀원 조건 불충족 -> 자기 Pawn으로 복귀"), Viewer, static_cast<int32>(State), Teammate, GameState);
 		SetCanCycleOpponents(false);
