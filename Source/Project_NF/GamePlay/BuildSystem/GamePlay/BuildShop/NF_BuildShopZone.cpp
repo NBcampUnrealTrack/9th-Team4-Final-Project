@@ -13,6 +13,9 @@
 #include "EngineUtils.h"
 #include "Player/State/NF_PlayerState.h"
 
+#include "Components/WidgetComponent.h"
+#include "Data/DataAsset/NF_BaseMarkerDataAsset.h"
+
 ANF_BuildShopZone::ANF_BuildShopZone()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -29,6 +32,21 @@ ANF_BuildShopZone::ANF_BuildShopZone()
 	NF_InteractionPopUpComponent =
 		CreateDefaultSubobject<UNF_InteractionPopUpComponent>(TEXT("NF_InteractionPopUpComponent"));
 	NF_InteractionPopUpComponent->SetupAttachment(BuildArea);
+	
+	//민웅 추가
+	BaseMarkerComponent = CreateDefaultSubobject<UWidgetComponent>(TEXT("BaseMarker"));
+	BaseMarkerComponent->SetupAttachment(BuildArea);
+	BaseMarkerComponent->SetWidgetSpace(EWidgetSpace::World);
+	BaseMarkerComponent->SetDrawAtDesiredSize(false);
+	BaseMarkerComponent->SetPivot(FVector2D(0.5f, 0.5f));
+	BaseMarkerComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BaseMarkerComponent->SetGenerateOverlapEvents(false);
+	BaseMarkerComponent->SetIsReplicated(false);
+	BaseMarkerComponent->SetVisibility(false);
+
+	// 레벨에서 BuildArea를 확대해도 표식은 DA에 지정한 너비를 유지한다.
+	BaseMarkerComponent->SetAbsolute(false, false, true);
+	//민웅 추가 끝
 }
 
 void ANF_BuildShopZone::PostInitializeComponents()
@@ -57,6 +75,10 @@ void ANF_BuildShopZone::BeginPlay()
 	{
 		Service->RegisterShop(this);
 	}
+
+	//민웅 추가
+	InitializeBaseMarker();
+	//민웅 추가 끝
 }
 
 void ANF_BuildShopZone::ShowInteractionPopUp(APlayerController* ViewingController, bool bShow)
@@ -199,6 +221,31 @@ bool ANF_BuildShopZone::HasBuildAccess(AActor* PlayerActor) const
 	// Blueprint에서는 추가 조건만 지정한다.
 	return IsPlayerAllowed(PlayerActor);
 }
+
+//민웅 추가
+void ANF_BuildShopZone::InitializeBaseMarker()
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	if (ShopType != ENF_BuildShopType::TeamBase || OwnerTeamId == INDEX_NONE) return;
+	if (!IsValid(BaseMarkerDataAsset) || !BaseMarkerDataAsset->WidgetClass) return;
+
+	constexpr float DrawSizePx = 256.0f;
+	const float MarkerScale = BaseMarkerDataAsset->WorldWidthCm / DrawSizePx;
+
+	BaseMarkerComponent->SetDrawSize(FVector2D(DrawSizePx, DrawSizePx));
+	BaseMarkerComponent->SetWorldScale3D(FVector(MarkerScale));
+	BaseMarkerComponent->SetRelativeLocation(FVector(0.0f, 0.0f, BaseMarkerDataAsset->HeightOffsetCm));
+
+	BaseMarkerComponent->SetWidgetClass(BaseMarkerDataAsset->WidgetClass);
+	BaseMarkerComponent->InitWidget();
+
+	UUserWidget* MarkerWidget = BaseMarkerComponent->GetUserWidgetObject();
+	if (!IsValid(MarkerWidget)) return;
+
+	InitializeBaseMarkerView(MarkerWidget, OwnerTeamId);
+	BaseMarkerComponent->SetVisibility(true);
+}
+//민웅 추가 끝
 
 bool ANF_BuildShopZone::IsActorInRange(AActor* PlayerActor) const
 {

@@ -15,6 +15,10 @@ class PROJECT_NF_API UNF_TeamDiamondViewModel : public UMVVMViewModelBase
 public:
 	void SetTargetPlayerState(ANF_PlayerState* NewPlayerState);
 
+	// 플레이어가 없는 표식(거점 등)에 팀 ID로 직접 색을 지정한다.
+	UFUNCTION(BlueprintCallable, Category = "Team Diamond")
+	void SetTeamId(int32 InTeamId);
+
 	UPROPERTY(BlueprintReadOnly, FieldNotify, Category = "Team Diamond")
 	FLinearColor DiamondColor = FLinearColor::Transparent;
 
