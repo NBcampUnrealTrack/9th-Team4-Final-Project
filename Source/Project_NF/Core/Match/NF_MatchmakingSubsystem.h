@@ -32,6 +32,7 @@ struct FNFMatchQueueEntry
 };
 
 class FNFSteamServerBrowser;
+class FNFServerDirectoryQuery;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNFMatchStateChanged, ENFMatchState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FNFQueueCountChanged, int32, PlayerCount, int32, RequiredPlayers);
@@ -198,10 +199,17 @@ private:
 	/** ServerCandidates[0]을 게시한 시도 번호. 시도 번호 - 이 값 = 목록 인덱스. */
 	int32 ServerCandidateBaseAttempt = 0;
 	double ServerSearchStartTime = 0.0;
+	/** 빈 서버를 못 찾았을 때 다음 Steam 검색을 시작할 시각(0이면 바로 시작). */
+	double NextServerSearchTime = 0.0;
 	TSharedPtr<FNFSteamServerBrowser> SteamServerBrowser;
-	/** [NF.Matchmaking] bUseSteamServerBrowser / SteamServerSearchSeconds */
+	/** 외부 서버 명부 조회([NF.Matchmaking] ServerDirectoryUrl이 있으면 Steam 서버 목록 대신 쓴다). */
+	TSharedPtr<FNFServerDirectoryQuery> ServerDirectoryQuery;
+	bool bSearchingServerDirectory = false;
+	/** [NF.Matchmaking] bUseSteamServerBrowser: Steam 서버 목록 사용(명부가 없거나 명부 조회가 실패했을 때) / SteamServerSearchSeconds: 검색 한 번(명부·Steam 목록)의 제한시간 */
 	bool bUseSteamServerBrowser = true;
 	double SteamServerSearchSeconds = 6.0;
+	/** [NF.Matchmaking] SteamServerRetrySeconds: 빈 서버가 없거나 검색할 수 없으면 이만큼 쉬고 다시 검색한다(서버 재시작·재등록 대기). */
+	double SteamServerRetrySeconds = 3.0;
 	/** Explicit -NFServerAddress= for this client only (not published to the lobby). Only its host is used. */
 	FString LocalOverrideServerAddress;
 	/** 이 클라이언트가 거절당한 서버 시도 번호. 방장이 다음 번호를 게시할 때까지 재접속하지 않는다. */

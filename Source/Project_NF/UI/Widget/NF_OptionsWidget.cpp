@@ -14,6 +14,7 @@
 #include "Components/BorderSlot.h"
 #include "Components/UniformGridPanel.h"
 #include "Blueprint/WidgetTree.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Core/Crosshair/NF_CrosshairSettingsSubsystem.h"
 
 void UNF_OptionsWidget::NativeOnInitialized()
@@ -22,6 +23,7 @@ void UNF_OptionsWidget::NativeOnInitialized()
 	SetIsFocusable(true);
 	if (Btn_SoundTab) Btn_SoundTab->OnClicked.AddDynamic(this, &ThisClass::HandleSoundTabClicked);
 	if (Btn_CloseOption) Btn_CloseOption->OnClicked.AddDynamic(this, &ThisClass::HandleCloseClicked);
+	if (Btn_QuitGame) Btn_QuitGame->OnClicked.AddDynamic(this, &ThisClass::HandleQuitGameClicked);
 	if (Btn_CrosshairTab) Btn_CrosshairTab->OnClicked.AddDynamic(this, &ThisClass::HandleCrosshairTabClicked);
 	if (Btn_CrosshairReset) Btn_CrosshairReset->OnClicked.AddDynamic(this, &ThisClass::HandleCrosshairResetClicked);
 	if (CrosshairPresetButtonTemplate) CrosshairPresetButtonTemplate->SetVisibility(ESlateVisibility::Collapsed);
@@ -139,6 +141,11 @@ void UNF_OptionsWidget::HandleSoundTabClicked()
 void UNF_OptionsWidget::HandleCloseClicked()
 {
 	Close();
+}
+void UNF_OptionsWidget::HandleQuitGameClicked()
+{
+	// 게임(클라이언트 프로세스)을 종료한다. 매치 중이면 서버에서는 접속 끊김으로 처리된다.
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
 void UNF_OptionsWidget::RefreshTabVisuals()
 {

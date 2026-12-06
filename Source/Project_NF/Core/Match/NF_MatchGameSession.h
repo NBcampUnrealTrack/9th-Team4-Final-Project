@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameSession.h"
+#include "Core/Match/NF_ServerDirectory.h"
 #include "NF_MatchGameSession.generated.h"
 
 /**
@@ -32,6 +33,13 @@ public:
 	static FString MakeSteamServerTag(FName QueueId, int32 RulesVersion, bool bBusy);
 	/** Steam 서버 목록의 gamedir. 클라이언트 검색 필터에도 쓴다. */
 	static const char* SteamServerGameDir;
+	/**
+	 * 게임 접속이 Steam 릴레이(SteamSockets, Steam Datagram Relay)를 거치는지.
+	 * DefaultEngine.ini의 GameNetDriver가 SteamSocketsNetDriver면 true.
+	 * 이때 서버 주소는 "steam.<서버 SteamID>:<가상 포트>"이고, 서버·클라 모두 나가는 연결만 쓰므로 포트포워딩이 필요 없다.
+	 * 게임 스레드에서 부른다.
+	 */
+	static bool UsesSteamRelay();
 
 	virtual FString ApproveLogin(const FString& Options) override;
 	virtual void RegisterServer() override;
@@ -47,6 +55,14 @@ private:
 	void UpdateSteamServerTag();
 	/** Steam 로그온이 끝났으면 한 번 로그로 남긴다(서버 ID·공인 IP 확인용). */
 	void LogSteamServerLogon();
+	/**
+	 * Steam 릴레이 서버: 게임 서버 로그온이 끝나면 SteamSockets에 알려 대기 중인 리슨 소켓을 연다.
+	 * UE 5.7 Steam OSS는 로그온 성공 이벤트(OnSteamServerLoginCompleted(true))를 발생시키지 않아
+	 * 그대로 두면 서버가 접속을 영영 받지 않는다.
+	 */
+	void TickSteamRelayLogon();
+	/** 외부 서버 명부에 이 서버의 주소·상태를 쓴다(Steam 로그온 후에만). 하트비트 타이머와 상태 변경 시 부른다. */
+	void PublishDirectoryEntry();
 
 	FString LockedMatchToken;
 	double LockedTime = 0.0;
@@ -55,4 +71,11 @@ private:
 	FString PublishedSteamTag;
 	bool bSteamServerRegistered = false;
 	bool bSteamLogonReported = false;
+
+	FTimerHandle SteamRelayLogonTimer;
+	double SteamRelayLogonStartTime = 0.0;
+	bool bSteamRelayLogonWarned = false;
+
+	FNFServerDirectoryEntry DirectoryEntry;
+	FTimerHandle DirectoryHeartbeatTimer;
 };
