@@ -1,5 +1,6 @@
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Movement.h"
 #include "GamePlay/Combat/Skill/Execution/NF_SkillMovementCleanup.h"
+#include "GamePlay/Combat/Skill/Execution/NF_DashRootMotionSource.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "GAS/Tags/NFTag_Skill.h"
@@ -34,7 +35,9 @@ bool UNFGA_Movement::HasValidMovementSettings() const
 		&& FMath::IsFinite(MovementSpeed) && MovementSpeed > 0.0f
 		&& FMath::IsFinite(GetCastTime()) && GetCastTime() >= 0.0f
 		&& (MovementMethod == ENF_MovementMethod::Launch ||
-			(FMath::IsFinite(MovementDuration) && MovementDuration > 0.0f));
+			(FMath::IsFinite(MovementDuration) && MovementDuration > 0.0f
+				&& FMath::IsFinite(DecelerationDuration) && DecelerationDuration >= 0.f
+				&& FMath::IsFinite(MovementDuration + DecelerationDuration)));
 }
 
 bool UNFGA_Movement::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -164,12 +167,37 @@ void UNFGA_Movement::StartMovement()
 			AfterimageEffect->Initialize(Character, AfterimageSettings);
 		}
 	}
-	// A single velocity-change impulse keeps walking characters grounded and leaves gravity,
-	// friction and collision response to CharacterMovement. No root motion or position writes.
+	auto* Movement = Character->GetCharacterMovement();
+	const bool bUseDeceleration = bHorizontalOnly && DecelerationDuration > 0.f;
+	float TotalDuration = MovementDuration;
 	bDashStarted = true;
-	Character->GetCharacterMovement()->AddImpulse(ActiveDirection * MovementSpeed, true);
+	if (bUseDeceleration)
+	{
+		// CharacterMovement handles collision and network correction; do not write actor locations
+		// or change the character's shared friction/braking settings.
+		auto Motion = MakeShared<FNF_DashRootMotionSource>();
+		DashMotionName = FName(*FString::Printf(TEXT("NF_Dash_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+		Motion->InstanceName = DashMotionName;
+		Motion->Priority = 500;
+		Motion->AccumulateMode = ERootMotionAccumulateMode::Override;
+		Motion->Force = FVector(Movement->Velocity.X, Movement->Velocity.Y, 0.f) + ActiveDirection * MovementSpeed;
+		const float NormalSpeed = FMath::Max(0.f, Movement->GetMaxSpeed());
+		Motion->EndVelocity = Motion->Force.GetClampedToMaxSize(NormalSpeed);
+		Motion->HoldDuration = MovementDuration;
+		Motion->Duration = TotalDuration = MovementDuration + DecelerationDuration;
+		Motion->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::MaintainLastRootMotionVelocity;
+		if (Movement->ApplyRootMotionSource(Motion) == MAX_uint16)
+		{
+			EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;
+		}
+	}
+	else
+	{
+		// Legacy impulse path: friction and existing velocity determine travel distance.
+		Movement->AddImpulse(ActiveDirection * MovementSpeed, true);
+	}
 	if (bStopOnBlockingHit) { Character->OnActorHit.AddUniqueDynamic(this, &ThisClass::HandleBlockingHit); }
-	GetWorld()->GetTimerManager().SetTimer(MovementEndTimer, this, &ThisClass::FinishMovement, MovementDuration, false);
+	GetWorld()->GetTimerManager().SetTimer(MovementEndTimer, this, &ThisClass::FinishMovement, TotalDuration, false);
 }
 
 void UNFGA_Movement::HandleBlockingHit(AActor* SelfActor, AActor* OtherActor, FVector NormalImpulse, const FHitResult& Hit)
@@ -185,8 +213,18 @@ void UNFGA_Movement::FinishMovement()
 
 void UNFGA_Movement::OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
 {
+	RemoveDashRootMotion();
 	ReleaseLaunchPreparation();
 	Super::OnRemoveAbility(ActorInfo, Spec);
+}
+
+void UNFGA_Movement::RemoveDashRootMotion()
+{
+	if (ACharacter* Character = MovingCharacter.Get(); Character && !DashMotionName.IsNone())
+	{
+		Character->GetCharacterMovement()->RemoveRootMotionSource(DashMotionName);
+	}
+	DashMotionName = NAME_None;
 }
 
 void UNFGA_Movement::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -194,6 +232,7 @@ void UNFGA_Movement::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 {
 	if (!IsEndAbilityValid(Handle, ActorInfo)) { return; }
 	if (ScopeLockCount > 0) { Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled); return; }
+	RemoveDashRootMotion();
 	// Canceling a preparation removes only our tag count; it never restores the saved momentum.
 	ReleaseLaunchPreparation();
 	// Stop producing new snapshots, but let the existing ones finish fading out.

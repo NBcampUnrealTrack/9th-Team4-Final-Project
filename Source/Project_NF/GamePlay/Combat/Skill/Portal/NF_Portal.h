@@ -60,6 +60,13 @@ protected:
 	float ArrivalSearchHeight = 150.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Portal", meta = (ClampMin = "1.0", Units = "cm"))
 	float ArrivalSearchDepth = 300.0f;
+	// Portal-specific height allowance; does not change the character's stair settings.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Portal|Placement", meta = (ClampMin = "0.0", Units = "cm"))
+	float ArrivalHeightTolerance = 150.0f;
+	// Permit the bottom of the upright portal volume to intersect walkable terrain.
+	// Walls and ceilings are still tested above each local ground sample. 0 uses the strict box test.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Portal|Placement", meta = (ClampMin = "0.0", Units = "cm"))
+	float PlacementGroundTolerance = 150.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Portal", meta = (ClampMin = "1.0", Units = "cm"))
 	float GroundClearance = 5.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Portal", meta = (ClampMin = "0.1", Units = "s"))
@@ -86,6 +93,7 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic, Category = "NF|Portal|Visual")
 	void PortalStateChanged(bool bIsExit, bool bIsActive);
 private:
+	friend class FNF_PortalPlacementTest;
 	friend class FNF_PortalVisualTest;
 	UFUNCTION()
 	void HandleBeginOverlap(UPrimitiveComponent* Component, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
