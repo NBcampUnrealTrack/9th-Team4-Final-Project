@@ -18,7 +18,7 @@ public:
 
 	// 피격체력바 보여줄 피격 Pawn 사이 거리
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,Category = "Display", meta = (ClampMin = "0.0", Units = "cm"))
-	float MaxDisplayDistance = 3000.0f;
+	float MaxDisplayDistance = 30000.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Display")
 	bool bHideWhenDead = true;

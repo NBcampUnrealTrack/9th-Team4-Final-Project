@@ -63,4 +63,5 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly,Category = "NF|MatchResult",meta = (ClampMin = "0.1"))
 	float ResultDisplayDuration = 120.0f;
+	
 };
