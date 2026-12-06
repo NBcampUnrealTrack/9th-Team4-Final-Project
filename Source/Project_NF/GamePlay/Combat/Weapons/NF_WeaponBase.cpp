@@ -407,12 +407,30 @@ bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
 	const float ShotSpreadFraction = FiringSpread.GetFraction(ShotServerTime, WeaponData->SpreadRecoverySpeed);
 	const float PostShotSpreadFraction = FiringSpread.GetShotFraction(ShotServerTime,
 		WeaponData->SpreadRecoverySpeed, WeaponData->SpreadPerShot);
-	// 산탄총에만 첫 발에 탄 퍼짐 적용, 이외 총들은 첫 발에 탄 퍼짐 비적용
-	const float BaseSpreadDegrees = WeaponData->WeaponType == ENF_WeaponType::SG || ShotSpreadFraction > 0.f
-		? FMath::Max(0.f, WeaponData->SpreadAngleDegrees) : 0.f;
-	const float SpreadRadians = FMath::DegreesToRadians(FMath::Clamp(
-		BaseSpreadDegrees
-		+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
+	bool bIsZooming = false;
+	if (IsValid(Shooter))
+	{
+		const UNF_WeaponComponent* WeaponComponent = Shooter->FindComponentByClass<UNF_WeaponComponent>();
+		if (IsValid(WeaponComponent))
+		{
+			bIsZooming = WeaponComponent->IsZooming();
+		}
+	}
+
+	// GAS의 서버 줌 상태를 기준으로, 산탄총만 줌/스코프 중에도 퍼짐을 적용한다.
+	float SpreadRadians = 0.f;
+	if (!bIsZooming || WeaponData->WeaponType == ENF_WeaponType::SG)
+	{
+		// 산탄총에만 첫 발에 탄 퍼짐 적용, 이외 총들은 첫 발에 탄 퍼짐 비적용
+		float BaseSpreadDegrees = 0.f;
+		if (WeaponData->WeaponType == ENF_WeaponType::SG || ShotSpreadFraction > 0.f)
+		{
+			BaseSpreadDegrees = FMath::Max(0.f, WeaponData->SpreadAngleDegrees);
+		}
+		SpreadRadians = FMath::DegreesToRadians(FMath::Clamp(
+			BaseSpreadDegrees
+			+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
+	}
 	TArray<ANF_WeaponProjectile*, TInlineAllocator<64>> SpawnedProjectiles;
 	TArray<FVector_NetQuantizeNormal> ShotDirections;
 
