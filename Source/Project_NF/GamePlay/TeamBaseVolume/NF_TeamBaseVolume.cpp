@@ -1,14 +1,15 @@
 ﻿#include "NF_TeamBaseVolume.h"
 
 #include "AbilitySystemComponent.h"
+#include "EngineUtils.h"
 #include "NavModifierComponent.h"
 #include "Components/BillboardComponent.h"
 #include "Components/BoxComponent.h"
+#include "Core/Spawn/NF_TeamPlayerStart.h"
 #include "GAS/Tags/NFTag_Player.h"
 #include "NavAreas/NavArea_Null.h"
 #include "Player/Character/NF_Player.h"
 #include "Player/Data/NF_PlayerDataAsset.h"
-#include "Player/Data/NF_PlayerDataType.h"
 #include "Player/State/NF_PlayerState.h"
 
 
@@ -38,6 +39,8 @@ void ANF_TeamBaseVolume::BeginPlay()
 	
 	if (IsDevTest() == true) return;
 	
+	SetTeamBaseIDFromPlayerStart();
+	
 	TeamBaseVolumeBoxComponent->OnComponentBeginOverlap.RemoveAll(this);
 	TeamBaseVolumeBoxComponent->OnComponentBeginOverlap.AddDynamic(this, &ANF_TeamBaseVolume::OnPlayerOverlap);
 	TeamBaseVolumeBoxComponent->OnComponentEndOverlap.AddDynamic(this, &ANF_TeamBaseVolume::OnPlayerEndOverlap);
@@ -56,6 +59,19 @@ bool ANF_TeamBaseVolume::IsDevTest()
 	}
 	
 	return false;
+}
+
+void ANF_TeamBaseVolume::SetTeamBaseIDFromPlayerStart()
+{
+	const FBox TeamBaseBox = TeamBaseVolumeBoxComponent->Bounds.GetBox();
+	for (ANF_TeamPlayerStart* TeamPlayerStart : TActorRange<ANF_TeamPlayerStart>(GetWorld()))
+	{
+		if (IsValid(TeamPlayerStart) == false) continue;
+		if (TeamBaseBox.IsInsideXY(TeamPlayerStart->GetActorLocation()) == false) continue;
+		
+		TeamBaseID = TeamPlayerStart->GetTeamId();
+		break;
+	}
 }
 
 

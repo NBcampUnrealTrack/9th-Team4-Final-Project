@@ -26,14 +26,13 @@ ANF_EscapeZone::ANF_EscapeZone()
 	
 	TObjectPtr<USceneComponent> Scene = CreateDefaultSubobject<USceneComponent>(TEXT("RootScene"));
 	SetRootComponent(Scene);
-	
 	EscapeRange = CreateDefaultSubobject<USphereComponent>(TEXT("EscapeRange"));
 	EscapeRange->SetupAttachment(Scene);
 	EscapeRange->InitSphereRadius(ZoneRadius);
 	EscapeRange->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	EscapeRange->SetCollisionResponseToAllChannels(ECR_Ignore);
 	EscapeRange->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	EscapeRange->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	EscapeRange->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	EscapeRange->SetGenerateOverlapEvents(true);
 	EscapeRange->OnComponentEndOverlap.AddDynamic(this, &ThisClass::HandleRangeEndOverlap);
 
