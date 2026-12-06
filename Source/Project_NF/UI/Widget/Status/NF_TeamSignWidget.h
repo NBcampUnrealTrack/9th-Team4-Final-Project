@@ -12,6 +12,7 @@ class PROJECT_NF_API UNF_TeamSignWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	UFUNCTION(BlueprintCallable, Category = "Team Sign")
 	void SetTeamDiamondViewModel(UNF_TeamDiamondViewModel* NewViewModel);
 
 protected:

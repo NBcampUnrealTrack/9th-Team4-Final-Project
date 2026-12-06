@@ -10,6 +10,12 @@
 class UBoxComponent;
 class UNF_InteractionPopUpComponent;
 class UNF_BuildRulesDataAsset;
+//민웅 추가
+class UUserWidget;
+class UWidgetComponent;
+class UNF_BaseMarkerDataAsset;
+//민웅 추가 끝
+
 
 /** Place at spawn/base or field shops. Area eligibility is checked again on the server. */
 UCLASS()
@@ -84,4 +90,24 @@ private:
 	void OnRep_Rules();
 
 	bool HasBuildAccess(AActor* PlayerActor) const;
+	
+	
+	//민웅 추가
+#pragma region BaseMarker
+
+protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NF|BuildShop|Marker")
+	TObjectPtr<UWidgetComponent> BaseMarkerComponent;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|BuildShop|Marker")
+	TObjectPtr<UNF_BaseMarkerDataAsset> BaseMarkerDataAsset;
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "NF|BuildShop|Marker")
+	void InitializeBaseMarkerView(UUserWidget* MarkerWidget, int32 TeamId);
+
+private:
+	void InitializeBaseMarker();
+	
+#pragma endregion
+	//민웅 추가 끝
 };
