@@ -32,6 +32,7 @@
 #include "GamePlay/TeamBaseVolume/NF_TeamBaseVolume.h"
 #include "GAS/Data/NF_PlayerGEDataAsset.h"
 #include "GAS/Manager/NF_GEManagerSubsystem.h"
+#include "GAS/Tags/NFTag_Skill.h"
 #include "Player/Component/NF_DownedStatusComponent.h"
 #include "Player/Component/NF_InteractionComponent.h"
 #include "Player/Component/NF_PingComponent.h"
@@ -400,12 +401,15 @@ void ANF_Player::OnTryAction(APlayerController* SendController, ENF_PlayerAction
 	
 	if (ActionType == ENF_PlayerActionType::MeleeAttack)
 	{
+		if (ASC->HasMatchingGameplayTag(NFTag_Skill::State_Skill_BlockAttack) == true) return;
 		TryMeleeAttack();
 		return;
 	}
 	
 	if (ActionType == ENF_PlayerActionType::Fire)
 	{
+		if (ASC->HasMatchingGameplayTag(NFTag_Skill::State_Skill_BlockAttack) == true) return;
+		
 		if (IsCanSlayerAttack() == true) return; 
 		
 		TryStartFire();
