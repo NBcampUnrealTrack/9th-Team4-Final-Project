@@ -1,0 +1,43 @@
+{
+  "source_commit": "ab80de36cbdb5819743b1b12bae2a4756f881bd1",
+  "reference": "8d1006b55~1",
+  "purpose": "Read-only reference snapshot before skill-base split; excluded from Unreal Source tree",
+  "files": [
+    {
+      "file": "Data/NF_SkillDataAsset.h",
+      "original_path": "Source/Project_NF/GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h",
+      "bytes": 1505,
+      "sha256": "88e38df4acad91fa1fb21153692a6dafca4c93236de702d80346439880234c7f"
+    },
+    {
+      "file": "Data/NF_SkillDataAsset.cpp",
+      "original_path": "Source/Project_NF/GamePlay/Combat/Skill/Data/NF_SkillDataAsset.cpp",
+      "bytes": 907,
+      "sha256": "3cac50829d23218c98a2ba8abaaec4664f98198c1f7922cf5ddeff67ac2d467e"
+    },
+    {
+      "file": "NFGA_SkillBase.h",
+      "original_path": "Source/Project_NF/GamePlay/Combat/Skill/NFGA_SkillBase.h",
+      "bytes": 15048,
+      "sha256": "c41ac3ff59c22356627a010e476bcfb971600c1113f43609bf7cc58f1927e617"
+    },
+    {
+      "file": "NFGA_SkillBase.cpp",
+      "original_path": "Source/Project_NF/GamePlay/Combat/Skill/NFGA_SkillBase.cpp",
+      "bytes": 26656,
+      "sha256": "932d8cf440d48201b0e3f101f6a5d72b5699c59c31b14582adc136dac3218479"
+    },
+    {
+      "file": "Execution/NF_SkillExecutionActor.h",
+      "original_path": "Source/Project_NF/GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.h",
+      "bytes": 4194,
+      "sha256": "df9be37762f3dc54120de8a039eca6286ef018c70e5b470cc243081842b8647e"
+    },
+    {
+      "file": "Execution/NF_SkillExecutionActor.cpp",
+      "original_path": "Source/Project_NF/GamePlay/Combat/Skill/Execution/NF_SkillExecutionActor.cpp",
+      "bytes": 24777,
+      "sha256": "f8c16b9288092e8f9171c5e935edac95152e2db3c11f17d4ffddff6a9d718ea1"
+    }
+  ]
+}

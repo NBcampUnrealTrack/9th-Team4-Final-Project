@@ -9,6 +9,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GamePlay/Combat/Skill/Active/Movement/NFGA_Movement.h"
+#include "GamePlay/Combat/Skill/Execution/NF_DashRootMotionSource.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_MovementAbilityTest, "NF.Skills.Movement.DirectionAndCleanup",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -108,7 +109,69 @@ bool FNF_MovementAbilityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Horizontal impulse stays grounded"), Character->GetCharacterMovement()->IsMovingOnGround());
 	TestTrue(TEXT("Ground friction permits forward impulse movement"), Character->GetCharacterMovement()->Velocity.X > 0.0f);
 	ASC->CancelAbilityHandle(Handle);
+	Character->GetCharacterMovement()->StopMovementImmediately();
+	Character->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	Character->SetActorLocation(FVector(0, 2000, 1000));
+	Ability->DecelerationDuration = 0.5f;
+	TestTrue(TEXT("Smoothed dash activates"), ASC->TryActivateAbility(Handle));
+	const FName MotionName = Ability->DashMotionName;
+	TestFalse(TEXT("Smoothed dash has an owned motion name"), MotionName.IsNone());
+	const auto Motion = Character->GetCharacterMovement()->GetRootMotionSource(MotionName);
+	TestTrue(TEXT("Smoothed dash installs a movement source"), Motion.IsValid());
+	Character->GetCharacterMovement()->TickComponent(0.05f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("Smoothed dash preserves gravity"), Character->GetCharacterMovement()->Velocity.Z < 0.f);
+	ASC->CancelAbilityHandle(Handle);
+	TestTrue(TEXT("Cancel releases owned motion name"), Ability->DashMotionName.IsNone());
+	if (Motion.IsValid())
+	{
+		TestTrue(TEXT("Cancel marks the owned source for removal"), Motion->Status.HasFlag(ERootMotionSourceStatusFlags::MarkedForRemoval));
+	}
+	Character->GetCharacterMovement()->TickComponent(0.05f, LEVELTICK_All, nullptr);
+	TestFalse(TEXT("Cancelled dash source is removed"), Character->GetCharacterMovement()->GetRootMotionSource(MotionName).IsValid());
 	GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_DashDecelerationTest, "NF.Skills.Movement.DashDeceleration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FNF_DashDecelerationTest::RunTest(const FString& Parameters)
+{
+	const ACharacter& Character = *GetDefault<ACharacter>();
+	const UCharacterMovementComponent& Movement = *Character.GetCharacterMovement();
+	FNF_DashRootMotionSource Motion;
+	Motion.Force = FVector(1800.f, 0.f, 0.f);
+	Motion.EndVelocity = FVector(600.f, 0.f, 0.f);
+	Motion.HoldDuration = 0.3f;
+	Motion.Duration = 0.8f;
+	Motion.SetTime(0.f);
+	Motion.PrepareRootMotion(0.1f, 0.1f, Character, Movement);
+	TestTrue(TEXT("Initial phase holds dash speed"), Motion.RootMotionParams.GetRootMotionTransform().GetTranslation().Equals(Motion.Force, 0.01f));
+	Motion.SetTime(0.5f);
+	Motion.PrepareRootMotion(0.1f, 0.1f, Character, Movement);
+	TestTrue(TEXT("Ramp midpoint has intermediate speed"), FMath::IsNearlyEqual(
+		Motion.RootMotionParams.GetRootMotionTransform().GetTranslation().X, 1200.f, 0.1f));
+	Motion.SetTime(0.8f);
+	Motion.PrepareRootMotion(0.01f, 0.01f, Character, Movement);
+	TestTrue(TEXT("Final velocity joins normal speed"), Motion.RootMotionParams.GetRootMotionTransform().GetTranslation().Equals(Motion.EndVelocity, 0.1f));
+
+	for (const float Step : { 0.016f, 0.1f })
+	{
+		Motion.SetTime(0.f);
+		float Distance = 0.f;
+		while (Motion.GetTime() < Motion.Duration - UE_SMALL_NUMBER)
+		{
+			const float Delta = FMath::Min(Step, Motion.Duration - Motion.GetTime());
+			Motion.PrepareRootMotion(Delta, Delta, Character, Movement);
+			Distance += Motion.RootMotionParams.GetRootMotionTransform().GetTranslation().X * Delta;
+		}
+		TestTrue(TEXT("Frame rates integrate to the same travel distance"), FMath::IsNearlyEqual(Distance, 1140.f, 0.1f));
+	}
+	TUniquePtr<FRootMotionSource> Copy(Motion.Clone());
+	TestTrue(TEXT("Network correction clone retains custom source type"), Copy->GetScriptStruct() == FNF_DashRootMotionSource::StaticStruct());
+	TestTrue(TEXT("Network correction clone matches the speed envelope"), Motion.Matches(Copy.Get()));
+	Motion.EndVelocity.X += 100.f;
+	TestFalse(TEXT("Different speed envelope does not match"), Motion.Matches(Copy.Get()));
 	return true;
 }
 #endif
