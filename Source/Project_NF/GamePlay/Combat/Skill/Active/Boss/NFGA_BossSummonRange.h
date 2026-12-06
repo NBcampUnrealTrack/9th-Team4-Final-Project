@@ -85,6 +85,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon")
 	FVector MeshForwardAxis = FVector(0.0f, 1.0f, 0.0f);
 
+	/** Summon around the players instead of around the boss: monster i goes to living arena player (i % players),
+	 * PlayerSummonDistance away at SummonAngles[i] from that player's direction to the boss, snapped to the navmesh.
+	 * Falls back to the boss-relative point (SummonDistance) when there is no player or no navmesh there.
+	 * (HandWalker sits at the bottom of a crater, so boss-relative points left the monsters stuck in the pit.) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon")
+	bool bSummonNearPlayers = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon", meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bSummonNearPlayers"))
+	float PlayerSummonDistance = 700.0f;
+
+	/** Patrol area (centered on the boss) given to the summoned monsters. Without it their home is the summon point
+	 * and they walk back to it as soon as their aggro expires. 0 = keep the monster's own PatrolRadius. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon", meta = (ClampMin = "0.0", Units = "cm"))
+	float SummonedPatrolRadius = 6000.0f;
+
+	/** Seconds between re-applying aggro to the summoned monsters, so the monster AI's damage aggro (6 s) does not
+	 * expire while the pattern runs. 0 = only once at spawn. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon", meta = (ClampMin = "0.0", Units = "s"))
+	float AggroRefreshInterval = 1.5f;
+
 	/** Summoned monsters still alive when the pattern ends are removed. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Summon Range|Summon")
 	bool bRemoveMonstersOnEnd = true;
@@ -190,6 +210,9 @@ private:
 	FVector GetMuzzleLocation() const;
 	ANF_Player* FindNearestLivingPlayer(const FVector& Origin) const;
 	ANF_Player* PickRandomTargetInRange() const;
+	TArray<ANF_Player*> GetLivingArenaPlayers() const;
+	bool FindPlayerSummonPoint(const ANF_Player* Player, float Angle, FVector& OutPoint) const;
+	void RefreshMonsterAggro();
 
 	void Summon();
 	void SpawnMonsters();
@@ -205,4 +228,5 @@ private:
 	FTimerHandle SpawnTimer;
 	FTimerHandle FireTimer;
 	FTimerHandle EndTimer;
+	FTimerHandle AggroTimer;
 };

@@ -14,9 +14,9 @@
   시작할 때 같은 포트로 남아 있던 서버를 먼저 끄고, 서버가 정해진 포트를 실제로 잡았는지 확인한다.
   (창을 X로 닫으면 서버가 남을 수 있지만, 다음 실행 때 정리된다)
 
-  포트포워딩/방화벽: UDP 게임 포트(7777~)와 Steam 조회 포트(27015~)를 연다.
-  포트는 클라이언트 Config/DefaultGame.ini [NF.Matchmaking] 의 주소 목록과 맞춘다.
-    standard_8 -> DedicatedServerAddresses, duo_4 -> ServerAddresses_duo_4, duel_2 -> ServerAddresses_duel_2
+  포트포워딩/방화벽: 필요 없다. 게임 접속은 Steam 릴레이(SteamSockets)를 거치고, 서버는 Steam에 나가는 연결만 한다.
+  클라이언트는 Steam 서버 목록에서 서버 SteamID를 찾아 steam.<SteamID>:<-port> 로 접속한다(-port 는 가상 포트로만 쓰인다).
+  (DefaultEngine.ini 의 GameNetDriver를 IpNetDriver로 되돌린 빌드라면 예전처럼 UDP 게임 포트 7777~와 조회 포트 27015~를 연다.)
 #>
 param(
     # 이 큐들만 띄운다(예: -Only standard_8,duo_4). 비우면 전부.
@@ -56,6 +56,15 @@ if ($Servers.Count -eq 0) {
     exit 1
 }
 
+# 외부 서버 명부 쓰기 키: 이 스크립트 옆 ServerDirectorySecret.txt 첫 줄. 서버가 NF_DIRECTORY_SECRET 환경 변수로 받는다.
+$secretFile = Join-Path $PSScriptRoot "ServerDirectorySecret.txt"
+if (Test-Path $secretFile) {
+    $secret = (Get-Content $secretFile -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($secret) { $env:NF_DIRECTORY_SECRET = $secret.Trim(); Write-Host "서버 명부 쓰기 키를 읽었습니다 (ServerDirectorySecret.txt)." }
+} else {
+    Write-Host "ServerDirectorySecret.txt 가 없습니다. 서버 명부를 쓰는 빌드라면 키 파일을 이 폴더에 두세요." -ForegroundColor Yellow
+}
+
 # 자식 프로세스(서버)가 환경 변수를 물려받아 SteamGameServer_Init이 이 AppID로 초기화된다.
 if ($SteamAppId -gt 0) {
     $env:SteamAppId = "$SteamAppId"
@@ -67,6 +76,7 @@ $procs = @{}
 $startedAt = @{}
 $portChecked = @{}
 $ServerProcessName = [System.IO.Path]::GetFileNameWithoutExtension($ServerExe)
+# Shipping 패키지는 자식 프로세스 이름이 Project_NFServer-Win64-Shipping 이므로 이 이름으로 시작하는 프로세스를 모두 우리 서버로 본다.
 
 # 패키지 루트의 Project_NFServer.exe는 Binaries\Win64\Project_NFServer.exe를 자식으로 띄우는 런처다.
 # 포트는 자식이 잡으므로, 확인/종료는 런처와 자식(프로세스 트리)을 함께 다룬다.
@@ -92,7 +102,7 @@ function Clear-NFPort([int]$Port) {
     foreach ($ownerId in (Get-UdpPortOwners $Port)) {
         $owner = Get-Process -Id $ownerId -ErrorAction SilentlyContinue
         if (-not $owner) { continue }
-        if ($owner.ProcessName -ne $ServerProcessName) {
+        if (-not ($owner.ProcessName -like "$ServerProcessName*")) {
             Write-Host ("[{0:HH:mm:ss}] 포트 {1}을 다른 프로그램이 쓰는 중: {2} (pid {3})" -f (Get-Date), $Port, $owner.ProcessName, $ownerId) -ForegroundColor Red
             return $false
         }
@@ -107,7 +117,7 @@ function Clear-NFPort([int]$Port) {
 # 정리하지 않으면 새 서버가 포트를 못 잡고 7781, 7782... 로 밀려나고,
 # 클라이언트는 예전 서버에 붙어 맵만 로드된 채 조작이 안 된다.
 $ourPorts = @($Servers | ForEach-Object { $_.Port })
-$stale = @(Get-CimInstance Win32_Process -Filter "Name='$ServerProcessName.exe'" -ErrorAction SilentlyContinue |
+$stale = @(Get-CimInstance Win32_Process -Filter "Name LIKE '$ServerProcessName%.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match '-port=(\d+)' -and $ourPorts -contains [int]$Matches[1] })
 foreach ($p in $stale) {
     Write-Host ("[{0:HH:mm:ss}] 남아 있던 서버 종료  pid={1}  {2}" -f (Get-Date), $p.ProcessId, $p.CommandLine) -ForegroundColor Yellow
@@ -145,7 +155,8 @@ function Test-NFServerPort([int]$Index) {
     $elapsed = ((Get-Date) - $startedAt[$Index]).TotalSeconds
     $server = $Servers[$Index]
     $treeIds = Get-NFProcessTreeIds $proc.Id
-    $owners = Get-UdpPortOwners $server.Port
+    # Steam 릴레이(SteamSockets)로 받으면 게임 포트 대신 Steam 조회 포트만 잡으므로 둘 중 하나면 정상이다.
+    $owners = @(Get-UdpPortOwners $server.Port) + @(Get-UdpPortOwners $server.QueryPort)
     if (@($owners | Where-Object { $treeIds -contains $_ }).Count -gt 0) {
         $portChecked[$Index] = $true
         Write-Host ("[{0:HH:mm:ss}] 포트 확인  queue={1} port={2} pid={3} OK" -f (Get-Date), $server.Queue, $server.Port, $proc.Id) -ForegroundColor Green

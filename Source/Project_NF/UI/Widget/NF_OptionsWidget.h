@@ -42,6 +42,8 @@ protected:
 	/** 소리 탭 버튼과 닫기 버튼은 View 이벤트가 없어 C++에서 클릭을 연결한다. */
 	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_SoundTab;
 	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_CloseOption;
+	/** 게임 종료 버튼. 누르면 클라이언트를 바로 종료한다. */
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_QuitGame;
 
 #pragma region Crosshair
 	// 3: 크로스헤어 탭
@@ -70,6 +72,7 @@ private:
 	void RefreshTabVisuals();
 	UFUNCTION() void HandleSoundTabClicked();
 	UFUNCTION() void HandleCloseClicked();
+	UFUNCTION() void HandleQuitGameClicked();
 	UFUNCTION() void HandleCrosshairTabClicked();
 	UFUNCTION() void HandleCrosshairResetClicked();
 

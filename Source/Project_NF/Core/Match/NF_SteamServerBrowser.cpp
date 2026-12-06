@@ -4,6 +4,20 @@
 #include "Core/Match/NF_MatchGameSession.h"
 #include "Misc/ScopeLock.h"
 
+FString FNFSteamServerBrowser::MakeServerAddress(const gameserveritem_t& Details, const bool bRelay)
+{
+	if (!bRelay)
+	{
+		return UTF8_TO_TCHAR(Details.m_NetAdr.GetConnectionAddressString());
+	}
+	// Steam 릴레이: 서버 SteamID로 접속하고, 게임 포트는 SteamSockets 가상 포트로 쓴다(서버 -port= 와 같은 값).
+	if (!Details.m_steamID.IsValid() || !Details.m_steamID.BGameServerAccount())
+	{
+		return FString();
+	}
+	return FString::Printf(TEXT("steam.%llu:%u"), Details.m_steamID.ConvertToUint64(), static_cast<uint32>(Details.m_NetAdr.GetConnectionPort()));
+}
+
 FNFSteamServerBrowser::~FNFSteamServerBrowser()
 {
 	Cancel();
@@ -23,6 +37,7 @@ bool FNFSteamServerBrowser::Start(const FString& ServerTag)
 	{
 		FScopeLock ScopeLock(&Lock);
 		ExpectedTag = ServerTag;
+		bRelayAddresses = ANF_MatchGameSession::UsesSteamRelay();
 		Results.Reset();
 		bComplete = false;
 		bAwaitingRequest = true;
@@ -110,7 +125,7 @@ void FNFSteamServerBrowser::ServerResponded(HServerListRequest Request, int Serv
 		return;
 	}
 	const FString Map = UTF8_TO_TCHAR(Details->m_szMap);
-	const FString Address = UTF8_TO_TCHAR(Details->m_NetAdr.GetConnectionAddressString());
+	const gameserveritem_t DetailsCopy = *Details;
 	const int32 Ping = Details->m_nPing;
 	const uint32 AppId = Details->m_nAppID;
 	const uint32 MyAppId = SteamUtils() ? SteamUtils()->GetAppID() : 0;
@@ -118,6 +133,13 @@ void FNFSteamServerBrowser::ServerResponded(HServerListRequest Request, int Serv
 	FScopeLock ScopeLock(&Lock);
 	if (!AcceptsRequestLocked(Request))
 	{
+		return;
+	}
+	const FString Address = MakeServerAddress(DetailsCopy, bRelayAddresses);
+	if (Address.IsEmpty())
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[ServerBrowser] Skipped %s: no game server SteamID for a Steam relay connection."),
+			UTF8_TO_TCHAR(DetailsCopy.m_NetAdr.GetConnectionAddressString()));
 		return;
 	}
 	// 마스터 서버 목록은 늦게 갱신되므로, 서버가 지금 응답한 맵 이름(=idle 상태)인지 다시 확인한다.
@@ -151,11 +173,19 @@ void FNFSteamServerBrowser::ServerFailedToRespond(HServerListRequest Request, in
 	{
 		return;
 	}
-	const FString Address = UTF8_TO_TCHAR(Details->m_NetAdr.GetConnectionAddressString());
+	const gameserveritem_t DetailsCopy = *Details;
 
 	FScopeLock ScopeLock(&Lock);
 	if (!AcceptsRequestLocked(Request))
 	{
+		return;
+	}
+	// Steam 릴레이에서는 조회 포트 응답이 없어도 정상이다(포트를 열지 않으므로). 마스터 서버 목록의 SteamID로 접속한다.
+	const FString Address = MakeServerAddress(DetailsCopy, bRelayAddresses);
+	if (Address.IsEmpty())
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("[ServerBrowser] %s is listed without a game server SteamID; cannot reach it through the Steam relay."),
+			UTF8_TO_TCHAR(DetailsCopy.m_NetAdr.GetConnectionAddressString()));
 		return;
 	}
 	for (const FFoundServer& Existing : Results)
