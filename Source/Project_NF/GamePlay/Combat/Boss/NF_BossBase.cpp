@@ -324,6 +324,13 @@ void ANF_BossBase::BeginPlay()
 {
 	Super::BeginPlay();
 	ArenaOrigin = GetActorLocation();
+	// Pattern telegraph decals (circle / line) must only show on the ground, never on the boss body.
+	TArray<USkeletalMeshComponent*> SkeletalMeshes;
+	GetComponents<USkeletalMeshComponent>(SkeletalMeshes);
+	for (USkeletalMeshComponent* SkeletalMesh : SkeletalMeshes)
+	{
+		if (SkeletalMesh) SkeletalMesh->SetReceivesDecals(false);
+	}
 	if (bLimitTargetsToArena && bDrawArenaDebug && GetWorld())
 	{
 		DrawDebugBox(GetWorld(), GetBossArenaCenter(), FVector(ArenaHalfExtent.X, ArenaHalfExtent.Y, 500.0),
