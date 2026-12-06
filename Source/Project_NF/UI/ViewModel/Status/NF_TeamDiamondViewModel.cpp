@@ -30,6 +30,18 @@ void UNF_TeamDiamondViewModel::SetTargetPlayerState(ANF_PlayerState* NewPlayerSt
 	RefreshColor();
 }
 
+void UNF_TeamDiamondViewModel::SetTeamId(int32 InTeamId)
+{
+	SetTargetPlayerState(nullptr);
+	if (!IsValid(ColorDataAsset))
+	{
+		ColorDataAsset = GetDefault<UNF_MinimapSettings>()->TeamColorDataAsset.LoadSynchronous();
+	}
+
+	const FLinearColor* TeamColor = IsValid(ColorDataAsset) ? ColorDataAsset->TeamColorMap.Find(InTeamId) : nullptr;
+	UE_MVVM_SET_PROPERTY_VALUE(DiamondColor, TeamColor ? *TeamColor : FLinearColor::Transparent);
+}
+
 void UNF_TeamDiamondViewModel::RefreshColor()
 {
 	FLinearColor NewColor = FLinearColor::Transparent;
