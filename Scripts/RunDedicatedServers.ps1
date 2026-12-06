@@ -39,7 +39,10 @@ $Servers = @(
     @{ Queue = "standard_8"; Port = 7777; Map = $Map;                  Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
     @{ Queue = "standard_8"; Port = 7778; Map = $Map;                  Game = "$GameModeRoot/BP_NF_GameMode.BP_NF_GameMode_C" },
     @{ Queue = "duo_4";      Port = 7779; Map = "$LevelRoot/2v2Level"; Game = "$GameModeRoot/BP_NF_GameMode2v2.BP_NF_GameMode2v2_C" },
-    @{ Queue = "duel_2";     Port = 7780; Map = "$LevelRoot/1v1Level"; Game = "$GameModeRoot/BP_NF_GameMode1v1.BP_NF_GameMode1v1_C" }
+    @{ Queue = "duel_2";     Port = 7780; Map = "$LevelRoot/1v1Level"; Game = "$GameModeRoot/BP_NF_GameMode1v1.BP_NF_GameMode1v1_C" },
+    # 2v2·1v1 두 번째 서버. 기존 서버의 포트·조회 포트(27015~27018)가 바뀌지 않게 목록 끝에 붙인다(조회 포트 27019, 27020).
+    @{ Queue = "duo_4";      Port = 7781; Map = "$LevelRoot/2v2Level"; Game = "$GameModeRoot/BP_NF_GameMode2v2.BP_NF_GameMode2v2_C" },
+    @{ Queue = "duel_2";     Port = 7782; Map = "$LevelRoot/1v1Level"; Game = "$GameModeRoot/BP_NF_GameMode1v1.BP_NF_GameMode1v1_C" }
 )
 
 $ErrorActionPreference = "Stop"
