@@ -25,6 +25,10 @@
 
 GA의 Portal Range(기본 1500cm), Ground Search Depth(3000cm), Entrance Forward Distance(180cm), Minimum Separation(350cm), Preview Radius(100cm)는 디테일에서 설정할 수 있다. 포탈은 전용 프리뷰 데이터 함수를 제공하므로 기본 PreviewData의 편집 제한과 관계없이 이 값을 사용한다.
 
+`BP_NF_Portal`의 `NF | Portal | Placement`에서 경사면 허용치를 설정한다. `Arrival Height Tolerance`(기본 150cm)는 출구 기준 지면과 출구 앞 도착 지면 사이의 높이 차이 제한이며 캐릭터의 Max Step Height와 독립적이다. 위쪽 바닥 검색 범위를 늘릴 때는 `Arrival Search Height`도 함께 조정한다.
+
+`Placement Ground Tolerance`(기본 150cm)는 포탈 영역 안의 바닥 샘플과 포탈 기준점 사이의 높이 차이 허용치다. 기존 박스 검사가 막힌 경우에만 바닥 높이를 반영한 분할 공간 검사를 수행한다. 0이면 기존 박스 검사만 사용한다. 포탈은 수직을 유지하고 걸을 수 있는 경사인지 확인하며, 벽·천장·도착 캡슐 공간 검사는 유지한다. 출구 캡슐은 경사면의 기울기에 맞춰 높이를 추가 보정한다.
+
 ## 동작
 
 ```text
