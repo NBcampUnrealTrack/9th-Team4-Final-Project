@@ -16,6 +16,8 @@
 #include "GamePlay/BuildSystem/UI/NF_BuildWidgetUtils.h"
 #include "GamePlay/BuildSystem/UI/NF_BuildShopScreenWidget.h"
 #include "Engine/Texture2D.h"
+#include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/State/NF_PlayerState.h"
 
 namespace
 {
@@ -329,6 +331,18 @@ void UNF_BuildLoadoutPanelWidget::Refresh()
 
 	// 상점을 처음 열었을 때는 강조하지 않고, 이후 변경분만 깜빡인다.
 	const bool bAnimate = bHasShownOnce;
+
+	// @Owner: 황준현 | 2026-12-06. 레벨로 열리는 칸(액티브 3, 패시브 2)에 해금 레벨을 넘긴다.
+	// 실제 해금 판정(NF_PlayerLevelAttribute)과 같은 플레이어 데이터 값을 읽어 표시가 어긋나지 않게 한다.
+	if (const ANF_PlayerState* PlayerState = GetOwningPlayerState<ANF_PlayerState>())
+	{
+		if (const UNF_PlayerDataAsset* PlayerData = PlayerState->NF_PlayerDataAsset)
+		{
+			if (Slot_Active3) Slot_Active3->SetUnlockLevel(PlayerData->ActiveSkillC_Limit);
+			if (Slot_Passive2) Slot_Passive2->SetUnlockLevel(PlayerData->PassiveSkillB_Limit);
+		}
+	}
+
 	const TArray<UNF_BuildLoadoutSlotWidget*, TInlineAllocator<9>> Slots = GetSlotWidgets();
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
