@@ -2,6 +2,8 @@
 #include "Misc/AutomationTest.h"
 #include "AbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -11,6 +13,7 @@
 #include "Monster/NF_Monster.h"
 #include "GamePlay/Combat/Projectiles/NF_GrabHook.h"
 #include "GamePlay/Combat/Projectiles/NF_GrabHookVisual.h"
+#include "GamePlay/Combat/Projectiles/NF_WeaponProjectile.h"
 #include "GamePlay/Combat/Skill/Active/Utility/NFGA_Grab.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNF_GrabHookTest, "NF.Skills.Grab.ProjectileTravelHitAndReturn",
@@ -54,6 +57,18 @@ bool FNF_GrabHookTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Hook spawned"), Hook)) { GEngine->DestroyWorldContext(World); World->DestroyWorld(false); return false; }
 	TestTrue(TEXT("Starts in flight"), Hook->GetHookPhase() == ENF_GrabHookPhase::Flying);
 	TestFalse(TEXT("Target is not pulled at button press"), Target->GetCharacterMovement()->HasRootMotionSources());
+	// Both directions matter: a moving bullet must pass through a hook, and the hook
+	// must reach its character target even with a weapon projectile in its flight path.
+	ANF_WeaponProjectile* Bullet = World->SpawnActor<ANF_WeaponProjectile>(
+		Hook->GetActorLocation() + FVector(0, 100, 0), FRotator::ZeroRotator, Params);
+	Bullet->FindComponentByClass<UProjectileMovementComponent>()->Deactivate();
+	auto* BulletCollision = Bullet->FindComponentByClass<UCapsuleComponent>();
+	BulletCollision->IgnoreActorWhenMoving(Source, true);
+	FHitResult BulletHit;
+	Bullet->SetActorLocation(Hook->GetActorLocation() - FVector(0, 100, 0), true, &BulletHit);
+	TestFalse(TEXT("Bullet sweep does not hit the hook"), BulletHit.bBlockingHit);
+	TestTrue(TEXT("Bullet crossing does not retract hook"), Hook->GetHookPhase() == ENF_GrabHookPhase::Flying);
+	Bullet->SetActorLocation(Hook->GetActorLocation() + FVector(100, 0, 0));
 	const FVector Origin = Hook->GetActorLocation(); Step(Hook);
 	TestTrue(TEXT("Hook actually travels"), FVector::Dist(Origin, Hook->GetActorLocation()) > 1.0f);
 	TestFalse(TEXT("No early hit before arrival"), Target->GetCharacterMovement()->HasRootMotionSources());
@@ -62,6 +77,8 @@ bool FNF_GrabHookTest::RunTest(const FString& Parameters)
 		static_cast<int32>(Hook->GetHookPhase()), *Hook->GetActorLocation().ToString(), *Target->GetActorLocation().ToString(),
 		Hook->bPendingCharacterHit, Hook->ProjectileMovement->IsActive(), *GetNameSafe(Hook->ProjectileMovement->UpdatedComponent)));
 	TestTrue(TEXT("Physical collision latches target"), Hook->GetHookPhase() == ENF_GrabHookPhase::Attached);
+	TestFalse(TEXT("Hook crossing does not consume the weapon projectile"), Bullet->IsActorBeingDestroyed());
+	Bullet->Destroy();
 	TestTrue(TEXT("Pull starts only after hook collision"), Target->GetCharacterMovement()->HasRootMotionSources());
 	ASC->CancelAbilityHandle(Handle);
 	TestTrue(TEXT("Cancellation clears hook"), Hook->GetHookPhase() == ENF_GrabHookPhase::Finished);

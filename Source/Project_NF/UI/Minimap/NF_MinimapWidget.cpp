@@ -277,6 +277,8 @@ int32 UNF_MinimapWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Ge
 			if (Position.ContainsNaN()) { return; }
 			const double IconSize = FMath::Min(static_cast<double>(Marker.Size), Side);
 			UTexture2D* Icon = Marker.Icon.Get();
+			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Objective) { Icon = KeyIcon.Get(); }
+			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Teammate) { Icon = TeammateIcon.Get(); }
 			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Boss) { Icon = BossIcon.Get(); }
 			if (!Icon && Marker.Type == ENF_MinimapMarkerType::RevealedEnemy) { Icon = EnemyIcon.Get(); }
 			if (!Icon && Marker.Type == ENF_MinimapMarkerType::Ping) { Icon = PingIcon.Get(); }

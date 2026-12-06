@@ -47,6 +47,10 @@ protected:
 	// Active skill/contact window only. Travel distance depends on friction and existing velocity.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (ClampMin = "0.01", Units = "s", EditCondition = "MovementMethod == ENF_MovementMethod::Dash"))
 	float MovementDuration = 0.3f;
+	// 0 keeps the impulse dash. Positive values hold dash speed for MovementDuration,
+	// then blend horizontal speed down to normal over this additional time.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (ClampMin = "0.0", Units = "s", EditCondition = "MovementMethod == ENF_MovementMethod::Dash && bHorizontalOnly", ToolTip = "Horizontal Dash only. 0: legacy impulse. Positive: hold dash velocity, then decelerate to normal movement speed. Adds to Movement Duration."))
+	float DecelerationDuration = 0.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Movement", meta = (EditCondition = "MovementMethod == ENF_MovementMethod::Dash"))
 	bool bStopOnBlockingHit = true;
 	// Optional hard stop (including falling velocity). Off clamps excess horizontal speed while preserving jump/fall velocity.
@@ -72,6 +76,7 @@ private:
 	bool HasValidMovementSettings() const;
 	bool ResolveDirection(ACharacter* Character, const AActor* Target, FVector& OutDirection) const;
 	void StartMovement();
+	void RemoveDashRootMotion();
 	UFUNCTION()
 	void FinishMovement();
 	UFUNCTION()
@@ -82,6 +87,7 @@ private:
 	FTimerHandle MovementCastTimer;
 	FTimerHandle MovementEndTimer;
 	bool bDashStarted = false;
+	FName DashMotionName;
 	bool bLaunchPrepared = false;
 	bool bOwnsMovementBlockTag = false;
 	FVector SavedLaunchHorizontalVelocity = FVector::ZeroVector;
