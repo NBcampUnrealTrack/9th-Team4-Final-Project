@@ -57,6 +57,10 @@ public:
 	// @Owner: 황준현 | 2026-11-12. 클릭할 수 있는 칸(SlotData.bCanInteract)을 왼쪽 클릭하면 호출된다.
 	FNF_OnLoadoutSlotClicked OnClicked;
 
+	// @Owner: 황준현 | 2026-12-06. 이 칸이 열리는 플레이어 레벨. 잠긴 칸(SlotData.bIsUnlocked == false)에 "레벨 N 해금"으로 띄운다.
+	// 0이면 레벨 없이 LockedText를 띄운다. 패널이 플레이어 데이터(DA_NF_PlayerDataAsset)에서 읽어 넘긴다.
+	void SetUnlockLevel(int32 InLevel);
+
 protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeOnInitialized() override;
@@ -89,6 +93,18 @@ protected:
 	// {0} = 코스트
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
 	FText CostFormat = FText::FromString(TEXT("코스트 {0}"));
+
+	// @Owner: 황준현 | 2026-12-06. 잠긴 칸 문구. {0} = 해금 레벨.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
+	FText LockedFormat = FText::FromString(TEXT("레벨 {0} 해금"));
+
+	// 해금 레벨을 모를 때의 잠긴 칸 문구.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Text")
+	FText LockedText = FText::FromString(TEXT("잠김"));
+
+	// 잠긴 칸 전체의 불투명도(0~1). 낮을수록 어둡게 보인다.
+	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color", meta = (ClampMin = "0", ClampMax = "1"))
+	float LockedOpacity = 0.45f;
 
 	UPROPERTY(EditAnywhere, Category = "NF|Build|UI|Color")
 	FLinearColor OutlineEmpty = FLinearColor(0.18f, 0.19f, 0.22f, 1.f);
@@ -186,4 +202,5 @@ private:
 	bool bHasData = false;
 	bool bHovered = false;
 	float Flash = 0.f;
+	int32 UnlockLevel = 0;
 };
