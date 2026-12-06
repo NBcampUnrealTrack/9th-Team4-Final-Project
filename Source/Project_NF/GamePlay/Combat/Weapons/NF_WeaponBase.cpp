@@ -407,12 +407,30 @@ bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
 	const float ShotSpreadFraction = FiringSpread.GetFraction(ShotServerTime, WeaponData->SpreadRecoverySpeed);
 	const float PostShotSpreadFraction = FiringSpread.GetShotFraction(ShotServerTime,
 		WeaponData->SpreadRecoverySpeed, WeaponData->SpreadPerShot);
+	bool bIsZooming = false;
+	if (IsValid(Shooter))
+	{
+		const UNF_WeaponComponent* WeaponComponent = Shooter->FindComponentByClass<UNF_WeaponComponent>();
+		if (IsValid(WeaponComponent))
+		{
+			bIsZooming = WeaponComponent->IsZooming();
+		}
+	}
+
 	// 산탄총에만 첫 발에 탄 퍼짐 적용, 이외 총들은 첫 발에 탄 퍼짐 비적용
-	const float BaseSpreadDegrees = WeaponData->WeaponType == ENF_WeaponType::SG || ShotSpreadFraction > 0.f
-		? FMath::Max(0.f, WeaponData->SpreadAngleDegrees) : 0.f;
-	const float SpreadRadians = FMath::DegreesToRadians(FMath::Clamp(
+	float BaseSpreadDegrees = 0.f;
+	if (WeaponData->WeaponType == ENF_WeaponType::SG || ShotSpreadFraction > 0.f)
+	{
+		BaseSpreadDegrees = FMath::Max(0.f, WeaponData->SpreadAngleDegrees);
+	}
+	float SpreadRadians = FMath::DegreesToRadians(FMath::Clamp(
 		BaseSpreadDegrees
 		+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
+	// GAS의 서버 줌 상태를 기준으로 퍼짐 각도를 절반으로 줄인다. 산탄총은 기존 퍼짐을 유지한다.
+	if (bIsZooming && WeaponData->WeaponType != ENF_WeaponType::SG)
+	{
+		SpreadRadians *= 0.5f;
+	}
 	TArray<ANF_WeaponProjectile*, TInlineAllocator<64>> SpawnedProjectiles;
 	TArray<FVector_NetQuantizeNormal> ShotDirections;
 

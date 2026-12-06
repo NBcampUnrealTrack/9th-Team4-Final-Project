@@ -1,4 +1,5 @@
 #include "GamePlay/Combat/Projectiles/NF_GrabHook.h"
+#include "GamePlay/Combat/Armor/NF_ArmorTypes.h"
 #include "GamePlay/Combat/Components/NF_TeamBarrierComponent.h"
 #include "Components/SphereComponent.h"
 #include "GamePlay/Combat/Projectiles/NF_GrabHookVisual.h"
@@ -14,6 +15,7 @@ ANF_GrabHook::ANF_GrabHook()
 	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("HookCollision")); SetRootComponent(Collision);
 	Collision->InitSphereRadius(30.0f); Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Collision->SetCollisionObjectType(ECC_WorldDynamic); Collision->SetCollisionResponseToAllChannels(ECR_Block);
+	Collision->SetCollisionResponseToChannel(NF_WeaponProjectileChannel, ECR_Ignore);
 	Collision->SetGenerateOverlapEvents(false);
 	Collision->OnComponentHit.AddDynamic(this, &ThisClass::HandleHit);
 	ProjectileMovement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("ProjectileMovement"));
@@ -51,6 +53,9 @@ bool ANF_GrabHook::StartFlight(AActor* Source, FVector Direction, float Range, f
 	TArray<AActor*> Attached; Source->GetAttachedActors(Attached, true, true);
 	for (AActor* Actor : Attached) { Collision->IgnoreActorWhenMoving(Actor, true); }
 	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	// Apply at launch as well: existing BP defaults may still serialize BlockAll.
+	// Filter before the movement sweep; ignoring HandleHit alone would still stop the projectile.
+	Collision->SetCollisionResponseToChannel(NF_WeaponProjectileChannel, ECR_Ignore);
 	ProjectileMovement->SetUpdatedComponent(Collision);
 	ProjectileMovement->InitialSpeed = FireSpeed; ProjectileMovement->MaxSpeed = FireSpeed;
 	ProjectileMovement->Velocity = Direction * FireSpeed; ProjectileMovement->Activate(true);

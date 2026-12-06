@@ -125,6 +125,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Style")
 	FLinearColor PingColor = FLinearColor::Yellow;
 	// Optional fallback textures for markers supplied without their own icon.
+	// Escape-key reveals are supplied as Objective markers by the ViewModel.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> KeyIcon = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
+	TObjectPtr<UTexture2D> TeammateIcon = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")
 	TObjectPtr<UTexture2D> BossIcon = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NF|Minimap|Icons")

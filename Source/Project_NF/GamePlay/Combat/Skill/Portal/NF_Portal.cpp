@@ -64,6 +64,8 @@ bool ANF_Portal::HasValidSettings() const
 		&& FMath::IsFinite(ExitForwardOffset) && ExitForwardOffset > 0.0f
 		&& FMath::IsFinite(ArrivalSearchHeight) && ArrivalSearchHeight > 0.0f
 		&& FMath::IsFinite(ArrivalSearchDepth) && ArrivalSearchDepth > 0.0f
+		&& FMath::IsFinite(ArrivalHeightTolerance) && ArrivalHeightTolerance >= 0.0f
+		&& FMath::IsFinite(PlacementGroundTolerance) && PlacementGroundTolerance >= 0.0f
 		&& FMath::IsFinite(GroundClearance) && GroundClearance >= 1.0f
 		&& FMath::IsFinite(ReentryCooldown) && ReentryCooldown >= 0.1f
 		&& FMath::IsFinite(OpenScaleDuration) && OpenScaleDuration >= 0.0f
@@ -88,11 +90,47 @@ void ANF_Portal::InitializePortal(ANF_Portal* Other, bool bIsExit, ACharacter* C
 }
 bool ANF_Portal::CanPlaceFor(ACharacter* Character) const
 {
-	if (!GetWorld() || !IsValid(Character) || !Character->GetCapsuleComponent() || !HasValidSettings()) { return false; }
+	if (!GetWorld() || !IsValid(Character) || !Character->GetCapsuleComponent()
+		|| !Character->GetCharacterMovement() || !HasValidSettings()) { return false; }
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NF_PortalPlacement), false, Character);
 	Params.AddIgnoredActor(this); Params.AddIgnoredActor(LinkedPortal);
-	return !GetWorld()->OverlapBlockingTestByProfile(EntranceTrigger->GetComponentLocation(), EntranceTrigger->GetComponentQuat(),
-		Character->GetCapsuleComponent()->GetCollisionProfileName(), FCollisionShape::MakeBox(EntranceTrigger->GetScaledBoxExtent()), Params);
+	const FVector Center = EntranceTrigger->GetComponentLocation();
+	const FQuat Rotation = EntranceTrigger->GetComponentQuat();
+	const FVector Extent = EntranceTrigger->GetScaledBoxExtent();
+	const FName Profile = Character->GetCapsuleComponent()->GetCollisionProfileName();
+	if (!GetWorld()->OverlapBlockingTestByProfile(Center, Rotation, Profile, FCollisionShape::MakeBox(Extent), Params)) { return true; }
+	if (PlacementGroundTolerance <= 0.f || !Rotation.GetAxisZ().Equals(FVector::UpVector, 0.001f)) { return false; }
+
+	// A single upright box penetrates an otherwise walkable slope. Recheck narrow columns
+	// above local ground instead. Never ignore an entire floor actor: its mesh can contain walls.
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic); Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	constexpr int32 GridSize = 4;
+	const FVector CellExtent(Extent.X / GridSize, Extent.Y / GridSize, 0.f);
+	const float Top = Center.Z + Extent.Z;
+	for (int32 X = 0; X < GridSize; ++X)
+	{
+		for (int32 Y = 0; Y < GridSize; ++Y)
+		{
+			const FVector Sample = Center + Rotation.RotateVector(FVector(
+				-Extent.X + CellExtent.X * (2 * X + 1), -Extent.Y + CellExtent.Y * (2 * Y + 1), 0.f));
+			const FVector Foot(Sample.X, Sample.Y, GetActorLocation().Z);
+			FHitResult Floor;
+			if (!GetWorld()->LineTraceSingleByObjectType(Floor, Foot + FVector::UpVector * ArrivalSearchHeight,
+				Foot - FVector::UpVector * ArrivalSearchDepth, Objects, Params)
+				|| !Character->GetCharacterMovement()->IsWalkable(Floor)
+				|| FMath::Abs(Floor.ImpactPoint.Z - Foot.Z) > PlacementGroundTolerance) { return false; }
+			const FVector Normal = Floor.ImpactNormal;
+			const float SlopeRise = (FMath::Abs(FVector::DotProduct(Normal, Rotation.GetAxisX())) * CellExtent.X
+				+ FMath::Abs(FVector::DotProduct(Normal, Rotation.GetAxisY())) * CellExtent.Y) / FMath::Max(Normal.Z, UE_SMALL_NUMBER);
+			const float Bottom = FMath::Max(Center.Z - Extent.Z, Floor.ImpactPoint.Z + SlopeRise + 2.f);
+			if (Bottom >= Top) { return false; }
+			const FVector CellCenter(Sample.X, Sample.Y, (Bottom + Top) * 0.5f);
+			if (GetWorld()->OverlapBlockingTestByProfile(CellCenter, Rotation, Profile,
+				FCollisionShape::MakeBox(FVector(CellExtent.X, CellExtent.Y, (Top - Bottom) * 0.5f)), Params)) { return false; }
+		}
+	}
+	return true;
 }
 bool ANF_Portal::FindArrivalLocation(ACharacter* Character, FVector& OutLocation) const
 {
@@ -107,8 +145,11 @@ bool ANF_Portal::FindArrivalLocation(ACharacter* Character, FVector& OutLocation
 	FHitResult Floor;
 	if (!GetWorld()->LineTraceSingleByObjectType(Floor, Foot + FVector::UpVector * ArrivalSearchHeight,
 		Foot - FVector::UpVector * ArrivalSearchDepth, Objects, Params) || !Character->GetCharacterMovement()->IsWalkable(Floor)) { return false; }
-	if (FMath::Abs(Floor.ImpactPoint.Z - Foot.Z) > Character->GetCharacterMovement()->MaxStepHeight) { return false; }
-	const FVector Candidate = Floor.ImpactPoint + FVector::UpVector * (Capsule->GetScaledCapsuleHalfHeight() + GroundClearance);
+	if (FMath::Abs(Floor.ImpactPoint.Z - Foot.Z) > ArrivalHeightTolerance) { return false; }
+	// The rounded capsule bottom needs extra height on a slope to avoid intersecting the floor.
+	const float SlopeClearance = Capsule->GetScaledCapsuleRadius()
+		* (1.f / FMath::Max(Floor.ImpactNormal.Z, UE_SMALL_NUMBER) - 1.f);
+	const FVector Candidate = Floor.ImpactPoint + FVector::UpVector * (Capsule->GetScaledCapsuleHalfHeight() + GroundClearance + SlopeClearance);
 	if (GetWorld()->OverlapBlockingTestByProfile(Candidate, Capsule->GetComponentQuat(), Capsule->GetCollisionProfileName(),
 		FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight()), Params)) { return false; }
 	OutLocation = Candidate;

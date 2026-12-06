@@ -2,9 +2,11 @@
 #include "Misc/AutomationTest.h"
 #include "AbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GamePlay/Combat/Skill/Portal/NF_Portal.h"
 
 // @owner: 이정준 (구현: Codex) | 2026-10-15
@@ -42,6 +44,35 @@ bool FNF_PortalPlacementTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Low ceiling blocks arrival"), Exit->FindArrivalLocation(Character, Arrival));
 	Ceiling->Destroy(); Floor->Destroy(); World->Tick(LEVELTICK_All, 0.016f);
 	TestFalse(TEXT("No floor blocks arrival"), Exit->FindArrivalLocation(Character, Arrival));
+	const FRotator SlopeRotation(30.f, 0.f, 0.f);
+	AActor* Slope = Obstacle(Exit->GetActorLocation() - SlopeRotation.RotateVector(FVector::UpVector) * 20.f,
+		FVector(1000, 1000, 20));
+	Slope->SetActorRotation(SlopeRotation);
+	World->Tick(LEVELTICK_All, 0.016f);
+	TestTrue(TEXT("Upright portal permits a walkable 30 degree slope"), Exit->CanPlaceFor(Character));
+	TestTrue(TEXT("Arrival follows sloped ground beyond stair height"), Exit->FindArrivalLocation(Character, Arrival));
+	TestTrue(TEXT("Slope arrival can exceed the character stair-height limit"), Arrival.Z
+		> Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Character->GetCharacterMovement()->MaxStepHeight);
+	TestTrue(TEXT("Portal stays upright on sloped ground"), Exit->GetActorUpVector().Equals(FVector::UpVector));
+	Exit->ArrivalHeightTolerance = 25.f;
+	TestFalse(TEXT("Configured arrival height limit still applies"), Exit->FindArrivalLocation(Character, Arrival));
+	Exit->ArrivalHeightTolerance = 150.f;
+	Exit->PlacementGroundTolerance = 0.f;
+	TestFalse(TEXT("Zero ground allowance restores strict volume test"), Exit->CanPlaceFor(Character));
+	Exit->PlacementGroundTolerance = 150.f;
+	// Put a wall on the same Actor as the floor: ignoring the floor Actor would miss it.
+	auto* SlopeWall = NewObject<UBoxComponent>(Slope); Slope->AddInstanceComponent(SlopeWall);
+	SlopeWall->SetBoxExtent(FVector(10, 100, 100)); SlopeWall->SetCollisionObjectType(ECC_WorldStatic);
+	SlopeWall->SetCollisionEnabled(ECollisionEnabled::QueryOnly); SlopeWall->SetCollisionResponseToAllChannels(ECR_Block);
+	SlopeWall->RegisterComponent(); SlopeWall->SetWorldLocation(Exit->GetActorLocation() + FVector(10, 0, 160));
+	TestFalse(TEXT("Wall on the same Actor as walkable floor still blocks portal"), Exit->CanPlaceFor(Character));
+	SlopeWall->DestroyComponent();
+	AActor* SlopeCeiling = Obstacle(Exit->GetActorLocation() + FVector(0, 0, 200), FVector(100, 150, 10));
+	TestFalse(TEXT("Ceiling above slope still blocks portal"), Exit->CanPlaceFor(Character));
+	SlopeCeiling->Destroy();
+	Slope->SetActorRotation(FRotator(70.f, 0.f, 0.f));
+	TestFalse(TEXT("Steep terrain still rejects arrival"), Exit->FindArrivalLocation(Character, Arrival));
+	Slope->Destroy();
 	TestTrue(TEXT("Exit starts before entrance"), Exit->StartPortal());
 	TestTrue(TEXT("Entrance starts after exit"), Entrance->StartPortal());
 	Entrance->ClosePortalPair();
