@@ -76,9 +76,22 @@ void UNF_BuildLoadoutSlotWidget::SetSlotData(const FNF_BuildShopSlotViewData& In
 	OnSlotDataChanged(SlotData, bChanged);
 }
 
+void UNF_BuildLoadoutSlotWidget::SetUnlockLevel(int32 InLevel)
+{
+	if (UnlockLevel == InLevel) return;
+	UnlockLevel = InLevel;
+	if (bHasData)
+	{
+		ApplyVisuals();
+	}
+}
+
 void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 {
 	const bool bHasItem = !SlotData.ItemId.IsNone();
+	// @Owner: 황준현 | 2026-12-06. 잠긴 칸은 "레벨 N 해금"을 띄우고 칸 전체를 어둡게 한다.
+	const bool bLocked = bHasData && !SlotData.bIsUnlocked && !bHasItem;
+	SetRenderOpacity(bLocked ? LockedOpacity : 1.f);
 
 	if (Text_SlotName)
 	{
@@ -95,6 +108,10 @@ void UNF_BuildLoadoutSlotWidget::ApplyVisuals()
 		{
 			Name = SlotData.ItemName;
 			Color = FLinearColor::White;
+		}
+		else if (bLocked)
+		{
+			Name = UnlockLevel > 0 ? FText::Format(LockedFormat, FText::AsNumber(UnlockLevel)) : LockedText;
 		}
 		Text_ItemName->SetText(Name);
 		Text_ItemName->SetColorAndOpacity(FSlateColor(Color));
