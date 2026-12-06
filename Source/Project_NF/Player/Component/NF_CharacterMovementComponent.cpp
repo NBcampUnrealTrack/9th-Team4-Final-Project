@@ -113,7 +113,7 @@ float UNF_CharacterMovementComponent::GetMaxSpeed() const
 }
 
 
-// 기절 태그가 있으면 점프 시도 자체를 거부
+// 기절·사망 태그가 있으면 점프 시도 자체를 거부
 bool UNF_CharacterMovementComponent::CanAttemptJump() const
 {
 	if (IsSkillMovementBlocked()) return false;
@@ -121,6 +121,9 @@ bool UNF_CharacterMovementComponent::CanAttemptJump() const
 	if (IsValid(AbilitySystemComponent) == false) return Super::CanAttemptJump();
 
 	if (AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Downed) == true) return false;
+	
+	// 사망 태그가 있으면 점프 시도 거부 (ConstrainInputAcceleration의 이동 막기와 같은 태그)
+	if (AbilitySystemComponent->HasMatchingGameplayTag(NFTag_LifeState::State_Life_Dead) == true) return false;
 
 	return Super::CanAttemptJump();
 }
