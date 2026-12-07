@@ -3,9 +3,9 @@
 
 #include "NF_GameFlowViewModel.h"
 
-#include "Core/NF_GameState.h"
-#include "Data/Enum/NF_NotificationType.h"
-#include "Data/DataAsset/NF_NotificationDataAsset.h"
+#include "Core/Gamemodes/NF_GameState.h"
+#include "Common/Data/Enum/NF_NotificationType.h"
+#include "Common/Data/DataAsset/NF_NotificationDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 
 void UNF_GameFlowViewModel::OnInitializeViewModel()

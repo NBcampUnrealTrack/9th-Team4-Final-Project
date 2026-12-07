@@ -8,12 +8,12 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GamePlay/ConsumableItems/Data/NF_ConsumableItemDataAsset.h"
-#include "GamePlay/ConsumableItems/NF_ConsumableComponent.h"
-#include "GamePlay/Component/NF_InteractionPopUpComponent.h"
-#include "GAS/Tags/NFTag_LifeState.h"
-#include "GAS/Tags/NFTag_Player.h"
+#include "Player/Character/Component/NF_ConsumableComponent.h"
+#include "Common/Component/NF_InteractionPopUpComponent.h"
+#include "Common/GAS/Tags/NFTag_LifeState.h"
+#include "Common/GAS/Tags/NFTag_Player.h"
 #include "Net/UnrealNetwork.h"
-#include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "Player/GAS/Attribute/NF_PlayerStatusAttribute.h"
 #include "Project_NF.h"
 
 ANF_ConsumablePickup::ANF_ConsumablePickup()

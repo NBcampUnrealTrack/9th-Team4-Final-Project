@@ -1,0 +1,19 @@
+#include "NF_SkillSlotWidget.h"
+
+#include "Components/Image.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace
+{
+	const FName CooldownPercentParamName(TEXT("Percent"));
+}
+
+void UNF_SkillSlotWidget::SetCooldownPercent(float InPercent)
+{
+	if (!IsValid(IMG_Cooldown)) return;
+
+	if (UMaterialInstanceDynamic* Material = IMG_Cooldown->GetDynamicMaterial())
+	{
+		Material->SetScalarParameterValue(CooldownPercentParamName, FMath::Clamp(InPercent, 0.0f, 1.0f));
+	}
+}

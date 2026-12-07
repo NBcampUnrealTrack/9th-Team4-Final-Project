@@ -8,7 +8,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Project_NF.h"
 #include "TimerManager.h"
-#include "UI/Widget/NF_MatchmakingWidget.h"
+#include "UI/Widget/Lobby/NF_MatchmakingWidget.h"
 
 void ANF_LocalMatchLobbyGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {

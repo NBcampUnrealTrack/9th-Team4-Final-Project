@@ -3,8 +3,8 @@
 
 #include "GameFramework/PlayerState.h"
 #include "Player/State/NF_PlayerState.h"
-#include "Player/Character/NF_PlayerLevelAttribute.h"
-#include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "Player/GAS/Attribute/NF_PlayerLevelAttribute.h"
+#include "Player/GAS/Attribute/NF_PlayerStatusAttribute.h"
 
 namespace
 {

@@ -2,7 +2,7 @@
 
 #include "EnhancedActionKeyMapping.h"
 #include "InputMappingContext.h"
-#include "Player/Data/NF_PlayerControllerDataAsset.h"
+#include "Player/Data/DataAsset/NF_PlayerControllerDataAsset.h"
 
 void UNF_InteractionViewModel::ConfigureInput(
 	const UNF_PlayerControllerDataAsset* InputDataAsset)

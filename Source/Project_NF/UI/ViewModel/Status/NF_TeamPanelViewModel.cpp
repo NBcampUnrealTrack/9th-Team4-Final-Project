@@ -1,6 +1,6 @@
 #include "UI/ViewModel/Status/NF_TeamPanelViewModel.h"
 
-#include "Core/NF_GameState.h"
+#include "Core/Gamemodes/NF_GameState.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"

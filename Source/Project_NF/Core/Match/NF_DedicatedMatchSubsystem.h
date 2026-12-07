@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Core/Match/NF_MatchRules.h"
-#include "Data/Struct/NF_MatchResult.h"
+#include "Common/Data/Struct/NF_MatchResult.h"
 #include "NF_DedicatedMatchSubsystem.generated.h"
 
 class APlayerController;

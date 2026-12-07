@@ -1,7 +1,7 @@
 #include "UI/ViewModel/Status/NF_EnemyStatusViewModel.h"
 
 #include "AbilitySystemComponent.h"
-#include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "Player/GAS/Attribute/NF_PlayerStatusAttribute.h"
 
 void UNF_EnemyStatusViewModel::BindAbilitySystemDelegates()
 {

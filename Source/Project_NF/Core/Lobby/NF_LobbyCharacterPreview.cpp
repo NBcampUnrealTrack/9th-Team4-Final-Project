@@ -2,12 +2,12 @@
 
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Core/Customization/NF_CharacterPreset.h"
-#include "Core/Customization/NF_CharacterPresetSettings.h"
+#include "Core/Settings/Customization/NF_CharacterPreset.h"
+#include "Core/Settings/Customization/NF_CharacterPresetSettings.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Actor.h"
 #include "PhysicsEngine/PhysicsAsset.h"
-#include "Player/Data/NF_CustomVisualMeshDataAsset.h"
+#include "Player/Data/DataAsset/NF_CustomVisualMeshDataAsset.h"
 
 namespace
 {

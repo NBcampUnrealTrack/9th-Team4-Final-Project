@@ -1,7 +1,7 @@
 #include "Core/Lobby/NF_LobbyCameraDirector.h"
 
 #include "Camera/CameraComponent.h"
-#include "Core/Customization/NF_CharacterPresetSubsystem.h"
+#include "Core/Settings/Customization/NF_CharacterPresetSubsystem.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Core/Lobby/NF_LobbyCharacterPreview.h"
@@ -13,9 +13,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
-#include "UI/SubSystem/NF_UIManagerSubsystem.h"
-#include "UI/Widget/NF_LobbyStartMatchWidget.h"
-#include "UI/Widget/NF_MatchmakingWidget.h"
+#include "UI/System/NF_UIManagerSubsystem.h"
+#include "UI/Widget/Lobby/NF_LobbyStartMatchWidget.h"
+#include "UI/Widget/Lobby/NF_MatchmakingWidget.h"
 
 ANF_LobbyCameraDirector::ANF_LobbyCameraDirector()
 {

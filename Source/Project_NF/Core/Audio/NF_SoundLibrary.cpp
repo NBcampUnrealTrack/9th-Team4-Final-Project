@@ -5,7 +5,7 @@
 #include "Core/Audio/NF_AudioSubsystem.h"
 #include "GameFramework/Actor.h"
 #include "GameplayEffectTypes.h"
-#include "GAS/Tags/NFGameplayCueTags.h"
+#include "Common/GAS/Tags/NFGameplayCueTags.h"
 #include "Project_NF.h"
 #include "Sound/SoundBase.h"
 

@@ -6,11 +6,11 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Player/Controller/NF_PlayerController.h"
-#include "Player/Component/NF_PingComponent.h"
+#include "Player/Character/Component/NF_PingComponent.h"
 #include "Player/State/NF_PlayerState.h"
-#include "UI/Minimap/NF_MinimapRevealRegistry.h"
+#include "GamePlay/Minimap/NF_MinimapRevealRegistry.h"
 #include "EngineUtils.h"
-#include "GamePlay/Combat/Boss/NF_BossBase.h"
+#include "Enemy/Boss/Character/NF_BossBase.h"
 
 void UNF_MinimapViewModel::OnInitializeViewModel()
 {

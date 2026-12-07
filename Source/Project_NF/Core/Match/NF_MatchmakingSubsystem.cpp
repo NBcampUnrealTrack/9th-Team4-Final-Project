@@ -12,7 +12,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
-#include "Core/NF_GameState.h"
+#include "Core/Gamemodes/NF_GameState.h"
 #include "GameFramework/PlayerController.h"
 
 #include "Engine/LocalPlayer.h"

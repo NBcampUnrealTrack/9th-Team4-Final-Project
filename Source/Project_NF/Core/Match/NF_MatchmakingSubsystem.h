@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
-#include "Data/Struct/NF_MatchResult.h"
+#include "Common/Data/Struct/NF_MatchResult.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Interfaces/OnlineSessionInterface.h"
 #include "NF_MatchRules.h"

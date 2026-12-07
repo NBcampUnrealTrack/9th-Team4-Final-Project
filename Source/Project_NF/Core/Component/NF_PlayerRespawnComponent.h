@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "Core/NF_CoreIntegrationTypes.h"
-#include "Data/Enum/NF_PlayerPawnState.h"
+#include "Core/Data/NF_CoreIntegrationTypes.h"
+#include "Common/Data/Enum/NF_PlayerPawnState.h"
 #include "NF_PlayerRespawnComponent.generated.h"
 
 class AController;
