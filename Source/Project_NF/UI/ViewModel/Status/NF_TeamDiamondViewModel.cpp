@@ -1,8 +1,8 @@
 #include "UI/ViewModel/Status/NF_TeamDiamondViewModel.h"
 
-#include "Player/Data/NF_PlayerCosmeticDataAsset.h"
+#include "Player/Data/DataAsset/NF_PlayerCosmeticDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
-#include "UI/Minimap/NF_MinimapSettings.h"
+#include "GamePlay/Minimap/NF_MinimapSettings.h"
 
 void UNF_TeamDiamondViewModel::SetTargetPlayerState(ANF_PlayerState* NewPlayerState)
 {

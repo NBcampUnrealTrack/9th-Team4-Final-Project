@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Data/Struct/NF_MatchResult.h"
+#include "Common/Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
 #include "Core/Match/NF_MatchRules.h"
 #include "NF_MatchLobbyPlayerController.generated.h"

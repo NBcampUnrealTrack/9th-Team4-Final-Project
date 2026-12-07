@@ -1,8 +1,8 @@
 #include "Core/Match/NF_DedicatedMatchSubsystem.h"
 
 #include "Project_NF.h"
-#include "Core/NF_GameMode.h"
-#include "Core/NF_GameState.h"
+#include "Core/Gamemodes/NF_GameMode.h"
+#include "Core/Gamemodes/NF_GameState.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"

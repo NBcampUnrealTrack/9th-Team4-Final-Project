@@ -1,6 +1,6 @@
 #include "UI/ViewModel/Settings/NF_KeyBindingEntryViewModel.h"
 #include "UI/ViewModel/Settings/NF_OptionsViewModel.h"
-#include "Core/Input/NF_KeyBindingSubsystem.h"
+#include "Core/Settings/Input/NF_KeyBindingSubsystem.h"
 
 void UNF_KeyBindingEntryViewModel::Setup(UNF_OptionsViewModel* InOwner, FName InBindingId, const FText& InActionName)
 {

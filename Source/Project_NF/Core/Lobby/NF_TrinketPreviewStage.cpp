@@ -5,8 +5,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
-#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
-#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketAttachLibrary.h"
+#include "GamePlay/Weapons/Data/NF_WeaponDataAsset.h"
+#include "GamePlay/Cosmetic/Trinket/NF_TrinketAttachLibrary.h"
 
 ANF_TrinketPreviewStage::ANF_TrinketPreviewStage()
 {

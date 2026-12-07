@@ -6,10 +6,10 @@
 #include "Components/BillboardComponent.h"
 #include "Components/BoxComponent.h"
 #include "Core/Spawn/NF_TeamPlayerStart.h"
-#include "GAS/Tags/NFTag_Player.h"
+#include "Common/GAS/Tags/NFTag_Player.h"
 #include "NavAreas/NavArea_Null.h"
 #include "Player/Character/NF_Player.h"
-#include "Player/Data/NF_PlayerDataAsset.h"
+#include "Player/Data/DataAsset/NF_PlayerDataAsset.h"
 #include "Player/State/NF_PlayerState.h"
 
 

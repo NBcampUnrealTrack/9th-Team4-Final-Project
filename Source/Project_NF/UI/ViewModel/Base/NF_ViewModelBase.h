@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "MVVMViewModelBase.h"
-#include "UI/Data/NF_ViewModelContext.h"
+#include "UI/Data/Struct/NF_ViewModelContext.h"
 #include "NF_ViewModelBase.generated.h"
 
 

@@ -1,7 +1,7 @@
 #include "Core/Cheat/NF_TestPlayerController.h"
 
 #include "Core/Cheat/NF_CheatManager.h"
-#include "Core/NF_TestGameMode.h"
+#include "Core/Gamemodes/NF_TestGameMode.h"
 #include "Engine/World.h"
 #include "Player/State/NF_PlayerState.h"
 

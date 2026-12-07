@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/AssetManager.h"
-#include "Data/Enum/NF_MatchPhase.h"
+#include "Common/Data/Enum/NF_MatchPhase.h"
 #include "NF_AssetManager.generated.h"
 
 class UNF_PhaseAssetSetDataAsset;

@@ -1,8 +1,8 @@
 ﻿#include "Core/Match/NF_MatchGameSession.h"
 
 #include "Project_NF.h"
-#include "Core/NF_GameMode.h"
-#include "Core/NF_GameState.h"
+#include "Core/Gamemodes/NF_GameMode.h"
+#include "Core/Gamemodes/NF_GameState.h"
 #include "Core/Match/NF_MatchRules.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"

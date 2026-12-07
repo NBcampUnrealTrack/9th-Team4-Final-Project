@@ -3,7 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "TimerManager.h"
-#include "UI/Buff/NF_BuffStatusComponent.h"
+#include "UI/Component/NF_BuffStatusComponent.h"
 
 namespace
 {

@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/PlayerState.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
 #include "NF_PlayerState.generated.h"
 
 class UNF_BuildRulesDataAsset;

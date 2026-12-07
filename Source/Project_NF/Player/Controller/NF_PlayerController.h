@@ -1,12 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Data/Enum/NF_NotificationType.h"
-#include "Data/Struct/NF_MatchResult.h"
+#include "Common/Data/Enum/NF_NotificationType.h"
+#include "Common/Data/Struct/NF_MatchResult.h"
 #include "GameFramework/PlayerController.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "Player/Data/NF_PlayerActionType.h"
-#include "UI/Minimap/NF_MinimapRevealRegistry.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
+#include "Player/Data/Enum/NF_PlayerActionType.h"
+#include "GamePlay/Minimap/NF_MinimapRevealRegistry.h"
 #include "NF_PlayerController.generated.h"
 
 

@@ -8,12 +8,12 @@
 #include "MVVMSubsystem.h"
 #include "MVVMViewModelBase.h"
 #include "Player/State/NF_PlayerState.h"
-#include "UI/Data/NF_ViewModelContext.h"
-#include "UI/SubSystem/NF_ViewModelSubsystem.h"
+#include "UI/Data/Struct/NF_ViewModelContext.h"
+#include "UI/System/NF_ViewModelSubsystem.h"
 #include "UI/ViewModel/GamePlay/NF_KillFeedViewModel.h"
 #include "UI/ViewModel/Status/NF_DeathStatusViewModel.h"
 #include "UI/ViewModel/Status/NF_PlayerStatusViewModel.h"
-#include "UI/Widget/NF_PlayerStatusWidget.h"
+#include "UI/Widget/Status/NF_PlayerStatusWidget.h"
 #include "View/MVVMView.h"
 
 namespace

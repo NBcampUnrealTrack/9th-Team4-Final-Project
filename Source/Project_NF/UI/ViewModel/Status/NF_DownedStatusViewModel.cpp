@@ -1,8 +1,8 @@
 #include "UI/ViewModel/Status/NF_DownedStatusViewModel.h"
 
 #include "AbilitySystemComponent.h"
-#include "GAS/Tags/NFTag_LifeState.h"
-#include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "Common/GAS/Tags/NFTag_LifeState.h"
+#include "Player/GAS/Attribute/NF_PlayerStatusAttribute.h"
 
 void UNF_DownedStatusViewModel::SetViewerAllowed(bool bInViewerAllowed)
 {

@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "UI/Buff/NF_BuffStatusTypes.h"
+#include "UI/Data/Enum/NF_BuffStatusTypes.h"
 #include "NF_BuffIconWidget.generated.h"
 
 class UImage;

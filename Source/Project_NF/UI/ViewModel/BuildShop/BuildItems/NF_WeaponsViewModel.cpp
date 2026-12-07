@@ -1,9 +1,9 @@
 #include "NF_WeaponsViewModel.h"
 
-#include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
-#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
+#include "Common/Data/Enum/NF_ItemTypes.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/DataAsset/NF_BuildRulesDataAsset.h"
+#include "GamePlay/Weapons/Data/NF_WeaponDataAsset.h"
 
 void UNF_WeaponsViewModel::Configure(
 	FName InItemId, 

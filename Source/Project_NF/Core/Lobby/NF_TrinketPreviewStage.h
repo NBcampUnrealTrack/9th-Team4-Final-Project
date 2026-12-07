@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "GamePlay/Combat/Weapons/Trinket/NF_TrinketTypes.h"
+#include "GamePlay/Cosmetic/Trinket/Data/NF_TrinketTypes.h"
 #include "NF_TrinketPreviewStage.generated.h"
 
 class UCameraComponent;

@@ -1,6 +1,6 @@
 #include "UI/ViewModel/GamePlay/NF_KillFeedViewModel.h"
 
-#include "Core/NF_GameState.h"
+#include "Core/Gamemodes/NF_GameState.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"

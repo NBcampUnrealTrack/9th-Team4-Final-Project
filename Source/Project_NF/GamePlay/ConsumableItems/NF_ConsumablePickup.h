@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Data/Interface/NF_InteractionInterface.h"
-#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
+#include "Common/Data/Interface/NF_InteractionInterface.h"
+#include "Common/Data/Interface/NF_InteractionUIPopUpInterface.h"
 #include "NF_ConsumablePickup.generated.h"
 
 class UNF_ConsumableItemDataAsset;

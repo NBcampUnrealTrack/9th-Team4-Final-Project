@@ -3,7 +3,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "GameFramework/PlayerController.h"
-#include "UI/Data/NF_BuffIconDataAsset.h"
+#include "UI/Data/DataAsset/NF_BuffIconDataAsset.h"
 #include "UI/ViewModel/Status/NF_BuffDebuffViewModel.h"
 #include "UI/Widget/Status/NF_BuffIconWidget.h"
 

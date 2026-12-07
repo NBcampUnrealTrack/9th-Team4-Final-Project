@@ -5,12 +5,12 @@
 #include "AbilitySystemGlobals.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
-#include "GAS/Data/NF_ConsumableGEDataAsset.h"
-#include "GAS/Manager/NF_GEManagerSubsystem.h"
-#include "GAS/Tags/NFTag_Consumable.h"
-#include "GAS/Tags/NFTag_LifeState.h"
-#include "GAS/Tags/NFTag_Player.h"
-#include "Player/Character/NF_PlayerStatusAttribute.h"
+#include "Common/GAS/GEManager/Data/NF_ConsumableGEDataAsset.h"
+#include "Common/GAS/GEManager/NF_GEManagerSubsystem.h"
+#include "Common/GAS/Tags/NFTag_Consumable.h"
+#include "Common/GAS/Tags/NFTag_LifeState.h"
+#include "Common/GAS/Tags/NFTag_Player.h"
+#include "Player/GAS/Attribute/NF_PlayerStatusAttribute.h"
 #include "Project_NF.h"
 
 bool ANF_HealthPotion::TryUse_Implementation(AActor* User)
