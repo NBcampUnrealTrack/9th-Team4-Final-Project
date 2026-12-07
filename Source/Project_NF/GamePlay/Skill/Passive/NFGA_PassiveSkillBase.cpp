@@ -3,7 +3,7 @@
 #include "GameplayEffect.h"
 #include "GameFramework/Actor.h"
 #include "Project_NF.h"
-#include "UI/Component/NF_BuffStatusComponent.h"
+#include "Common/Component/NF_BuffStatusComponent.h"
 #include "Player/GAS/Attribute/NF_PlayerStatusAttribute.h"
 #include "Common/GAS/Tags/NFTag_LifeState.h"
 

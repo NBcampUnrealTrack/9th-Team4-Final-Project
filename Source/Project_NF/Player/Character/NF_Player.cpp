@@ -41,7 +41,7 @@
 #include "Player/Character/Component/NF_TeamSignWidgetComponent.h"
 #include "Player/Data/DataAsset/NF_PlayerDataAsset.h"
 #include "Player/Data/NF_PlayerLevelDataTable.h"
-#include "UI/Component/NF_BuffStatusComponent.h"
+#include "Common/Component/NF_BuffStatusComponent.h"
 #include "Player/Controller/Component/NF_EnemyStatusWidgetComponent.h"
 #include "UI/System/NF_ViewModelSubsystem.h"
 #include "UpperBodyBlend/UpperBodyLayer.h"

@@ -12,7 +12,7 @@
 #include "Project_NF.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
-#include "UI/Component/NF_BuffStatusComponent.h"
+#include "Common/Component/NF_BuffStatusComponent.h"
 
 void UNFGA_BleedingRounds::LogBleed(const TCHAR* Stage, const FString& Details) const
 {
