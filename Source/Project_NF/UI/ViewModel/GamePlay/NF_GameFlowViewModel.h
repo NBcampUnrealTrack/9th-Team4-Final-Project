@@ -4,8 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Components/SlateWrapperTypes.h"
-#include "Data/Enum/NF_MatchPhase.h"
-#include "Data/Struct/NF_EscapeState.h"
+#include "Common/Data/Enum/NF_MatchPhase.h"
+#include "Common/Data/Struct/NF_EscapeState.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "NF_GameFlowViewModel.generated.h"
 

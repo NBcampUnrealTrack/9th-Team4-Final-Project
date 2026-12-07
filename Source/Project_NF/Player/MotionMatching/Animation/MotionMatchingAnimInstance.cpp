@@ -4,8 +4,8 @@
 #include "Component/MotionMatchingComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "GAS/Tags/NFTag_LifeState.h"
-#include "GAS/Tags/NFTag_Player.h"
+#include "Common/GAS/Tags/NFTag_LifeState.h"
+#include "Common/GAS/Tags/NFTag_Player.h"
 
 void UMotionMatchingAnimInstance::NativeInitializeAnimation()
 {

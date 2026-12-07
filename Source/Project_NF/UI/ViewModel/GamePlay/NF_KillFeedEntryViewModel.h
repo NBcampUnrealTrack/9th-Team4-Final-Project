@@ -4,7 +4,7 @@
 #include "MVVMViewModelBase.h"
 #include "Components/SlateWrapperTypes.h"
 #include "Styling/SlateColor.h"
-#include "Data/Struct/NF_KillFeedEntry.h"
+#include "Common/Data/Struct/NF_KillFeedEntry.h"
 #include "NF_KillFeedEntryViewModel.generated.h"
 
 // 목록 ViewModel이 생성하고 보관하는 킬로그 한 줄의 표시 데이터.

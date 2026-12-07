@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "TimerManager.h"
-#include "UI/Data/NF_MinimapSnapshot.h"
+#include "UI/Data/Struct/NF_MinimapSnapshot.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "NF_MinimapViewModel.generated.h"
 

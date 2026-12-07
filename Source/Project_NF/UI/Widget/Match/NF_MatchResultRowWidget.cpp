@@ -4,7 +4,7 @@
 #include "Components/Image.h"
 #include "MVVMSubsystem.h"
 #include "View/MVVMView.h"
-#include "UI/ViewModel/GamePlay/Match/NF_MatchResultEntryViewModel.h"
+#include "UI/ViewModel/Match/NF_MatchResultEntryViewModel.h"
 
 namespace
 {

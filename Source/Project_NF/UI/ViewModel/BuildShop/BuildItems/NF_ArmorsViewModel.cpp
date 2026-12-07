@@ -1,9 +1,9 @@
 #include "NF_ArmorsViewModel.h"
 
-#include "Data/Enum/NF_ItemTypes.h"
+#include "Common/Data/Enum/NF_ItemTypes.h"
 
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/DataAsset/NF_BuildRulesDataAsset.h"
 	
 void UNF_ArmorsViewModel::Configure(
 	FName InItemId, 

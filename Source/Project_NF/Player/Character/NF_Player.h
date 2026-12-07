@@ -2,11 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
-#include "Data/Interface/NF_InteractionUIPopUpInterface.h"
-#include "Data/Interface/NF_MeleeAttackInterface.h"
+#include "Common/Data/Interface/NF_InteractionUIPopUpInterface.h"
+#include "Player/Data/NF_MeleeAttackInterface.h"
 #include "GameFramework/Character.h"
-#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
-#include "Player/Data/NF_PlayerActionType.h"
+#include "GamePlay/Weapons/Data/NF_WeaponDataAsset.h"
+#include "Player/Data/Enum/NF_PlayerActionType.h"
 #include "NF_Player.generated.h"
 
 class UNF_TeamSignWidgetComponent;

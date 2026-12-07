@@ -3,10 +3,10 @@
 
 #include "NF_SkillsViewModel.h"
 
-#include "Data/Enum/NF_ItemTypes.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Data/NF_BuildRulesDataAsset.h"
-#include "GamePlay/Combat/Skill/NFGA_SkillBase.h"
+#include "Common/Data/Enum/NF_ItemTypes.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/DataAsset/NF_BuildRulesDataAsset.h"
+#include "GamePlay/Skill/NFGA_SkillBase.h"
 
 void UNF_SkillsViewModel::Configure(
 	FName InItemId, 

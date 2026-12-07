@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Buff/NF_BuffStatusTypes.h"
+#include "UI/Data/Enum/NF_BuffStatusTypes.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
 #include "NF_BuffDebuffViewModel.generated.h"
 

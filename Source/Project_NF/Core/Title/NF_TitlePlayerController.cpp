@@ -6,8 +6,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Project_NF.h"
 #include "Sound/SoundBase.h"
-#include "UI/SubSystem/NF_UIManagerSubsystem.h"
-#include "UI/Widget/NF_TitleWidget.h"
+#include "UI/System/NF_UIManagerSubsystem.h"
+#include "UI/Widget/Title/NF_TitleWidget.h"
 
 ANF_TitlePlayerController::ANF_TitlePlayerController()
 {

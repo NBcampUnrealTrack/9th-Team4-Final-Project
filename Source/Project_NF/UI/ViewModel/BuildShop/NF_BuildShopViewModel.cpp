@@ -2,13 +2,13 @@
 
 #include "NF_BuildShopViewModel.h"
 
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
-#include "GamePlay/BuildSystem/Player/NF_BuildComponent.h"
-#include "GamePlay/BuildSystem/GamePlay/BuildShop/NF_BuildShopZone.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
+#include "Player/Character/Component/NF_BuildComponent.h"
+#include "GamePlay/BuildSystem/BuildShop/NF_BuildShopZone.h"
 #include "Engine/Texture2D.h"
-#include "GamePlay/Combat/Skill/Data/NF_SkillDataAsset.h"
-#include "GamePlay/Combat/Weapons/NF_WeaponDataAsset.h"
-#include "UI/Data/NF_BuildShopViewData.h"
+#include "GamePlay/Skill/Data/NF_SkillDataAsset.h"
+#include "GamePlay/Weapons/Data/NF_WeaponDataAsset.h"
+#include "UI/Data/Struct/NF_BuildShopViewData.h"
 
 namespace
 {

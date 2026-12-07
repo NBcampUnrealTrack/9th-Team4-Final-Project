@@ -3,10 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GamePlay/BuildSystem/Core/NF_BuildTypesInterface.h"
+#include "GamePlay/BuildSystem/Data/Interface/NF_BuildTypesInterface.h"
 #include "UI/ViewModel/Base/NF_ViewModelBase.h"
-#include "UI/Data/NF_BuildShopItemViewData.h"
-#include "UI/Data/NF_BuildShopSlotViewData.h"
+#include "UI/Data/Struct/NF_BuildShopItemViewData.h"
+#include "UI/Data/Struct/NF_BuildShopSlotViewData.h"
 #include "NF_BuildShopViewModel.generated.h"
 
 struct FNF_BuildShopViewData;

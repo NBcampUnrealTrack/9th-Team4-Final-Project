@@ -1,6 +1,6 @@
 ﻿#include "Core/Loading/NF_AssetManager.h"
 
-#include "Data/DataAsset/NF_PhaseAssetSetDataAsset.h"
+#include "Common/Data/DataAsset/NF_PhaseAssetSetDataAsset.h"
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Actor.h"
 
