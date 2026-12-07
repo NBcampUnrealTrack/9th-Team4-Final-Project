@@ -53,7 +53,7 @@ public:
 	float DownedCrawlSpeed = 45.0f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryAmount(양수)")
-	float ShieldRecoveryAmount = 0.05f;
+	float ShieldRecoveryAmount = 0.1f;
 	
 	UPROPERTY(EditAnywhere, Category = "Player|Spec", DisplayName = "ShieldRecoveryBlockedDuration(양수)")
 	float ShieldRecoveryBlockedDuration = 8.0f;
