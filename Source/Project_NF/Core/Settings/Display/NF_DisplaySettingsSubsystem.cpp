@@ -221,6 +221,30 @@ void UNF_DisplaySettingsSubsystem::ApplyMonitorFrameRate()
 	}
 }
 
+// ---------- 그래픽 품질 ----------
+
+int32 UNF_DisplaySettingsSubsystem::GetGraphicsQualityLevel() const
+{
+	const UGameUserSettings* Settings = GetSettings();
+	return Settings ? Settings->GetOverallScalabilityLevel() : -1;
+}
+
+bool UNF_DisplaySettingsSubsystem::SetGraphicsQualityLevel(const int32 Level)
+{
+	UGameUserSettings* Settings = GetSettings();
+	// SaveSettings가 확인 전 해상도까지 저장하므로 해상도 확인 대기 중에는 막는다.
+	if (!Settings || !CanChangeDisplaySettings() || bDisplayPending)
+	{
+		return false;
+	}
+
+	Settings->SetOverallScalabilityLevel(FMath::Clamp(Level, 0, 4));
+	Settings->ApplyNonResolutionSettings();
+	Settings->SaveSettings();
+	UE_LOG(LogTemp, Display, TEXT("[DisplaySettings] Graphics quality -> %d"), Settings->GetOverallScalabilityLevel());
+	return true;
+}
+
 void UNF_DisplaySettingsSubsystem::SaveFrameRateMode() const
 {
 	if (!GConfig)
