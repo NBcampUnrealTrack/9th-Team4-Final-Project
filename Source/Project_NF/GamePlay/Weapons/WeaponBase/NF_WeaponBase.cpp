@@ -404,7 +404,7 @@ bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
 		Shooter, WeaponData->Damage, bLastRound);
 	const double ShotServerTime = GetSpreadServerTime();
 	
-	const float ShotSpreadFraction = FiringSpread.GetFraction(ShotServerTime, WeaponData->SpreadRecoverySpeed);
+	float ShotSpreadFraction = FiringSpread.GetFraction(ShotServerTime, WeaponData->SpreadRecoverySpeed);
 	const float PostShotSpreadFraction = FiringSpread.GetShotFraction(ShotServerTime,
 		WeaponData->SpreadRecoverySpeed, WeaponData->SpreadPerShot);
 	bool bIsZooming = false;
@@ -426,10 +426,10 @@ bool ANF_WeaponBase::SpawnShotProjectiles(bool bLastRound, int32 AmmoCost)
 	float SpreadRadians = FMath::DegreesToRadians(FMath::Clamp(
 		BaseSpreadDegrees
 		+ FMath::Max(0.f, WeaponData->MaxFiringSpreadAngleDegrees) * ShotSpreadFraction, 0.f, 90.f));
-	// GAS의 서버 줌 상태를 기준으로 퍼짐 각도를 절반으로 줄인다. 산탄총은 기존 퍼짐을 유지한다.
+	// GAS의 서버 줌 상태를 기준으로 무기별 조준 배율을 적용한다. 산탄총은 기존 퍼짐을 유지한다.
 	if (bIsZooming && WeaponData->WeaponType != ENF_WeaponType::SG)
 	{
-		SpreadRadians *= 0.5f;
+		SpreadRadians *= FMath::Clamp(WeaponData->AimSpreadMultiplier, 0.f, 1.f);
 	}
 	TArray<ANF_WeaponProjectile*, TInlineAllocator<64>> SpawnedProjectiles;
 	TArray<FVector_NetQuantizeNormal> ShotDirections;
