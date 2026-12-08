@@ -13,10 +13,10 @@ bool UNF_FieldShopSpawnComponent::TryFindFieldShopSpawnLocation(const AActor& Po
 {
 	constexpr int32 MaxMoves = 4;
 	constexpr float SeparationMargin = 0.5f;
-	// 바닥 중앙 피벗, 본체 100 x 100 x 200cm. 바닥 접촉을 제외하도록 하단을 1cm 띄운다.
-	const FCollisionShape Box = FCollisionShape::MakeBox(FVector(50.0, 50.0, 99.5));
+	// 바닥 중앙 피벗, 본체 100 x 100 x 200cm. 경사·연석·바닥 굴곡을 간섭으로 보지 않도록 하단을 30cm 띄운다.
+	const FCollisionShape Box = FCollisionShape::MakeBox(FVector(50.0, 50.0, 85.0));
 	const FQuat Rotation = Point.GetActorQuat();
-	const FVector CenterOffset = Rotation.RotateVector(FVector(0.0, 0.0, 100.5));
+	const FVector CenterOffset = Rotation.RotateVector(FVector(0.0, 0.0, 115.0));
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FieldShopPlacement), false, &Point);
 	Params.bIgnoreTouches = true;
 
@@ -86,13 +86,8 @@ bool UNF_FieldShopSpawnComponent::TrySpawnFieldShops(const UNF_GameModeDataAsset
     TArray<AActor*> Candidates;
     UGameplayStatics::GetAllActorsOfClass(this, Settings->FieldShopSpawnPointClass, Candidates);
 
-    if (Candidates.Num() < MaxCount)
-    {
-        OutError = FString::Printf(TEXT("필드상점 후보가 부족합니다. 맵의 후보=%d 설정된 최대 수량=%d"),Candidates.Num(), MaxCount);
-        return false;
-    }
-
-    const int32 SpawnCount = FMath::RandRange(MinCount, MaxCount);
+    // 후보가 Max보다 적어도 중단하지 않고, 후보 수를 넘는 목표만 줄인다.
+    const int32 SpawnCount = FMath::Min(FMath::RandRange(MinCount, MaxCount), Candidates.Num());
 
     FActorSpawnParameters SpawnParams;
     SpawnParams.SpawnCollisionHandlingOverride =ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -128,14 +123,10 @@ bool UNF_FieldShopSpawnComponent::TrySpawnFieldShops(const UNF_GameModeDataAsset
             FVector::Dist(Point->GetActorLocation(), SpawnLocation));
     }
 
+    // 목표를 못 채워도 매치를 중단하지 않고, 생성된 상점은 유지한다.
     if (NewShops.Num() < SpawnCount)
     {
-        OutError = FString::Printf(TEXT("필드상점 후보 소진. 목표=%d 생성 성공=%d"), SpawnCount, NewShops.Num());
-        for (ANF_BuildShopZone* Shop : NewShops)
-        {
-            if (IsValid(Shop)) {Shop->Destroy();}
-        }
-        return false;
+        UE_LOG(LogTemp, Warning, TEXT("[FieldShop] 후보 소진. 목표=%d 생성 성공=%d"), SpawnCount, NewShops.Num());
     }
 
     for (ANF_BuildShopZone* Shop : NewShops)
