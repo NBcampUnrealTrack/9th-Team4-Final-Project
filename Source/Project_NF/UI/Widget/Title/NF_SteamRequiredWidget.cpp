@@ -1,6 +1,7 @@
 #include "UI/Widget/Title/NF_SteamRequiredWidget.h"
 
 #include "Components/Button.h"
+#include "Components/TextBlock.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -34,6 +35,14 @@ FReply UNF_SteamRequiredWidget::NativeOnKeyDown(const FGeometry& InGeometry, con
 		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+void UNF_SteamRequiredWidget::SetMessage(const FText& Message)
+{
+	if (Text_Message && !Message.IsEmpty())
+	{
+		Text_Message->SetText(Message);
+	}
 }
 
 void UNF_SteamRequiredWidget::HandleQuitClicked()

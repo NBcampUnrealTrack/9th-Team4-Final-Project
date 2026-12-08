@@ -13,6 +13,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/NetworkVersion.h"
 #include "Core/Gamemodes/NF_GameState.h"
 #include "GameFramework/PlayerController.h"
 
@@ -226,6 +227,12 @@ void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		HandoffNetworkFailureHandle = GEngine->OnNetworkFailure().AddWeakLambda(this,
 			[this](UWorld* FailedWorld, UNetDriver*, ENetworkFailure::Type FailureType, const FString& Error)
 			{
+				// 버전이 달라 거절된 접속은 다음 서버로 넘기지 않는다(어느 서버든 같은 결과). 타이틀에서 종료한다.
+				if (FailureType == ENetworkFailure::OutdatedClient || FailureType == ENetworkFailure::OutdatedServer)
+				{
+					HandleVersionMismatch(Error);
+					return;
+				}
 				HandleServerConnectFailure(FailedWorld, Error,
 					FailureType == ENetworkFailure::PendingConnectionFailure || FailureType == ENetworkFailure::ConnectionTimeout);
 			});
@@ -1166,6 +1173,23 @@ void UNF_MatchmakingSubsystem::HandleServerConnectFailure(UWorld* FailedWorld, c
 	ServerHandoffDeadline = HandoffDeadline;
 	UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Server attempt %d unavailable (%s). Waiting for the next server."),
 		FailedServerAttempt, *Error);
+}
+
+void UNF_MatchmakingSubsystem::HandleVersionMismatch(const FString& Error)
+{
+	if (bVersionMismatch || IsRunningDedicatedServer()) return;
+	bVersionMismatch = true;
+	UE_LOG(LogProject_NF, Error, TEXT("[Version] Connection rejected: game version mismatch (local ProjectVersion=%s). %s"),
+		*FNetworkVersion::GetProjectVersion(), *Error);
+
+	// Steam 로비를 나가고 매칭 상태를 정리한다. 로비로 돌아가는 이동(RequestReturnToMatchmaking)은 하지 않는다.
+	// 엔진이 접속 실패 처리로 기본 맵(L_Title)으로 보내고, 타이틀이 HasVersionMismatch()를 보고 종료한다.
+	if (MatchState != ENFMatchState::Ended && MatchState != ENFMatchState::Canceled)
+	{
+		CancelMatchmaking(MakeLocalPlayerId());
+	}
+	bServerTravelRequested = false;
+	PendingDedicatedServerAddress.Reset();
 }
 
 void UNF_MatchmakingSubsystem::FailServerHandoff(const FString& Reason)
