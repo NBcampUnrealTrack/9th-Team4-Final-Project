@@ -8,7 +8,9 @@
 #include "WidgetBlueprint.h"
 #include "EdGraphSchema_K2.h"
 #include "K2Node_CallFunction.h"
+#include "WidgetBlueprintEditorUtils.h"
 #endif
+#include "Components/PanelWidget.h"
 
 UWidgetTree* UNF_WidgetBlueprintEditLibrary::GetWidgetTree(UObject* WidgetBlueprint)
 {
@@ -63,6 +65,84 @@ void UNF_WidgetBlueprintEditLibrary::SetRootWidget(UObject* WidgetBlueprint, UWi
 	if (!Tree || !Widget) return;
 	Tree->Modify();
 	Tree->RootWidget = Widget;
+}
+
+FString UNF_WidgetBlueprintEditLibrary::ExportWidgetSubtree(UObject* WidgetBlueprint, const FName WidgetName)
+{
+	FString Text;
+#if WITH_EDITOR
+	UWidget* Widget = FindWidget(WidgetBlueprint, WidgetName);
+	if (!Widget) return Text;
+	TArray<UWidget*> Widgets;
+	Widgets.Add(Widget);
+	UWidgetTree::GetChildWidgets(Widget, Widgets);
+	FWidgetBlueprintEditorUtils::ExportWidgetsToText(Widgets, Text);
+#endif
+	return Text;
+}
+
+UWidget* UNF_WidgetBlueprintEditLibrary::ImportWidgetSubtree(UObject* WidgetBlueprint, const FString& ExportedText, UPanelWidget* Parent, const int32 InsertIndex)
+{
+#if WITH_EDITOR
+	UWidgetBlueprint* Blueprint = Cast<UWidgetBlueprint>(WidgetBlueprint);
+	if (!Blueprint || !Blueprint->WidgetTree || !Parent || ExportedText.IsEmpty()) return nullptr;
+
+	Blueprint->WidgetTree->Modify();
+	Parent->Modify();
+
+	TSet<UWidget*> Imported;
+	TMap<FName, UWidgetSlotPair*> ExtraSlotData;
+	FWidgetBlueprintEditorUtils::ImportWidgetsFromText(Blueprint, ExportedText, Imported, ExtraSlotData);
+
+	// 붙여 넣은 위젯 중 부모가 없는 것이 최상위(내보낸 위젯)다.
+	UWidget* Root = nullptr;
+	for (UWidget* Widget : Imported)
+	{
+		if (Widget && Widget->GetParent() == nullptr)
+		{
+			Root = Widget;
+			break;
+		}
+	}
+	if (!Root) return nullptr;
+
+	if (InsertIndex >= 0 && InsertIndex < Parent->GetChildrenCount()) Parent->InsertChildAt(InsertIndex, Root);
+	else Parent->AddChild(Root);
+
+	for (UWidget* Widget : Imported)
+	{
+		if (Widget) Blueprint->OnVariableAdded(Widget->GetFName());
+	}
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return Root;
+#else
+	return nullptr;
+#endif
+}
+
+bool UNF_WidgetBlueprintEditLibrary::RemoveWidgetSubtree(UObject* WidgetBlueprint, UWidget* Widget)
+{
+#if WITH_EDITOR
+	UWidgetBlueprint* Blueprint = Cast<UWidgetBlueprint>(WidgetBlueprint);
+	if (!Blueprint || !Blueprint->WidgetTree || !Widget) return false;
+
+	TArray<UWidget*> Widgets;
+	Widgets.Add(Widget);
+	UWidgetTree::GetChildWidgets(Widget, Widgets);
+
+	Blueprint->WidgetTree->Modify();
+	if (UPanelWidget* Parent = Widget->GetParent()) Parent->Modify();
+	Widget->RemoveFromParent();
+	for (UWidget* Each : Widgets)
+	{
+		Blueprint->OnVariableRemoved(Each->GetFName());
+		Each->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors);
+	}
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return true;
+#else
+	return false;
+#endif
 }
 
 int32 UNF_WidgetBlueprintEditLibrary::SetCallFunctionPinObject(UObject* Blueprint, const FName FunctionName, const FName PinName, UObject* Value)

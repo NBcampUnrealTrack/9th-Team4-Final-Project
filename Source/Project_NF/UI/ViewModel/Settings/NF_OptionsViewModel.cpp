@@ -13,6 +13,9 @@ namespace
 	// FrameRateChoices에서 "자동(모니터 주사율)"을 나타내는 값
 	constexpr float AutoFrameRateChoice = -1.0f;
 
+	// 그래픽 품질 하/중/상 -> 엔진 Scalability 단계(Medium/High/Epic)
+	constexpr int32 GraphicsQualityLevels[] = { 1, 2, 3 };
+
 	const TArray<FIntPoint>& GetResolutions(const UObject* Context)
 	{
 		static const TArray<FIntPoint> Empty;
@@ -34,6 +37,10 @@ void UNF_OptionsViewModel::Initialize(UWorld* InWorld, ULocalPlayer* InLocalPlay
 	UE_MVVM_SET_PROPERTY_VALUE(WindowModeOptions, Modes);
 	RefreshDisplay();
 	RefreshFrameRateLimit();
+	const TArray<FString> Qualities = { TEXT("하"), TEXT("중"), TEXT("상") };
+	UE_MVVM_SET_PROPERTY_VALUE(GraphicsQualityOptions, Qualities);
+	UE_MVVM_SET_PROPERTY_VALUE(GraphicsQualityStatus, FText::GetEmpty());
+	RefreshGraphicsQuality();
 	if (auto* Audio = UNF_AudioSubsystem::Get(this))
 	{
 		UE_MVVM_SET_PROPERTY_VALUE(MasterVolume, Audio->GetMasterVolume());
@@ -77,6 +84,39 @@ void UNF_OptionsViewModel::SelectFrameRate(int32 Index)
 {
 	if (bInitialized && FrameRateChoices.IsValidIndex(Index)) UE_MVVM_SET_PROPERTY_VALUE(FrameRateIndex, Index);
 	UpdateAvailability();
+}
+void UNF_OptionsViewModel::RefreshGraphicsQuality()
+{
+	const auto* Display = UNF_DisplaySettingsSubsystem::Get(this);
+	const int32 Level = Display ? Display->GetGraphicsQualityLevel() : -1;
+	int32 Index = INDEX_NONE;
+	if (Level >= 0)
+	{
+		// Low(0)는 "하", Cinematic(4)은 "상"으로 보여 준다. 항목별 사용자 지정(-1)이면 선택 없음.
+		Index = Level <= GraphicsQualityLevels[0] ? 0 : (Level >= GraphicsQualityLevels[2] ? 2 : 1);
+	}
+	UE_MVVM_SET_PROPERTY_VALUE(GraphicsQualityIndex, Index);
+}
+void UNF_OptionsViewModel::SelectGraphicsQuality(int32 Index)
+{
+	if (!bInitialized || Index < 0 || Index >= UE_ARRAY_COUNT(GraphicsQualityLevels)) return;
+	auto* Display = UNF_DisplaySettingsSubsystem::Get(this);
+	if (!Display) return;
+	if (Display->GetGraphicsQualityLevel() == GraphicsQualityLevels[Index])
+	{
+		// 같은 단계를 다시 골랐거나 콤보박스를 코드에서 맞춘 경우: 다시 적용하지 않는다.
+		RefreshGraphicsQuality();
+		return;
+	}
+	if (bDisplayPending || !Display->SetGraphicsQualityLevel(GraphicsQualityLevels[Index]))
+	{
+		UE_MVVM_SET_PROPERTY_VALUE(GraphicsQualityStatus, FText::FromString(TEXT("해상도 변경을 먼저 유지하거나 복원해 주세요.")));
+		RefreshGraphicsQuality();
+		return;
+	}
+	RefreshGraphicsQuality();
+	UE_MVVM_SET_PROPERTY_VALUE(GraphicsQualityStatus, FText::FromString(FString::Printf(
+		TEXT("그래픽 품질을 '%s'(으)로 적용하고 저장했습니다."), *GraphicsQualityOptions[Index])));
 }
 void UNF_OptionsViewModel::RefreshDisplay()
 {

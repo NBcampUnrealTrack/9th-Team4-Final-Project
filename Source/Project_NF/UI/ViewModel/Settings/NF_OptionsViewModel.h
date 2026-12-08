@@ -121,7 +121,16 @@ public:
 	UPROPERTY(BlueprintReadOnly, FieldNotify) bool bCanApplyFrameRate = false;
 	UPROPERTY(BlueprintReadOnly, FieldNotify) FText Status;
 	UPROPERTY(BlueprintReadOnly, FieldNotify) FText FrameRateStatus;
+
+	/** 그래픽 품질 콤보박스 항목 ("하", "중", "상") */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) TArray<FString> GraphicsQualityOptions;
+	/** 현재 그래픽 품질 위치. 0: 하, 1: 중, 2: 상 */
+	UPROPERTY(BlueprintReadOnly, FieldNotify) int32 GraphicsQualityIndex = INDEX_NONE;
+	UPROPERTY(BlueprintReadOnly, FieldNotify) FText GraphicsQualityStatus;
+	/** 콤보박스 OnSelectionChanged에 바인딩. 고르는 즉시 적용·저장한다. */
+	UFUNCTION(BlueprintCallable, Category="NF|Options|Display") void SelectGraphicsQuality(int32 Index);
 private:
+	void RefreshGraphicsQuality();
 	void RefreshDisplay();
 	void RefreshFrameRateLimit();
 	void UpdateAvailability();

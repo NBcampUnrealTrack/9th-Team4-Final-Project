@@ -1,4 +1,4 @@
-#include "NF_SensitivitySettingsSubsystem.h"
+﻿#include "NF_SensitivitySettingsSubsystem.h"
 
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
@@ -88,8 +88,6 @@ void UNF_SensitivitySettingsSubsystem::SaveIfDirty()
 
 void UNF_SensitivitySettingsSubsystem::LoadSettings()
 {
-	using namespace NF_SensitivitySettings;
-
 	MouseSensitivity = DefaultMouseSensitivity;
 	ZoomSensitivity = DefaultZoomSensitivity;
 	bHasMouseSensitivity = false;
@@ -97,12 +95,12 @@ void UNF_SensitivitySettingsSubsystem::LoadSettings()
 	if (GConfig == nullptr) return;
 
 	float Saved = 0.f;
-	if (GConfig->GetFloat(ConfigSection, MouseKey, Saved, GGameUserSettingsIni))
+	if (GConfig->GetFloat(NF_SensitivitySettings::ConfigSection, NF_SensitivitySettings::MouseKey, Saved, GGameUserSettingsIni))
 	{
 		MouseSensitivity = FMath::Clamp(Saved, MinMouseSensitivity, MaxMouseSensitivity);
 		bHasMouseSensitivity = true;
 	}
-	if (GConfig->GetFloat(ConfigSection, ZoomKey, Saved, GGameUserSettingsIni))
+	if (GConfig->GetFloat(NF_SensitivitySettings::ConfigSection, NF_SensitivitySettings::ZoomKey, Saved, GGameUserSettingsIni))
 	{
 		ZoomSensitivity = FMath::Clamp(Saved, MinZoomSensitivity, MaxZoomSensitivity);
 		bHasZoomSensitivity = true;
@@ -111,15 +109,13 @@ void UNF_SensitivitySettingsSubsystem::LoadSettings()
 
 void UNF_SensitivitySettingsSubsystem::SaveSettings()
 {
-	using namespace NF_SensitivitySettings;
-
 	if (GConfig == nullptr) return;
 
-	if (bHasMouseSensitivity) GConfig->SetFloat(ConfigSection, MouseKey, MouseSensitivity, GGameUserSettingsIni);
-	else GConfig->RemoveKey(ConfigSection, MouseKey, GGameUserSettingsIni);
+	if (bHasMouseSensitivity) GConfig->SetFloat(NF_SensitivitySettings::ConfigSection, NF_SensitivitySettings::MouseKey, MouseSensitivity, GGameUserSettingsIni);
+	else GConfig->RemoveKey(NF_SensitivitySettings::ConfigSection, NF_SensitivitySettings::MouseKey, GGameUserSettingsIni);
 
-	if (bHasZoomSensitivity) GConfig->SetFloat(ConfigSection, ZoomKey, ZoomSensitivity, GGameUserSettingsIni);
-	else GConfig->RemoveKey(ConfigSection, ZoomKey, GGameUserSettingsIni);
+	if (bHasZoomSensitivity) GConfig->SetFloat(NF_SensitivitySettings::ConfigSection, NF_SensitivitySettings::ZoomKey, ZoomSensitivity, GGameUserSettingsIni);
+	else GConfig->RemoveKey(NF_SensitivitySettings::ConfigSection, NF_SensitivitySettings::ZoomKey, GGameUserSettingsIni);
 
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
