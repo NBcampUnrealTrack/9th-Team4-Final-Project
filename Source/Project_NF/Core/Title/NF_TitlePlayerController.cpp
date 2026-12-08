@@ -4,7 +4,12 @@
 #include "Core/Audio/NF_AudioSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/MessageDialog.h"
+#include "OnlineSubsystem.h"
 #include "Project_NF.h"
+#include "steam/steam_api.h"
 #include "Sound/SoundBase.h"
 #include "UI/System/NF_UIManagerSubsystem.h"
 #include "UI/Widget/Title/NF_TitleWidget.h"
@@ -13,6 +18,7 @@ ANF_TitlePlayerController::ANF_TitlePlayerController()
 {
 	TitleWidgetClass = UNF_TitleWidget::StaticClass();
 	NextLevel = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/Level/L_Lobby.L_Lobby")));
+	SteamRequiredWidgetClass = TSoftClassPtr<UUserWidget>(FSoftObjectPath(TEXT("/Game/ProjectNF/Dev/UI/BluePrint/Title/WBP_SteamRequired.WBP_SteamRequired_C")));
 	bShowMouseCursor = true;
 }
 
@@ -76,8 +82,63 @@ void ANF_TitlePlayerController::HandleTitleConfirmed()
 	}
 }
 
+void ANF_TitlePlayerController::ShowSteamRequiredNotice()
+{
+	// 게임 안 안내 창(WBP)을 띄운다. 창의 버튼이나 Enter/Esc로 종료한다.
+	const TSubclassOf<UUserWidget> NoticeClass = SteamRequiredWidgetClass.LoadSynchronous();
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	UNF_UIManagerSubsystem* UIManager = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UNF_UIManagerSubsystem>() : nullptr;
+	if (NoticeClass && IsValid(UIManager) && UIManager->PushScreen(NoticeClass, ENF_ScreenInputMode::UIOnly, false))
+	{
+		return;
+	}
+
+	// WBP를 못 띄우면 Windows 안내 창으로 대신 알리고 종료한다.
+	UE_LOG(LogProject_NF, Warning, TEXT("Steam notice widget could not be shown; using a system message box."));
+	FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(
+		TEXT("Steam과 연동되어 있지 않습니다.\n\nSteam을 실행해 로그인한 뒤 게임을 다시 시작해 주세요.\n(게임이 켜진 뒤에 Steam을 켜면 연동되지 않습니다.)")),
+		FText::FromString(TEXT("Steam 연동 필요")));
+	UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+}
+
+bool ANF_TitlePlayerController::IsSteamReadyForLobby(FString& OutReason)
+{
+	// 게임 시작 때 Steam이 꺼져 있으면 기본 온라인 기능이 NULL로 정해지고, 나중에 Steam을 켜도 바뀌지 않는다.
+	// 그 상태로 로비에 들어가면 매칭이 Steam이 아니라 오프라인 기능으로 돌아 아무와도 매칭되지 않는다.
+	const IOnlineSubsystem* DefaultSubsystem = IOnlineSubsystem::Get();
+	const FName DefaultName = DefaultSubsystem ? DefaultSubsystem->GetSubsystemName() : NAME_None;
+	if (DefaultName != STEAM_SUBSYSTEM)
+	{
+		OutReason = FString::Printf(TEXT("default online subsystem is %s"), *DefaultName.ToString());
+		return false;
+	}
+	if (SteamAPI_GetHSteamUser() == 0 || !SteamUser())
+	{
+		OutReason = TEXT("Steam API is not initialized");
+		return false;
+	}
+	if (!SteamUser()->BLoggedOn())
+	{
+		OutReason = TEXT("Steam user is not logged on");
+		return false;
+	}
+	return true;
+}
+
 void ANF_TitlePlayerController::HandleTitleTransitionFinished()
 {
+	// 에디터(PIE)와 -NFAllowNoSteam 실행은 Steam 없이 테스트할 수 있게 확인하지 않는다.
+	if (!GIsEditor && !FParse::Param(FCommandLine::Get(), TEXT("NFAllowNoSteam")))
+	{
+		FString Reason;
+		if (!IsSteamReadyForLobby(Reason))
+		{
+			UE_LOG(LogProject_NF, Error, TEXT("Steam is not ready (%s). Showing the Steam notice; the game quits from there."), *Reason);
+			ShowSteamRequiredNotice();
+			return;
+		}
+	}
+
 	if (NextLevel.IsNull())
 	{
 		UE_LOG(LogProject_NF, Warning, TEXT("Title NextLevel is not set."));

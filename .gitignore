@@ -760,3 +760,6 @@ Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/normal.uasset
 Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Drone/SceneImport_Drone.uasset
 Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Sonar/M_SonarScan.uasset
 Content/ProjectNF/Dev/GamePlay/Combat/Skill/Active/Search/Sonar/M_SonarSilluete.uasset
+
+# 서버 명부 쓰기 키 (절대 커밋 금지)
+**/ServerDirectorySecret.txt

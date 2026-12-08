@@ -1,6 +1,7 @@
 #include "Core/Lobby/NF_LobbyCameraDirector.h"
 
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Core/Settings/Customization/NF_CharacterPresetSubsystem.h"
 #include "Core/Match/NF_MatchmakingSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -34,7 +35,18 @@ void ANF_LobbyCameraDirector::BeginPlay()
 	Camera->SetFieldOfView(FieldOfView);
 	ResolveFocusActor();
 	ApplyConfirmedCharacterPreset();
-	RestartIntro();
+
+	// 경기를 마치고 돌아왔으면 진입 인트로를 다시 보여 주지 않고 바로 매칭 시작 화면으로 간다.
+	UGameInstance* GameInstance = GetGameInstance();
+	UNF_MatchmakingSubsystem* Matchmaking = GameInstance ? GameInstance->GetSubsystem<UNF_MatchmakingSubsystem>() : nullptr;
+	if (Matchmaking && Matchmaking->ConsumeReturnedFromMatch())
+	{
+		SkipIntro();
+	}
+	else
+	{
+		RestartIntro();
+	}
 
 	if (LobbyMusic.IsNull())
 	{
@@ -205,6 +217,21 @@ void ANF_LobbyCameraDirector::RestartIntro()
 	bIntroFinishedHandled = false;
 	ApplyCameraTransform(0.0f);
 	TakeViewTarget(true);
+}
+
+void ANF_LobbyCameraDirector::SkipIntro()
+{
+	// 시간을 끝으로 옮기면 Tick이 끝 자세를 유지하고, 아직 처리하지 않은 종료 화면을 다음 틱에 띄운다.
+	ElapsedTime = StartDelay + Duration;
+	bIntroFinishedHandled = false;
+	ApplyCameraTransform(1.0f);
+	TakeViewTarget(true);
+
+	const APlayerController* Controller = GetLocalController();
+	if (ReturnFadeInDuration > 0.0f && Controller && Controller->PlayerCameraManager)
+	{
+		Controller->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, ReturnFadeInDuration, FLinearColor::Black);
+	}
 }
 
 void ANF_LobbyCameraDirector::SetCameraSuspended(const bool bSuspended)

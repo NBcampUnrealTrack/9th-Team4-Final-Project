@@ -5,6 +5,7 @@
 #include "Core/Match/NF_LocalMatchLobbyGameMode.h"
 #include "Core/Match/NF_MatchGameSession.h"
 #include "Core/Match/NF_SteamServerBrowser.h"
+#include "Core/Match/NF_ServerDirectory.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
@@ -253,6 +254,7 @@ void UNF_MatchmakingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LoadServerAddressesByQueue();
 	GConfig->GetBool(TEXT("NF.Matchmaking"), TEXT("bUseSteamServerBrowser"), bUseSteamServerBrowser, GGameIni);
 	GConfig->GetDouble(TEXT("NF.Matchmaking"), TEXT("SteamServerSearchSeconds"), SteamServerSearchSeconds, GGameIni);
+	GConfig->GetDouble(TEXT("NF.Matchmaking"), TEXT("SteamServerRetrySeconds"), SteamServerRetrySeconds, GGameIni);
 	if (IOnlineSubsystem* OnlineSubsystem = Online::GetSubsystem(GetWorld()))
 	{
 		SessionInterface = OnlineSubsystem->GetSessionInterface();
@@ -295,6 +297,7 @@ void UNF_MatchmakingSubsystem::Deinitialize()
 	ResetLobbyMergeState();
 	ResetServerCandidates();
 	SteamServerBrowser.Reset();
+	ServerDirectoryQuery.Reset();
 	CleanupSession();
 	Super::Deinitialize();
 }
@@ -797,7 +800,7 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 		if (bFirstAttempt || bAdvance)
 		{
 			const int32 NextAttempt = bFirstAttempt ? 0 : Attempt + 1;
-			// Steam 서버 목록 검색이 끝날 때까지(최대 SteamServerSearchSeconds) 게시를 미룬다.
+			// 서버 명부(또는 Steam 서버 목록) 검색이 끝날 때까지(최대 SteamServerSearchSeconds) 게시를 미룬다.
 			if (!PrepareServerCandidates(NextAttempt)) return true;
 			if (GetActiveQueueServerAddresses().IsEmpty())
 			{
@@ -826,7 +829,8 @@ bool UNF_MatchmakingSubsystem::TickServerHandoff(float DeltaTime)
 	}
 	// The lobby address proves which server was chosen; a client launched with an explicit
 	// -NFServerAddress= reaches that same server through its own route (its host, the lobby's port).
-	if (!LocalOverrideServerAddress.IsEmpty())
+	// Steam 릴레이 주소(steam.<SteamID>:<포트>)는 어느 네트워크에서나 같은 경로라 IP로 바꾸지 않는다.
+	if (!LocalOverrideServerAddress.IsEmpty() && !Address.StartsWith(TEXT("steam.")))
 	{
 		const FString LocalAddress = ApplyLocalServerHost(Address, LocalOverrideServerAddress);
 		if (!IsServerEndpoint(LocalAddress))
@@ -952,10 +956,16 @@ void UNF_MatchmakingSubsystem::ResetServerCandidates()
 	{
 		SteamServerBrowser->Cancel();
 	}
+	if (ServerDirectoryQuery.IsValid())
+	{
+		ServerDirectoryQuery->Cancel();
+	}
+	bSearchingServerDirectory = false;
 	ServerCandidateState = EServerCandidateState::None;
 	ServerCandidates.Reset();
 	ServerCandidateBaseAttempt = 0;
 	ServerSearchStartTime = 0.0;
+	NextServerSearchTime = 0.0;
 }
 
 bool UNF_MatchmakingSubsystem::PrepareServerCandidates(const int32 NextAttempt)
@@ -965,7 +975,22 @@ bool UNF_MatchmakingSubsystem::PrepareServerCandidates(const int32 NextAttempt)
 	const TArray<FString>* Configured = ServerAddressesByQueue.Find(ActiveQueueDefinition.QueueId);
 	if (ServerCandidateState == EServerCandidateState::None)
 	{
+		// 직전 검색에서 빈 서버가 없었으면 잠시 쉬었다가 다시 검색한다.
+		if (FPlatformTime::Seconds() < NextServerSearchTime) return false;
 		const FString Tag = ANF_MatchGameSession::MakeSteamServerTag(ActiveQueueDefinition.QueueId, ActiveQueueDefinition.RulesVersion, false);
+		// 외부 서버 명부가 설정돼 있으면 그것만 쓴다(서버가 직접 idle/busy를 적으므로 Steam 목록보다 정확하다).
+		if (!NF_ServerDirectory::GetDirectoryUrl().IsEmpty())
+		{
+			if (!ServerDirectoryQuery.IsValid()) ServerDirectoryQuery = MakeShared<FNFServerDirectoryQuery>();
+			if (ServerDirectoryQuery->Start(ActiveQueueDefinition.QueueId, ActiveQueueDefinition.RulesVersion))
+			{
+				bSearchingServerDirectory = true;
+				ServerCandidateState = EServerCandidateState::Searching;
+				ServerSearchStartTime = FPlatformTime::Seconds();
+				return false;
+			}
+			UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Server directory lookup could not start; falling back to the Steam server list."));
+		}
 		if (bUseSteamServerBrowser)
 		{
 			if (!SteamServerBrowser.IsValid()) SteamServerBrowser = MakeShared<FNFSteamServerBrowser>();
@@ -981,16 +1006,61 @@ bool UNF_MatchmakingSubsystem::PrepareServerCandidates(const int32 NextAttempt)
 	else if (ServerCandidateState == EServerCandidateState::Searching)
 	{
 		const bool bTimedOut = FPlatformTime::Seconds() - ServerSearchStartTime >= SteamServerSearchSeconds;
-		if (!SteamServerBrowser.IsValid() || (!SteamServerBrowser->IsComplete() && !bTimedOut)) return false;
-		if (bTimedOut && !SteamServerBrowser->IsComplete())
+		if (bSearchingServerDirectory)
+		{
+			const bool bDirectoryDone = ServerDirectoryQuery.IsValid() && ServerDirectoryQuery->IsComplete();
+			if (!bDirectoryDone && !bTimedOut) return false;
+			// 명부를 아예 읽지 못했으면(네트워크·HTTP 오류, 응답 없음) "빈 서버 0개"로 보지 않고
+			// 이번 검색만 Steam 서버 목록으로 대신 찾는다. 다음 검색은 다시 명부부터 본다.
+			if (!bDirectoryDone || ServerDirectoryQuery->HasFailed())
+			{
+				if (!bDirectoryDone)
+				{
+					UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Server directory lookup timed out after %.0f seconds."), SteamServerSearchSeconds);
+				}
+				if (ServerDirectoryQuery.IsValid()) ServerDirectoryQuery->Cancel();
+				bSearchingServerDirectory = false;
+				const FString Tag = ANF_MatchGameSession::MakeSteamServerTag(ActiveQueueDefinition.QueueId, ActiveQueueDefinition.RulesVersion, false);
+				if (bUseSteamServerBrowser)
+				{
+					if (!SteamServerBrowser.IsValid()) SteamServerBrowser = MakeShared<FNFSteamServerBrowser>();
+					if (SteamServerBrowser->Start(Tag))
+					{
+						UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Server directory unavailable; searching the Steam server list instead."));
+						ServerSearchStartTime = FPlatformTime::Seconds();
+						return false;
+					}
+				}
+				// Steam 목록도 쓸 수 없으면 잠시 뒤 명부부터 다시 찾는다(전체 제한시간 안에서).
+				ServerCandidateState = EServerCandidateState::None;
+				NextServerSearchTime = FPlatformTime::Seconds() + SteamServerRetrySeconds;
+				UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Server directory unavailable and no Steam server list; retrying in %.0f seconds."),
+					SteamServerRetrySeconds);
+				return false;
+			}
+		}
+		else if (!SteamServerBrowser.IsValid() || (!SteamServerBrowser->IsComplete() && !bTimedOut)) return false;
+		if (!bSearchingServerDirectory && bTimedOut && !SteamServerBrowser->IsComplete())
 		{
 			UE_LOG(LogProject_NF, Warning, TEXT("[MatchHandoff] Steam server search timed out after %.0f seconds; using servers found so far."), SteamServerSearchSeconds);
 		}
 	}
 
-	// Steam에서 찾은 빈 서버(핑 순)를 먼저, 설정 주소를 뒤에 붙인다. 설정 주소는 Steam이 안 될 때의 안전장치다.
+	// 명부(또는 Steam 목록)에서 찾은 빈 서버를 먼저, 설정 주소를 뒤에 붙인다. 설정 주소는 검색이 안 될 때의 안전장치다.
 	ServerCandidates.Reset();
-	if (SteamServerBrowser.IsValid() && ServerCandidateState == EServerCandidateState::Searching)
+	if (bSearchingServerDirectory && ServerCandidateState == EServerCandidateState::Searching)
+	{
+		if (ServerDirectoryQuery.IsValid())
+		{
+			for (const FString& Address : ServerDirectoryQuery->GetResults())
+			{
+				ServerCandidates.AddUnique(Address);
+			}
+			ServerDirectoryQuery->Cancel();
+		}
+		bSearchingServerDirectory = false;
+	}
+	else if (SteamServerBrowser.IsValid() && ServerCandidateState == EServerCandidateState::Searching)
 	{
 		for (const FNFSteamServerBrowser::FFoundServer& Found : SteamServerBrowser->GetResults())
 		{
@@ -998,7 +1068,18 @@ bool UNF_MatchmakingSubsystem::PrepareServerCandidates(const int32 NextAttempt)
 		}
 		SteamServerBrowser->Cancel();
 	}
-	const int32 SteamFoundCount = ServerCandidates.Num();
+	const int32 FoundCount = ServerCandidates.Num();
+	const bool bSearched = ServerCandidateState == EServerCandidateState::Searching;
+	if (bSearched && FoundCount == 0 && (!Configured || Configured->IsEmpty()))
+	{
+		// 서버 주소는 명부(또는 Steam 목록) 검색으로만 얻는다. 매치가 끝난 서버는 재시작 후 다시 등록되기까지 시간이 걸리고,
+		// 다른 그룹이 쓰는 서버는 busy라 검색에서 빠진다. 빈 서버가 보일 때까지 다시 검색한다(전체 제한시간 안에서).
+		ServerCandidateState = EServerCandidateState::None;
+		NextServerSearchTime = FPlatformTime::Seconds() + SteamServerRetrySeconds;
+		UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] No idle %s server listed yet; searching again in %.0f seconds."),
+			*ActiveQueueDefinition.QueueId.ToString(), SteamServerRetrySeconds);
+		return false;
+	}
 	if (Configured)
 	{
 		for (const FString& Address : *Configured)
@@ -1008,8 +1089,8 @@ bool UNF_MatchmakingSubsystem::PrepareServerCandidates(const int32 NextAttempt)
 	}
 	ServerCandidateState = EServerCandidateState::Ready;
 	ServerCandidateBaseAttempt = NextAttempt;
-	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Queue %s server candidates (%d from Steam): %s"),
-		*ActiveQueueDefinition.QueueId.ToString(), SteamFoundCount, *FString::Join(ServerCandidates, TEXT(", ")));
+	UE_LOG(LogProject_NF, Display, TEXT("[MatchHandoff] Queue %s server candidates (%d found): %s"),
+		*ActiveQueueDefinition.QueueId.ToString(), FoundCount, *FString::Join(ServerCandidates, TEXT(", ")));
 	return true;
 }
 
@@ -1074,7 +1155,7 @@ void UNF_MatchmakingSubsystem::HandleServerConnectFailure(UWorld* FailedWorld, c
 	NextServerAttemptTime = FPlatformTime::Seconds() + (bWrapsAround ? AllServersBusyRetrySeconds : 0.0);
 	if (bWrapsAround && bIsLobbyLeader)
 	{
-		// 후보를 한 바퀴 다 돌았으면 다음 바퀴 전에 Steam 목록을 새로 검색한다(새로 뜬 서버·풀린 서버 반영).
+		// 후보를 한 바퀴 다 돌았으면 다음 바퀴 전에 서버 명부(또는 Steam 목록)를 새로 검색한다(새로 뜬 서버·풀린 서버 반영).
 		ResetServerCandidates();
 	}
 	bServerTravelRequested = false;
@@ -1143,9 +1224,18 @@ bool UNF_MatchmakingSubsystem::RequestReturnToMatchmaking(const FNF_MatchResult&
 	// The server RPC may precede GameState replication. Do not require Finished here.
 	if (bCompletionHandled) return true;
 
-	FString MenuMap;
-	GConfig->GetString(TEXT("/Script/EngineSettings.GameMapsSettings"), TEXT("GameDefaultMap"), MenuMap, GEngineIni);
-	const FString MenuPackage = FSoftObjectPath(MenuMap).GetLongPackageName();
+	// 경기가 끝나면 타이틀이 아니라 로비로 돌려보낸다. [NF.Matchmaking] MatchReturnMap으로 바꿀 수 있고,
+	// 그 맵이 없으면 GameDefaultMap(타이틀)으로 돌아간다.
+	FString MenuMap = TEXT("/Game/ProjectNF/Dev/Level/L_Lobby.L_Lobby");
+	GConfig->GetString(TEXT("NF.Matchmaking"), TEXT("MatchReturnMap"), MenuMap, GGameIni);
+	FString MenuPackage = FSoftObjectPath(MenuMap).GetLongPackageName();
+	const bool bReturnMapExists = !MenuPackage.IsEmpty() && FPackageName::DoesPackageExist(MenuPackage);
+	if (!bReturnMapExists)
+	{
+		UE_LOG(LogProject_NF, Warning, TEXT("Match return map is missing (%s). Falling back to GameDefaultMap."), *MenuMap);
+		GConfig->GetString(TEXT("/Script/EngineSettings.GameMapsSettings"), TEXT("GameDefaultMap"), MenuMap, GEngineIni);
+		MenuPackage = FSoftObjectPath(MenuMap).GetLongPackageName();
+	}
 	if (MenuPackage.IsEmpty() || !FPackageName::DoesPackageExist(MenuPackage))
 	{
 		UE_LOG(LogProject_NF, Error, TEXT("Match return requires an existing GameDefaultMap: %s"), *MenuMap);
@@ -1164,8 +1254,17 @@ bool UNF_MatchmakingSubsystem::RequestReturnToMatchmaking(const FNF_MatchResult&
 
 	// Only local OSS membership is cleaned here; the dedicated server owns its shutdown.
 	RetryCompletedMatchCleanup();
+	// 타이틀로 대신 돌아가는 경우에는 표시하지 않는다(타이틀 → 로비 진입은 인트로를 그대로 보여 준다).
+	bReturnedFromMatch = bReturnMapExists;
 	UGameplayStatics::OpenLevel(this, FName(*MenuPackage), true);
 	return true;
+}
+
+bool UNF_MatchmakingSubsystem::ConsumeReturnedFromMatch()
+{
+	const bool bReturned = bReturnedFromMatch;
+	bReturnedFromMatch = false;
+	return bReturned;
 }
 
 bool UNF_MatchmakingSubsystem::IsReadyForMatchmakingAfterReturn() const
