@@ -19,7 +19,23 @@
 #include "Core/Settings/Sensitivity/NF_SensitivitySettingsSubsystem.h"
 #include "Components/Slider.h"
 #include "Components/ComboBoxString.h"
+#include "Components/ScaleBox.h"
 
+namespace NFOptionsCrosshair
+{
+	/**
+	 * 크로스헤어 WBP의 ScaleBox는 HUD에서 해상도와 상관없이 같은 픽셀 크기로 보이도록 화면 배율(DPI)을 무시한다.
+	 * 옵션창 아이콘/미리보기는 버튼과 함께 줄어들어야 하므로 이 사본에서만 배율을 따르게 한다.
+	 */
+	void FollowDPIScale(UUserWidget* CrosshairWidget)
+	{
+		if (!CrosshairWidget || !CrosshairWidget->WidgetTree) return;
+		CrosshairWidget->WidgetTree->ForEachWidget([](UWidget* Widget)
+		{
+			if (UScaleBox* ScaleBox = Cast<UScaleBox>(Widget)) ScaleBox->SetIgnoreInheritedScale(false);
+		});
+	}
+}
 void UNF_OptionsWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
@@ -163,6 +179,7 @@ void UNF_OptionsWidget::BuildCrosshairPresets()
 		{
 			if (UUserWidget* Icon = CreateWidget<UUserWidget>(this, IconClass))
 			{
+				NFOptionsCrosshair::FollowDPIScale(Icon);
 				Icon->SetRenderScale(FVector2D(CrosshairPresetIconScale));
 				Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
 				if (USizeBoxSlot* IconSlot = Cast<USizeBoxSlot>(Box->AddChild(Icon)))
@@ -220,6 +237,7 @@ void UNF_OptionsWidget::RefreshCrosshairSelection()
 
 	CrosshairPreviewWidget = CreateWidget<UUserWidget>(this, PreviewClass);
 	if (!CrosshairPreviewWidget) return;
+	NFOptionsCrosshair::FollowDPIScale(CrosshairPreviewWidget);
 	CrosshairPreviewWidget->SetRenderScale(FVector2D(CrosshairPreviewScale));
 	CrosshairPreviewWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 	UPanelSlot* PreviewSlot = CrosshairPreview->AddChild(CrosshairPreviewWidget);

@@ -51,7 +51,7 @@ public:
 	virtual bool FireProjectile();
 	virtual bool HasPendingShots() const { return false; }
 	virtual void CancelPendingShots() {}
-	// 서버에서 호출하며, 사운드용 GameplayCue를 통해 클라이언트에서 재생한다.
+	// 서버에서 판정하고, 소유 클라이언트에서만 빈 탄창 사운드를 재생한다.
 	void PlayEmptyFireSound();
 	virtual bool CanFire() const;
 	virtual float GetFireInterval() const;
@@ -109,6 +109,9 @@ protected:
 	float RecoilMultiplier = 1.f;
 	
 private:
+	UFUNCTION(Client, Unreliable)
+	void ClientRPCPlayEmptyFireSound(class USoundBase* Sound);
+
 	// 총알 액터의 수명과 무관하게 발사 정보를 전달한다. 각 화면은 총구부터 로컬 이동한다.
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPlayProjectiles(UNF_WeaponDataAsset* ShotData, const FTransform& MuzzleTransform,
