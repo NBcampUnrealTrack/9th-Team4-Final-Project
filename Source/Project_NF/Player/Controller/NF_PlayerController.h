@@ -50,7 +50,7 @@ protected:
 private:
 	void ConfigDataAsset();
 	void ConfigBindDelegate();
-	float GetMouseSensitive();
+
 	
 
 	
@@ -80,13 +80,13 @@ public:
 	
 	float MouseSensitive = 1.0f;
 	float SR_ZoomSensitive = 0.5f;
+	float GetMouseSensitive();
 	
 	void OnToggleZoomChanged(bool bNewIsToggleZoom);
 	
 	void InputConfig();
 	
 	void BindInputButton();
-	
 	
 	
 	void TryAction(ENF_PlayerActionType PlayerActionType);

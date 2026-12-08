@@ -10,6 +10,8 @@ class UWidget;
 class UPanelWidget;
 class UContentWidget;
 class UNF_OptionsCrosshairPresetClickHandler;
+class USlider;
+class UComboBoxString;
 
 /** Parent of the designer-authored WBP. Does not construct a widget tree. */
 UCLASS(Abstract, Blueprintable)
@@ -67,6 +69,27 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") FLinearColor CrosshairPresetNormalTint = FLinearColor(1.f, 1.f, 1.f, 1.f);
 	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") FLinearColor CrosshairPresetSelectedTint = FLinearColor(0.2f, 0.85f, 1.f, 1.f);
 #pragma endregion
+
+#pragma region GraphicsQuality
+	// 화면 탭: 그래픽 품질 하/중/상. 항목 채우기·선택 표시·적용을 C++에서 처리하므로 WBP는 배치만 하면 된다.
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UComboBoxString> Combo_GraphicsQuality;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_GraphicsQualityStatus;
+#pragma endregion
+
+#pragma region Sensitivity
+	// 크로스헤어 탭 아래쪽: 마우스 감도 / 줌(스나이퍼 줌) 감도. 범위는 NF_SensitivitySettingsSubsystem이 정한다.
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<USlider> Slider_MouseSensitivity;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_MouseSensitivityValue;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<USlider> Slider_ZoomSensitivity;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_ZoomSensitivityValue;
+	/** 두 감도를 기본값으로 되돌린다. */
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UButton> Btn_SensitivityReset;
+
+	/** 슬라이더 한 칸 크기 / 값 표시 소수점 자리수 */
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Sensitivity") float MouseSensitivityStep = 0.05f;
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Sensitivity") float ZoomSensitivityStep = 0.01f;
+	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Sensitivity") int32 SensitivityFractionDigits = 2;
+#pragma endregion
 private:
 	/** SelectedTabIndex에 맞춰 탭 글자색과 강조선을 바꾼다. */
 	void RefreshTabVisuals();
@@ -82,6 +105,20 @@ private:
 	/** 선택된 버튼 강조, 미리보기, 이름 갱신 */
 	void RefreshCrosshairSelection();
 	void HandleCrosshairPresetClicked(int32 Index);
+
+	/** 콤보박스 항목/선택과 안내 문구를 ViewModel 값으로 맞춘다. */
+	void RefreshGraphicsQualityWidgets();
+	UFUNCTION() void HandleGraphicsQualitySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
+	bool bSyncingGraphicsQuality = false;
+
+	/** 슬라이더 범위/값과 값 표시를 서브시스템 값으로 맞춘다. */
+	void RefreshSensitivityWidgets();
+	UFUNCTION() void HandleMouseSensitivityChanged(float Value);
+	UFUNCTION() void HandleZoomSensitivityChanged(float Value);
+	/** 드래그가 끝나면 ini에 저장한다(드래그 중에는 값만 적용). */
+	UFUNCTION() void HandleSensitivityCaptureEnd();
+	UFUNCTION() void HandleSensitivityResetClicked();
+	FDelegateHandle SensitivityChangedHandle;
 
 	UPROPERTY(Transient) TObjectPtr<UNF_OptionsViewModel> OptionsViewModel;
 	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> CrosshairPresetButtons;
