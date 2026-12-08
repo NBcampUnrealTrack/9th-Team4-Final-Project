@@ -28,11 +28,4 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sockets", meta=(EditCondition="bAttachArmorToSockets"))
 	FName BottomSocketName = TEXT("pelvis");
 
-	// physics asset 의 본 컨테이너
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Regions")
-	TMap<FName, ENF_ArmorSlot> BoneToSlot;
-
-	// 피격을 담당할 메시 -> VisualMesh
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Regions")
-	FName HitMeshComponentName;
 };

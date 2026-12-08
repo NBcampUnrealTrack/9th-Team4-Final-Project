@@ -18,7 +18,7 @@ class PROJECT_NF_API UNF_HitRegionComponent : public UActorComponent
 public:
 	UNF_HitRegionComponent();
 
-	// 미지정 시 기존 Armor Config의 본/메시 설정과 기본 배율(머리 2배)을 사용한다.
+	// 피격 설정의 유일한 출처. 미지정 시 Unknown 부위와 1배 피해를 사용한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit Region")
 	TObjectPtr<UNF_HitRegionDataAsset> HitRegionData;
 
@@ -26,11 +26,11 @@ public:
 	FGameplayTag ResolveHitRegion(const FHitResult& Hit) const;
 
 	float GetDamageMultiplier(const FGameplayEffectSpec& Spec) const;
-	void ConfigureProjectileCollision();
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
+	void ConfigureProjectileCollision();
 	USkeletalMeshComponent* GetHitMesh() const;
 };

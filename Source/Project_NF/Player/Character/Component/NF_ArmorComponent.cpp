@@ -1,6 +1,5 @@
 #include "NF_ArmorComponent.h"
 #include "GamePlay/Armor/Data/NF_ArmorComponentConfigDataAsset.h"
-#include "GamePlay/Combat/Component/NF_HitRegionComponent.h"
 #include "GamePlay/Armor/NF_ArmorBase.h"
 #include "GamePlay/Armor/Data/NF_ArmorDataAsset.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -32,7 +31,6 @@ void UNF_ArmorComponent::BeginPlay()
 	if (IsValid(Character) == false || Character->HasAuthority() == false)
 		return;
 
-	ConfigureProjectileCollision();
 
 	for (const TSubclassOf<ANF_ArmorBase>& ArmorClass : Config->DefaultArmorClasses)
 	{
@@ -132,18 +130,6 @@ bool UNF_ArmorComponent::EquipArmor(ANF_ArmorBase* NewArmor)
 	return true;
 }
 
-ENF_ArmorSlot UNF_ArmorComponent::ResolveHitRegion(FName BoneName) const
-{
-	if (IsValid(Config) == false || BoneName.IsNone())
-		return ENF_ArmorSlot::Unknown;
-	
-	const USkeletalMeshComponent* HitMesh = GetHitMesh();
-	if (IsValid(HitMesh) == false || HitMesh->GetBoneIndex(BoneName) == INDEX_NONE)
-		return ENF_ArmorSlot::Unknown;
-
-	const ENF_ArmorSlot* Slot = Config->BoneToSlot.Find(BoneName);
-	return Slot ? *Slot : ENF_ArmorSlot::Unknown;
-}
 
 float UNF_ArmorComponent::GetAdditionalDefenseForSlot(ENF_ArmorSlot Slot) const
 {
@@ -231,50 +217,6 @@ void UNF_ArmorComponent::RefreshArmorDefence()
 		DefenceASC = ASC;
 		DefenceEffectHandle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 	}
-}
-
-USkeletalMeshComponent* UNF_ArmorComponent::GetHitMesh() const
-{
-	if (IsValid(Config) == false)
-		return nullptr;
-
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	
-	if (Character == nullptr)
-		return nullptr;
-	
-	if (Config->HitMeshComponentName.IsNone()) 
-		return Character->GetMesh();
-	
-	TInlineComponentArray<USkeletalMeshComponent*> Meshes(Character);
-	
-	for (USkeletalMeshComponent* Mesh : Meshes)
-		if (Mesh->GetFName() == Config->HitMeshComponentName) return Mesh;
-	
-	return nullptr;
-}
-
-void UNF_ArmorComponent::ConfigureProjectileCollision()
-{
-	// BeginPlay 순서와 관계없이 새 컴포넌트의 설정을 우선한다.
-	if (UNF_HitRegionComponent* HitRegions = GetOwner()->FindComponentByClass<UNF_HitRegionComponent>())
-	{
-		HitRegions->ConfigureProjectileCollision();
-		return;
-	}
-	USkeletalMeshComponent* HitMesh = GetHitMesh();
-	
-	if (IsValid(HitMesh) == false || HitMesh->GetPhysicsAsset() == nullptr)
-		return;
-	
-	TInlineComponentArray<UPrimitiveComponent*> Primitives(GetOwner());
-	for (UPrimitiveComponent* Primitive : Primitives)
-		Primitive->SetCollisionResponseToChannel(NF_WeaponProjectileChannel, Primitive == HitMesh ? ECR_Block : ECR_Ignore);
-	if (HitMesh->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
-		HitMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	else if (HitMesh->GetCollisionEnabled() == ECollisionEnabled::PhysicsOnly)
-		HitMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	HitMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 }
 
 ANF_ArmorBase* UNF_ArmorComponent::UnequipArmor(ENF_ArmorSlot Slot)

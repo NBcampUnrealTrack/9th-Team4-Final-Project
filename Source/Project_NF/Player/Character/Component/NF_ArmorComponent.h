@@ -29,8 +29,6 @@ public:
 	UFUNCTION(BlueprintPure, Category="Armor")
 	ANF_ArmorBase* GetEquippedArmor(ENF_ArmorSlot Slot) const;
 
-	UFUNCTION(BlueprintPure, Category="Armor|Hit Regions")
-	ENF_ArmorSlot ResolveHitRegion(FName BoneName) const;
 
 	UFUNCTION(BlueprintPure, Category="Armor|Hit Regions")
 	float GetAdditionalDefenseForSlot(ENF_ArmorSlot Slot) const;
@@ -43,7 +41,6 @@ public:
 
 	void ClearArmorDefence();
 	
-	class USkeletalMeshComponent* GetHitMesh() const;
 
 	FNF_OnEquippedArmorChanged OnEquippedArmorChanged;
 
@@ -61,7 +58,6 @@ protected:
 	void OnRep_EquippedArmors();
 
 private:
-	void ConfigureProjectileCollision();
 	FName GetSocketName(ENF_ArmorSlot Slot) const;
 	class ANF_ArmorBase* UnequipArmorInternal(ENF_ArmorSlot Slot);
 	bool bChangingArmor = false;

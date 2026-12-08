@@ -5,7 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameplayEffect.h"
-#include "Player/Character/Component/NF_ArmorComponent.h"
+#include "GamePlay/Armor/Data/NF_ArmorTypes.h"
 
 UNF_HitRegionComponent::UNF_HitRegionComponent()
 {
@@ -15,6 +15,7 @@ UNF_HitRegionComponent::UNF_HitRegionComponent()
 void UNF_HitRegionComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
 	ConfigureProjectileCollision();
 }
 
@@ -36,11 +37,6 @@ USkeletalMeshComponent* UNF_HitRegionComponent::GetHitMesh() const
 		}
 		return nullptr;
 	}
-	// 기존 에셋을 변경하지 않고 단계적으로 이전하기 위한 호환 경로.
-	if (const UNF_ArmorComponent* Armor = GetOwner()->FindComponentByClass<UNF_ArmorComponent>())
-	{
-		return Armor->GetHitMesh();
-	}
 	return nullptr;
 }
 
@@ -61,17 +57,6 @@ FGameplayTag UNF_HitRegionComponent::ResolveHitRegion(const FHitResult& Hit) con
 		return NFTag_Armor::Hit_Region_Unknown;
 	}
 	
-	if (const UNF_ArmorComponent* Armor = GetOwner()->FindComponentByClass<UNF_ArmorComponent>())
-	{
-		switch (Armor->ResolveHitRegion(Hit.BoneName))
-		{
-		case ENF_ArmorSlot::HeadArmor: return NFTag_Armor::Hit_Region_Head;
-		case ENF_ArmorSlot::BodyArmor: return NFTag_Armor::Hit_Region_Body;
-		case ENF_ArmorSlot::LegArmor: return NFTag_Armor::Hit_Region_Leg;
-		default: break;
-		}
-	}
-	
 	return NFTag_Armor::Hit_Region_Unknown;
 }
 
@@ -81,16 +66,19 @@ float UNF_HitRegionComponent::GetDamageMultiplier(const FGameplayEffectSpec& Spe
 	if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority() || Spec.GetPeriod() > 0.0f
 		|| !Spec.GetDynamicAssetTags().HasTagExact(NFTag_AttackType::Attack_Type_Weapon)) return 1.0f;
 	
-	const FHitResult* Hit = Spec.GetContext().GetHitResult();
-	if (!Hit) return 1.0f;
-	
-	const FGameplayTag Region = ResolveHitRegion(*Hit);
-	if (!Spec.GetDynamicAssetTags().HasTagExact(Region)) return 1.0f;
-	
-	const UNF_HitRegionDataAsset* Settings = HitRegionData;
-	if (!IsValid(Settings)) Settings = GetDefault<UNF_HitRegionDataAsset>();
-	
-	return Settings->GetDamageMultiplier(Region);
+	if (!IsValid(HitRegionData)) return 1.0f;
+
+	// 서버에서 확정한 부위를 사용한다. 충돌 본을 다시 판정하지 않는다.
+	FGameplayTag MatchedRegion;
+	for (const auto& Entry : HitRegionData->RegionDamageMultipliers)
+	{
+		if (!Entry.Key.IsValid() || Entry.Key == NFTag_Armor::Hit_Region_Unknown) continue;
+		if (!Spec.GetDynamicAssetTags().HasTagExact(Entry.Key)) continue;
+		// 여러 부위가 담긴 잘못된 Spec은 맵 순서에 의존하지 않고 기본 피해를 적용한다.
+		if (MatchedRegion.IsValid()) return 1.0f;
+		MatchedRegion = Entry.Key;
+	}
+	return HitRegionData->GetDamageMultiplier(MatchedRegion);
 }
 
 void UNF_HitRegionComponent::ConfigureProjectileCollision()
