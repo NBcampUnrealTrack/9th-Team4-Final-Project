@@ -44,15 +44,18 @@ public class Project_NF : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {"CoreOnline", "OnlineSubsystem", "OnlineSubsystemUtils", "EngineCameras" });
 		PrivateDependencyModuleNames.Add("Niagara");
 		PrivateDependencyModuleNames.Add("EngineSettings"); // UGameMapsSettings: dedicated server Match Map
+		PrivateDependencyModuleNames.AddRange(new string[] { "HTTP", "Json" }); // 외부 서버 명부(NF_ServerDirectory)
 		PrivateDependencyModuleNames.AddRange(new string[] {"CoreOnline", "OnlineSubsystem", "OnlineSubsystemUtils", "EngineCameras", "Niagara" });
 		if (Target.bBuildEditor)
 		{
 			PrivateDependencyModuleNames.AddRange(new string[] { "StateTreeEditorModule", "PropertyBindingUtils", "UnrealEd", "AssetRegistry",
-				"AnimationModifierLibrary" }); // editor-only (depends on UnrealEd); must stay out of Server/Game targets
+				"AnimationModifierLibrary", "UMGEditor", "BlueprintGraph" }); // editor-only (depends on UnrealEd); must stay out of Server/Game targets
 		}
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
 		
 		DynamicallyLoadedModuleNames.Add("OnlineSubsystemSteam");
+		// FOnlineSubsystemSteam::TriggerOnSteamServerLoginCompletedDelegates(헤더 인라인)만 쓰므로 링크 없이 헤더 경로만 추가한다.
+		PrivateIncludePathModuleNames.Add("OnlineSubsystemSteam");
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Project_NF"

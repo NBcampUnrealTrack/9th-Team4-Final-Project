@@ -442,7 +442,7 @@ void UNF_TrinketCustomizeWidget::ShowWeaponOnStage(const int32 WeaponIndex)
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		Stage = World->SpawnActor<ANF_TrinketPreviewStage>(ANF_TrinketPreviewStage::StaticClass(),
-			ANF_TrinketPreviewStage::GetDefaultSpawnOffset(), FRotator::ZeroRotator, Params);
+			ANF_TrinketPreviewStage::FindSpawnTransform(World), Params);
 	}
 	ANF_TrinketPreviewStage* PreviewStage = Stage.Get();
 	if (PreviewStage == nullptr)

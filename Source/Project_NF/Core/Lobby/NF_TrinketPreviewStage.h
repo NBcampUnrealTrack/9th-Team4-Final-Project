@@ -15,6 +15,7 @@ class UNF_WeaponDataAsset;
 /**
  * 로비 커스터마이징 화면에서 총과 악세사리를 보여 주는 무대. 커스터마이징 위젯이 런타임에 스폰한다.
  * 총의 오른쪽 옆면(+Y)을 정면에서 비추고, 악세사리가 흔들리도록 총을 천천히 좌우로 흔든다.
+ * 위치는 로비 레벨의 마커 액터(태그 MarkerTag)를 따르므로, 배경 연출은 레벨에서 마커 주변을 꾸며서 바꾼다.
  */
 UCLASS(NotPlaceable)
 class PROJECT_NF_API ANF_TrinketPreviewStage : public AActor
@@ -32,8 +33,14 @@ public:
 	/** 현재 총에 악세사리를 붙인다. nullptr이면 제거한다. */
 	void ShowTrinket(const UNF_TrinketDataAsset* Trinket, const FNF_TrinketMount& Mount);
 
-	/** 커스터마이징 위젯이 스폰 위치로 쓰는 기본 위치(로비 캐릭터 기준). */
-	static FVector GetDefaultSpawnOffset() { return FVector(0.0f, -3000.0f, 300.0f); }
+	/** 로비 레벨에서 무대 위치를 표시하는 마커 액터의 태그. 마커의 위치에 총 중심이, 회전에 무대 방향이 맞춰진다. */
+	static const FName MarkerTag;
+
+	/**
+	 * 무대를 스폰할 트랜스폼. MarkerTag가 달린 액터가 있으면 그 트랜스폼(스케일 제외)을,
+	 * 없으면 레벨 지형과 겹치지 않을 기본 월드 위치를 돌려준다.
+	 */
+	static FTransform FindSpawnTransform(const UWorld* World);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -63,6 +70,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket", meta = (ClampMin = "0.1"))
 	float SwayPeriod = 4.0f;
+
+	/** 총에 초점을 맞추고 뒤 배경을 흐리는 피사계심도. 조리개 값이 작을수록 배경이 더 흐려진다. */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket", meta = (ClampMin = "0.7", ClampMax = "32.0"))
+	float DepthOfFieldFstop = 1.4f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Trinket", meta = (ClampMin = "1.0"))
+	float DepthOfFieldSensorWidth = 36.0f;
 
 private:
 	TWeakObjectPtr<UMeshComponent> TrinketMesh;

@@ -22,7 +22,7 @@ class FNFSteamServerBrowser : public ISteamMatchmakingServerListResponse
 public:
 	struct FFoundServer
 	{
-		/** ip:게임포트 */
+		/** ip:게임포트, Steam 릴레이면 steam.<서버 SteamID>:<게임포트> */
 		FString Address;
 		int32 PingMs = 0;
 		/** 조회 포트에 응답해 현재 idle 상태가 확인된 서버. false면 마스터 서버 목록에만 있는 후순위 후보. */
@@ -47,7 +47,11 @@ private:
 	// Steam API는 내부 잠금을 잡은 채 콜백을 부르므로, 우리 잠금을 쥔 채로 Steam API를 부르지 않는다(교착 방지).
 	mutable FCriticalSection Lock;
 	bool AcceptsRequestLocked(HServerListRequest Request);
+	/** 접속 주소: 일반은 "ip:게임포트", Steam 릴레이는 "steam.<서버 SteamID>:<게임포트>". 만들 수 없으면 빈 문자열. */
+	static FString MakeServerAddress(const gameserveritem_t& Details, bool bRelay);
 	HServerListRequest ActiveRequest = nullptr;
+	/** 검색 시작 시(게임 스레드) 정해 두고 Steam 콜백 스레드에서 읽는다. */
+	bool bRelayAddresses = false;
 	bool bAwaitingRequest = false;
 	FString ExpectedTag;
 	TArray<FFoundServer> Results;

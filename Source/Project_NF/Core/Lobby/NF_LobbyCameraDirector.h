@@ -32,6 +32,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NF|Lobby")
 	void RestartIntro();
 
+	/** 연출을 건너뛰고 끝 자세에서 시작한다. 다음 틱에 연출 종료 화면(매칭 시작)이 뜬다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|Lobby")
+	void SkipIntro();
+
 	UFUNCTION(BlueprintPure, Category = "NF|Lobby")
 	bool IsIntroFinished() const { return ElapsedTime >= StartDelay + Duration; }
 
@@ -121,6 +125,10 @@ protected:
 	/** 가감속 세기. 클수록 처음과 끝이 더 부드럽다. */
 	UPROPERTY(EditAnywhere, Category = "NF|Lobby|Timing", meta = (ClampMin = "1.0"))
 	float EaseExponent = 2.5f;
+
+	/** 경기를 마치고 돌아왔을 때 인트로 대신 끝 자세에서 화면을 밝히는 시간. 0이면 바로 보여 준다. */
+	UPROPERTY(EditAnywhere, Category = "NF|Lobby|Timing", meta = (ClampMin = "0.0"))
+	float ReturnFadeInDuration = 0.6f;
 
 	UPROPERTY(EditAnywhere, Category = "NF|Lobby|Camera", meta = (ClampMin = "5.0", ClampMax = "170.0"))
 	float FieldOfView = 45.0f;
