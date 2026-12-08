@@ -16,6 +16,8 @@
 #include "Blueprint/WidgetTree.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Core/Settings/Crosshair/NF_CrosshairSettingsSubsystem.h"
+#include "Core/Settings/Sensitivity/NF_SensitivitySettingsSubsystem.h"
+#include "Components/Slider.h"
 
 void UNF_OptionsWidget::NativeOnInitialized()
 {
@@ -27,6 +29,78 @@ void UNF_OptionsWidget::NativeOnInitialized()
 	if (Btn_CrosshairTab) Btn_CrosshairTab->OnClicked.AddDynamic(this, &ThisClass::HandleCrosshairTabClicked);
 	if (Btn_CrosshairReset) Btn_CrosshairReset->OnClicked.AddDynamic(this, &ThisClass::HandleCrosshairResetClicked);
 	if (CrosshairPresetButtonTemplate) CrosshairPresetButtonTemplate->SetVisibility(ESlateVisibility::Collapsed);
+
+	if (Slider_MouseSensitivity)
+	{
+		Slider_MouseSensitivity->OnValueChanged.AddDynamic(this, &ThisClass::HandleMouseSensitivityChanged);
+		Slider_MouseSensitivity->OnMouseCaptureEnd.AddDynamic(this, &ThisClass::HandleSensitivityCaptureEnd);
+		Slider_MouseSensitivity->OnControllerCaptureEnd.AddDynamic(this, &ThisClass::HandleSensitivityCaptureEnd);
+	}
+	if (Slider_ZoomSensitivity)
+	{
+		Slider_ZoomSensitivity->OnValueChanged.AddDynamic(this, &ThisClass::HandleZoomSensitivityChanged);
+		Slider_ZoomSensitivity->OnMouseCaptureEnd.AddDynamic(this, &ThisClass::HandleSensitivityCaptureEnd);
+		Slider_ZoomSensitivity->OnControllerCaptureEnd.AddDynamic(this, &ThisClass::HandleSensitivityCaptureEnd);
+	}
+	if (Btn_SensitivityReset) Btn_SensitivityReset->OnClicked.AddDynamic(this, &ThisClass::HandleSensitivityResetClicked);
+}
+void UNF_OptionsWidget::RefreshSensitivityWidgets()
+{
+	const UNF_SensitivitySettingsSubsystem* Settings = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer());
+	if (!Settings) return;
+
+	FNumberFormattingOptions Format;
+	Format.MinimumFractionalDigits = SensitivityFractionDigits;
+	Format.MaximumFractionalDigits = SensitivityFractionDigits;
+
+	const float Mouse = Settings->GetDisplayedMouseSensitivity();
+	if (Slider_MouseSensitivity)
+	{
+		Slider_MouseSensitivity->SetMinValue(Settings->GetMinMouseSensitivity());
+		Slider_MouseSensitivity->SetMaxValue(Settings->GetMaxMouseSensitivity());
+		Slider_MouseSensitivity->SetStepSize(MouseSensitivityStep);
+		Slider_MouseSensitivity->SetValue(Mouse);
+	}
+	if (Text_MouseSensitivityValue) Text_MouseSensitivityValue->SetText(FText::AsNumber(Mouse, &Format));
+
+	const float Zoom = Settings->GetDisplayedZoomSensitivity();
+	if (Slider_ZoomSensitivity)
+	{
+		Slider_ZoomSensitivity->SetMinValue(Settings->GetMinZoomSensitivity());
+		Slider_ZoomSensitivity->SetMaxValue(Settings->GetMaxZoomSensitivity());
+		Slider_ZoomSensitivity->SetStepSize(ZoomSensitivityStep);
+		Slider_ZoomSensitivity->SetValue(Zoom);
+	}
+	if (Text_ZoomSensitivityValue) Text_ZoomSensitivityValue->SetText(FText::AsNumber(Zoom, &Format));
+}
+void UNF_OptionsWidget::HandleMouseSensitivityChanged(float Value)
+{
+	// 드래그 중에는 값만 바로 적용하고, 저장은 드래그가 끝날 때 한 번 한다.
+	if (UNF_SensitivitySettingsSubsystem* Settings = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Settings->SetMouseSensitivity(Value, false);
+	}
+}
+void UNF_OptionsWidget::HandleZoomSensitivityChanged(float Value)
+{
+	if (UNF_SensitivitySettingsSubsystem* Settings = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Settings->SetZoomSensitivity(Value, false);
+	}
+}
+void UNF_OptionsWidget::HandleSensitivityCaptureEnd()
+{
+	if (UNF_SensitivitySettingsSubsystem* Settings = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Settings->SaveIfDirty();
+	}
+}
+void UNF_OptionsWidget::HandleSensitivityResetClicked()
+{
+	if (UNF_SensitivitySettingsSubsystem* Settings = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Settings->ResetToDefault();
+	}
 }
 void UNF_OptionsWidget::HandleCrosshairTabClicked()
 {
@@ -182,6 +256,12 @@ void UNF_OptionsWidget::NativeConstruct()
 	// 다시 열 때도 미리보기를 새로 만든다.
 	CrosshairPreviewIndex = INDEX_NONE;
 	RefreshCrosshairSelection();
+	if (UNF_SensitivitySettingsSubsystem* Sensitivity = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Sensitivity->OnSensitivityChanged.Remove(SensitivityChangedHandle);
+		SensitivityChangedHandle = Sensitivity->OnSensitivityChanged.AddWeakLambda(this, [this]() { RefreshSensitivityWidgets(); });
+	}
+	RefreshSensitivityWidgets();
 	UMVVMView* View = UMVVMSubsystem::GetViewFromUserWidget(this);
 	TScriptInterface<INotifyFieldValueChanged> Source;
 	Source.SetObject(OptionsViewModel);
@@ -194,6 +274,13 @@ void UNF_OptionsWidget::NativeConstruct()
 }
 void UNF_OptionsWidget::NativeDestruct()
 {
+	if (UNF_SensitivitySettingsSubsystem* Sensitivity = UNF_SensitivitySettingsSubsystem::Get(GetOwningLocalPlayer()))
+	{
+		Sensitivity->OnSensitivityChanged.Remove(SensitivityChangedHandle);
+		// 드래그 도중 창이 닫혀도 바꾼 값이 남도록 저장한다.
+		Sensitivity->SaveIfDirty();
+	}
+	SensitivityChangedHandle.Reset();
 	if (OptionsViewModel)
 	{
 		OptionsViewModel->OnKeyCaptureStarted.RemoveAll(this);
