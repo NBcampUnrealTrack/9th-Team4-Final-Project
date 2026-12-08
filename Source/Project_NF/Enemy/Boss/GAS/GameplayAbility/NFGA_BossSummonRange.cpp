@@ -16,7 +16,9 @@
 #include "Common/GAS/Tags/NFTag_BossCombat.h"
 #include "Common/GAS/Tags/NFTag_BossDamage.h"
 #include "Common/GAS/Tags/NFTag_LifeState.h"
+#include "Enemy/Monster/AI/NF_MonsterAIController.h"
 #include "Enemy/Monster/Character/NF_Monster.h"
+#include "NavigationSystem.h"
 #include "NiagaraSystem.h"
 #include "Player/Character/NF_Player.h"
 #include "Sound/SoundBase.h"
@@ -136,6 +138,69 @@ ANF_Player* UNFGA_BossSummonRange::PickRandomTargetInRange() const
 	return Candidates.IsEmpty() ? nullptr : Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
 }
 
+TArray<ANF_Player*> UNFGA_BossSummonRange::GetLivingArenaPlayers() const
+{
+	TArray<ANF_Player*> Players;
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<ANF_Player> It(World); It; ++It)
+		{
+			if (IsLivingPlayer(*It) && IsInBossArena(*It)) Players.Add(*It);
+		}
+	}
+	return Players;
+}
+
+bool UNFGA_BossSummonRange::FindPlayerSummonPoint(const ANF_Player* Player, const float Angle, FVector& OutPoint) const
+{
+	const ANF_BossBase* Boss = GetBoss();
+	UNavigationSystemV1* Navigation = UNavigationSystemV1::GetCurrent(GetWorld());
+	if (!IsValid(Boss) || !IsValid(Player) || !Navigation) return false;
+
+	const FVector PlayerLocation = Player->GetActorLocation();
+	FVector ToBoss = Boss->GetActorLocation() - PlayerLocation;
+	ToBoss.Z = 0.0f;
+	if (ToBoss.IsNearlyZero()) ToBoss = Player->GetActorForwardVector();
+	const FVector Direction = ToBoss.GetSafeNormal2D().RotateAngleAxis(Angle, FVector::UpVector);
+
+	// Try the full distance first, then closer; reject points on another level of the terrain
+	// (e.g. the crater floor below a player standing on the rim).
+	constexpr float MaxHeightDifference = 400.0f;
+	for (const float Scale : { 1.0f, 0.5f, 0.25f })
+	{
+		FNavLocation NavLocation;
+		const FVector Desired = PlayerLocation + Direction * (PlayerSummonDistance * Scale);
+		if (Navigation->ProjectPointToNavigation(Desired, NavLocation, FVector(200.0f, 200.0f, 500.0f))
+			&& FMath::Abs(NavLocation.Location.Z - PlayerLocation.Z) <= MaxHeightDifference)
+		{
+			OutPoint = NavLocation.Location;
+			return true;
+		}
+	}
+	return false;
+}
+
+void UNFGA_BossSummonRange::RefreshMonsterAggro()
+{
+	if (!CheckBossAlive()) return;
+	for (const TWeakObjectPtr<ANF_Monster>& Monster : SummonedMonsters)
+	{
+		if (!Monster.IsValid() || Monster->IsDead()) continue;
+		// Keep the monster on the player it is already fighting (a player who hit it last wins inside the AI);
+		// pick the nearest one only when it has no valid player target.
+		ANF_Player* Target = nullptr;
+		if (const ANF_MonsterAIController* Controller = Cast<ANF_MonsterAIController>(Monster->GetController()))
+		{
+			Target = Cast<ANF_Player>(Controller->GetCurrentTargetActor());
+		}
+		if (!IsLivingPlayer(Target) || !IsInBossArena(Target))
+		{
+			Target = FindNearestLivingPlayer(Monster->GetActorLocation());
+		}
+		if (Target) Monster->ApplyGroupDamageAggro(Target);
+	}
+}
+
 void UNFGA_BossSummonRange::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	const FGameplayEventData* TriggerEventData)
@@ -175,15 +240,21 @@ void UNFGA_BossSummonRange::Summon()
 
 	const FVector Center = Boss->GetActorLocation();
 	const float BaseYaw = GetMeshForward2D().Rotation().Yaw;
-	for (const float Angle : SummonAngles)
+	const TArray<ANF_Player*> Players = bSummonNearPlayers ? GetLivingArenaPlayers() : TArray<ANF_Player*>();
+	for (int32 Index = 0; Index < SummonAngles.Num(); ++Index)
 	{
-		const FVector Direction = FRotator(0.0f, BaseYaw + Angle, 0.0f).Vector();
-		const FVector Point = ProjectToGround(Center + Direction * SummonDistance);
+		const float Angle = SummonAngles[Index];
+		FVector Point;
+		if (Players.IsEmpty() || !FindPlayerSummonPoint(Players[Index % Players.Num()], Angle, Point))
+		{
+			const FVector Direction = FRotator(0.0f, BaseYaw + Angle, 0.0f).Vector();
+			Point = ProjectToGround(Center + Direction * SummonDistance);
+		}
 		SummonPoints.Add(Point);
 		const FVector FxLocation = Point + FVector(0.0f, 0.0f, SummonNiagaraZOffset);
 		if (SummonNiagara)
 		{
-			ANF_BossNiagaraBurst::SpawnBurst(Boss, SummonNiagara, FxLocation, FRotator(0.0f, BaseYaw + Angle, 0.0f),
+			ANF_BossNiagaraBurst::SpawnBurst(Boss, SummonNiagara, FxLocation, FRotator(0.0f, (Point - Center).Rotation().Yaw, 0.0f),
 				SummonNiagaraScale, 1.0f, SummonNiagaraDuration);
 		}
 	}
@@ -232,6 +303,8 @@ void UNFGA_BossSummonRange::SpawnMonsters()
 		Monster->SetReplicateMovement(true);
 		Monster->SetNetDormancy(DORM_Awake);
 		Monster->ForceNetUpdate();
+		// Patrol area around the boss, so expired aggro does not send them back to the summon point.
+		if (SummonedPatrolRadius > 0.0f) Monster->SetSpawnPatrolArea(Boss->GetActorLocation(), SummonedPatrolRadius);
 		// Attack right away: lock onto the player nearest to this monster (same path as being damaged by them).
 		if (ANF_Player* Target = FindNearestLivingPlayer(Monster->GetActorLocation()))
 		{
@@ -239,6 +312,10 @@ void UNFGA_BossSummonRange::SpawnMonsters()
 		}
 		SummonedMonsters.Add(Monster);
 		Spawned.Add(Monster);
+	}
+	if (AggroRefreshInterval > 0.0f && !Spawned.IsEmpty())
+	{
+		World->GetTimerManager().SetTimer(AggroTimer, this, &ThisClass::RefreshMonsterAggro, AggroRefreshInterval, true);
 	}
 	UE_LOG(LogTemp, Display, TEXT("[BossSummonRange] Summoned %d/%d %s"), Spawned.Num(), SummonPoints.Num(),
 		*GetNameSafe(MonsterClass.Get()));
@@ -326,6 +403,7 @@ void UNFGA_BossSummonRange::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		World->GetTimerManager().ClearTimer(SpawnTimer);
 		World->GetTimerManager().ClearTimer(FireTimer);
 		World->GetTimerManager().ClearTimer(EndTimer);
+		World->GetTimerManager().ClearTimer(AggroTimer);
 	}
 	if (bRemoveMonstersOnEnd || bWasCancelled) RemoveMonsters();
 	if (bWasCancelled)

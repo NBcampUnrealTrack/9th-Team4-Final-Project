@@ -8,6 +8,11 @@
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Engine/Engine.h"
+#include "Engine/NetDriver.h"
+#include "OnlineSubsystem.h"
+#include "OnlineSubsystemNames.h"
+#include "OnlineSubsystemSteam.h"
 #include "TimerManager.h"
 
 THIRD_PARTY_INCLUDES_START
@@ -25,6 +30,25 @@ namespace
 	constexpr double AbandonedLockSeconds = 30.0;
 	// Steam 목록으로만 서버를 찾으면 busy 서버에는 새 접속이 오지 않으므로, 버려진 잠금은 주기적으로 확인해 푼다.
 	constexpr float AbandonedLockCheckSeconds = 5.0f;
+	// Steam 릴레이 서버의 게임 서버 로그온 완료를 확인하는 간격과, 경고를 남길 때까지 기다리는 시간(초).
+	constexpr float SteamRelayLogonCheckSeconds = 0.25f;
+	constexpr double SteamRelayLogonWarnSeconds = 30.0;
+}
+
+bool ANF_MatchGameSession::UsesSteamRelay()
+{
+	if (!GEngine) return false;
+	for (const FNetDriverDefinition& Definition : GEngine->NetDriverDefinitions)
+	{
+		if (Definition.DefName == NAME_GameNetDriver)
+		{
+			if (!Definition.DriverClassName.ToString().Contains(TEXT("SteamSocketsNetDriver"))) return false;
+			// Steam이 초기화되지 않았으면(에디터 PIE 등) 엔진이 대체 드라이버(IpNetDriver)를 쓰므로 IP 주소를 쓴다.
+			const UClass* DriverClass = StaticLoadClass(UNetDriver::StaticClass(), nullptr, *Definition.DriverClassName.ToString(), nullptr, LOAD_Quiet);
+			return DriverClass && DriverClass->GetDefaultObject<UNetDriver>()->IsAvailable();
+		}
+	}
+	return false;
 }
 
 FString ANF_MatchGameSession::MakeSteamServerTag(const FName QueueId, const int32 RulesVersion, const bool bBusy)
@@ -47,6 +71,35 @@ void ANF_MatchGameSession::RegisterServer()
 	// 항상 시간 초과로 실패한다. 그래서 SteamShared가 초기화해 둔 Steam 게임 서버 API를 직접 쓴다.
 	ISteamGameServer* GameServer = SteamGameServer();
 	const ANF_GameMode* GameMode = World->GetAuthGameMode<ANF_GameMode>();
+
+	// Steam 릴레이 접속은 광고 여부와 상관없이 게임 서버 로그온(=서버 SteamID)이 있어야 접속을 받는다.
+	if (UsesSteamRelay())
+	{
+		if (!GameServer)
+		{
+			UE_LOG(LogProject_NF, Error, TEXT("[MatchSession] Steam relay needs the Steam game server API, but it is not initialized. Check SteamAppId (RunDedicatedServers.ps1)."));
+		}
+		else
+		{
+			if (!GameServer->BLoggedOn())
+			{
+				GameServer->LogOnAnonymous();
+			}
+			SteamRelayLogonStartTime = FPlatformTime::Seconds();
+			World->GetTimerManager().SetTimer(SteamRelayLogonTimer, this, &ThisClass::TickSteamRelayLogon, SteamRelayLogonCheckSeconds, true, 0.0f);
+		}
+	}
+
+	// 외부 서버 명부: Steam 로그온 전에는 아무것도 쓰지 않으므로 처음부터 하트비트를 돌린다.
+	if (!NF_ServerDirectory::GetDirectoryUrl().IsEmpty())
+	{
+		if (GameServer && !GameServer->BLoggedOn())
+		{
+			GameServer->LogOnAnonymous();
+		}
+		World->GetTimerManager().SetTimer(DirectoryHeartbeatTimer, this, &ThisClass::PublishDirectoryEntry, NF_ServerDirectory::HeartbeatSeconds, true, 1.0f);
+	}
+
 	if (!bAdvertise || !GameServer || !GameMode)
 	{
 		UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Steam server list registration skipped (enabled=%d, steam game server=%d)."),
@@ -78,6 +131,11 @@ void ANF_MatchGameSession::UpdateSteamServerTag()
 	UWorld* World = GetWorld();
 	const ANF_GameMode* GameMode = World ? World->GetAuthGameMode<ANF_GameMode>() : nullptr;
 	ISteamGameServer* GameServer = SteamGameServer();
+	// 잠금/해제 즉시 명부의 idle/busy도 바꾼다(하트비트를 기다리지 않는다).
+	if (DirectoryEntry.IsPublished())
+	{
+		PublishDirectoryEntry();
+	}
 	if (!bSteamServerRegistered || !GameMode || !GameServer) return;
 
 	const FNFMatchQueueDefinition& Rules = GameMode->GetMatchDefinition();
@@ -99,6 +157,61 @@ void ANF_MatchGameSession::LogSteamServerLogon()
 	UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Logged on to Steam as game server %llu, public IP %u.%u.%u.%u (tag %s)."),
 		GameServer->GetSteamID().ConvertToUint64(), (Ip >> 24) & 0xFF, (Ip >> 16) & 0xFF, (Ip >> 8) & 0xFF, Ip & 0xFF, *PublishedSteamTag);
 }
+void ANF_MatchGameSession::TickSteamRelayLogon()
+{
+	ISteamGameServer* GameServer = SteamGameServer();
+	UWorld* World = GetWorld();
+	if (!GameServer || !World) return;
+
+	if (!GameServer->BLoggedOn())
+	{
+		if (!bSteamRelayLogonWarned && FPlatformTime::Seconds() - SteamRelayLogonStartTime > SteamRelayLogonWarnSeconds)
+		{
+			bSteamRelayLogonWarned = true;
+			UE_LOG(LogProject_NF, Warning, TEXT("[MatchSession] Still waiting for the Steam game server logon; the server cannot accept relay connections until then."));
+		}
+		return;
+	}
+
+	World->GetTimerManager().ClearTimer(SteamRelayLogonTimer);
+	FOnlineSubsystemSteam* SteamSubsystem = static_cast<FOnlineSubsystemSteam*>(IOnlineSubsystem::Get(STEAM_SUBSYSTEM));
+	if (!SteamSubsystem)
+	{
+		UE_LOG(LogProject_NF, Error, TEXT("[MatchSession] Steam online subsystem is missing; the Steam relay listener cannot start."));
+		return;
+	}
+	// SteamSockets가 기다리던 리슨 소켓을 이 서버의 SteamID로 연다(이미 열려 있으면 아무 일도 없다).
+	SteamSubsystem->TriggerOnSteamServerLoginCompletedDelegates(true);
+	UE_LOG(LogProject_NF, Display, TEXT("[MatchSession] Steam relay listening as steam.%llu (game server logged on)."),
+		GameServer->GetSteamID().ConvertToUint64());
+	PublishDirectoryEntry();
+}
+
+void ANF_MatchGameSession::PublishDirectoryEntry()
+{
+	UWorld* World = GetWorld();
+	ISteamGameServer* GameServer = SteamGameServer();
+	const ANF_GameMode* GameMode = World ? World->GetAuthGameMode<ANF_GameMode>() : nullptr;
+	if (!World || !GameServer || !GameMode || !GameServer->BLoggedOn()) return;
+
+	const uint64 SteamId = GameServer->GetSteamID().ConvertToUint64();
+	const int32 Port = World->URL.Port;
+	FString Address;
+	if (UsesSteamRelay())
+	{
+		Address = FString::Printf(TEXT("steam.%llu:%d"), SteamId, Port);
+	}
+	else
+	{
+		// 직접 UDP 접속(포트포워딩 필요): Steam이 본 공인 IP로 주소를 만든다.
+		const uint32 Ip = GameServer->GetPublicIP().m_unIPv4;
+		if (Ip == 0) return;
+		Address = FString::Printf(TEXT("%u.%u.%u.%u:%d"), (Ip >> 24) & 0xFF, (Ip >> 16) & 0xFF, (Ip >> 8) & 0xFF, Ip & 0xFF, Port);
+	}
+	const FNFMatchQueueDefinition& Rules = GameMode->GetMatchDefinition();
+	DirectoryEntry.Publish(Rules.QueueId, SteamId, Address, Rules.RulesVersion, !LockedMatchToken.IsEmpty());
+}
+
 bool ANF_MatchGameSession::ReleaseAbandonedLock()
 {
 	const UWorld* World = GetWorld();
@@ -127,7 +240,10 @@ void ANF_MatchGameSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(AbandonedLockTimer);
+		World->GetTimerManager().ClearTimer(SteamRelayLogonTimer);
+		World->GetTimerManager().ClearTimer(DirectoryHeartbeatTimer);
 	}
+	DirectoryEntry.Remove();
 	// Steam 로그오프는 프로세스 종료 시 SteamShared가 처리한다(목록에서 바로 빠진다).
 	Super::EndPlay(EndPlayReason);
 }

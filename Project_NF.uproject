@@ -84,6 +84,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "SteamSockets",
+			"Enabled": true
+		},
+		{
 			"Name": "RemoteControl",
 			"Enabled": true
 		},

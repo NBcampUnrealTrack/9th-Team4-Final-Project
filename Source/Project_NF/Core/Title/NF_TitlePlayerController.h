@@ -10,6 +10,8 @@ class UNF_TitleWidget;
 
 /**
  * 타이틀 화면을 띄우고, "아무 키나 누르기"가 확정되면 다음 레벨로 이동한다.
+ * 패키지 게임은 Steam이 켜져 있고 로그인된 경우에만 이동하고, 아니면 게임 안 안내 창(WBP_SteamRequired)을 띄운 뒤 종료한다
+ * (에디터와 -NFAllowNoSteam 실행은 확인하지 않는다).
  * Blueprint 자식(BP_NF_TitlePlayerController)에서 위젯/사운드/다음 레벨을 지정한다.
  */
 UCLASS()
@@ -43,6 +45,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "NF|Title|Sound", meta = (ClampMin = "0.0"))
 	float MusicFadeOutDuration = 1.0f;
 
+	/**
+	 * Steam 연동이 안 되어 있을 때 띄울 안내 창(기본값: WBP_SteamRequired).
+	 * 이 폴더는 DefaultGame.ini의 DirectoriesToAlwaysCook에 들어 있어 패키지에 항상 포함된다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "NF|Title")
+	TSoftClassPtr<UUserWidget> SteamRequiredWidgetClass;
+
 	UFUNCTION()
 	void HandleTitleConfirmed();
 
@@ -50,6 +59,11 @@ protected:
 	void HandleTitleTransitionFinished();
 
 private:
+	/** 기본 온라인 기능이 Steam이고 Steam에 로그인되어 있을 때만 true. 아니면 OutReason에 이유(로그용)를 적는다. */
+	static bool IsSteamReadyForLobby(FString& OutReason);
+	/** Steam 안내 창을 띄운다. 창을 못 띄우면 Windows 안내 창을 띄우고 바로 종료한다. */
+	void ShowSteamRequiredNotice();
+
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_TitleWidget> TitleWidget;
 
