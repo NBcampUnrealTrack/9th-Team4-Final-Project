@@ -18,6 +18,7 @@
 #include "Core/Settings/Crosshair/NF_CrosshairSettingsSubsystem.h"
 #include "Core/Settings/Sensitivity/NF_SensitivitySettingsSubsystem.h"
 #include "Components/Slider.h"
+#include "Components/ComboBoxString.h"
 
 void UNF_OptionsWidget::NativeOnInitialized()
 {
@@ -43,6 +44,31 @@ void UNF_OptionsWidget::NativeOnInitialized()
 		Slider_ZoomSensitivity->OnControllerCaptureEnd.AddDynamic(this, &ThisClass::HandleSensitivityCaptureEnd);
 	}
 	if (Btn_SensitivityReset) Btn_SensitivityReset->OnClicked.AddDynamic(this, &ThisClass::HandleSensitivityResetClicked);
+	if (Combo_GraphicsQuality) Combo_GraphicsQuality->OnSelectionChanged.AddDynamic(this, &ThisClass::HandleGraphicsQualitySelected);
+}
+void UNF_OptionsWidget::RefreshGraphicsQualityWidgets()
+{
+	if (!OptionsViewModel) return;
+	if (Combo_GraphicsQuality)
+	{
+		// 코드에서 항목/선택을 바꿀 때 OnSelectionChanged가 다시 적용을 부르지 않게 막는다.
+		TGuardValue<bool> Guard(bSyncingGraphicsQuality, true);
+		if (Combo_GraphicsQuality->GetOptionCount() != OptionsViewModel->GraphicsQualityOptions.Num())
+		{
+			Combo_GraphicsQuality->ClearOptions();
+			for (const FString& Option : OptionsViewModel->GraphicsQualityOptions) Combo_GraphicsQuality->AddOption(Option);
+		}
+		if (OptionsViewModel->GraphicsQualityIndex == INDEX_NONE) Combo_GraphicsQuality->ClearSelection();
+		else Combo_GraphicsQuality->SetSelectedIndex(OptionsViewModel->GraphicsQualityIndex);
+	}
+	if (Text_GraphicsQualityStatus) Text_GraphicsQualityStatus->SetText(OptionsViewModel->GraphicsQualityStatus);
+}
+void UNF_OptionsWidget::HandleGraphicsQualitySelected(FString SelectedItem, ESelectInfo::Type SelectionType)
+{
+	if (bSyncingGraphicsQuality || SelectionType == ESelectInfo::Direct || !OptionsViewModel || !Combo_GraphicsQuality) return;
+	OptionsViewModel->SelectGraphicsQuality(Combo_GraphicsQuality->FindOptionIndex(SelectedItem));
+	// 적용이 막혔을 때(해상도 확인 대기 중) 값 변경 알림이 없을 수 있으니 실제 값으로 다시 맞춘다.
+	RefreshGraphicsQualityWidgets();
 }
 void UNF_OptionsWidget::RefreshSensitivityWidgets()
 {
@@ -251,6 +277,13 @@ void UNF_OptionsWidget::NativeConstruct()
 	OptionsViewModel->AddFieldValueChangedDelegate(UNF_OptionsViewModel::FFieldNotificationClassDescriptor::CrosshairPresetIndex,
 		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
 			[this](UObject*, UE::FieldNotification::FFieldId) { RefreshCrosshairSelection(); }));
+	OptionsViewModel->AddFieldValueChangedDelegate(UNF_OptionsViewModel::FFieldNotificationClassDescriptor::GraphicsQualityIndex,
+		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
+			[this](UObject*, UE::FieldNotification::FFieldId) { RefreshGraphicsQualityWidgets(); }));
+	OptionsViewModel->AddFieldValueChangedDelegate(UNF_OptionsViewModel::FFieldNotificationClassDescriptor::GraphicsQualityStatus,
+		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(this,
+			[this](UObject*, UE::FieldNotification::FFieldId) { RefreshGraphicsQualityWidgets(); }));
+	RefreshGraphicsQualityWidgets();
 	RefreshTabVisuals();
 	BuildCrosshairPresets();
 	// 다시 열 때도 미리보기를 새로 만든다.

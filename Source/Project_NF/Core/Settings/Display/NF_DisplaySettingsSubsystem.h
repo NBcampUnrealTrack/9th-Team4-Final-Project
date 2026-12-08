@@ -66,6 +66,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NF|Display|FrameRate")
 	int32 GetMonitorRefreshRate() const;
 
+	// ---------- 그래픽 품질 ----------
+	/** 현재 전체 품질 단계(엔진 Scalability: 0 Low ~ 4 Cinematic). 항목별로 다르게 설정돼 있으면 -1. */
+	UFUNCTION(BlueprintPure, Category = "NF|Display|Quality")
+	int32 GetGraphicsQualityLevel() const;
+
+	/** 전체 품질 단계를 바로 적용하고 저장한다. 해상도 확인 대기 중이면 false. */
+	UFUNCTION(BlueprintCallable, Category = "NF|Display|Quality")
+	bool SetGraphicsQualityLevel(int32 Level);
+
 private:
 	UGameUserSettings* GetSettings() const;
 	bool CanChangeDisplaySettings() const;

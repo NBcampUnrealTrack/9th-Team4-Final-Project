@@ -11,6 +11,7 @@ class UPanelWidget;
 class UContentWidget;
 class UNF_OptionsCrosshairPresetClickHandler;
 class USlider;
+class UComboBoxString;
 
 /** Parent of the designer-authored WBP. Does not construct a widget tree. */
 UCLASS(Abstract, Blueprintable)
@@ -69,6 +70,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="NF|Options|Crosshair") FLinearColor CrosshairPresetSelectedTint = FLinearColor(0.2f, 0.85f, 1.f, 1.f);
 #pragma endregion
 
+#pragma region GraphicsQuality
+	// 화면 탭: 그래픽 품질 하/중/상. 항목 채우기·선택 표시·적용을 C++에서 처리하므로 WBP는 배치만 하면 된다.
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UComboBoxString> Combo_GraphicsQuality;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<UTextBlock> Text_GraphicsQualityStatus;
+#pragma endregion
+
 #pragma region Sensitivity
 	// 크로스헤어 탭 아래쪽: 마우스 감도 / 줌(스나이퍼 줌) 감도. 범위는 NF_SensitivitySettingsSubsystem이 정한다.
 	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<USlider> Slider_MouseSensitivity;
@@ -98,6 +105,11 @@ private:
 	/** 선택된 버튼 강조, 미리보기, 이름 갱신 */
 	void RefreshCrosshairSelection();
 	void HandleCrosshairPresetClicked(int32 Index);
+
+	/** 콤보박스 항목/선택과 안내 문구를 ViewModel 값으로 맞춘다. */
+	void RefreshGraphicsQualityWidgets();
+	UFUNCTION() void HandleGraphicsQualitySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
+	bool bSyncingGraphicsQuality = false;
 
 	/** 슬라이더 범위/값과 값 표시를 서브시스템 값으로 맞춘다. */
 	void RefreshSensitivityWidgets();

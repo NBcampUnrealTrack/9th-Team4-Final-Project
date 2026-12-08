@@ -6,6 +6,7 @@
 
 class UWidget;
 class UWidgetTree;
+class UPanelWidget;
 
 /**
  * 에디터 Python 스크립트에서 위젯 블루프린트(WBP)의 위젯 트리를 다루기 위한 도우미.
@@ -47,4 +48,19 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category="NF|Editor")
 	static int32 SetCallFunctionPinObject(UObject* Blueprint, FName FunctionName, FName PinName, UObject* Value);
+
+	/** 디자이너의 복사(Ctrl+C)와 같은 텍스트로 위젯과 그 자식 전체를 내보낸다. 실패하면 빈 문자열. */
+	UFUNCTION(BlueprintCallable, Category="NF|Editor")
+	static FString ExportWidgetSubtree(UObject* WidgetBlueprint, FName WidgetName);
+
+	/**
+	 * ExportWidgetSubtree 텍스트를 붙여 넣어 Parent의 InsertIndex 위치(음수면 맨 뒤)에 붙인다.
+	 * 이름이 겹치면 엔진 규칙대로 새 이름을 붙인다. 붙인 최상위 위젯을 돌려준다. 그다음 컴파일·저장한다.
+	 */
+	UFUNCTION(BlueprintCallable, Category="NF|Editor")
+	static UWidget* ImportWidgetSubtree(UObject* WidgetBlueprint, const FString& ExportedText, UPanelWidget* Parent, int32 InsertIndex = -1);
+
+	/** 위젯을 부모에서 떼고 트리에서 지운다(자식 포함). 그다음 컴파일·저장한다. */
+	UFUNCTION(BlueprintCallable, Category="NF|Editor")
+	static bool RemoveWidgetSubtree(UObject* WidgetBlueprint, UWidget* Widget);
 };
