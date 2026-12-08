@@ -176,7 +176,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile")
 	int32 ProjectilesPerShot = 1;
 
-	// 카메라 조준점으로 향하는 발사 방향 기준 퍼짐 반각 (샷건 전용)
+	// 기본 퍼짐 반각. 산탄총은 항상 적용하고, 다른 무기는 발사 퍼짐이 있을 때 적용한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile",
 		meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
 	float SpreadAngleDegrees = 0.f;
@@ -185,6 +185,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread",
 		meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
 	float MaxFiringSpreadAngleDegrees = 2.f;
+
+	// 조준 시 탄 퍼짐 배율. 0이면 퍼짐 없음, 1이면 비조준과 동일. 산탄총에는 적용하지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread",
+		meta=(ClampMin="0.0", ClampMax="1.0", EditCondition="WeaponType != ENF_WeaponType::SG"))
+	float AimSpreadMultiplier = 0.5f;
 
 	// 발사당 탄 퍼짐 증가량
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile|FiringSpread",
