@@ -21,6 +21,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Common/GAS/Tags/NFTag_Player.h"
+#include "Core/Settings/Sensitivity/NF_SensitivitySettingsSubsystem.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/Controller/Component/NF_MatchResultPresenterComponent.h"
 #include "Player/Controller/Component/NF_TeamSpectatorComponent.h"
@@ -164,19 +165,31 @@ float ANF_PlayerController::GetMouseSensitive()
 	auto* NF_PlayerState = GetPlayerState<ANF_PlayerState>();
 	if (IsValid(NF_PlayerState) == false) return DefaultMouseSensitive;
 	
+	const UNF_SensitivitySettingsSubsystem* SensitivitySettings = UNF_SensitivitySettingsSubsystem::Get(this);
+	
 	UAbilitySystemComponent* ASC = NF_PlayerState->GetAbilitySystemComponent();
 	if (ASC == nullptr) return DefaultMouseSensitive;
 	
 	if (ASC->HasMatchingGameplayTag(NFTag_Player::State_Snipe_ZoomIn) == true)
 	{
-		SR_ZoomSensitive = FMath::Clamp(SR_ZoomSensitive, 0.1f, 1.0f);
+		float ZoomSensitive = SR_ZoomSensitive;
 		
-		return SR_ZoomSensitive;
+		if (IsValid(SensitivitySettings) == true)
+		{
+			ZoomSensitive = SensitivitySettings->GetZoomSensitivity(SR_ZoomSensitive);
+		}
+		
+		return FMath::Clamp(ZoomSensitive, 0.1f, 1.0f);
 	}
 	
-	MouseSensitive = FMath::Clamp(MouseSensitive, 0.1f, 10.0f);
+	float CurrentMouseSensitive = MouseSensitive;
 	
-	return MouseSensitive;
+	if (IsValid(SensitivitySettings) == true)
+	{
+		CurrentMouseSensitive = SensitivitySettings->GetMouseSensitivity(MouseSensitive);
+	}
+	
+	return FMath::Clamp(CurrentMouseSensitive, 0.1f, 10.0f);
 }
 
 
