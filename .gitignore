@@ -737,6 +737,19 @@ Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/*
 Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/*
 !Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/
 !Content/ProjectNF/Dev/Resource/Anim/PlayerCharacter/ETC/A_VisualMesh_Gril_Idle.uasset
+# Boss pattern montages (sections/notifies are project work; source sequences stay ignored)
+!Content/ProjectNF/Dev/Resource/Anim/Monster/
+Content/ProjectNF/Dev/Resource/Anim/Monster/*
+!Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/
+Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/*
+!Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Hand/
+Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Hand/*
+!Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Hand/*_Montage.uasset
+!Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Scolopendra/
+Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Scolopendra/*
+!Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Scolopendra/*_Montage.uasset
+# Unused duplicate; GA_BossRadialSlam uses Monster/Boss/Scolopendra/Anim_SciFi_Scolopendra_Attack1_Stage1_Montage
+Content/ProjectNF/Dev/Resource/Anim/Monster/Boss/Boss_Scolopendra/Anim_SciFi_Scolopendra_Attack1_Stage1_Montage.uasset
 
 !Content/ProjectNF/Dev/Resource/Mesh/
 Content/ProjectNF/Dev/Resource/Mesh/*
