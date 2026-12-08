@@ -1,5 +1,6 @@
 #include "NF_WeaponProjectile.h"
 #include "GamePlay/Skill/Execution/Deployment/NF_TeamBarrierComponent.h"
+#include "GamePlay/Combat/Component/NF_HitRegionComponent.h"
 #include "GamePlay/Weapons/Data/NF_WeaponProjectileHitType.h"
 
 #include "Components/CapsuleComponent.h"
@@ -17,7 +18,6 @@
 #include "Common/GAS/GEManager/Data/NF_PlayerGEDataAsset.h"
 #include "Common/GAS/GEManager/NF_GEManagerSubsystem.h"
 #include "Player/Character/Component/NF_ArmorComponent.h"
-#include "GamePlay/Armor/NF_ArmorBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Common/Data/HelperFunction/NF_DamageLibrary.h"
 #include "GamePlay/Skill/Active/Search/Drone/NF_ReconDrone.h"
@@ -27,7 +27,6 @@
 #include "GameplayEffect.h"
 #include "Enemy/Monster/Character/NF_Monster.h"
 #include "GameFramework/Character.h"
-#include "Components/CapsuleComponent.h"
 
 ANF_WeaponProjectile::ANF_WeaponProjectile()
 {
@@ -163,26 +162,11 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 		return;
 	}
 
-	// 부위 피격 디버그 로그
-	const UNF_ArmorComponent* ArmorComponent = OtherActor->FindComponentByClass<UNF_ArmorComponent>();
-	const USkeletalMeshComponent* HitMesh = IsValid(OtherComponent) ? Cast<USkeletalMeshComponent>(OtherComponent) : nullptr;
-	const bool bValidBodyHit = IsValid(ArmorComponent) && IsValid(HitMesh) && HitMesh == ArmorComponent->GetHitMesh() && HitMesh->GetPhysicsAsset();
-	const FName BoneName = bValidBodyHit ? Hit.BoneName : NAME_None;
-	const ENF_ArmorSlot Slot = bValidBodyHit ? ArmorComponent->ResolveHitRegion(BoneName) : ENF_ArmorSlot::Unknown;
-	const ANF_ArmorBase* Armor = ArmorComponent ? ArmorComponent->GetEquippedArmor(Slot) : nullptr;
-	const float Defense = ArmorComponent ? ArmorComponent->GetAdditionalDefenseForSlot(Slot) : 0.f;
-	UE_LOG(LogTemp, Warning, TEXT("[WeaponHit] Target=%s Component=%s Bone=%s Region=%s Armor=%s AdditionalDefense=%.2f"),
-		*GetNameSafe(OtherActor), *GetNameSafe(OtherComponent), *BoneName.ToString(),
-		*StaticEnum<ENF_ArmorSlot>()->GetNameStringByValue(static_cast<int64>(Slot)), *GetNameSafe(Armor), Defense);
-
 	// 콜백 실행 전에 부위를 확정하고, 판정 실패 시 Unknown을 전달한다.
 	FGameplayTag HitRegionTag = NFTag_Armor::Hit_Region_Unknown;
-	switch (Slot)
+	if (const UNF_HitRegionComponent* HitRegions = OtherActor->FindComponentByClass<UNF_HitRegionComponent>())
 	{
-		case ENF_ArmorSlot::HeadArmor: HitRegionTag = NFTag_Armor::Hit_Region_Head; break;
-		case ENF_ArmorSlot::BodyArmor: HitRegionTag = NFTag_Armor::Hit_Region_Body; break;
-		case ENF_ArmorSlot::LegArmor: HitRegionTag = NFTag_Armor::Hit_Region_Leg; break;
-		default: break;
+		HitRegionTag = HitRegions->ResolveHitRegion(Hit);
 	}
 
 	AActor* Attacker = IsValid(GetInstigator()) ? GetInstigator() : GetOwner();
@@ -253,6 +237,7 @@ void ANF_WeaponProjectile::OnProjectileHit(UPrimitiveComponent* HitComponent, AA
 			if (DamageSpec.IsValid())
 			{
 				DamageSpec.Data->AddDynamicAssetTag(HitRegionTag);
+				DamageSpec.Data->AddDynamicAssetTag(NFTag_AttackType::Attack_Type_Weapon);
 				DamageSpec.Data->SetSetByCallerMagnitude(NFTag_Player::Data_Damage, ImpactDamage);
 				UNF_DamageLibrary::SubmitDamageSpec(this, OtherActor, DamageSpec, GetActorLocation(), Hit);
 			}

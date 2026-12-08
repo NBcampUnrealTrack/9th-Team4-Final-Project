@@ -1,5 +1,6 @@
 #include "NF_ArmorComponent.h"
 #include "GamePlay/Armor/Data/NF_ArmorComponentConfigDataAsset.h"
+#include "GamePlay/Combat/Component/NF_HitRegionComponent.h"
 #include "GamePlay/Armor/NF_ArmorBase.h"
 #include "GamePlay/Armor/Data/NF_ArmorDataAsset.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -255,6 +256,12 @@ USkeletalMeshComponent* UNF_ArmorComponent::GetHitMesh() const
 
 void UNF_ArmorComponent::ConfigureProjectileCollision()
 {
+	// BeginPlay 순서와 관계없이 새 컴포넌트의 설정을 우선한다.
+	if (UNF_HitRegionComponent* HitRegions = GetOwner()->FindComponentByClass<UNF_HitRegionComponent>())
+	{
+		HitRegions->ConfigureProjectileCollision();
+		return;
+	}
 	USkeletalMeshComponent* HitMesh = GetHitMesh();
 	
 	if (IsValid(HitMesh) == false || HitMesh->GetPhysicsAsset() == nullptr)
