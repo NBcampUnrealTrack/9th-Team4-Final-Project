@@ -714,6 +714,10 @@ Content/ProjectNF/Dev/Resource/Sound/Level/*
 # Title/lobby music and SFX (referenced by path from NF_TitleWidget / NF_LobbyCameraDirector)
 !Content/ProjectNF/Dev/Resource/Sound/UI/
 Content/ProjectNF/Dev/Resource/Sound/UI/Title/
+# Boss SFX: the waves carry their ATT_Boss_* attenuation, which the boss GameplayCues rely on
+!Content/ProjectNF/Dev/Resource/Sound/Monster/
+Content/ProjectNF/Dev/Resource/Sound/Monster/*
+!Content/ProjectNF/Dev/Resource/Sound/Monster/Boss/
 
 # Title splash font (NF_TitleWidget SplashFont)
 !Content/ProjectNF/Dev/Resource/Font/
