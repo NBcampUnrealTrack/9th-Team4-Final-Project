@@ -169,7 +169,17 @@ public:
 	/** 콘솔 NF.FindSteamServers [큐]: 매칭 없이 Steam 서버 목록 검색만 해서 로그로 보여 준다(서버 등록 확인용). */
 	void DebugFindSteamServers(FName QueueId);
 
+	/**
+	 * 서버와 게임 버전(DefaultGame.ini의 ProjectVersion)이 달라 접속이 거절되었는지.
+	 * 거절되면 엔진이 기본 맵(타이틀)으로 돌려보내고, 타이틀이 이 값을 보고 안내 창을 띄운 뒤 게임을 종료한다.
+	 */
+	bool HasVersionMismatch() const { return bVersionMismatch; }
+
 private:
+	/** 서버가 다른 버전이라며 접속을 거절했을 때(엔진 OutdatedClient/OutdatedServer). 매칭을 정리하고 타이틀 종료를 예약한다. */
+	void HandleVersionMismatch(const FString& Error);
+	bool bVersionMismatch = false;
+
 	bool TickServerHandoff(float DeltaTime);
 	void FailServerHandoff(const FString& Reason);
 	FTSTicker::FDelegateHandle ServerHandoffTicker;
