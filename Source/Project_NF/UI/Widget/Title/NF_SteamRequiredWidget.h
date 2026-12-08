@@ -16,6 +16,10 @@ class PROJECT_NF_API UNF_SteamRequiredWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	/** 안내 문구를 바꾼다(버전 불일치 안내 등 다른 종료 안내에 같은 창을 쓸 때). 비어 있으면 WBP 문구를 그대로 둔다. */
+	void SetMessage(const FText& Message);
+
 protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;

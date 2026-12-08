@@ -20,7 +20,8 @@ UNFGA_SlayerMode::UNFGA_SlayerMode()
 	
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
 	
-	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_SlayerMode);
+	//변경: 지속 중 재입력으로 끄기 위해 SlayerMode 태그로는 막지 않음
+	//ActivationBlockedTags.AddTag(NFTag_Player::Player_State_SlayerMode);
 	
 	//추가: 근접공격(무기를 등으로 옮겨 둔 상태) 중에는 진입 불가
 	ActivationBlockedTags.AddTag(NFTag_Player::Player_State_Attack);
@@ -41,8 +42,30 @@ UNFGA_SlayerMode::UNFGA_SlayerMode()
 	BlockAbilitiesWithTag.AddTag(NFTag_Player::Player_Ability_Zoom);
 }
 
+bool UNFGA_SlayerMode::CheckCooldown(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	FGameplayTagContainer* OptionalRelevantTags) const
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (IsValid(ASC) == true && ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true) return true;
+	
+	return Super::CheckCooldown(Handle, ActorInfo, OptionalRelevantTags);
+}
+
+
 void UNFGA_SlayerMode::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (IsValid(ASC) == true && ASC->HasMatchingGameplayTag(NFTag_Player::Player_State_SlayerMode) == true)
+	{
+		if (ActorInfo->IsNetAuthority() == true)
+		{
+			FScopedPredictionWindow ClearPredictionWindow(ASC, FPredictionKey(), false);
+			ASC->RemoveActiveEffectsWithGrantedTags(FGameplayTagContainer(NFTag_Player::Player_State_SlayerMode));
+		}
+		
+		return EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+	}
+	
 	SlayerMode_On(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 }
 

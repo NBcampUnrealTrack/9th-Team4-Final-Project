@@ -63,6 +63,15 @@ private:
 	static bool IsSteamReadyForLobby(FString& OutReason);
 	/** Steam 안내 창을 띄운다. 창을 못 띄우면 Windows 안내 창을 띄우고 바로 종료한다. */
 	void ShowSteamRequiredNotice();
+	/** 서버와 버전이 달라 접속이 거절되었을 때 안내 창을 띄운다. 창을 닫으면 종료한다. */
+	void ShowVersionMismatchNotice();
+	/**
+	 * 종료 안내 창(SteamRequiredWidgetClass)을 띄운다. Message가 비어 있지 않으면 창의 문구를 이것으로 바꾼다.
+	 * 창을 못 띄우면 Windows 안내 창(FallbackMessage)을 띄우고 바로 종료한다.
+	 */
+	void ShowQuitNotice(const FText& Message, const FText& FallbackMessage, const FText& FallbackTitle);
+	/** 버전 불일치로 종료 안내를 띄웠으면 true. 이후 타이틀 진행(키 입력·Steam 확인)을 막는다. */
+	bool bQuitNoticeShown = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNF_TitleWidget> TitleWidget;

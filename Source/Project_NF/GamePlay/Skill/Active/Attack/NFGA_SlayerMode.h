@@ -20,6 +20,10 @@ protected:
 	                        const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility,
 	                        bool bWasCancelled) override final;
 	
+	//추가: 슬레이어 모드 지속 중에는 쿨타임 검사 통과 (끄기 입력용)
+	virtual bool CheckCooldown(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	                           FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+	
 #pragma region 수정하시면 안됩니다.
 private:
 	void SlayerMode_On(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
