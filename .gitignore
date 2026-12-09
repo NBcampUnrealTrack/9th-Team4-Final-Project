@@ -757,6 +757,13 @@ Content/ProjectNF/Dev/Resource/Mesh/*
 Content/ProjectNF/Dev/Resource/Mesh/Weapon/*
 !Content/ProjectNF/Dev/Resource/Mesh/Weapon/Laser/
 
+# MainLevel bunker tent (BP_NF_Bunker_MilitaryTent + mesh/materials/textures, LFS)
+!Content/ProjectNF/Dev/Resource/MainLevel/
+Content/ProjectNF/Dev/Resource/MainLevel/*
+!Content/ProjectNF/Dev/Resource/MainLevel/Mesh/
+Content/ProjectNF/Dev/Resource/MainLevel/Mesh/*
+!Content/ProjectNF/Dev/Resource/MainLevel/Mesh/Bunker/
+
 
 _개인 백업/*
 

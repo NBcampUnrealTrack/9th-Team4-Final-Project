@@ -198,9 +198,10 @@ void UMotionMatchingComponent::ClearDisabledFeatureStates()
 	// 입력 상태는 조종하는 쪽에서만 바꾼다 (서버·다른 화면에는 기존 경로로 전달됨)
 	if (OwnerCharacter->IsLocallyControlled() == false) return;
 
-	const FMotionMatchingInputState FilteredInputState = FilterDisabledFeatures(CharacterInputState);
-	const bool bIsChanged = FilteredInputState.bIsWantsToSprint != CharacterInputState.bIsWantsToSprint
-		|| FilteredInputState.bIsWantsToWalk != CharacterInputState.bIsWantsToWalk
+	// 질주는 누름 기억을 유지 (꺼진 동안은 GetMovementInputState의 FilterDisabledFeatures가 무시) → 기능이 다시 켜지면 Shift를 다시 누르지 않아도 질주
+	FMotionMatchingInputState FilteredInputState = FilterDisabledFeatures(CharacterInputState);
+	FilteredInputState.bIsWantsToSprint = CharacterInputState.bIsWantsToSprint;
+	const bool bIsChanged = FilteredInputState.bIsWantsToWalk != CharacterInputState.bIsWantsToWalk
 		|| FilteredInputState.bIsWantsToStrafe != CharacterInputState.bIsWantsToStrafe
 		|| FilteredInputState.bIsWantsToAim != CharacterInputState.bIsWantsToAim;
 	if (bIsChanged == false) return;
@@ -538,10 +539,9 @@ void UMotionMatchingComponent::SetWantsToSprint(bool bIsWantsToSprint)
 		*GetNameSafe(GetOwner()), bIsWantsToSprint, bIsSprintEnabled);
 	// [SprintDiag] End
 
-	if (bIsWantsToSprint == true && bIsSprintEnabled == false) return; // [추가] v0.0.6
-
+	// 질주 기능이 꺼져 있어도(사격 등) 누름 상태는 기억 → 기능이 다시 켜지면 바로 질주
 	ACharacter* OwnerCharacter = GetOwnerCharacter();
-	if (bIsWantsToSprint == true && IsValid(OwnerCharacter) == true && OwnerCharacter->bIsCrouched == true)
+	if (bIsWantsToSprint == true && bIsSprintEnabled == true && IsValid(OwnerCharacter) == true && OwnerCharacter->bIsCrouched == true)
 	{
 		OwnerCharacter->UnCrouch();
 	}
