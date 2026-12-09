@@ -362,14 +362,10 @@ void UUpperBodyLayerAnimInstance::UpdateSprintBlock(ACharacter* Character, bool 
 		return;
 	}
 
-	// 아직 꺼져 있을 때만 다시 켬 (전투 중 다른 곳에서 이미 켰으면 그대로)
+	// 이 클래스가 껐으면 항상 다시 켬 (화면 값은 서버 복제로 늦게 덮어써질 수 있어 판단에 쓰지 않음)
 	if (bIsCombat == false && bHasBlockedSprint == true)
 	{
-		if (IsSprintFeatureEnabled(Character) == false)
-		{
-			CallSprintBlock(Character, true);
-		}
-
+		CallSprintBlock(Character, true);
 		bHasBlockedSprint = false;
 	}
 }
