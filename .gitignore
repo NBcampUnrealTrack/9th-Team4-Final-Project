@@ -763,6 +763,14 @@ Content/ProjectNF/Dev/Resource/MainLevel/*
 !Content/ProjectNF/Dev/Resource/MainLevel/Mesh/
 Content/ProjectNF/Dev/Resource/MainLevel/Mesh/*
 !Content/ProjectNF/Dev/Resource/MainLevel/Mesh/Bunker/
+# Exit shutter (BP_NF_ExitShutter slat/bottom bar meshes + RustMetal material, LFS)
+!Content/ProjectNF/Dev/Resource/MainLevel/Mesh/ExitGate/
+Content/ProjectNF/Dev/Resource/MainLevel/Mesh/ExitGate/*
+!Content/ProjectNF/Dev/Resource/MainLevel/Mesh/ExitGate/SM_NF_ExitShutterSlat.uasset
+!Content/ProjectNF/Dev/Resource/MainLevel/Mesh/ExitGate/SM_NF_ExitShutterBottomBar.uasset
+!Content/ProjectNF/Dev/Resource/MainLevel/Materials/
+Content/ProjectNF/Dev/Resource/MainLevel/Materials/*
+!Content/ProjectNF/Dev/Resource/MainLevel/Materials/RustMetal/
 
 
 _개인 백업/*
