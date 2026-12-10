@@ -340,4 +340,16 @@ private:
 	TSharedPtr<FOnlineSessionSearchResult> PendingMergeTarget;
 	double NextLobbyMergeSearchTime = 0.0;
 	bool bMovingToMergeLobby = false;
+
+	/**
+	 * Steam OSS는 로비 검색을 한 번에 하나만 돌리고, 로비 검색은 취소할 수도 없다(CancelFindSessions는 결과만 버리고 작업은 계속 돈다).
+	 * 돌고 있는 검색이 있을 때 FindSessions를 부르면 새 검색은 무시된 채 true만 돌아오고, 이전 검색이 끝나며 모든 완료 핸들러를 부른다.
+	 * 그래서 매칭 취소(타임아웃 포함) 직후 다시 매칭하면 검색 결과를 못 받아 각자 로비를 만들었다.
+	 * 결과를 버린 검색은 여기 두고, 이 검색들이 Steam에서 끝날 때까지 새 검색을 시작하지 않는다.
+	 */
+	TArray<TSharedPtr<FOnlineSessionSearch>> AbandonedSearches;
+	/** 결과를 더 쓰지 않을 검색을 넘겨받아 비운다. 아직 돌고 있으면 AbandonedSearches에 남긴다. */
+	void AbandonSearch(TSharedPtr<FOnlineSessionSearch>& Search);
+	/** 이 클라이언트가 시작한 로비 검색 중 Steam에서 아직 돌고 있는 것이 있는지. */
+	bool IsLobbySearchInFlight();
 };
