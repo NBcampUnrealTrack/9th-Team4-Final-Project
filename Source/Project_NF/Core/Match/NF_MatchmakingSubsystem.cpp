@@ -52,6 +52,10 @@ namespace
 	const ANSICHAR* LobbyServerAddressKey = "NF_SERVER_ADDRESS";
 	// 방장이 몇 번째 서버 시도를 게시했는지. 같은 주소를 다시 시도할 때도 새 시도로 구분한다.
 	const ANSICHAR* LobbyServerAttemptKey = "NF_SERVER_ATTEMPT";
+	// 방장이 1초마다 게시하는 현재 로비 인원. 다른 클라이언트가 검색 결과에서 실제 인원을 알 수 있게 한다.
+	const ANSICHAR* LobbyMemberCountKey = "NF_MEMBER_COUNT";
+	// 이전 로비 검색이 Steam에서 아직 끝나지 않아 새 검색을 미룰 때 다시 확인하는 간격(초).
+	constexpr float LobbySearchBusyRetrySeconds = 0.5f;
 	// 모든 서버가 사용 중이면 처음 주소부터 다시 시도하기 전에 쉬는 시간.
 	constexpr double AllServersBusyRetrySeconds = 5.0;
 	// 접속을 시도한 서버에서 패킷이 하나도 오지 않으면 이 시간 뒤 다음 서버로 넘어간다(꺼짐·재시작 중).
@@ -139,6 +143,24 @@ namespace
 		if (LobbyId == 0 || MemberId == 0 || !SteamMatchmaking()) return FString();
 		const char* Value = SteamMatchmaking()->GetLobbyMemberData(CSteamID(LobbyId), CSteamID(MemberId), Key);
 		return Value ? UTF8_TO_TCHAR(Value) : FString();
+	}
+
+	// 검색 결과의 NumOpenPublicConnections는 로비를 만들 때 로비 데이터에 기록된 값이라 대기 중에는 갱신되지 않는다
+	// (모든 로비가 늘 1명으로 보인다). 방장이 게시한 실제 인원을 쓰고, 아직 없으면(이전 버전 로비) 엔진 값으로 대신한다.
+	int32 GetSearchResultMemberCount(const FOnlineSessionSearchResult& Result)
+	{
+		const uint64 LobbyId = FCString::Strtoui64(*Result.GetSessionIdStr(), nullptr, 10);
+		const FString Published = GetSteamLobbyData(LobbyId, LobbyMemberCountKey);
+		if (!Published.IsEmpty() && Published.IsNumeric())
+		{
+			return FCString::Atoi(*Published);
+		}
+		return Result.Session.SessionSettings.NumPublicConnections - Result.Session.NumOpenPublicConnections;
+	}
+
+	bool IsSearchRunning(const TSharedPtr<FOnlineSessionSearch>& Search)
+	{
+		return Search.IsValid() && Search->SearchState == EOnlineAsyncTaskState::InProgress;
 	}
 
 	FString SerializeTeams(const TArray<FNFMatchTeamAssignment>& Teams)
@@ -387,7 +409,8 @@ bool UNF_MatchmakingSubsystem::JoinParty(const FString& PartyId, const FString& 
 {
 	if (bCompletionCleanupPending || bCompletionCleanupFailed) return false;
 	const FString LocalPlayerId = MakeLocalPlayerId();
-	if (!SessionInterface.IsValid() || PartyId.IsEmpty() || LocalPlayerId.IsEmpty() || (!PlayerId.IsEmpty() && PlayerId != LocalPlayerId) || PlayerToParty.Contains(LocalPlayerId) || (MatchState != ENFMatchState::Ended && MatchState != ENFMatchState::Canceled) || SessionInterface->GetNamedSession(PartySessionName))
+	if (!SessionInterface.IsValid() || PartyId.IsEmpty() || LocalPlayerId.IsEmpty() || (!PlayerId.IsEmpty() && PlayerId != LocalPlayerId) || PlayerToParty.Contains(LocalPlayerId) || (MatchState != ENFMatchState::Ended && MatchState != ENFMatchState::Canceled) || SessionInterface->GetNamedSession(PartySessionName)
+		|| FindSessionsCompleteHandle.IsValid() || IsLobbySearchInFlight())
 	{
 		return false;
 	}
@@ -598,12 +621,13 @@ void UNF_MatchmakingSubsystem::CancelMatchmaking(const FString& PlayerId)
 	{
 		World->GetTimerManager().ClearTimer(QueueTimeoutTimerHandle);
 		World->GetTimerManager().ClearTimer(LobbyRefreshTimerHandle);
+		World->GetTimerManager().ClearTimer(LobbySearchRetryTimerHandle);
 	}
 	if (SessionInterface.IsValid() && FindSessionsCompleteHandle.IsValid())
 	{
-		SessionInterface->CancelFindSessions();
+		// Steam 로비 검색은 취소되지 않는다. 결과만 버리고, 끝날 때까지 다음 검색을 미룬다.
 		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteHandle);
-		SessionSearch.Reset();
+		AbandonSearch(SessionSearch);
 	}
 	CancelWholeQueuedParty(PlayerId);
 	if (SessionInterface.IsValid() && SessionInterface->GetNamedSession(MatchSessionName))
@@ -1470,7 +1494,8 @@ void UNF_MatchmakingSubsystem::HandleQueueTimeout()
 	if (bCompletionHandled) return;
 	if (MatchState == ENFMatchState::Queueing || MatchState == ENFMatchState::LobbyWaiting)
 	{
-		OnMatchmakingFailed.Broadcast(TEXT("이 플레이어(또는 파티)가 대기열 참가 후 3분 내에 8명이 모이지 않아 매칭이 취소되었습니다."));
+		OnMatchmakingFailed.Broadcast(FString::Printf(TEXT("대기열 참가 후 %d분 내에 %d명이 모이지 않아 매칭이 취소되었습니다."),
+			ActiveQueueDefinition.QueueTimeoutSeconds / 60, ActiveQueueDefinition.PlayerCount));
 		CancelMatchmaking(MakeLocalPlayerId());
 	}
 }
@@ -1732,6 +1757,25 @@ void UNF_MatchmakingSubsystem::BeginLobbySearchOrCreate()
 		CancelMatchmaking(MakeLocalPlayerId());
 		return;
 	}
+	// 재시도 타이머가 취소 뒤에 남아 있었을 수 있다.
+	if (MatchState != ENFMatchState::Queueing && MatchState != ENFMatchState::LobbyWaiting)
+	{
+		return;
+	}
+	// 이전 검색(취소된 매칭·로비 합치기 검색 포함)이 Steam에서 끝나기 전에 검색하면 무시되고 엉뚱한 완료 알림만 받는다.
+	// 재시도 횟수는 쓰지 않고 잠시 뒤 다시 확인한다.
+	if (FindSessionsCompleteHandle.IsValid())
+	{
+		return;
+	}
+	if (IsLobbySearchInFlight())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimer(LobbySearchRetryTimerHandle, this, &ThisClass::BeginLobbySearchOrCreate, LobbySearchBusyRetrySeconds, false);
+		}
+		return;
+	}
 
 	SessionSearch = MakeShared<FOnlineSessionSearch>();
 	SessionSearch->bIsLanQuery = false;
@@ -1744,7 +1788,20 @@ void UNF_MatchmakingSubsystem::BeginLobbySearchOrCreate()
 	SessionSearch->QuerySettings.Set(MatchRulesVersionKey, LexToString(ActiveQueueDefinition.RulesVersion), EOnlineComparisonOp::Equals);
 	FindSessionsCompleteHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(
 		FOnFindSessionsCompleteDelegate::CreateUObject(this, &ThisClass::HandleFindSessionsComplete));
-	if (!SessionInterface->FindSessions(0, SessionSearch.ToSharedRef()))
+	const bool bSearchStarted = SessionInterface->FindSessions(0, SessionSearch.ToSharedRef());
+	if (bSearchStarted && !IsSearchRunning(SessionSearch))
+	{
+		// Steam이 "이전 검색 진행 중"으로 이 검색을 무시했다(true만 돌려준다). 진행 중인 검색이 끝난 뒤 다시 시도한다.
+		UE_LOG(LogProject_NF, Display, TEXT("[Matchmaking] Steam ignored the lobby search because another search is pending. Retrying."));
+		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteHandle);
+		SessionSearch.Reset();
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimer(LobbySearchRetryTimerHandle, this, &ThisClass::BeginLobbySearchOrCreate, LobbySearchBusyRetrySeconds, false);
+		}
+		return;
+	}
+	if (!bSearchStarted)
 	{
 		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteHandle);
 		SessionSearch.Reset();
@@ -1766,6 +1823,11 @@ void UNF_MatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 {
 	if (bCompletionHandled) return;
 	if (!SessionInterface.IsValid())
+	{
+		return;
+	}
+	// Steam OSS는 어느 검색이 끝나든 모든 완료 핸들러를 부른다. 내 검색이 아직 돌고 있으면 다른 검색(버린 검색 등)의 알림이므로 계속 기다린다.
+	if (IsSearchRunning(SessionSearch))
 	{
 		return;
 	}
@@ -1800,6 +1862,10 @@ void UNF_MatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 	const int32 RequiredConnections = FMath::Max(1, PlayerToParty.Contains(MakeLocalPlayerId()) && Parties.Contains(LocalPartyId) ? Parties.FindChecked(LocalPartyId).Members.Num() : 1);
 	if (bWasSuccessful && SessionSearch.IsValid())
 	{
+		// 들어갈 수 있는 로비 중 실제 인원이 가장 많은 곳(같으면 로비 ID가 작은 곳)에 참가해 한 로비로 모이게 한다.
+		const FOnlineSessionSearchResult* BestResult = nullptr;
+		int32 BestMembers = 0;
+		uint64 BestLobbyId = 0;
 		for (const FOnlineSessionSearchResult& Result : SessionSearch->SearchResults)
 		{
 			bool bIsMatchmakingLobby = false;
@@ -1810,16 +1876,28 @@ void UNF_MatchmakingSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 			Result.Session.SessionSettings.Get(LobbyMatchStateKey, FoundMatchState);
 			Result.Session.SessionSettings.Get(MatchQueueIdKey, FoundQueueId);
 			Result.Session.SessionSettings.Get(MatchRulesVersionKey, FoundRulesVersion);
-			if (!bIsMatchmakingLobby || FoundQueueId != ActiveQueueDefinition.QueueId.ToString() || FoundRulesVersion != LexToString(ActiveQueueDefinition.RulesVersion) || FoundMatchState != TEXT("LobbyWaiting") || Result.Session.NumOpenPublicConnections < RequiredConnections)
+			const int32 FoundMembers = GetSearchResultMemberCount(Result);
+			const int32 OpenSlots = Result.Session.SessionSettings.NumPublicConnections - FoundMembers;
+			if (!bIsMatchmakingLobby || FoundQueueId != ActiveQueueDefinition.QueueId.ToString() || FoundRulesVersion != LexToString(ActiveQueueDefinition.RulesVersion) || FoundMatchState != TEXT("LobbyWaiting") || FoundMembers <= 0 || OpenSlots < RequiredConnections)
 			{
 				continue;
 			}
+			const uint64 FoundLobbyId = FCString::Strtoui64(*Result.GetSessionIdStr(), nullptr, 10);
+			if (!BestResult || FoundMembers > BestMembers || (FoundMembers == BestMembers && FoundLobbyId < BestLobbyId))
+			{
+				BestResult = &Result;
+				BestMembers = FoundMembers;
+				BestLobbyId = FoundLobbyId;
+			}
+		}
 
+		if (BestResult)
+		{
 			JoinSessionCompleteHandle = SessionInterface->AddOnJoinSessionCompleteDelegate_Handle(
 				FOnJoinSessionCompleteDelegate::CreateUObject(this, &ThisClass::HandleJoinSessionComplete));
-		if (SessionInterface->JoinSession(0, MatchSessionName, Result))
+			if (SessionInterface->JoinSession(0, MatchSessionName, *BestResult))
 			{
-				LobbyOwnerId = Result.Session.OwningUserId.IsValid() ? Result.Session.OwningUserId->ToString() : FString();
+				LobbyOwnerId = BestResult->Session.OwningUserId.IsValid() ? BestResult->Session.OwningUserId->ToString() : FString();
 				SessionSearch.Reset();
 				SearchRetryCount = 0;
 				return;
@@ -2163,7 +2241,7 @@ void UNF_MatchmakingSubsystem::RefreshLobbyPlayerCount()
 		const int64 RemainingSeconds = (QueueDeadline - FDateTime::UtcNow()).GetTotalSeconds();
 		if (RemainingSeconds <= 0)
 		{
-			OnMatchmakingFailed.Broadcast(TEXT("이 플레이어의 대기 시작 시각 기준 3분이 지나 매칭을 취소했습니다."));
+			OnMatchmakingFailed.Broadcast(FString::Printf(TEXT("대기 시작 후 %d분이 지나 매칭을 취소했습니다."), ActiveQueueDefinition.QueueTimeoutSeconds / 60));
 			CancelMatchmaking(MakeLocalPlayerId());
 			return;
 		}
@@ -2176,6 +2254,16 @@ void UNF_MatchmakingSubsystem::RefreshLobbyPlayerCount()
 	if (MatchState == ENFMatchState::Queueing || MatchState == ENFMatchState::LobbyWaiting)
 	{
 		SyncMatchLobbyOwner(LobbyId);
+		// 검색하는 쪽이 실제 인원을 알 수 있게 방장이 게시한다(엔진 검색 결과의 빈자리 수는 갱신되지 않는다).
+		// 값이 바뀔 때만 써서 멤버들에게 불필요한 로비 갱신 알림이 가지 않게 한다.
+		if (bIsLobbyLeader)
+		{
+			const FString MemberCount = FString::FromInt(SteamMatchmaking()->GetNumLobbyMembers(CSteamID(LobbyId)));
+			if (GetSteamLobbyData(LobbyId, LobbyMemberCountKey) != MemberCount)
+			{
+				SetSteamLobbyData(LobbyId, LobbyMemberCountKey, MemberCount);
+			}
+		}
 	}
 	TSet<FString> CurrentMatchMembers;
 	for (int32 MemberIndex = 0; MemberIndex < SteamMatchmaking()->GetNumLobbyMembers(CSteamID(LobbyId)); ++MemberIndex)
@@ -2272,7 +2360,7 @@ void UNF_MatchmakingSubsystem::RefreshLobbyPlayerCount()
 				const int64 QueueStartTimestamp = FCString::Atoi64(*QueueStartUtc);
 				if (QueueStartTimestamp <= 0 || FDateTime::FromUnixTimestamp(QueueStartTimestamp) + FTimespan::FromSeconds(ActiveQueueDefinition.QueueTimeoutSeconds) <= FDateTime::UtcNow())
 				{
-					OnMatchmakingFailed.Broadcast(TEXT("참가자별 3분 대기 시간이 만료되어 매칭을 취소했습니다."));
+					OnMatchmakingFailed.Broadcast(FString::Printf(TEXT("참가자별 %d분 대기 시간이 만료되어 매칭을 취소했습니다."), ActiveQueueDefinition.QueueTimeoutSeconds / 60));
 					CancelMatchmaking(MakeLocalPlayerId());
 					return;
 				}
@@ -2358,7 +2446,7 @@ void UNF_MatchmakingSubsystem::TryStartLobbyMergeSearch()
 		return;
 	}
 	// 로비 검색(참가 대기 중 재검색 포함)이 진행 중이면 Steam이 두 번째 검색을 거절하므로 기다린다.
-	if (FindSessionsCompleteHandle.IsValid() || bCreateSessionInFlight)
+	if (FindSessionsCompleteHandle.IsValid() || bCreateSessionInFlight || IsLobbySearchInFlight())
 	{
 		return;
 	}
@@ -2378,7 +2466,8 @@ void UNF_MatchmakingSubsystem::TryStartLobbyMergeSearch()
 	MergeSearch->QuerySettings.Set(MatchRulesVersionKey, LexToString(ActiveQueueDefinition.RulesVersion), EOnlineComparisonOp::Equals);
 	MergeFindSessionsCompleteHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(
 		FOnFindSessionsCompleteDelegate::CreateUObject(this, &ThisClass::HandleLobbyMergeSearchComplete));
-	if (!SessionInterface->FindSessions(0, MergeSearch.ToSharedRef()))
+	// false(시작 실패)이거나, true여도 Steam이 진행 중인 다른 검색 때문에 무시했으면(상태가 그대로) 다음 주기에 다시 한다.
+	if (!SessionInterface->FindSessions(0, MergeSearch.ToSharedRef()) || !IsSearchRunning(MergeSearch))
 	{
 		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(MergeFindSessionsCompleteHandle);
 		MergeSearch.Reset();
@@ -2388,6 +2477,11 @@ void UNF_MatchmakingSubsystem::TryStartLobbyMergeSearch()
 void UNF_MatchmakingSubsystem::HandleLobbyMergeSearchComplete(bool bWasSuccessful)
 {
 	if (!SessionInterface.IsValid())
+	{
+		return;
+	}
+	// 다른 검색이 끝난 알림이면 내 합치기 검색이 끝날 때까지 기다린다.
+	if (IsSearchRunning(MergeSearch))
 	{
 		return;
 	}
@@ -2418,7 +2512,7 @@ void UNF_MatchmakingSubsystem::HandleLobbyMergeSearchComplete(bool bWasSuccessfu
 	for (const FOnlineSessionSearchResult& Result : CompletedSearch->SearchResults)
 	{
 		const uint64 FoundLobbyId = FCString::Strtoui64(*Result.GetSessionIdStr(), nullptr, 10);
-		if (FoundLobbyId == 0 || FoundLobbyId == CurrentLobbyId || Result.Session.NumOpenPublicConnections < 1)
+		if (FoundLobbyId == 0 || FoundLobbyId == CurrentLobbyId)
 		{
 			continue;
 		}
@@ -2435,8 +2529,8 @@ void UNF_MatchmakingSubsystem::HandleLobbyMergeSearchComplete(bool bWasSuccessfu
 		{
 			continue;
 		}
-		const int32 FoundMembers = Result.Session.SessionSettings.NumPublicConnections - Result.Session.NumOpenPublicConnections;
-		if (FoundMembers <= 0)
+		const int32 FoundMembers = GetSearchResultMemberCount(Result);
+		if (FoundMembers <= 0 || FoundMembers >= Result.Session.SessionSettings.NumPublicConnections)
 		{
 			continue;
 		}
@@ -2493,14 +2587,30 @@ void UNF_MatchmakingSubsystem::ResetLobbyMergeState()
 {
 	if (SessionInterface.IsValid() && MergeSearch.IsValid())
 	{
+		// Steam 로비 검색은 취소되지 않는다(CancelFindSessions를 부르면 이후 검색이 꼬인다). 결과만 버린다.
 		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(MergeFindSessionsCompleteHandle);
-		SessionInterface->CancelFindSessions();
 	}
-	MergeSearch.Reset();
+	AbandonSearch(MergeSearch);
 	MergeFindSessionsCompleteHandle.Reset();
 	PendingMergeTarget.Reset();
 	bMovingToMergeLobby = false;
 	NextLobbyMergeSearchTime = 0.0;
+}
+
+void UNF_MatchmakingSubsystem::AbandonSearch(TSharedPtr<FOnlineSessionSearch>& Search)
+{
+	if (IsSearchRunning(Search))
+	{
+		AbandonedSearches.Add(Search);
+	}
+	Search.Reset();
+}
+
+bool UNF_MatchmakingSubsystem::IsLobbySearchInFlight()
+{
+	// Steam 작업이 끝나면 SearchState가 Done/Failed로 바뀐다.
+	AbandonedSearches.RemoveAll([](const TSharedPtr<FOnlineSessionSearch>& Search) { return !IsSearchRunning(Search); });
+	return AbandonedSearches.Num() > 0 || IsSearchRunning(SessionSearch) || IsSearchRunning(MergeSearch);
 }
 
 void UNF_MatchmakingSubsystem::HandleSessionFailure(const FUniqueNetId& PlayerId, ESessionFailure::Type FailureType)

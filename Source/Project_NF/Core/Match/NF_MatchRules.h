@@ -26,7 +26,8 @@ namespace NF_MatchRules
 	inline constexpr int32 TeamCount = 4;
 	inline constexpr int32 PlayersPerTeam = 2;
 	inline constexpr int32 MaxPartySize = 2;
-	inline constexpr int32 QueueTimeoutSeconds = 180;
+	// 사람이 적을 때 3분은 너무 짧아 타임아웃·재매칭이 반복되었다. 자리 비운 플레이어를 거르는 용도로만 길게 둔다.
+	inline constexpr int32 QueueTimeoutSeconds = 600;
 
 	/** A queued party is canceled in full if any member leaves before the match starts. */
 	inline constexpr bool bCancelWholePartyWhenMemberLeaves = true;
