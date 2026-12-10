@@ -124,92 +124,183 @@ namespace TestTag
 
 ## 5. 폴더 구조
 ```
-Source/
-│  ├─ Core/
-│  │  ├─ BuildSystem/
-│  │  ├─ KeyAndEscape/
-│  │  └─ Match/
-│  │
+📂Source/Project_NF/
+├─ Common/
+│  ├─ Component/
 │  ├─ Data/
-│  │
-│  ├─ GAS/
-│  │  ├─ Abilities/
-│  │  ├─ Attributes/
-│  │  ├─ Foundation/
-│  │  │  └─ NF_AbilitySystemComponent.h
-│  │  ├─ Cue/
-│  │  ├─ Effects/
-│  │  ├─ Tags/
-│  │  └─ Tasks/
-│  │
-│  ├─ GamePlay/
-│  │  ├─ BuildShop/
-│  │  │
+│  │  ├─ DataAsset/
+│  │  ├─ Enum/
+│  │  ├─ HelperFunction/
+│  │  ├─ Interface/
+│  │  └─ Struct/
+│  └─ GAS/
+│     ├─ Attribute/
+│     ├─ Foundation/
+│     ├─ GameplayAbility/
+│     ├─ GameplayCue/
+│     ├─ GameplayEffect/
+│     ├─ GEManager/
+│     │  └─ Data/
+│     └─ Tags/
+├─ Core/
+│  ├─ Audio/
+│  ├─ Cheat/
+│  ├─ Component/
+│  │  ├─ Boss/
+│  │  ├─ Build/
+│  │  ├─ Escape/
+│  │  └─ Match/
+│  ├─ Data/
+│  │  ├─ DataAsset/
+│  │  └─ Struct/
+│  ├─ Gamemodes/
+│  ├─ Loading/
+│  ├─ Lobby/
+│  ├─ Match/
+│  │  └─ Lobby/
+│  ├─ Settings/
+│  │  ├─ Crosshair/
+│  │  ├─ Customization/
+│  │  ├─ Display/
+│  │  └─ Input/
+│  ├─ Spawn/
+│  └─ Title/
+├─ Enemy/
+│  ├─ Boss/
+│  │  ├─ AnimNotify/
+│  │  ├─ Character/
+│  │  │  └─ AnimInstance/
 │  │  ├─ Combat/
-│  │  │  ├─ Armor/
-│  │  │  │  ├─ Bottom/
-│  │  │  │  ├─ Head/
-│  │  │  │  └─ Upper/
-│  │  │  │
+│  │  │  └─ Projectile/
+│  │  ├─ Data/
+│  │  ├─ GAS/
+│  │  │  ├─ Attribute/
+│  │  │  ├─ GameplayAbility/
+│  │  │  └─ GameplayCue/
+│  │  ├─ StateTree/
+│  │  └─ System/
+│  └─ Monster/
+│     ├─ AI/
+│     │  └─ BehaviorTree/
+│     │     ├─ Service/
+│     │     └─ Tasks/
+│     ├─ AnimNotify/
+│     ├─ Character/
+│     ├─ Combat/
+│     │  └─ Rewards/
+│     ├─ Component/
+│     └─ GAS/
+│        ├─ Attribute/
+│        ├─ GameplayAbility/
+│        └─ GameplayEffect/
+├─ GamePlay/
+│  ├─ Armor/
+│  │  └─ Data/
+│  ├─ BuildSystem/
+│  │  ├─ BuildShop/
+│  │  ├─ Data/
+│  │  │  ├─ DataAsset/
+│  │  │  ├─ Interface/
+│  │  │  └─ Struct/
+│  │  └─ System/
+│  ├─ ConsumableItems/
+│  │  ├─ Data/
+│  │  └─ Items/
+│  ├─ Cosmetic/
+│  │  └─ Trinket/
+│  │     ├─ Data/
+│  │     └─ System/
+│  ├─ Escape/
+│  ├─ Minimap/
+│  │  └─ Data/
+│  ├─ Skill/
+│  │  ├─ Active/
+│  │  │  ├─ Attack/
+│  │  │  │  ├─ AirStrike/
+│  │  │  │  └─ Grenade/
+│  │  │  ├─ Movement/
+│  │  │  │  ├─ Acceleration/
+│  │  │  │  ├─ Dash/
+│  │  │  │  ├─ Portal/
+│  │  │  │  └─ Teleport/
+│  │  │  ├─ Search/
+│  │  │  │  └─ Drone/
+│  │  │  └─ Utility/
+│  │  │     ├─ Grab/
+│  │  │     ├─ GravityField/
+│  │  │     └─ MeleeStun/
+│  │  ├─ Compatibility/
+│  │  ├─ Components/
+│  │  ├─ Data/
+│  │  ├─ Execution/
+│  │  │  ├─ Deployment/
+│  │  │  ├─ Effects/
 │  │  │  ├─ Projectiles/
-│  │  │  │
-│  │  │  ├─ Skill/
-│  │  │  │  ├─ Active/
-│  │  │  │  │  ├─ Attack/
-│  │  │  │  │  │  ├─ GA_AirStrike.cpp
-│  │  │  │  │  │  ├─ GA_Grenade.cpp
-│  │  │  │  │  │  ├─ GA_RollingBomb.cpp
-│  │  │  │  │  │  └─ GA_SlayerMode.cpp
-│  │  │  │  │  │
-│  │  │  │  │  ├─ Movement/
-│  │  │  │  │  │  ├─ GA_Acceleration.cpp
-│  │  │  │  │  │  ├─ GA_Dash.cpp
-│  │  │  │  │  │  ├─ GA_HighJump.cpp
-│  │  │  │  │  │  └─ GA_Portal.cpp
-│  │  │  │  │  │
-│  │  │  │  │  ├─ Search/
-│  │  │  │  │  │  ├─ GA_Clairvoyance.cpp
-│  │  │  │  │  │  └─ GA_Sonar.cpp
-│  │  │  │  │  │
-│  │  │  │  │  └─ Utility/
-│  │  │  │  │     ├─ GA_Barrier.cpp
-│  │  │  │  │     ├─ GA_EMP.cpp
-│  │  │  │  │     └─ GA_Grapple.cpp
-│  │  │  │  │
-│  │  │  │  └─ Passive/
-│  │  │  │     ├─ Attack/
-│  │  │  │     │  ├─ GA_AttackUp.cpp
-│  │  │  │     │  ├─ GA_Berserker.cpp
-│  │  │  │     │  ├─ GA_IncendiaryRound.cpp
-│  │  │  │     │  ├─ GA_MagicBullet.cpp
-│  │  │  │     │  └─ GA_ShieldBreaker.cpp
-│  │  │  │     │
-│  │  │  │     └─ Utility/
-│  │  │  │        ├─ GA_DefenseUp.cpp
-│  │  │  │        ├─ GA_DoubleJump.cpp
-│  │  │  │        ├─ GA_HealthUp.cpp
-│  │  │  │        ├─ GA_SpikeArmor.cpp
-│  │  │  │        └─ GA_Undying.cpp
-│  │  │  │
-│  │  │  └─ Weapons/
-│  │  │     ├─ AR/
-│  │  │     ├─ Pistol/
-│  │  │     ├─ SG/
-│  │  │     ├─ SMG/
-│  │  │     └─ SR/
-│  │  │
-│  │  ├─ ConsumableItems/
-│  │  │
-│  │  └─ Survival/
-│  │     ├─ Death/
-│  │     └─ Downed/
-│  │
-│  ├─ Monster/
-│  │  └─ AI/
-│  │
-│  ├─ Player/
-│  │
-│  └─ UI/
+│  │  │  └─ Targeting/
+│  │  ├─ Passive/
+│  │  │  ├─ Combat/
+│  │  │  │  └─ OnHitGroundZone/
+│  │  │  ├─ Movement/
+│  │  │  ├─ Survival/
+│  │  │  └─ Weapon/
+│  │  ├─ Presentation/
+│  │  └─ Preview/
+│  ├─ TeamBaseVolume/
+│  └─ Weapons/
+│     ├─ Combat/
+│     ├─ Cosmetic/
+│     ├─ Data/
+│     └─ WeaponBase/
+├─ Player/
+│  ├─ Character/
+│  │  └─ Component/
+│  ├─ Controller/
+│  │  └─ Component/
+│  ├─ Data/
+│  │  ├─ DataAsset/
+│  │  └─ Enum/
+│  ├─ GAS/
+│  │  ├─ Attribute/
+│  │  └─ GameplayAbility/
+│  ├─ MotionMatching/
+│  │  ├─ Actor/
+│  │  ├─ Animation/
+│  │  ├─ Component/
+│  │  ├─ Enum/
+│  │  ├─ Input/
+│  │  └─ UpperBodyBlend/
+│  ├─ State/
+│  └─ System/
+├─ Tests/
+└─ UI/
+   ├─ Data/
+   │  ├─ DataAsset/
+   │  ├─ Enum/
+   │  ├─ HelperFunction/
+   │  └─ Struct/
+   ├─ System/
+   ├─ ViewModel/
+   │  ├─ Base/
+   │  ├─ BuildShop/
+   │  │  └─ BuildItems/
+   │  ├─ Combat/
+   │  ├─ GamePlay/
+   │  ├─ Match/
+   │  ├─ Scoreboard/
+   │  ├─ Settings/
+   │  └─ Status/
+   └─ Widget/
+      ├─ BuildShop/
+      ├─ CrossHair/
+      ├─ Elements/
+      ├─ HUD/
+      ├─ Lobby/
+      ├─ Match/
+      ├─ Notify/
+      ├─ Scoreboard/
+      ├─ Setting/
+      ├─ Status/
+      └─ Title/
 ```
 ```
 Content/
