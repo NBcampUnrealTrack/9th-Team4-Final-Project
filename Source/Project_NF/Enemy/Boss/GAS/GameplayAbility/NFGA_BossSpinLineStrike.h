@@ -98,6 +98,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike")
 	bool bTargetNearestPlayer = false;
 
+	/**
+	 * 0~1. 매 타격마다 이 확률로 보스에게서 가장 먼(XY) 살아 있는 플레이어를 조준한다. 나머지는 위 규칙(무작위/가장 가까운)대로.
+	 * 멀리서 버티는 플레이어도 압박받게 하는 용도. 0 = 사용 안 함.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float FarthestTargetChance = 0.0f;
+
 	/** Fallback only (no living player to aim at): a random yaw at least this far from the current facing. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Spin Line Strike", meta = (ClampMin = "0.0", ClampMax = "180.0", Units = "deg"))
 	float MinTurnAngle = 30.0f;

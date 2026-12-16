@@ -37,6 +37,20 @@ public:
 	static bool BuildBossStageAnimGraph(UBlueprint* AnimBlueprint, UAnimSequenceBase* Stage1Idle,
 		UAnimSequenceBase* Stage2Idle, UAnimSequenceBase* DeathAnim, FName SlotName = TEXT("DefaultSlot"));
 
+	/** Editor helper: 상태 계층·태스크(보스 GA 클래스)·전환을 사람이 읽을 수 있는 문자열로 돌려준다. */
+	UFUNCTION(BlueprintCallable, Category = "NF|Boss|Editor", meta = (DevelopmentOnly))
+	static FString DescribeStateTree(UStateTree* StateTree);
+
+	/**
+	 * Editor helper: TemplateAbility를 실행하는 패턴 상태를 복제해(태스크·진입 조건·전환 포함, ID는 새로 발급)
+	 * 바로 뒤 형제로 넣고, 복제본의 보스 GA만 NewAbility로 바꾼다. 템플릿이 완료 시 형제 상태로 GotoState하는
+	 * 순환 구조라면 템플릿 → 새 상태 → (템플릿이 가던 곳)으로 이어 붙인다. 컴파일 후 저장한다.
+	 * NewAbility가 이미 트리에 있으면 아무것도 하지 않는다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "NF|Boss|Editor", meta = (DevelopmentOnly))
+	static bool AddPatternStateAfter(UStateTree* StateTree, TSubclassOf<UGameplayAbility> TemplateAbility,
+		TSubclassOf<UGameplayAbility> NewAbility, FString& OutReport);
+
 	UFUNCTION(BlueprintCallable, Category = "NF|Boss|Editor", meta = (DevelopmentOnly))
 	static UStateTree* CreateBossStateTree(const FString& PackagePath,
 		const TArray<TSubclassOf<UGameplayAbility>>& Patterns, TSubclassOf<UGameplayAbility> LastGaspAbility);

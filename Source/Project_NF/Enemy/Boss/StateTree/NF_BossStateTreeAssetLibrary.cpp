@@ -669,3 +669,201 @@ UStateTree* UNF_BossStateTreeAssetLibrary::CreateBossStateTree(const FString& Pa
 	return nullptr;
 #endif
 }
+
+#if WITH_EDITOR
+namespace NFBossStateTreeEdit
+{
+	FNF_BossAbilityTaskInstanceData* GetBossAbilityData(FStateTreeEditorNode& EditorNode)
+	{
+		const UScriptStruct* NodeStruct = EditorNode.Node.GetScriptStruct();
+		if (!NodeStruct || !NodeStruct->IsChildOf(FNF_BossAbilityTask::StaticStruct())) return nullptr;
+		return EditorNode.Instance.GetMutablePtr<FNF_BossAbilityTaskInstanceData>();
+	}
+
+	FString DescribeNode(FStateTreeEditorNode& EditorNode)
+	{
+		FString Text = GetNameSafe(EditorNode.Node.GetScriptStruct());
+		if (const FNF_BossAbilityTaskInstanceData* Data = GetBossAbilityData(EditorNode))
+		{
+			Text += FString::Printf(TEXT(" Ability=%s AllowDefeated=%d"), *GetNameSafe(Data->AbilityClass.Get()),
+				Data->bAllowWhenBossDefeated ? 1 : 0);
+		}
+		return Text;
+	}
+
+	void DescribeState(UStateTreeState* State, const int32 Depth, FString& Out)
+	{
+		if (!State) return;
+		const FString Indent = FString::ChrN(Depth * 2, TEXT(' '));
+		Out += FString::Printf(TEXT("%s[%s] type=%s select=%s enabled=%d weight=%.2f\n"), *Indent, *State->Name.ToString(),
+			*UEnum::GetValueAsString(State->Type), *UEnum::GetValueAsString(State->SelectionBehavior),
+			State->bEnabled ? 1 : 0, State->Weight);
+		for (FStateTreeEditorNode& Condition : State->EnterConditions)
+		{
+			Out += FString::Printf(TEXT("%s    enter-cond %s\n"), *Indent, *DescribeNode(Condition));
+		}
+		for (FStateTreeEditorNode& Task : State->Tasks)
+		{
+			Out += FString::Printf(TEXT("%s    task %s\n"), *Indent, *DescribeNode(Task));
+		}
+		for (const FStateTreeTransition& Transition : State->Transitions)
+		{
+			Out += FString::Printf(TEXT("%s    trans %s -> %s(%s) delay=%d/%.2f conds=%d prio=%s\n"), *Indent,
+				*UEnum::GetValueAsString(Transition.Trigger), *UEnum::GetValueAsString(Transition.State.LinkType),
+				*Transition.State.Name.ToString(), Transition.bDelayTransition ? 1 : 0, Transition.DelayDuration,
+				Transition.Conditions.Num(), *UEnum::GetValueAsString(Transition.Priority));
+		}
+		for (UStateTreeState* Child : State->Children)
+		{
+			DescribeState(Child, Depth + 1, Out);
+		}
+	}
+
+	bool StateRunsAbility(UStateTreeState* State, const UClass* AbilityClass)
+	{
+		for (FStateTreeEditorNode& Task : State->Tasks)
+		{
+			if (const FNF_BossAbilityTaskInstanceData* Data = GetBossAbilityData(Task);
+				Data && Data->AbilityClass.Get() == AbilityClass && !Data->bAllowWhenBossDefeated)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	UStateTreeState* FindStateRunning(UStateTreeState* State, const UClass* AbilityClass)
+	{
+		if (!State) return nullptr;
+		if (StateRunsAbility(State, AbilityClass)) return State;
+		for (UStateTreeState* Child : State->Children)
+		{
+			if (UStateTreeState* Found = FindStateRunning(Child, AbilityClass)) return Found;
+		}
+		return nullptr;
+	}
+
+	void RenewIds(TArray<FStateTreeEditorNode>& Nodes)
+	{
+		for (FStateTreeEditorNode& Node : Nodes) Node.ID = FGuid::NewGuid();
+	}
+}
+#endif
+
+FString UNF_BossStateTreeAssetLibrary::DescribeStateTree(UStateTree* StateTree)
+{
+#if WITH_EDITOR
+	UStateTreeEditorData* EditorData = StateTree ? Cast<UStateTreeEditorData>(StateTree->EditorData) : nullptr;
+	if (!EditorData) return TEXT("No editor data");
+	FString Out;
+	for (UStateTreeState* Root : EditorData->SubTrees)
+	{
+		NFBossStateTreeEdit::DescribeState(Root, 0, Out);
+	}
+	return Out;
+#else
+	return FString();
+#endif
+}
+
+bool UNF_BossStateTreeAssetLibrary::AddPatternStateAfter(UStateTree* StateTree,
+	const TSubclassOf<UGameplayAbility> TemplateAbility, const TSubclassOf<UGameplayAbility> NewAbility, FString& OutReport)
+{
+#if WITH_EDITOR
+	using namespace NFBossStateTreeEdit;
+	UStateTreeEditorData* EditorData = StateTree ? Cast<UStateTreeEditorData>(StateTree->EditorData) : nullptr;
+	if (!EditorData || !TemplateAbility || !NewAbility)
+	{
+		OutReport = TEXT("Invalid tree, editor data or ability class.");
+		return false;
+	}
+	UStateTreeState* Template = nullptr;
+	for (UStateTreeState* Root : EditorData->SubTrees)
+	{
+		if (FindStateRunning(Root, NewAbility.Get()))
+		{
+			OutReport = FString::Printf(TEXT("%s is already in the tree; nothing changed."), *GetNameSafe(NewAbility.Get()));
+			return false;
+		}
+		if (!Template) Template = FindStateRunning(Root, TemplateAbility.Get());
+	}
+	UStateTreeState* Parent = Template ? Template->Parent.Get() : nullptr;
+	if (!Template || !Parent)
+	{
+		OutReport = FString::Printf(TEXT("No child state runs %s."), *GetNameSafe(TemplateAbility.Get()));
+		return false;
+	}
+
+	StateTree->Modify();
+	EditorData->Modify();
+	Parent->Modify();
+	Template->Modify();
+
+	UStateTreeState* NewState = NewObject<UStateTreeState>(Parent, NAME_None, RF_Transactional);
+	NewState->Name = FName(*GetNameSafe(NewAbility.Get()).Replace(TEXT("_C"), TEXT("")));
+	NewState->Parent = Parent;
+	NewState->ID = FGuid::NewGuid();
+	NewState->Type = Template->Type;
+	NewState->SelectionBehavior = Template->SelectionBehavior;
+	NewState->Weight = Template->Weight;
+	NewState->bEnabled = true;
+	NewState->Description = FString::Printf(TEXT("Copied from %s by AddPatternStateAfter."), *Template->Name.ToString());
+	NewState->EnterConditions = Template->EnterConditions;
+	RenewIds(NewState->EnterConditions);
+	NewState->Tasks = Template->Tasks;
+	RenewIds(NewState->Tasks);
+	for (FStateTreeEditorNode& Task : NewState->Tasks)
+	{
+		if (FNF_BossAbilityTaskInstanceData* Data = GetBossAbilityData(Task); Data && Data->AbilityClass.Get() == TemplateAbility.Get())
+		{
+			Data->AbilityClass = NewAbility;
+		}
+	}
+	NewState->Transitions = Template->Transitions;
+	for (FStateTreeTransition& Transition : NewState->Transitions)
+	{
+		Transition.ID = FGuid::NewGuid();
+		RenewIds(Transition.Conditions);
+	}
+
+	const int32 TemplateIndex = Parent->Children.IndexOfByKey(Template);
+	Parent->Children.Insert(NewState, TemplateIndex + 1);
+
+	// Sequenced cycle: Template --completed--> Sibling becomes Template -> NewState -> Sibling.
+	int32 Rewired = 0;
+	for (FStateTreeTransition& Transition : Template->Transitions)
+	{
+		if (!EnumHasAnyFlags(Transition.Trigger, EStateTreeTransitionTrigger::OnStateCompleted)
+			|| Transition.State.LinkType != EStateTreeTransitionType::GotoState) continue;
+		const bool bToSibling = Parent->Children.ContainsByPredicate([&Transition, NewState](const UStateTreeState* Child)
+		{
+			return Child && Child != NewState && Child->ID == Transition.State.ID;
+		});
+		if (!bToSibling) continue;
+		Transition.State.ID = NewState->ID;
+		Transition.State.Name = NewState->Name;
+		++Rewired;
+	}
+
+	FStateTreeCompilerLog CompilerLog;
+	FStateTreeCompiler Compiler(CompilerLog);
+	if (!Compiler.Compile(*StateTree) || !StateTree->IsReadyToRun())
+	{
+		CompilerLog.DumpToLog(LogTemp);
+		OutReport = TEXT("Compile failed after inserting the state (see Output Log). The asset was not saved.");
+		return false;
+	}
+	UPackage* Package = StateTree->GetOutermost();
+	Package->MarkPackageDirty();
+	const FString Filename = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
+	FSavePackageArgs SaveArgs;
+	SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+	const bool bSaved = UPackage::SavePackage(Package, StateTree, *Filename, SaveArgs);
+	OutReport = FString::Printf(TEXT("Inserted %s after %s under %s; rewired %d completion transition(s); saved=%d"),
+		*NewState->Name.ToString(), *Template->Name.ToString(), *Parent->Name.ToString(), Rewired, bSaved ? 1 : 0);
+	return bSaved;
+#else
+	OutReport = TEXT("Editor only");
+	return false;
+#endif
+}

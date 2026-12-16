@@ -174,6 +174,31 @@ bool UNFGA_BossPatternBase::FindGroundPoint(AActor* Target, FVector& OutGroundPo
 	return true;
 }
 
+FVector UNFGA_BossPatternBase::PredictTargetLocation(const AActor* Target, const float LeadTime,
+	const float MaxLeadDistance) const
+{
+	if (!IsValid(Target)) return FVector::ZeroVector;
+	const FVector Current = Target->GetActorLocation();
+	if (LeadTime <= 0.0f || MaxLeadDistance <= 0.0f) return Current;
+	const FVector Lead = (Target->GetVelocity() * FVector(1.0, 1.0, 0.0) * LeadTime).GetClampedToMaxSize(MaxLeadDistance);
+	const FVector Predicted = Current + Lead;
+	const ANF_BossBase* Boss = GetBoss();
+	return (!Boss || Boss->IsInBossArena(Predicted)) ? Predicted : Current;
+}
+bool UNFGA_BossPatternBase::FindPredictedGroundPoint(AActor* Target, const float LeadTime, const float MaxLeadDistance,
+	FVector& OutGroundPoint, const float TraceDistance) const
+{
+	if (!IsValid(Target) || !Target->GetWorld()) return false;
+	const FVector Point = PredictTargetLocation(Target, LeadTime, MaxLeadDistance);
+	// 예측 지점이 언덕 위일 수 있으므로 위에서부터 내려쏜다.
+	const FVector Start = Point + FVector(0.0f, 0.0f, 500.0f);
+	const FVector End = Point - FVector(0.0f, 0.0f, FMath::Max(TraceDistance, 1.0f));
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(NFBossPredictedGroundTrace), false, Target);
+	FHitResult Hit;
+	OutGroundPoint = Target->GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
+		? FVector(Hit.ImpactPoint) : Point;
+	return true;
+}
 TArray<ANF_Player*> UNFGA_BossPatternBase::FindPlayersInRange(const FVector& Center, const float Radius) const
 {
 	TArray<ANF_Player*> Result;

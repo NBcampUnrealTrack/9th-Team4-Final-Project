@@ -215,7 +215,7 @@ void UNFGA_BossThreatVolley::FireNextProjectile()
 	}
 
 	FVector GroundPoint;
-	const bool bHasGroundPoint = FindGroundPoint(Target, GroundPoint);
+	const bool bHasGroundPoint = FindPredictedGroundPoint(Target, LeadTargetTime, MaxLeadDistance, GroundPoint);
 	if (bHasGroundPoint)
 	{
 		// Resolve the target's ground position when each projectile launches. The decal warns where this shot

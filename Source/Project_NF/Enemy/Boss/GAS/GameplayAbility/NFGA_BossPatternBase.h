@@ -54,6 +54,14 @@ protected:
 	void ShowTelegraph(const FVector& Location, float Radius, float Duration, bool bHeadWarning = false,
 		float DecalLifetimeOverride = 0.0f, UMaterialInterface* MaterialOverride = nullptr) const;
 	bool FindGroundPoint(AActor* Target, FVector& OutGroundPoint, float TraceDistance = 5000.0f) const;
+	/**
+	 * 예측 조준용: Target의 수평 이동 속도로 LeadTime초 뒤 위치(최대 MaxLeadDistance)를 돌려준다.
+	 * LeadTime/MaxLeadDistance가 0이거나 예측 위치가 보스 아레나 밖이면 현재 위치를 돌려준다.
+	 */
+	FVector PredictTargetLocation(const AActor* Target, float LeadTime, float MaxLeadDistance) const;
+	/** PredictTargetLocation 지점 아래의 지면(위 500에서 아래로 TraceDistance까지, Target은 무시). */
+	bool FindPredictedGroundPoint(AActor* Target, float LeadTime, float MaxLeadDistance, FVector& OutGroundPoint,
+		float TraceDistance = 5000.0f) const;
 	TArray<class ANF_Player*> FindPlayersInRange(const FVector& Center, float Radius) const;
 	ANF_BossAreaProjectile* SpawnAreaProjectile(TSubclassOf<ANF_BossAreaProjectile> ProjectileClass,
 		const FVector& TargetGroundPoint, float Radius, float Speed,

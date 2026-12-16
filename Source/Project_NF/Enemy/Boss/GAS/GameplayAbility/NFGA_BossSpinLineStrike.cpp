@@ -117,8 +117,24 @@ ANF_Player* UNFGA_BossSpinLineStrike::PickTargetPlayer() const
 		if (IsLivingPlayer(*It) && IsInBossArena(*It)) Candidates.Add(*It);
 	}
 	if (Candidates.IsEmpty()) return nullptr;
-	if (!bTargetNearestPlayer) return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
 	const FVector BossLocation = Boss->GetActorLocation();
+	// 일정 확률로 가장 먼 플레이어를 노린다(멀리서 버티는 플레이어 견제).
+	if (FarthestTargetChance > 0.0f && FMath::FRand() < FarthestTargetChance)
+	{
+		ANF_Player* Farthest = nullptr;
+		double FarthestDistSq = -1.0;
+		for (ANF_Player* Player : Candidates)
+		{
+			const double DistSq = FVector::DistSquared2D(Player->GetActorLocation(), BossLocation);
+			if (DistSq > FarthestDistSq)
+			{
+				FarthestDistSq = DistSq;
+				Farthest = Player;
+			}
+		}
+		return Farthest;
+	}
+	if (!bTargetNearestPlayer) return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
 	ANF_Player* Nearest = nullptr;
 	double NearestDistSq = TNumericLimits<double>::Max();
 	for (ANF_Player* Player : Candidates)

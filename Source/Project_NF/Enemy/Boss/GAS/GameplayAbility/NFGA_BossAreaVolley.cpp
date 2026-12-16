@@ -322,8 +322,9 @@ bool UNFGA_BossAreaVolley::FindGroundPoint(AActor* Target, FVector& OutGroundPoi
 	{
 		return false;
 	}
-	const FVector TargetLocation = Target->GetActorLocation();
-	const FVector TraceStart = TargetLocation + FVector(0.0f, 0.0f, 100.0f);
+	// 예측 조준(LeadTargetTime > 0): 이동 방향 앞 지점. 언덕 위일 수 있으므로 위에서부터 내려쏜다.
+	const FVector TargetLocation = PredictTargetLocation(Target, LeadTargetTime, MaxLeadDistance);
+	const FVector TraceStart = TargetLocation + FVector(0.0f, 0.0f, 500.0f);
 	const FVector TraceEnd = TargetLocation - FVector(0.0f, 0.0f, FMath::Max(GroundTraceDistance, 1.0f));
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(NF_BossGroundPoint), false, Target);
 	FHitResult Hit;

@@ -227,7 +227,9 @@ void UNFGA_BossBurrowBomber::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	StartYaw = Boss->GetActorRotation().Yaw;
 	CurrentRepeatIndex = 0;
 	Missiles.Reset();
-	ArenaCenter = Boss->GetActorLocation() + FVector(ArenaCenterOffset.X, ArenaCenterOffset.Y, 0.0f);
+	// 도약하는 몸통이 부딪힌 플레이어를 지형 밖으로 밀어내지 않도록 패턴 동안 플레이어와는 Overlap으로 둔다. EndAbility에서 되돌린다.
+	Boss->SetMeshIgnoresPlayers(true);
+	ArenaCenter =Boss->GetActorLocation() + FVector(ArenaCenterOffset.X, ArenaCenterOffset.Y, 0.0f);
 #if ENABLE_DRAW_DEBUG
 	if (bFireArenaMissiles && bDrawArenaDebug)
 	{
@@ -558,5 +560,6 @@ void UNFGA_BossBurrowBomber::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		}
 	}
 	CurrentRepeatIndex = 0;
+	if (ANF_BossBase* Boss = GetBoss(); IsValid(Boss) && Boss->HasAuthority()) Boss->SetMeshIgnoresPlayers(false);
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

@@ -125,8 +125,9 @@ public:
 		bool bLoopUntilStopped = false);
 
 	/**
-	 * Server only. true = BossSkeletalMesh stops blocking player capsules (e.g. while a slam animation sweeps
-	 * through players, so they are not shoved onto the boss or flung). Replicated so predicting clients match.
+	 * Server only. true = BossSkeletalMesh overlaps player capsules instead of blocking them (e.g. while a slam or
+	 * leap animation sweeps through players, so they are not shoved onto the boss or flung off the terrain).
+	 * Used by SpinLineStrike (per strike) and BurrowBomber (whole pattern). Replicated so predicting clients match.
 	 * Hits/traces/projectiles are unaffected. Always set it back to false when the move ends.
 	 */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "NF|Boss|Collision")

@@ -140,6 +140,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern")
 	float ProjectileSpeed = 2000.0f;
 
+	/**
+	 * 예측 조준: 매 발을 대상의 현재 발밑이 아니라 "현재 이동 속도로 이 시간만큼 간 위치"에 떨어뜨린다.
+	 * 한 방향으로 걷기만 해서는 피할 수 없게 한다. 0 = 사용 안 함(현재 발밑).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern|Prediction", meta = (ClampMin = "0.0", Units = "s"))
+	float LeadTargetTime = 0.0f;
+
+	/** 예측으로 앞당기는 최대 거리(대시 등 순간 속도가 클 때 너무 멀리 찍히지 않게). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern|Prediction", meta = (ClampMin = "0.0", Units = "cm"))
+	float MaxLeadDistance = 600.0f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Recovery")
 	float RecoveryDuration = 3.0f;
 

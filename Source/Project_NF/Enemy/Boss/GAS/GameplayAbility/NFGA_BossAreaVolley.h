@@ -70,6 +70,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern", meta = (ClampMin = "1.0", Units = "cm"))
 	float GroundTraceDistance = 5000.0f;
 
+	/**
+	 * 예측 조준: 경고 장판을 플레이어 현재 위치가 아니라 "현재 이동 속도로 이 시간만큼 간 위치"에 찍는다.
+	 * 한 방향으로 계속 걷는 플레이어의 진행 방향을 막는다. 0 = 사용 안 함(현재 위치).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern|Prediction", meta = (ClampMin = "0.0", Units = "s"))
+	float LeadTargetTime = 0.0f;
+
+	/** 예측으로 앞당기는 최대 거리. 대시 등 순간 속도가 클 때 장판이 너무 멀리 찍히지 않게 한다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Pattern|Prediction", meta = (ClampMin = "0.0", Units = "cm"))
+	float MaxLeadDistance = 800.0f;
+
 	/** Optional override. Empty uses CommonDamageEffectClass from DA_NF_DamageGE (GE Manager). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "NF|Boss|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;

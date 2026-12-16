@@ -1132,7 +1132,8 @@ void ANF_BossBase::ApplyMeshPlayerCollision()
 	if (BossSkeletalMesh)
 	{
 		// Only the Pawn response changes; the mesh's object type stays Pawn so hits and projectiles still land.
-		BossSkeletalMesh->SetCollisionResponseToChannel(ECC_Pawn, bMeshIgnoresPlayers ? ECR_Ignore : ECR_Block);
+		// 패턴 중에는 Block 대신 Overlap: 움직이는 몸통이 플레이어를 밀어내지 않게 한다(지형 밖으로 밀려나는 문제).
+		BossSkeletalMesh->SetCollisionResponseToChannel(ECC_Pawn, bMeshIgnoresPlayers ? ECR_Overlap : ECR_Block);
 	}
 }
 

@@ -10,6 +10,7 @@ namespace NFTag_BossDamage
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(CenterBlast, "Boss.Damage.CenterBlast", "CenterBlast frontal strike damage per hit.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LineStrike, "Boss.Damage.LineStrike", "LineStrike line damage per strike.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LastGasp, "Boss.Damage.LastGasp", "LastGasp detonation damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OuterShockwave, "Boss.Damage.OuterShockwave", "OuterShockwave damage to players in the warned outer ring (away from the boss).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RadialSlam_Circle, "Boss.Damage.RadialSlam.Circle", "RadialSlam circle hit damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(RadialSlam_Line, "Boss.Damage.RadialSlam.Line", "RadialSlam radial line damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(BurrowBomber_Bomb, "Boss.Damage.BurrowBomber.Bomb", "BurrowBomber falling bomb impact damage.");
